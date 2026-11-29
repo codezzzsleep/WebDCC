@@ -28,7 +28,7 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     const evidence = process.env['WDCC_READING_INSPECTOR_EVIDENCE_DIR'];
     if (evidence) await page.screenshot({ path: join(evidence, `reading-${width}-${theme}-initial.png`) });
     const initiallyOpen = await page.getByTestId('subagent-dock').isVisible();
-    if (initiallyOpen) await page.getByRole('button', { name: '收起子 Agent', exact: true }).click();
+    if (initiallyOpen) await page.getByRole('button', { name: '收起会话信息', exact: true }).click();
     if (evidence) await page.screenshot({ path: join(evidence, `reading-${width}-${theme}-closed.png`) });
     const boxes = await page.evaluate(() => {
       const rect = (selector: string) => { const b = document.querySelector(selector)!.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; };
@@ -54,7 +54,10 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
       return { x: box.x, y: box.y, right: box.right, height: box.height, radius: parseFloat(style.borderRadius) };
     });
     expect(card.y).toBeGreaterThan(0); expect(card.right).toBeLessThan(width);
-    expect(card.height).toBeLessThan(600); expect(card.radius).toBeGreaterThan(0);
+    // The information card now includes four file/Memory/Skills sections
+    // alongside children. Its content still stays inside the viewport.
+    expect(card.y + card.height).toBeLessThan(1000); expect(card.radius).toBeGreaterThan(0);
+    for (const group of ['inputs', 'outputs', 'memory', 'skills']) await browserExpect(page.getByTestId(`session-resources-${group}`)).toBeVisible();
     expect(await page.getByTestId('codex-subagents-panel').locator(':scope > details').count()).toBe(0);
     if (width >= 1024) {
       await page.getByTestId('dock-toggle').click();
@@ -73,7 +76,7 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     await browserExpect(page.getByTestId('codex-child').nth(1)).toBeVisible();
     await page.getByTestId('codex-child').nth(1).locator(':scope > summary').click();
     await browserExpect(page.getByTestId('codex-child-result')).toHaveAttribute('data-child-id', 'original-child-1');
-    await page.getByRole('button', { name: '收起子 Agent', exact: true }).click();
+    await page.getByRole('button', { name: '收起会话信息', exact: true }).click();
     await browserExpect(page.getByTestId('subagent-dock')).toBeHidden(); await browserExpect(page.locator('textarea')).toHaveValue('继续检查这份结果，保留当前草稿。');
     await page.reload(); await browserExpect(page.getByTestId('subagent-dock')).toBeHidden();
     await page.evaluate(id => sessionStorage.setItem(`wdcc:agent-panel:${id}`, 'open'), session.id);

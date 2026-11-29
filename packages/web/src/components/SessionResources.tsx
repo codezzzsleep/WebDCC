@@ -1,0 +1,108 @@
+import type { InputSkillCatalog, SessionResource, SessionResources as ResourceIndex } from '@webdcc/protocol';
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api.js';
+import { store } from '../lib/store.js';
+import { Icon } from './Icon.js';
+
+function evidence(entry: SessionResource): string {
+  if (entry.source === 'reply-link') return '回复中的文件';
+  if (entry.source === 'skill-selection') return '消息中已选择';
+  if (entry.source === 'attachment') return '已发送附件';
+  if (entry.status === 'failed') return entry.source === 'read' ? '读取失败' : '改动失败';
+  if (entry.status === 'running') return entry.source === 'read' ? '读取中' : '改动中';
+  if (entry.status === 'deleted') return '已删除';
+  if (entry.status === 'unknown') return entry.source === 'read' ? '读取记录' : '改动记录';
+  return entry.source === 'read' ? '已读取' : '已改动';
+}
+
+function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: SessionResource[]; sessionId: string; workspaceId: string; onJump: (seq: number) => void }): React.ReactElement {
+  const active = useRef(true);
+  const [locating, setLocating] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const locate = async (seq: number): Promise<void> => {
+    setLocating(seq); setError(null);
+    try {
+      if (!store.getEvents(sessionId).some(event => event.seq === seq)) {
+        const result = await api.eventEvidence(sessionId, seq);
+        if (!active.current) return;
+        if (result.event.sessionId !== sessionId || result.event.seq !== seq) throw new Error('返回的文件记录不属于当前会话。');
+        store.applyEvent(result.event, true);
+      }
+      if (active.current) onJump(seq);
+    } catch (cause) { if (active.current) setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { if (active.current) setLocating(null); }
+  };
+  return <ul className="session-resource-list">{entries.map(entry => {
+    const href = entry.fileId === undefined ? entry.path === undefined ? undefined : api.rawUrl(workspaceId, entry.path) : `/files/${encodeURIComponent(entry.fileId)}`;
+    return <li key={entry.id} className="session-resource" data-testid="session-resource" data-resource-source={entry.source}>
+      <div className="session-resource-heading"><Icon name={entry.mime?.startsWith('image/') ? 'image' : 'fileText'} size={16} />
+        {href === undefined || entry.status === 'deleted' ? <span className="session-resource-name">{entry.name}</span> : <a className="session-resource-name" href={href} target="_blank" rel="noreferrer" title={entry.path ?? entry.name}>{entry.name}</a>}
+      </div>
+      <div className="session-resource-meta"><span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span><button type="button" className="link-button" disabled={locating !== null} onClick={() => { void locate(entry.seq); }}>{locating === entry.seq ? '正在定位…' : '查看过程'}</button></div>
+      {entry.path === undefined ? null : <span className="session-resource-path" title={entry.path}>{entry.path}</span>}
+    </li>;
+  })}{error === null ? null : <li className="status-failed" role="alert">无法定位文件记录：{error}</li>}</ul>;
+}
+
+/** Mounted only while the information card is open. No file bodies or native
+ * connections are fetched here; the skill catalog is an explicit user action.
+ */
+export function SessionResources({ sessionId, workspaceId, agent, resetSeq, onJump }: { sessionId: string; workspaceId: string; agent: string; resetSeq: number; onJump: (seq: number) => void }): React.ReactElement {
+  const [index, setIndex] = useState<ResourceIndex | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [catalog, setCatalog] = useState<InputSkillCatalog | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    let cancelled = false, busy = false;
+    const load = async (): Promise<void> => {
+      if (busy) return;
+      busy = true;
+      try {
+        const result = await api.sessionResources(sessionId);
+        if (result.sessionId !== sessionId || result.resetSeq !== resetSeq) throw new Error('会话记录已更新，请重新打开信息区。');
+        if (!cancelled) { setIndex(result); setError(null); }
+      } catch (cause) { if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause)); }
+      finally { busy = false; }
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [sessionId, resetSeq, revision]);
+  useEffect(() => {
+    if (catalogRevision === 0) return;
+    let cancelled = false;
+    setCatalogLoading(true); setCatalogError(null);
+    void api.inputSkills(agent, workspaceId, sessionId).then(result => {
+      if (!cancelled) setCatalog(result);
+    }).catch((cause: unknown) => { if (!cancelled) setCatalogError(cause instanceof Error ? cause.message : String(cause)); })
+      .finally(() => { if (!cancelled) setCatalogLoading(false); });
+    return () => { cancelled = true; };
+  }, [agent, workspaceId, sessionId, catalogRevision]);
+  const current = index?.sessionId === sessionId && index.resetSeq === resetSeq ? index : null;
+  return <div data-testid="session-resources">
+    <div className="session-resources-toolbar"><button type="button" className="link-button" onClick={() => setRevision(value => value + 1)}>刷新文件清单</button></div>
+    {error === null ? current === null ? <p className="dock-notice" role="status">正在读取会话文件清单…</p> : null : <p className="status-failed" role="alert">文件清单读取失败：{error}</p>}
+    {(['outputs', 'inputs', 'memory', 'skills'] as const).map(group => {
+      const titles = { outputs: '输出文件', inputs: '输入文件', memory: 'Memory', skills: 'Skills' };
+      const empty = { outputs: '尚无文件改动或回复中的文件链接。', inputs: '尚无附件或文件读取记录。', memory: '尚未记录 Memory 文件的读取或改动。', skills: '尚未记录技能选择或 SKILL.md 的读取。' };
+      return <section key={group} className="session-resource-section" data-testid={`session-resources-${group}`} aria-label={titles[group]}>
+        <h3>{titles[group]}{current === null ? null : <span className="muted">{current.totals[group]}</span>}</h3>
+        {current === null ? null : current[group].length === 0 ? <p className="muted">{empty[group]}</p> : <ResourceList entries={expanded[group] ? current[group] : current[group].slice(0, 3)} sessionId={sessionId} workspaceId={workspaceId} onJump={onJump} />}
+        {current !== null && current[group].length > 3 ? <button type="button" className="link-button" aria-expanded={!!expanded[group]} onClick={() => setExpanded(value => ({ ...value, [group]: !value[group] }))}>{expanded[group] ? '收起文件列表' : `查看全部 ${current[group].length} 项`}</button> : null}
+        {current !== null && current.totals[group] > current[group].length ? <p className="muted">显示最近 {current[group].length} 项，共 {current.totals[group]} 项。</p> : null}
+        {group !== 'skills' ? null : <>
+          <button type="button" className="link-button" disabled={catalogLoading} onClick={() => setCatalogRevision(value => value + 1)}>{catalogLoading ? '正在读取技能目录…' : catalog === null ? '查看可用技能' : '刷新可用技能'}</button>
+          {catalogError === null ? null : <p className="status-failed" role="alert">技能目录读取失败：{catalogError}</p>}
+          {catalog === null ? null : <div className="session-skill-catalog"><p className="muted">{catalog.scope === 'current-runtime' ? '当前 Agent 的可用技能' : '工作区可用技能'}，使用记录见上方。</p>
+            {catalog.status === 'error' || catalog.status === 'unavailable' ? <p className="muted">{catalog.reason ?? '当前没有可读取的技能目录。'}</p> : catalog.skills.length === 0 ? <p className="muted">目录中暂无技能。</p> : <ul className="session-resource-list">{catalog.skills.map(skill => <li key={skill.skillId} className="session-resource"><strong>{skill.name}</strong>{skill.enabled ? null : <span className="muted"> · 已停用</span>}<p className="muted">{skill.description}</p></li>)}</ul>}
+          </div>}
+        </>}
+      </section>;
+    })}
+  </div>;
+}

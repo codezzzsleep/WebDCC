@@ -72,11 +72,11 @@ it.each(['codex', 'claude-code', 'dsh'])('%s keeps the middle column readable fo
     await page.getByTestId('subagents-toggle').click(); const side = page.getByTestId('subagent-dock'); await browserExpect(side).toBeVisible();
     const narrower = await page.getByTestId('main-column').boundingBox(); expect((await input.boundingBox())!.width).toBeLessThanOrEqual(960); expect((await input.boundingBox())!.width).toBeGreaterThan(Math.min(900, narrower!.width * 0.8));
     expect((await side.boundingBox())!.x).toBeGreaterThanOrEqual(narrower!.x + narrower!.width);
-    await page.getByRole('button', { name: '收起子 Agent' }).click(); await browserExpect(input).toHaveValue(draft);
+    await page.getByRole('button', { name: '收起会话信息' }).click(); await browserExpect(input).toHaveValue(draft);
     await page.getByTestId('dock-toggle').click(); await page.getByRole('menuitem', { name: '工作区文件', exact: true }).click();
     await browserExpect(page.getByTestId('dock')).toBeVisible(); await browserExpect(side).toBeHidden();
     await page.getByTestId('subagents-toggle').click(); await browserExpect(side).toBeVisible(); await browserExpect(page.getByTestId('dock')).toHaveCount(0);
-    await page.getByRole('button', { name: '收起子 Agent' }).click(); await browserExpect(input).toHaveValue(draft);
+    await page.getByRole('button', { name: '收起会话信息' }).click(); await browserExpect(input).toHaveValue(draft);
     await page.setViewportSize({ width: 390, height: 844 });
     const entry = page.getByTestId('subagents-toggle'); const before = await entry.boundingBox();
     expect(before!.x + before!.width).toBeLessThanOrEqual(390);

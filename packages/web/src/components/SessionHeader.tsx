@@ -303,7 +303,7 @@ export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDock
               </div>
             ) : null}
           </span>
-          <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="子 Agent" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="子 Agent" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">子 Agent</span></button>
+          <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="会话信息" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="会话信息" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">会话信息</span></button>
         </div>
       </div>
       {copyNotice ? <div className="session-copy-notice" role={copyNotice.error ? 'alert' : 'status'}>{copyNotice.text}</div> : null}

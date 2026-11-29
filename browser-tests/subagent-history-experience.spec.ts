@@ -99,7 +99,7 @@ it.each([1365, 390])('many Codex children and long child results preserve the co
     await browserExpect(panel.getByRole('heading', { name: 'Child result', exact: true })).toBeVisible();
     await panel.getByText('FINAL CHILD MARKER', { exact: true }).scrollIntoViewIfNeeded();
     await browserExpect(panel.getByText('FINAL CHILD MARKER', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '收起子 Agent' }).click();
+    await page.getByRole('button', { name: '收起会话信息' }).click();
     await page.locator('textarea').fill('Continue the parent task');
     expect(await page.locator('textarea').inputValue()).toBe('Continue the parent task');
     await page.getByTestId('subagents-toggle').click();
