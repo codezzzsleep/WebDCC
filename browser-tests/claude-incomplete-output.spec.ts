@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { AdapterEvent } from '@webdcc/protocol';
 import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
 import { ClaudeAdapter } from '../packages/adapters/claude/src/adapter.js';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 
 it('interrupted main/child content and unexecuted tool input retain partial labels through refresh, reconnect and reopening', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined; let page: Page | undefined;
@@ -42,11 +42,13 @@ it('interrupted main/child content and unexecuted tool input retain partial labe
       await expect.poll(() => target.getByTestId('claude-incomplete-output').allTextContents()).toContain('原生输出未完成');
       const summary = target.locator('.turn-summary'); if (await summary.count() > 0) await summary.click();
       await expect.poll(() => target.getByTestId('claude-incomplete-tool').textContent()).toContain('执行状态待核对');
+      await revealSubagents(target);
       const panel = target.getByTestId('claude-tasks-panel'); await panel.waitFor();
       if (await panel.locator('details').first().getAttribute('open') === null) await panel.locator('summary').first().click();
       await expect.poll(() => target.locator('[data-task-id="child"]').textContent()).toContain('子思考原文未完成');
       expect(await target.locator('[data-task-id="child"]').textContent()).toContain('未完成');
       expect(await target.locator('.turn-body .spin, .turn-body .shimmer').count()).toBe(0);
+      await target.getByRole('button', { name: '收起子 Agent', exact: true }).click();
     };
     await verify(page); const keys = ctx.store.allEvents(session.id).map(event => event.itemKey);
     await page.reload(); await expect.poll(() => through()).toBe(ctx.store.lastSeq(session.id)); await verify(page);

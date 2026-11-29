@@ -294,7 +294,11 @@ function TurnView({
     ? [{ ...turn.user, seq: turn.userSeq!, intent: 'steer' as const }, ...(turn.inputs?.slice(1) ?? [])]
     : turn.inputs?.slice(1) ?? [];
   const visibleUser = primaryIsSteer?.intent === 'steer' ? undefined : user;
-  const mergedRows = [...displayedSteps.map(event => ({ seq: event.seq, event })), ...additionalInputs.map(input => ({ seq: input.seq, input }))].sort((a, b) => a.seq - b.seq);
+  const firstPositions = new Map<string, number>();
+  for (const event of store.getConversationEvents(sessionId)) {
+    if (event.turnId === turn.turnId && !firstPositions.has(event.itemKey)) firstPositions.set(event.itemKey, event.seq);
+  }
+  const mergedRows = [...displayedSteps.map(event => ({ seq: firstPositions.get(event.itemKey) ?? event.seq, event })), ...additionalInputs.map(input => ({ seq: input.seq, input }))].sort((a, b) => a.seq - b.seq);
   const finalText = turn.answer.map((answer) => answer.text).join('\n');
 
   const headLabel =
@@ -373,7 +377,7 @@ function TurnView({
           <ClaudeBlockRows events={displayedSteps} live={displayedLive} sessionId={sessionId} highlightSeq={highlightSeq} onOpenDiff={onOpenDiff} />
         </> : <>{mergedRows.map(row => 'input' in row
           ? <AdditionalInput key={`input-${row.seq}`} sessionId={sessionId} input={row.input!} highlight={highlightSeq === row.seq} />
-          : <ErrorBoundary key={`${row.event!.itemKey}-${row.seq}`} label="timeline-item"><StepRow event={row.event!} highlight={highlightSeq === row.seq} onOpenDiff={onOpenDiff} /></ErrorBoundary>)}
+          : <ErrorBoundary key={`${row.event!.itemKey}-${row.event!.seq}`} label="timeline-item"><StepRow event={row.event!} highlight={highlightSeq === row.event!.seq} onOpenDiff={onOpenDiff} /></ErrorBoundary>)}
           {displayedLive.map(item => <HotRow key={item.itemKey} sessionId={sessionId} item={item} />)}
         </>}
         {turn.pendingInputs?.map(input => <AdditionalInput key={input.clientCommandId} sessionId={sessionId} input={input} />)}
