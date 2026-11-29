@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import { expect, it } from 'vitest';
 import { captureProcess, processState } from '../packages/server/src/process-identity.js';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 
 it('source UI preserves task/output identities and unknown lifecycle after its writer is actually killed', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wdcc-claude-task-restart-ui-'));
@@ -29,7 +29,7 @@ it('source UI preserves task/output identities and unknown lifecycle after its w
     let socketGeneration = 0;
     page.on('websocket', () => { socketGeneration++; });
     await page.goto(`${base}/s/${sessionId}`);
-    const panel = page.getByTestId('claude-tasks-panel'); await panel.waitFor(); await panel.locator('summary').first().click();
+    await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel'); await panel.waitFor(); await panel.locator('summary').first().click();
     const row = (id: string) => panel.locator(`[data-task-id="${id}"]`);
     for (const id of ['background', 'paused', 'pending', 'snapshot-only']) {
       await expect.poll(() => row(id).locator('.claude-task-status').textContent()).toBe('状态待确认');

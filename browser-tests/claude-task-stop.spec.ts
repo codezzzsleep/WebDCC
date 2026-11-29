@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ClaudeAdapter } from '../packages/adapters/claude/src/adapter.js';
 import { claudeNativeActionCatalog, nativeValidationError, parseClaudeNativeAction } from '../packages/adapters/claude/src/native.js';
 import { canStopClaudeTask, type AdapterEvent, type ClaudeTask } from '../packages/protocol/src/index.js';
-import { createSourceTestApp } from './helpers.js';
+import { revealSubagents, createSourceTestApp } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it('keeps one Claude stop command while its receipt is unavailable, restores it after reload and confirms only its native task', async () => {
@@ -63,7 +63,7 @@ it('keeps one Claude stop command while its receipt is unavailable, restores it 
     });
     await page.goto(`${base}/s/${first.sessionId}`);
     step('source-ui-open');
-    const panel = page.getByTestId('claude-tasks-panel');
+    await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel');
     await panel.waitFor(); await panel.locator('summary').first().click();
     const row = (taskId: string) => panel.locator(`[data-task-id="${taskId}"]`);
     const stopA = row('a').getByRole('button', { name: '停止此任务' });

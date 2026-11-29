@@ -73,10 +73,10 @@ it.each([1365, 390])('many Codex children and long child results preserve the co
     const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`);
-    if (width < 1280) await page.getByTestId('subagents-toggle').click();
+    await page.getByTestId('subagents-toggle').click();
     const panel = page.getByTestId('codex-subagents-panel'); await panel.waitFor();
     const master = panel.locator(':scope > details > summary');
-    if (await master.count() === 1) await master.click();
+    if (await panel.locator(':scope > details').getAttribute('open') === null) await master.click();
     const child = panel.locator('details[data-child-id]').first();
     if (await child.count()) await child.locator(':scope > summary').click();
     else await panel.locator('summary').first().click();
@@ -106,6 +106,13 @@ it.each([1365, 390])('many Codex children and long child results preserve the co
     expect(await page.locator('textarea').inputValue()).toBe('Continue the parent task');
     await page.getByTestId('subagents-toggle').click();
     await master.click(); await browserExpect(panel.getByTestId('codex-child-result').first()).toBeVisible();
+    await panel.getByRole('button', { name: '全部任务', exact: true }).click();
+    const lastChild = panel.getByTestId('codex-child').last();
+    await lastChild.locator(':scope > summary').click();
+    await browserExpect(panel.getByRole('heading', { name: 'Child result', exact: true })).toBeInViewport();
+    await panel.getByRole('button', { name: '全部任务', exact: true }).click();
+    await browserExpect(lastChild.locator(':scope > summary')).toBeFocused();
+    await browserExpect(lastChild.locator(':scope > summary')).toBeInViewport();
     expect(ctx.store.allEvents(sessionId)).toEqual(original); expect(errors).toEqual([]);
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);

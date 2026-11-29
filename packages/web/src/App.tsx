@@ -11,7 +11,7 @@ import { RelayBar, SessionHeader } from './components/SessionHeader.js';
 import { Timeline } from './components/Timeline.js';
 import { Trajectory } from './components/Trajectory.js';
 import { Composer } from './components/Composer.js';
-import { AgentSidePanel, hasSubagents } from './components/AgentSidePanel.js';
+import { AgentSidePanel } from './components/AgentSidePanel.js';
 import { onDshSubagentOpen } from './lib/dsh-subagent-navigation.js';
 import { TaskPanel } from './components/TaskPanel.js';
 import { Dock, type DockState } from './components/Dock.js';
@@ -292,19 +292,16 @@ function SessionPage(): React.ReactElement {
     void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: `diff:${fileId}`, path } });
   };
 
-  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1280px)').matches);
-  useEffect(() => { const media = window.matchMedia('(min-width: 1280px)'); const changed = (): void => setWide(media.matches); media.addEventListener('change', changed); return () => media.removeEventListener('change', changed); }, []);
   const [agentPanel, setAgentPanel] = useState<{ sessionId: string; open: boolean }>();
   let savedPanel: string | null = null;
-  try { savedPanel = sessionStorage.getItem(`wdcc:agent-panel:${mainId}`); } catch { /* Layout remains usable without storage. */ }
-  const agentsOpen = agentPanel?.sessionId === mainId ? agentPanel.open : savedPanel !== null ? savedPanel === 'open' : wide && hasSubagents(mainId);
+  // Earlier versions persisted an automatic wide-screen opening. Only this
+  // version's explicit user choices may restore an open information panel.
+  try { savedPanel = sessionStorage.getItem(`wdcc:agent-panel:v2:${mainId}`); } catch { /* Layout remains usable without storage. */ }
+  const agentsOpen = agentPanel?.sessionId === mainId ? agentPanel.open : savedPanel === 'open';
   const showAgents = (open: boolean): void => {
     setAgentPanel({ sessionId: mainId, open });
-    try { sessionStorage.setItem(`wdcc:agent-panel:${mainId}`, open ? 'open' : 'closed'); } catch { /* Keep local state. */ }
+    try { sessionStorage.setItem(`wdcc:agent-panel:v2:${mainId}`, open ? 'open' : 'closed'); } catch { /* Keep local state. */ }
   };
-  useEffect(() => {
-    if (agentsOpen && agentPanel?.sessionId !== mainId && savedPanel === null) showAgents(true);
-  }, [agentsOpen, mainId, agentPanel?.sessionId, savedPanel]);
   useEffect(() => onDshSubagentOpen(target => {
     if (target.sessionId === mainId && target.parentSessionId === session?.nativeId) showAgents(true);
   }), [mainId, session?.nativeId]);

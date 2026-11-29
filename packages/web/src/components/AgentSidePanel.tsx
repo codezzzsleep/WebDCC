@@ -28,8 +28,8 @@ export function AgentSidePanel({ sessionId, open, onClose }: { sessionId: string
   const session = store.getSession(sessionId);
   const children = currentCodexSubagents(store.getConversationEvents(sessionId));
   const claudeView = currentClaudeTaskViews(session?.agent === 'claude-code' ? store.getConversationEvents(sessionId) : [], session?.agent === 'claude-code' ? store.getHot(sessionId) : []);
-  return <aside ref={ref} tabIndex={-1} className="dock agent-side-panel" hidden={!open} data-testid="subagent-dock" aria-label="子 Agent" role={narrow ? 'dialog' : undefined} aria-modal={open && narrow ? true : undefined}>
-    <div className="dock-head"><Icon name="tool" size={16} /><strong className="title">子 Agent</strong><span className="spacer" />
+  return <aside id="agent-inspector" ref={ref} tabIndex={-1} className="dock agent-side-panel" hidden={!open} data-testid="subagent-dock" aria-label="子 Agent" role={narrow ? 'dialog' : undefined} aria-modal={open && narrow ? true : undefined}>
+    <div className="dock-head"><strong className="title">子 Agent</strong><span className="spacer" />
       <button type="button" className="icon-btn" onClick={onClose} aria-label="收起子 Agent" title="收起子 Agent"><Icon name="x" size={16} /></button>
     </div>
     <div className="agent-side-content">

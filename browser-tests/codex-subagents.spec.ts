@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import type { AdapterEvent, CreateOpts, EventData } from '@webdcc/protocol';
 import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
 import { CodexAdapter } from '../packages/adapters/codex/src/adapter.js';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealCodexChild, revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 
 it('failed parent and completed native children remain separate with their results after browser refresh', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
@@ -35,7 +35,7 @@ it('failed parent and completed native children remain separate with their resul
     const throughSeq = observeSessionSnapshots(page, session.id);
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
-    const panel = page.getByTestId('codex-subagents-panel');
+    await revealSubagents(page); const panel = page.getByTestId('codex-subagents-panel');
     await expect.poll(() => panel.textContent()).toContain('运行中');
     await expect.poll(() => panel.textContent()).toContain('父轮次失败，子任务状态单独保留，待恢复汇总');
     feed('item/completed', { threadId: 'native-child', turnId: 'child-turn', item: { type: 'agentMessage', id: 'child-result', text: 'retained child result', phase: 'final_answer' } });
@@ -44,8 +44,7 @@ it('failed parent and completed native children remain separate with their resul
     await page.reload();
     await expect.poll(() => throughSeq()).toBe(ctx.store.lastSeq(session.id));
     await expect.poll(() => panel.textContent()).toContain('父轮次失败，子任务已完成，待恢复汇总');
-    await panel.getByTestId('codex-subagents-disclosure').locator(':scope > summary').click();
-    await panel.getByTestId('codex-child').locator(':scope > summary').click();
+    await revealCodexChild(page, 'native-child');
     await expect.poll(() => panel.getByText('retained child result', { exact: true }).first().isVisible()).toBe(true);
     expect(ctx.store.allEvents(session.id).filter(event => event.kind === 'turn.started')).toHaveLength(1);
     expect(ctx.store.allEvents(session.id).filter(event => event.kind === 'assistant.message')).toHaveLength(0);

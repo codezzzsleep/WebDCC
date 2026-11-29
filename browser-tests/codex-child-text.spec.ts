@@ -1,10 +1,10 @@
-import { chromium, type Browser, type Page } from '@playwright/test';
+import { chromium, type Browser } from '@playwright/test';
 import { expect, it } from 'vitest';
 import type { AdapterEvent, CreateOpts, EventData } from '@webdcc/protocol';
 import { currentCodexSubagents } from '../packages/protocol/src/index.js';
 import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
 import { CodexAdapter } from '../packages/adapters/codex/src/adapter.js';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealCodexChild, revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 
 it('the source child panel restores live partial and interrupted text, authoritative final text and native identities on fresh connections', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
@@ -48,19 +48,12 @@ it('the source child panel restores live partial and interrupted text, authorita
     const through = observeSessionSnapshots(page, session.id);
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(base + '/s/' + session.id);
-    const panel = page.getByTestId('codex-subagents-panel');
+    await revealSubagents(page); const panel = page.getByTestId('codex-subagents-panel');
     const result = (childId: string) => panel.getByTestId('codex-child-result').and(page.locator('[data-child-id="' + childId + '"]'));
-    const openChildren = async (activePage: Page) => {
-      const disclosure = panel.getByTestId('codex-subagents-disclosure');
-      if (await disclosure.getAttribute('open') === null) await disclosure.locator(':scope > summary').click();
-      for (const childId of ['child-a', 'child-b']) {
-        const detail = panel.getByTestId('codex-child').filter({ has: activePage.locator('summary', { hasText: new RegExp('^' + childId + ' ·') }) });
-        if (await detail.getAttribute('open') === null) await detail.locator(':scope > summary').click();
-      }
-    };
     const verify = async (first: string, firstIncomplete: boolean) => {
-      await expect.poll(() => through()).toBeDefined(); await openChildren(page);
+      await expect.poll(() => through()).toBeDefined();
       for (const [childId, text, incomplete] of [['child-a', first, firstIncomplete], ['child-b', beta, true]] as const) {
+        await revealCodexChild(page, childId);
         await expect.poll(() => result(childId).locator('pre').textContent()).toBe(text);
         expect(await result(childId).getAttribute('data-native-turn-id')).toBe(childId + '-turn');
         expect(await result(childId).getAttribute('data-native-item-id')).toBe('shared:original:item');
@@ -134,15 +127,13 @@ it('a last-known completed child retains identical late text chunks as separate 
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(base + '/s/' + session.id);
-    const panel = page.getByTestId('codex-subagents-panel');
+    await revealSubagents(page); const panel = page.getByTestId('codex-subagents-panel');
     await expect.poll(() => panel.textContent()).toContain('late-child · 已完成');
-    await panel.getByTestId('codex-subagents-disclosure').locator(':scope > summary').click();
-    await panel.getByTestId('codex-child').locator(':scope > summary').click();
+    await revealCodexChild(page, 'late-child');
     const result = page.getByTestId('codex-child-result');
     await expect.poll(() => result.locator('pre').textContent()).toBe('same🐈 same🐈 ');
     expect(await result.getByRole('status').textContent()).toBe('正文未完成');
-    await page.reload(); await panel.getByTestId('codex-subagents-disclosure').locator(':scope > summary').click();
-    await panel.getByTestId('codex-child').locator(':scope > summary').click();
+    await page.reload(); await revealCodexChild(page, 'late-child');
     await expect.poll(() => result.locator('pre').textContent()).toBe('same🐈 same🐈 ');
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);
