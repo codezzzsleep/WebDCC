@@ -50,7 +50,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     const throughSeq = observeSessionSnapshots(page, first.sessionId);
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${first.sessionId}`);
-    const panel = page.getByTestId('claude-tasks-panel');
+    await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel');
     await panel.waitFor();
     await panel.locator('summary').first().click();
     const row = (task: string) => panel.locator(`[data-task-id="${task}"]`);

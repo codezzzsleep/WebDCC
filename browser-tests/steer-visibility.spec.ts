@@ -57,7 +57,7 @@ it.each(['codex', 'dsh'])('%s actually submitted steer appears at the current ex
   } finally { admit?.(); await browser?.close(); await ctx.close(); }
 }, 30_000);
 
-it.each(['codex', 'claude-code', 'dsh'])('%s uses the full middle column for long input and returns from the right information panel without losing the draft', async agent => {
+it.each(['codex', 'claude-code', 'dsh'])('%s keeps the middle column readable for long input and returns from the right information panel without losing the draft', async agent => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const workspace = ctx.store.createWorkspace('Wide composer', ctx.dataDir);
@@ -67,9 +67,9 @@ it.each(['codex', 'claude-code', 'dsh'])('%s uses the full middle column for lon
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`); const input = page.getByTestId('main-column').locator('textarea');
     const draft = 'A long unsent draft to verify the available writing space.\n'.repeat(20); await input.fill(draft);
-    const main = await page.getByTestId('main-column').boundingBox(); const box = await input.boundingBox(); expect(box!.width).toBeGreaterThan(main!.width * 0.85);
+    const main = await page.getByTestId('main-column').boundingBox(); const box = await input.boundingBox(); expect(box!.width).toBeLessThanOrEqual(960); expect(box!.width).toBeGreaterThan(Math.min(900, main!.width * 0.85));
     await page.getByTestId('subagents-toggle').click(); const side = page.getByTestId('subagent-dock'); await browserExpect(side).toBeVisible();
-    const narrower = await page.getByTestId('main-column').boundingBox(); expect((await input.boundingBox())!.width).toBeGreaterThan(narrower!.width * 0.8);
+    const narrower = await page.getByTestId('main-column').boundingBox(); expect((await input.boundingBox())!.width).toBeLessThanOrEqual(960); expect((await input.boundingBox())!.width).toBeGreaterThan(Math.min(900, narrower!.width * 0.8));
     expect((await side.boundingBox())!.x).toBeGreaterThanOrEqual(narrower!.x + narrower!.width);
     await page.getByRole('button', { name: '收起子 Agent' }).click(); await browserExpect(input).toHaveValue(draft);
     await page.getByTestId('dock-toggle').click(); await page.getByRole('menuitem', { name: '工作区文件', exact: true }).click();

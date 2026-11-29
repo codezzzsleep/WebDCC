@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Options, Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 
 const mocked = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ query: mocked.query }));
@@ -61,6 +61,8 @@ it('source main/child block order and equal-tool-ID results recover through refr
       tool_use_id: 'spawn', description: 'Native child', task_type: 'local_agent', is_backgrounded: true });
     query.push(assistant(null, 'main-message', [{ type: 'text', text: 'MAIN BEFORE' }, tool('/main.txt'), { type: 'text', text: 'MAIN AFTER' }]));
     query.push(assistant('spawn', 'child-message', [{ type: 'text', text: 'CHILD BEFORE' }, tool('/child.txt'), { type: 'text', text: 'CHILD AFTER' }]));
+    expect(await page.getByTestId('subagent-dock').isVisible()).toBe(false);
+    await revealSubagents(page);
     const task = page.locator('[data-task-id="child"]'); const panel = page.getByTestId('claude-tasks-panel');
     await panel.waitFor(); await panel.locator('summary').first().click();
     await expect.poll(() => task.getByTestId('claude-task-output').locator('pre').allTextContents()).toContain('CHILD BEFORE');
@@ -80,6 +82,7 @@ it('source main/child block order and equal-tool-ID results recover through refr
       && ['assistant.message', 'file.read'].includes(event.kind)).map(event => event.itemKey).sort();
     expect(new Set(keys).size).toBe(3);
     const verify = async (target: Page): Promise<void> => {
+      await revealSubagents(target);
       const taskPanel = target.getByTestId('claude-tasks-panel'); await taskPanel.waitFor();
       if (await taskPanel.locator('details').first().getAttribute('open') === null) await taskPanel.locator('summary').first().click();
       await expect.poll(() => target.locator('[data-task-id="child"]').getByTestId('claude-task-output').locator('pre').allTextContents()).toEqual(childExpected);

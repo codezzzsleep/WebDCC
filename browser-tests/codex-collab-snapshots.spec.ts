@@ -6,7 +6,7 @@ import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
 import { CodexAdapter } from '../packages/adapters/codex/src/adapter.js';
 import type { ThreadItem } from '../packages/adapters/codex/src/schema/v2/ThreadItem.js';
 import type { CollabAgentState } from '../packages/adapters/codex/src/schema/v2/CollabAgentState.js';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealCodexChild, revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 
 it('the source child panel persists both native collab observations and refreshes their original messages and identities', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
@@ -44,7 +44,7 @@ it('the source child panel persists both native collab observations and refreshe
     const through = observeSessionSnapshots(page, session.id);
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(base + '/s/' + session.id);
-    const panel = page.getByTestId('codex-subagents-panel');
+    await revealSubagents(page); const panel = page.getByTestId('codex-subagents-panel');
     await expect.poll(() => through()).toBeDefined();
     await expect.poll(() => panel.textContent()).toContain('child-a · 运行中');
     const first = '39916800\r\n<b>原生正文 🐈</b>\n';
@@ -57,8 +57,7 @@ it('the source child panel persists both native collab observations and refreshe
       await expect.poll(() => panel.textContent()).toContain('child-a · 已完成');
       await expect.poll(() => panel.textContent()).toContain('child-b · 失败');
       for (const [childId, message] of [['child-a', first], ['child-b', second]]) {
-        const child = panel.getByTestId('codex-child').filter({ has: page.locator('summary', { hasText: new RegExp('^' + childId + ' ·') }) }).first();
-        await child.locator(':scope > summary').click();
+        await revealCodexChild(page, childId!);
         const observation = panel.getByTestId('codex-collab-observation').filter({ has: page.locator('[data-testid="codex-collab-message"]') })
           .and(page.locator('[data-native-call-id="wait:string:id"][data-child-id="' + childId + '"]'));
         await observation.locator(':scope > summary').click();

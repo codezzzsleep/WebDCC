@@ -41,3 +41,16 @@ export async function revealSubagents(page: Page): Promise<void> {
   const side = page.getByTestId('subagent-dock');
   if (!await side.isVisible()) await page.getByTestId('subagents-toggle').click();
 }
+
+/** Select a child from the inspector overview, returning from another child. */
+export async function revealCodexChild(page: Page, childId: string): Promise<void> {
+  await revealSubagents(page);
+  const panel = page.getByTestId('codex-subagents-panel');
+  const disclosure = panel.getByTestId('codex-subagents-disclosure');
+  if (await disclosure.getAttribute('open') === null) await disclosure.locator(':scope > summary').click();
+  const child = panel.getByTestId('codex-child').and(page.locator(`[data-child-id="${childId}"]`));
+  if (await child.getAttribute('open') !== null) return;
+  const back = panel.getByRole('button', { name: '全部任务', exact: true });
+  if (await back.isVisible()) await back.click();
+  await child.locator(':scope > summary').click();
+}
