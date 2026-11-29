@@ -17,9 +17,11 @@ interface SessionHeaderProps {
   dockSessionId: string | null;
   onOpenDockSession: (sessionId: string) => void;
   onOpenFiles: () => void;
+  agentsOpen: boolean;
+  onToggleAgents: () => void;
 }
 
-export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDockSession, onOpenFiles }: SessionHeaderProps): React.ReactElement {
+export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDockSession, onOpenFiles, agentsOpen, onToggleAgents }: SessionHeaderProps): React.ReactElement {
   useStoreVersion();
   const { providers } = useAppData();
   const session = store.getSession(sessionId);
@@ -173,6 +175,7 @@ export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDock
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: 16 }}><strong>原生控制台</strong><button type="button" className="btn" onClick={() => setNativeOpen(false)}>关闭</button></div>
             <NativeControls key={sessionId} sessionId={sessionId} agent={session?.agent === 'claude-code' ? 'claude-code' : undefined} initialCommand={store.getNativeCommandRequest(sessionId)?.line} />
           </div> : null}
+          <button type="button" className={`btn ghost ${agentsOpen ? 'active' : ''}`} aria-pressed={agentsOpen} onClick={onToggleAgents} title="子 Agent" data-testid="subagents-toggle"><Icon name="tool" /><span className="label">子 Agent</span></button>
           <span className="menu-anchor">
             <button
               type="button"

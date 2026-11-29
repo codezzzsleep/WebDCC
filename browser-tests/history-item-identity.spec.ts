@@ -39,6 +39,8 @@ it('history shows the external user and unfinished command with reused keys afte
       await browserExpect(page.getByText('External native input', { exact: true })).toBeVisible();
       await browserExpect(page.getByText('current unfinished command', { exact: true })).toBeVisible();
       expect(await page.locator('.turn-running').count()).toBe(1);
+      await browserExpect(page.locator('.turn-title.running')).toHaveCount(0);
+      await browserExpect(page.getByRole('button', { name: '重新加载记录' })).toBeVisible();
     };
     await page.goto(`${address}/s/${sessionId}`); await check();
     receive(sessionId, { type: 'history', nativeId, records }); expect(ctx.store.allEvents(sessionId)).toEqual(events);

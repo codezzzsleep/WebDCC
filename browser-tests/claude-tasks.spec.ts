@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { ClaudeAdapter } from '../packages/adapters/claude/src/adapter.js';
 import type { AdapterEvent, EventData } from '@webdcc/protocol';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it('Claude task hierarchy, run outputs and unknown states survive source UI refresh, reconnect and session switching', async () => {
@@ -110,6 +110,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     const mobileThroughSeq = observeSessionSnapshots(mobile, first.sessionId);
     await mobile.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await mobile.goto(`${base}/s/${first.sessionId}`);
+    await revealSubagents(mobile);
     const mobilePanel = mobile.getByTestId('claude-tasks-panel');
     await mobilePanel.waitFor();
     await mobilePanel.locator('summary').first().click();

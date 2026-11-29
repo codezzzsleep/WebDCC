@@ -5,7 +5,7 @@ import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 import { createChildActiveOutputFixture } from '../packages/adapters/dsh/test/child-active-output-fixture.js';
 import { bindDshSubagentFixture, childRecord } from '../packages/adapters/dsh/test/subagent-fixture.js';
-import { createSourceTestApp } from './helpers.js';
+import { revealSubagents, createSourceTestApp } from './helpers.js';
 
 it('hands off the displayed complete final answer while a later turn remains unfinished, without synthesizing missing usage', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
@@ -89,7 +89,7 @@ it('shows passive child output, refreshes its prefix and settles to one committe
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
-    const panel = page.getByTestId('dsh-subagents-panel');
+    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
     await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
     await panel.locator('[data-child-id="reviewer"]').getByRole('button', { name: '查看子会话 · reviewer', exact: true }).click();
     const active = page.getByTestId('dsh-child-active-output');

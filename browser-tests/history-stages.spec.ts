@@ -24,6 +24,7 @@ it('actual UI receives a later historical tool failure and retains its output af
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: address }]);
     await page.goto(`${address}/s/${sessionId}`);
     await browserExpect(page.getByText('staged command', { exact: true })).toBeVisible();
+    await browserExpect(page.locator('.turn-title.running')).toHaveCount(0);
     const result = record(2, { type: 'item.complete', itemKey: 'tool', kind: 'command', data: { command: 'staged command', status: 'failed', outputTail: 'Actual staged failure output' } });
     receive(sessionId, { type: 'history', nativeId, records: [result] });
     expect(ctx.store.allEvents(sessionId).filter(event => event.kind === 'command').at(-1)?.data).toMatchObject({ status: 'failed', outputTail: 'Actual staged failure output' });

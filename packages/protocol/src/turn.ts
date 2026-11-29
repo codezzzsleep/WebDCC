@@ -34,7 +34,7 @@ export interface TurnView {
   turnId: string;
   state: 'starting' | 'running' | 'waiting' | 'completed' | 'interrupted' | 'failed';
   user: { text: string; images?: string[]; contentParts?: InputContent; commandId?: string; at: string };
-  inputs?: { text: string; images?: string[]; contentParts?: InputContent; at: string; seq: number }[];
+  inputs?: { text: string; images?: string[]; contentParts?: InputContent; at: string; seq: number; commandId?: string; intent?: EventData['user.message']['intent'] }[];
   pendingInputs?: NonNullable<TurnView['pending']>[];
   userSeq?: number;
   startedAt: string;
@@ -269,7 +269,7 @@ export function reduceTurn(events: StoredEvent[], open: OpenItem[] = [], session
       at: userEvent?.at ?? startedAt,
     },
     ...(events.filter(event => event.kind === 'user.message').length <= 1 ? {} : { inputs: events.filter(event => event.kind === 'user.message').map(event => {
-      const data = event.data as EventData['user.message']; return { text: data.text, images: data.images, contentParts: data.contentParts, at: event.at, seq: event.seq };
+      const data = event.data as EventData['user.message']; return { text: data.text, images: data.images, contentParts: data.contentParts, at: event.at, seq: event.seq, commandId: data.clientCommandId, intent: data.intent };
     }) }),
     startedAt,
     ...(completedData?.durationMs === undefined ? {} : { durationMs: completedData.durationMs }),

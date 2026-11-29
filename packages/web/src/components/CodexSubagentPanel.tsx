@@ -20,8 +20,10 @@ function Child({ sessionId, child }: { sessionId: string; child: CodexSubagentVi
         <Markdown text={result.text} />
         <details className="subagent-source"><summary>查看原文</summary><pre className="output" data-testid="codex-child-result-source">{result.text}</pre></details>
       </div>)}
-      {child.commands?.map(command => <CodexChildCommand key={JSON.stringify([command.nativeTurnId, command.itemId])}
-        sessionId={sessionId} childId={child.childId} command={command} />)}
+      {(child.commands?.length ?? 0) > 0 ? <details data-testid="codex-child-process"><summary>执行过程（{child.commands!.length} 条命令）</summary>
+        {child.commands!.map(command => <CodexChildCommand key={JSON.stringify([command.nativeTurnId, command.itemId])}
+          sessionId={sessionId} childId={child.childId} command={command} />)}
+      </details> : null}
       {child.snapshots?.map(snapshot => <details key={codexSubagentSnapshotKey(snapshot)} data-testid="codex-collab-observation"
         data-child-id={child.childId} data-native-call-id={snapshot.callId}>
         <summary>原生 {snapshot.tool} 观测 · {codexSubagentStatusLabel(snapshot.status)}</summary>

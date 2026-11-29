@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { currentGoal, goalLabel, currentCodexSubagents, currentClaudeTaskViews } from '@webdcc/protocol';
+import { currentGoal, goalLabel } from '@webdcc/protocol';
 import { useStoreVersion } from '../lib/hooks.js';
 import { store } from '../lib/store.js';
 import { agentText } from '../lib/agents.js';
 import { Icon, Spinner } from './Icon.js';
-import { ClaudeTaskPanel } from './ClaudeTaskPanel.js';
-import { CodexSubagentPanel } from './CodexSubagentPanel.js';
 
 /**
  * 输入框上方的任务条（DSH 的"任务"位置）。三家用同一个位置，内容是各自原生的：
@@ -19,9 +17,7 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
   const plan = [...turns].reverse().find((turn) => turn.plan !== undefined)?.plan;
   const goalData = currentGoal(store.getConversationEvents(sessionId));
   const showGoal = goalData !== undefined && goalData.status !== 'cleared' && goalData.objective !== '';
-  const subagents = currentCodexSubagents(store.getConversationEvents(sessionId));
-  const claudeView = currentClaudeTaskViews(session?.agent === 'claude-code' ? store.getEvents(sessionId) : [], session?.agent === 'claude-code' ? store.getHot(sessionId) : []);
-  if (store.isViewingConversationHistory(sessionId) || plan === undefined && !showGoal && subagents.length === 0 && claudeView.tasks.length === 0 && claudeView.unassignedOutputs.length === 0) return null;
+  if (store.isViewingConversationHistory(sessionId) || plan === undefined && !showGoal) return null;
 
   const agentName = agentText(session?.agent ?? '').name;
   const items = plan ?? [];
@@ -30,8 +26,6 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
 
   return (
     <>
-      <ClaudeTaskPanel sessionId={sessionId} view={claudeView} />
-      <CodexSubagentPanel key={sessionId} sessionId={sessionId} workspaceId={session?.workspaceId} children={subagents} parentState={turns.at(-1)?.state} />
       {showGoal && goalData !== undefined ? (
         <div className="task-bar" data-testid="goal-panel">
           <div className="task-bar-head" style={{ cursor: 'default' }}>

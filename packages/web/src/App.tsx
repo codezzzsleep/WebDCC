@@ -11,6 +11,8 @@ import { RelayBar, SessionHeader } from './components/SessionHeader.js';
 import { Timeline } from './components/Timeline.js';
 import { Trajectory } from './components/Trajectory.js';
 import { Composer } from './components/Composer.js';
+import { AgentSidePanel, hasSubagents } from './components/AgentSidePanel.js';
+import { onDshSubagentOpen } from './lib/dsh-subagent-navigation.js';
 import { TaskPanel } from './components/TaskPanel.js';
 import { Dock, type DockState } from './components/Dock.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
@@ -290,6 +292,23 @@ function SessionPage(): React.ReactElement {
     void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: `diff:${fileId}`, path } });
   };
 
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1280px)').matches);
+  useEffect(() => { const media = window.matchMedia('(min-width: 1280px)'); const changed = (): void => setWide(media.matches); media.addEventListener('change', changed); return () => media.removeEventListener('change', changed); }, []);
+  const [agentPanel, setAgentPanel] = useState<{ sessionId: string; open: boolean }>();
+  let savedPanel: string | null = null;
+  try { savedPanel = sessionStorage.getItem(`wdcc:agent-panel:${mainId}`); } catch { /* Layout remains usable without storage. */ }
+  const agentsOpen = agentPanel?.sessionId === mainId ? agentPanel.open : savedPanel !== null ? savedPanel === 'open' : wide && hasSubagents(mainId);
+  const showAgents = (open: boolean): void => {
+    setAgentPanel({ sessionId: mainId, open });
+    try { sessionStorage.setItem(`wdcc:agent-panel:${mainId}`, open ? 'open' : 'closed'); } catch { /* Keep local state. */ }
+  };
+  useEffect(() => {
+    if (agentsOpen && agentPanel?.sessionId !== mainId && savedPanel === null) showAgents(true);
+  }, [agentsOpen, mainId, agentPanel?.sessionId, savedPanel]);
+  useEffect(() => onDshSubagentOpen(target => {
+    if (target.sessionId === mainId && target.parentSessionId === session?.nativeId) showAgents(true);
+  }), [mainId, session?.nativeId]);
+
   /** 在所选 Agent 中继续：新建接续会话，把回答原文放进它的输入框（不发送），上一棒放在右侧对照 */
   const continueIn = async (agent: string, text?: string): Promise<void> => {
     if (session === undefined) return;
@@ -331,6 +350,8 @@ function SessionPage(): React.ReactElement {
             onTab={setTab}
             dockSessionId={dockSessionId ?? null}
             onOpenDockSession={(id) => openSession(mainId, id)}
+            agentsOpen={agentsOpen && dock === null}
+            onToggleAgents={() => { if (dock !== null) openSession(mainId); showAgents(!agentsOpen || dock !== null); }}
             onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
           />
           <RelayBar sessionId={mainId} onOpen={(id) => openSession(id)} onCompare={(id) => openSession(mainId, id)} />
@@ -357,6 +378,7 @@ function SessionPage(): React.ReactElement {
           )}
         </ErrorBoundary>
       </main>
+      <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null} onClose={() => showAgents(false)} />
       {dock !== null ? (
         <ErrorBoundary label="dock">
           <Dock

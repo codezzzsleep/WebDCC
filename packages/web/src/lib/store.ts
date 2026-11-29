@@ -811,6 +811,17 @@ export class AppStore {
     if (result !== undefined) this.applyQueueSnapshot(sessionId, result);
   }
 
+  inputDeliveryLabel(sessionId: string, commandId?: string): string {
+    if (commandId === undefined) return '服务端已记录';
+    const state = this.outbox.get(commandId)?.status ?? this.durableQueue.get(sessionId)?.find(row => row.commandId === commandId)?.state;
+    if (state === 'uncertain') return '原生接收待核对';
+    if (state === 'failed') return '提交失败';
+    if (state === 'native-accepted' || state === 'completed') return '原生已接收';
+    if (state === 'pending' || state === 'received' || state === 'dispatching') return '正在提交';
+    if (state === 'queued') return '队列中';
+    return '服务端已记录';
+  }
+
   private applyQueueSnapshot(sessionId: string, result: QueueSnapshot): void {
     if (result.revision < (this.queueRevisions.get(sessionId) ?? -1)) return;
     this.queueRevisions.set(sessionId, result.revision);

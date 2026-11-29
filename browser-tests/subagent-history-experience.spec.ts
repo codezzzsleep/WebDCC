@@ -73,6 +73,7 @@ it.each([1365, 390])('many Codex children and long child results preserve the co
     const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`);
+    if (width < 1280) await page.getByTestId('subagents-toggle').click();
     const panel = page.getByTestId('codex-subagents-panel'); await panel.waitFor();
     const master = panel.locator(':scope > details > summary');
     if (await master.count() === 1) await master.click();
@@ -92,14 +93,18 @@ it.each([1365, 390])('many Codex children and long child results preserve the co
     });
     if (evidence) await writeFile(join(evidence, `codex-children-${width}.json`), JSON.stringify(geometry, null, 2));
     expect(geometry.timelineHeight).toBeGreaterThan(200);
-    expect(geometry.panelHeight).toBeLessThan(360);
     expect(geometry.inputTop).toBeGreaterThan(0); expect(geometry.inputBottom).toBeLessThanOrEqual(geometry.viewportHeight);
+    const side = await page.getByTestId('subagent-dock').boundingBox();
+    expect(side!.height).toBe(844);
+    if (width >= 1280) { const main = await page.getByTestId('main-column').boundingBox(); expect(side!.x).toBeGreaterThanOrEqual(main!.x + main!.width); }
     expect(geometry.horizontalOverflow).toBe(false);
     await browserExpect(panel.getByRole('heading', { name: 'Child result', exact: true })).toBeVisible();
     await panel.getByText('FINAL CHILD MARKER', { exact: true }).scrollIntoViewIfNeeded();
     await browserExpect(panel.getByText('FINAL CHILD MARKER', { exact: true })).toBeVisible();
-    await master.click(); await page.locator('textarea').fill('Continue the parent task');
+    await master.click(); await page.getByRole('button', { name: '收起子 Agent' }).click();
+    await page.locator('textarea').fill('Continue the parent task');
     expect(await page.locator('textarea').inputValue()).toBe('Continue the parent task');
+    await page.getByTestId('subagents-toggle').click();
     await master.click(); await browserExpect(panel.getByTestId('codex-child-result').first()).toBeVisible();
     expect(ctx.store.allEvents(sessionId)).toEqual(original); expect(errors).toEqual([]);
   } finally { await browser?.close(); await ctx.close(); }
@@ -149,7 +154,7 @@ it.each(['codex', 'claude-code', 'dsh'])('%s completion feed arriving before its
       await writeFile(join(evidence, `${agent}-completion-delayed.json`), JSON.stringify({ runningLabels: await page.locator('.turn-title.running').count(), heldFinalRecord: held.length, sourceStatus: ctx.store.getSession(sessionId)?.status }, null, 2));
     }
     await browserExpect(page.locator('.turn-title.running')).toHaveCount(0);
-    await browserExpect(page.getByTestId('history-sync-status')).toContainText('执行已结束');
+    await browserExpect(page.getByTestId('history-sync-status')).toContainText('加载');
     await expect.poll(() => readingResult).toBe(true);
     releaseResult();
     // The bounded HTTP page recovers completion even while the final WS record is withheld.

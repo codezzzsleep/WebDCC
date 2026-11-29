@@ -16,7 +16,6 @@ import { Markdown, MarkdownWorkspace } from './Markdown.js';
 import { AgentError } from './AgentError.js';
 import { ElicitationForm } from './ElicitationForm.js';
 import { InputAttachments } from './InputAttachments.js';
-import { DshSubagentPanel } from './DshSubagentPanel.js';
 import { openDshSubagent } from '../lib/dsh-subagent-navigation.js';
 import { DshQuestionWait, useDshQuestionWait } from './DshQuestionWait.js';
 import { ClaudeStructuredOutput } from './ClaudeStructuredOutput.js';
@@ -51,12 +50,13 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const session = store.getSession(sessionId);
   const loading = store.isSessionHistoryLoading(sessionId);
   const incomplete = turns.filter(turn => turn.pending === undefined && ['starting', 'running', 'waiting'].includes(turn.state) && turn.observation !== 'lost');
-  const executionTurnId = [...turns].reverse().find(turn => turn.pending === undefined)?.turnId;
+  const executionTurnId = incomplete.at(-1)?.turnId;
   const ended = session?.status === 'idle' || session?.status === 'error';
   const syncText = loading
-    ? store.connectionState === 'online' ? `${ended ? '执行已结束，' : ''}正在加载对话记录…` : '连接恢复后继续加载对话记录…'
-    : ended && incomplete.some(turn => turn.turnId === executionTurnId) ? '执行已结束，正在同步结果…' : undefined;
+    ? store.connectionState === 'online' ? '正在加载对话记录…' : '连接恢复后继续加载对话记录…'
+    : !history && ended && incomplete.some(turn => turn.turnId === executionTurnId) ? '此轮结束记录尚未同步' : undefined;
   const hotCount = store.getHot(sessionId).length;
+  const newestInput = turns.flatMap(turn => [(turn.inputs?.at(-1)?.seq ?? turn.userSeq), ...(turn.pendingInputs ?? []).map(input => input.clientCommandId)]).at(-1);
   const standalone = new Map<string, StoredEvent>();
   for (const event of store.getConversationEvents(sessionId, history)) {
     if (event.kind === 'notice' && ['slash.command', 'conversation_reset_projection_failed'].includes((event.data as EventData['notice']).nativeType ?? '')) standalone.set(event.itemKey, event);
@@ -90,7 +90,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   });
   const targetEvent = highlightSeq === undefined ? undefined : store.getEvents(sessionId).find(event => event.seq === highlightSeq);
   const targetTurn = targetEvent === undefined ? -1 : turns.findIndex(turn => turn.turnId === targetEvent.turnId || turn.userSeq === targetEvent.seq);
-  const targetHasRow = targetEvent !== undefined && targetTurn >= 0 && (turns[targetTurn]?.userSeq === targetEvent.seq || turns[targetTurn]?.steps.some(event => event.seq === targetEvent.seq));
+  const targetHasRow = targetEvent !== undefined && targetTurn >= 0 && (turns[targetTurn]?.userSeq === targetEvent.seq || turns[targetTurn]?.inputs?.some(input => input.seq === targetEvent.seq) || turns[targetTurn]?.steps.some(event => event.seq === targetEvent.seq));
   const lastJump = useRef('');
   useEffect(() => {
     if (highlightSeq === undefined || targetEvent === undefined) return;
@@ -122,6 +122,8 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   }, [unlocatedSeq, highlightSeq]);
   useSyncExternalStore(subscribeQuestionDrafts, questionDraftVersion);
   const pendingQuestions = latestQuestions(store.getConversationEvents(sessionId, history)).filter(needsQuestionAnswer);
+  const latestVisibleTurnId = executionTurnId ?? turns.findLast(turn => turn.pending === undefined)?.turnId;
+  const latestSteer = store.getConversationEvents(sessionId, history).findLast(event => event.turnId === latestVisibleTurnId && event.kind === 'user.message' && (event.data as EventData['user.message']).intent === 'steer');
   const goToQuestion = (question: StoredEvent): void => {
     const questionId = (question.data as EventData['question']).questionId;
     setStickToBottom(false);
@@ -138,6 +140,15 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     }
   }, [turns.length, hotCount, stickToBottom, virtualizer]);
 
+  useEffect(() => {
+    if (!stickToBottom || newestInput === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      const element = scrollRef.current;
+      if (element !== null) element.scrollTop = element.scrollHeight;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [newestInput, stickToBottom]);
+
   const onScroll = (): void => {
     const element = scrollRef.current;
     if (element === null) return;
@@ -148,7 +159,23 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
 
   return (
     <MarkdownWorkspace.Provider value={store.getSession(sessionId)?.workspaceId}>
-    {syncText === undefined ? null : <div className="history-sync-status" role="status" data-testid="history-sync-status"><Spinner size={14} />{syncText}</div>}
+    {syncText === undefined ? null : <div className="history-sync-status" role="status" data-testid="history-sync-status">
+      {loading ? <Spinner size={14} /> : null}{syncText}
+      {!loading ? <button type="button" className="btn small ghost" onClick={() => void store.ensureSession(sessionId)}>重新加载记录</button> : null}
+    </div>}
+    {latestSteer === undefined || history ? null : <div className="latest-steer" data-testid="latest-steer">
+      <span>最近补充：{(latestSteer.data as EventData['user.message']).text}</span>
+      <button type="button" className="btn small ghost" onClick={() => {
+        setStickToBottom(false);
+        const index = turns.findIndex(turn => turn.turnId === latestSteer.turnId);
+        if (index >= 0) virtualizer.scrollToIndex(index, { align: 'start' });
+        const focus = (): void => {
+          const element = scrollRef.current?.querySelector<HTMLElement>(`[data-event-seq="${latestSteer.seq}"]`);
+          if (element !== undefined && element !== null) { element.scrollIntoView({ block: 'center' }); element.focus({ preventScroll: true }); }
+        };
+        requestAnimationFrame(focus);
+      }}>定位补充位置</button>
+    </div>}
     {pendingQuestions.length && !history ? <div className="question-pending-bar" data-testid="question-pending-bar">
       <span>{pendingQuestions.length} 个问题待回答</span>
       <button type="button" className="btn" onClick={() => goToQuestion(pendingQuestions[0]!)}>去回答</button>
@@ -167,7 +194,6 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         <div className="timeline-inner" key={item.projectionId}><RecoveredCompletionCard item={item} /></div>) : null}
       {!history ? store.getHot(sessionId).filter(item => item.turnId === null && item.observation?.state === 'lost').map(item =>
         <div className="timeline-inner" key={item.itemKey}><RecoveredHotItem item={item as LiveItem} /></div>) : null}
-      {store.getSession(sessionId)?.agent === 'dsh' && !history ? <DshSubagentPanel key={`${sessionId}:${store.getSession(sessionId)?.nativeId ?? ''}`} sessionId={sessionId} nativeId={store.getSession(sessionId)?.nativeId} /> : null}
       {conversation !== undefined ? <div className="timeline-inner" role="status" data-testid="conversation-boundary">
         <span>{history ? `此前对话${conversation.previousTitle ? ` · ${conversation.previousTitle}` : ''}（只读）` : '当前对话'}</span>
         <button type="button" className="btn ghost" onClick={() => store.viewConversationHistory(sessionId, !history)}>
@@ -255,13 +281,20 @@ function TurnView({
   const answerKeys = new Set(turn.answer.map((answer) => answer.itemKey));
   for (const output of turn.structuredOutputs ?? []) answerKeys.add(output.itemKey);
   const changes = turn.changes.map((change) => ({ ...change, ...(change.diffFileId === undefined ? {} : { fileId: change.diffFileId }) }));
-  // 运行中、或用户展开时显示全部步骤；完成后默认只显示摘要和最终回答（DSH 的做法）
-  const showAll = running && executionConfirmed || expanded;
+  // Keep native unfinished steps readable once history is loaded. A stale
+  // partial cache must not expand every process row while catching up.
+  const showAll = running && !loading || expanded;
   const claude = store.getSession(sessionId)?.agent === 'claude-code';
   const displayedSteps = showAll ? visibleSteps : visibleSteps.filter(event => INTERACTIVE_KINDS.has(event.kind) || event.kind === 'error' || answerKeys.has(event.itemKey)
     || failedFileOperation(event) || codexReviewItem(event)?.phase === 'finished');
   const displayedLive = turn.live.filter(item => item.kind !== 'assistant.message' || !reviewCopy(item.data as EventData['assistant.message']));
   const waitingOnUser = turn.activity?.kind === 'waiting';
+  const primaryIsSteer = store.getEvents(sessionId).find(event => event.seq === turn.userSeq)?.data as EventData['user.message'] | undefined;
+  const additionalInputs = primaryIsSteer?.intent === 'steer'
+    ? [{ ...turn.user, seq: turn.userSeq!, intent: 'steer' as const }, ...(turn.inputs?.slice(1) ?? [])]
+    : turn.inputs?.slice(1) ?? [];
+  const visibleUser = primaryIsSteer?.intent === 'steer' ? undefined : user;
+  const mergedRows = [...displayedSteps.map(event => ({ seq: event.seq, event })), ...additionalInputs.map(input => ({ seq: input.seq, input }))].sort((a, b) => a.seq - b.seq);
   const finalText = turn.answer.map((answer) => answer.text).join('\n');
 
   const headLabel =
@@ -270,8 +303,8 @@ function TurnView({
       : `${turn.state === 'interrupted' ? '已中断' : turn.state === 'failed' ? '出错' : '已完成'}${turn.durationMs === undefined ? '' : `，用时 ${duration(turn.durationMs)}`}`;
 
   return (
-    <section className={`turn ${running && executionConfirmed && !observationLost ? 'turn-running' : ''}${highlightSeq === turn.userSeq ? ' highlight' : ''}`} tabIndex={-1} data-event-seq={turn.userSeq} id={turn.userSeq === undefined ? undefined : `e-${turn.userSeq}`}>
-      {turn.pending !== undefined || user.text !== '' || (user.images?.length ?? 0) > 0 || user.contentParts?.parts.some(part => part.type !== 'text') ? (
+    <section className={`turn ${running && !observationLost ? 'turn-running' : ''}${highlightSeq === turn.userSeq ? ' highlight' : ''}`} tabIndex={-1} data-event-seq={primaryIsSteer?.intent === 'steer' ? undefined : turn.userSeq} id={turn.userSeq === undefined || primaryIsSteer?.intent === 'steer' ? undefined : `e-${turn.userSeq}`}>
+      {visibleUser !== undefined && (turn.pending !== undefined || user.text !== '' || (user.images?.length ?? 0) > 0 || user.contentParts?.parts.some(part => part.type !== 'text')) ? (
         <div className="user-message" data-testid="user-message">
           <div className="user-bubble">
             <Markdown text={displayCodexAsyncReply(user.text)} />
@@ -297,11 +330,6 @@ function TurnView({
         </div>
       ) : null}
 
-      {[...(turn.inputs?.slice(1) ?? []), ...(turn.pendingInputs ?? [])].map((input, index) => <div className="user-message" data-testid="additional-user-input" key={`additional-${index}`}>
-        <div className="user-bubble"><Markdown text={displayCodexAsyncReply(input.text)} /><InputAttachments contentParts={input.contentParts} images={input.images} /></div>
-        <div className="user-meta"><span>本轮补充消息</span>{'status' in input ? <span className="outbox-status">{outboxLabel(input.status)}</span> : null}<span>{new Date(input.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span></div>
-        {'error' in input && input.error !== undefined ? <p role="alert">{input.error}</p> : null}
-      </div>)}
 
       {turn.pending !== undefined ? null : (
         <div className="turn-header">
@@ -340,22 +368,16 @@ function TurnView({
           </button>
         ) : null}
 
-        {claude ? <ClaudeBlockRows events={displayedSteps} live={displayedLive} sessionId={sessionId} highlightSeq={highlightSeq} onOpenDiff={onOpenDiff} /> : <>{showAll
-          ? visibleSteps.map((event) => (
-              <ErrorBoundary key={`${event.itemKey}-${event.seq}`} label="timeline-item">
-                <StepRow event={event} highlight={highlightSeq === event.seq} onOpenDiff={onOpenDiff} />
-              </ErrorBoundary>
-            ))
-          : visibleSteps
-              .filter((event) => INTERACTIVE_KINDS.has(event.kind) || event.kind === 'error' || answerKeys.has(event.itemKey)
-                || failedFileOperation(event) || codexReviewItem(event)?.phase === 'finished')
-              .map((event) => (
-                <ErrorBoundary key={`always-${event.itemKey}-${event.seq}`} label="timeline-item">
-                  <StepRow event={event} highlight={highlightSeq === event.seq} onOpenDiff={onOpenDiff} />
-                </ErrorBoundary>
-              ))}
+        {claude ? <>
+          {additionalInputs.map(input => <AdditionalInput key={input.seq} sessionId={sessionId} input={input} highlight={highlightSeq === input.seq} />)}
+          <ClaudeBlockRows events={displayedSteps} live={displayedLive} sessionId={sessionId} highlightSeq={highlightSeq} onOpenDiff={onOpenDiff} />
+        </> : <>{mergedRows.map(row => 'input' in row
+          ? <AdditionalInput key={`input-${row.seq}`} sessionId={sessionId} input={row.input!} highlight={highlightSeq === row.seq} />
+          : <ErrorBoundary key={`${row.event!.itemKey}-${row.seq}`} label="timeline-item"><StepRow event={row.event!} highlight={highlightSeq === row.seq} onOpenDiff={onOpenDiff} /></ErrorBoundary>)}
+          {displayedLive.map(item => <HotRow key={item.itemKey} sessionId={sessionId} item={item} />)}
+        </>}
+        {turn.pendingInputs?.map(input => <AdditionalInput key={input.clientCommandId} sessionId={sessionId} input={input} />)}
 
-        {displayedLive.map((item) => <HotRow key={item.itemKey} sessionId={sessionId} item={item} />)}</>}
         {turn.recovered?.map(item => <RecoveredCompletionCard key={item.projectionId} item={item} />)}
 
         {turn.structuredOutputs?.map(output => <ClaudeStructuredOutput key={output.itemKey} output={output} />)}
@@ -414,6 +436,22 @@ function summaryLabel(turn: ProtocolTurnView): string {
   if (edits > 0) parts.push(`编辑了 ${edits} 个文件`);
   if (tools > 0) parts.push(`调用了 ${tools} 次工具`);
   return parts.length === 0 ? '查看过程' : parts.join('，');
+}
+
+function AdditionalInput({ sessionId, input, highlight }: {
+  sessionId: string; input: { text: string; images?: string[]; contentParts?: ProtocolTurnView['user']['contentParts']; at: string; seq?: number; commandId?: string; clientCommandId?: string; status?: 'pending' | 'queued' | 'sent' | 'failed' | 'uncertain'; error?: string }; highlight?: boolean;
+}): React.ReactElement {
+  return <div className={`user-message additional-input${highlight ? ' highlight' : ''}`} data-testid="additional-user-input"
+    id={input.seq === undefined ? undefined : `e-${input.seq}`} data-event-seq={input.seq} tabIndex={-1}>
+    <div className="user-meta"><span>介入当前轮 · 本轮补充消息</span><span>{input.status === undefined ? store.inputDeliveryLabel(sessionId, input.commandId ?? input.clientCommandId) : outboxLabel(input.status)}</span>
+      <span>{new Date(input.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span></div>
+    <div className="user-bubble"><Markdown text={displayCodexAsyncReply(input.text)} /><InputAttachments contentParts={input.contentParts} images={input.images} /></div>
+    {input.seq === undefined ? null : <a className="link-button input-continuation" href={`#e-${input.seq}`} onClick={event => {
+      event.preventDefault(); const element = document.getElementById(`e-${input.seq}`); element?.scrollIntoView({ block: 'start' }); element?.focus({ preventScroll: true });
+      history.replaceState(null, '', `${location.pathname}${location.search}#e-${input.seq}`);
+    }}>从这条补充继续查看</a>}
+    {input.error === undefined ? null : <p role="alert">{input.error}</p>}
+  </div>;
 }
 
 function outboxLabel(status: 'pending' | 'queued' | 'sent' | 'failed' | 'uncertain'): string {

@@ -50,6 +50,8 @@ async function showCommand(page: Page, childId: string, nativeTurnId = turnId) {
   if (await disclosure.getAttribute('open') === null) await disclosure.locator(':scope > summary').click();
   const child = panel.getByTestId('codex-child').and(page.locator('[data-child-id="' + childId + '"]'));
   if (await child.getAttribute('open') === null) await child.locator(':scope > summary').click();
+  const process = child.getByTestId('codex-child-process');
+  if (await process.getAttribute('open') === null) await process.locator(':scope > summary').click();
   const target = page.getByTestId('codex-child-command').filter({ has: page.locator('summary') });
   const command = target.locator('xpath=self::*[@data-child-id="' + childId + '" and @data-native-turn-id="' + nativeTurnId + '"]');
   await command.waitFor({ state: 'attached' });

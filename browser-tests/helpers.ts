@@ -35,3 +35,9 @@ export async function createSourceTestApp(options: { dbPath?: string; adapterOpt
     return ctx;
   } catch (error) { await rm(webDist, { recursive: true, force: true }); throw error; }
 }
+
+/** Follow the user-visible entry when child work lives in the right column. */
+export async function revealSubagents(page: Page): Promise<void> {
+  const side = page.getByTestId('subagent-dock');
+  if (!await side.isVisible()) await page.getByTestId('subagents-toggle').click();
+}

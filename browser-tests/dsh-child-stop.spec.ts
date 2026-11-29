@@ -1,6 +1,6 @@
 import { chromium, type Browser } from '@playwright/test';
 import { expect, it } from 'vitest';
-import { createSourceTestApp } from './helpers.js';
+import { revealSubagents, createSourceTestApp } from './helpers.js';
 import { childRecord, createDshSubagentFixture } from '../packages/adapters/dsh/test/subagent-fixture.js';
 
 for (const width of [1280, 390]) it(`DSH child Stop at ${width}px restores a lost browser receipt without resending or claiming a stopped child`, async () => {
@@ -18,7 +18,7 @@ for (const width of [1280, 390]) it(`DSH child Stop at ${width}px restores a los
     const page = await browser.newPage({ viewport: { width, height: 960 } });
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
-    const panel = page.getByTestId('dsh-subagents-panel'); await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel'); await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
     const row = panel.locator('[data-child-id="reviewer"]'); await row.getByRole('button').click();
     const controls = page.getByTestId('dsh-child-stop');
     const stop = controls.getByRole('button', { name: '停止子 Agent · reviewer', exact: true });
