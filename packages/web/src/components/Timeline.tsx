@@ -48,6 +48,14 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const turns = useTurns(sessionId);
   const conversation = store.getSession(sessionId)?.conversation;
   const history = store.isViewingConversationHistory(sessionId);
+  const session = store.getSession(sessionId);
+  const loading = store.isSessionHistoryLoading(sessionId);
+  const incomplete = turns.filter(turn => turn.pending === undefined && ['starting', 'running', 'waiting'].includes(turn.state) && turn.observation !== 'lost');
+  const executionTurnId = [...turns].reverse().find(turn => turn.pending === undefined)?.turnId;
+  const ended = session?.status === 'idle' || session?.status === 'error';
+  const syncText = loading
+    ? store.connectionState === 'online' ? `${ended ? '执行已结束，' : ''}正在加载对话记录…` : '连接恢复后继续加载对话记录…'
+    : ended && incomplete.some(turn => turn.turnId === executionTurnId) ? '执行已结束，正在同步结果…' : undefined;
   const hotCount = store.getHot(sessionId).length;
   const standalone = new Map<string, StoredEvent>();
   for (const event of store.getConversationEvents(sessionId, history)) {
@@ -140,6 +148,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
 
   return (
     <MarkdownWorkspace.Provider value={store.getSession(sessionId)?.workspaceId}>
+    {syncText === undefined ? null : <div className="history-sync-status" role="status" data-testid="history-sync-status"><Spinner size={14} />{syncText}</div>}
     {pendingQuestions.length && !history ? <div className="question-pending-bar" data-testid="question-pending-bar">
       <span>{pendingQuestions.length} 个问题待回答</span>
       <button type="button" className="btn" onClick={() => goToQuestion(pendingQuestions[0]!)}>去回答</button>
@@ -186,6 +195,8 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
                 turn={turn}
                 expanded={isExpanded}
                 isLast={isLast}
+                executionConfirmed={!history && !loading && !ended && turn.turnId === executionTurnId}
+                loading={loading}
                 compact={compact}
                 onToggle={() => setExpanded((prev) => ({ ...prev, [turn.turnId]: !isExpanded }))}
                 highlightSeq={highlightSeq}
@@ -208,6 +219,8 @@ function TurnView({
   turn,
   expanded,
   isLast,
+  executionConfirmed,
+  loading,
   compact,
   onToggle,
   highlightSeq,
@@ -218,6 +231,8 @@ function TurnView({
   turn: ProtocolTurnView;
   expanded: boolean;
   isLast: boolean;
+  executionConfirmed: boolean;
+  loading: boolean;
   compact: boolean;
   onToggle: () => void;
   highlightSeq?: number;
@@ -241,7 +256,7 @@ function TurnView({
   for (const output of turn.structuredOutputs ?? []) answerKeys.add(output.itemKey);
   const changes = turn.changes.map((change) => ({ ...change, ...(change.diffFileId === undefined ? {} : { fileId: change.diffFileId }) }));
   // 运行中、或用户展开时显示全部步骤；完成后默认只显示摘要和最终回答（DSH 的做法）
-  const showAll = running || expanded;
+  const showAll = running && executionConfirmed || expanded;
   const claude = store.getSession(sessionId)?.agent === 'claude-code';
   const displayedSteps = showAll ? visibleSteps : visibleSteps.filter(event => INTERACTIVE_KINDS.has(event.kind) || event.kind === 'error' || answerKeys.has(event.itemKey)
     || failedFileOperation(event) || codexReviewItem(event)?.phase === 'finished');
@@ -255,7 +270,7 @@ function TurnView({
       : `${turn.state === 'interrupted' ? '已中断' : turn.state === 'failed' ? '出错' : '已完成'}${turn.durationMs === undefined ? '' : `，用时 ${duration(turn.durationMs)}`}`;
 
   return (
-    <section className={`turn ${running && !observationLost ? 'turn-running' : ''}${highlightSeq === turn.userSeq ? ' highlight' : ''}`} tabIndex={-1} data-event-seq={turn.userSeq} id={turn.userSeq === undefined ? undefined : `e-${turn.userSeq}`}>
+    <section className={`turn ${running && executionConfirmed && !observationLost ? 'turn-running' : ''}${highlightSeq === turn.userSeq ? ' highlight' : ''}`} tabIndex={-1} data-event-seq={turn.userSeq} id={turn.userSeq === undefined ? undefined : `e-${turn.userSeq}`}>
       {turn.pending !== undefined || user.text !== '' || (user.images?.length ?? 0) > 0 || user.contentParts?.parts.some(part => part.type !== 'text') ? (
         <div className="user-message" data-testid="user-message">
           <div className="user-bubble">
@@ -290,7 +305,12 @@ function TurnView({
 
       {turn.pending !== undefined ? null : (
         <div className="turn-header">
-          {observationLost ? <span className="turn-title" data-testid="turn-observation-lost">观测已丢失，原生结果待核对</span> : running ? (
+          {observationLost ? <span className="turn-title" data-testid="turn-observation-lost">观测已丢失，原生结果待核对</span> : running && !executionConfirmed ? (
+            <button type="button" className="turn-title" onClick={onToggle} aria-expanded={expanded}>
+              {loading ? '正在加载此轮记录…' : '此轮结束记录尚未同步'}
+              <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={14} strokeWidth={2} />
+            </button>
+          ) : running ? (
             waitingOnUser ? (
               <span className="turn-title waiting" data-testid="turn-waiting">
                 <Icon name="shield" size={14} />

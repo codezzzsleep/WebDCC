@@ -351,6 +351,16 @@ export class AppStore {
         };
         this.sessions.set(message.sessionId, next);
         this.feedCheckpoint.record(next as CachedSession, message.feedSeq);
+        if (this.interests.has(message.sessionId) && (existing?.status === 'running' || existing?.status === 'waiting') &&
+          (next.status === 'idle' || next.status === 'error')) {
+          // The small completion feed can arrive while the history stream is
+          // still catching up. Read the bounded latest page rather than wait
+          // for every older process record before showing the real result.
+          void Promise.resolve(this.sessionHydrations.get(message.sessionId)).catch(() => undefined).then(() => {
+            const current = this.sessions.get(message.sessionId);
+            if (this.interests.has(message.sessionId) && (current?.status === 'idle' || current?.status === 'error')) return this.ensureSession(message.sessionId);
+          }).catch(() => undefined);
+        }
         if (patch['created'] === true && this.subscribed.has(message.sessionId)) this.connection.subscribe(message.sessionId, this.coverage.cursor(message.sessionId));
         if (existing !== undefined && !this.subscribed.has(message.sessionId) &&
           (next.status === 'waiting' && existing.status !== 'waiting' || next.status === 'idle' && (existing.status === 'running' || existing.status === 'waiting'))) this.bumpUnread(message.sessionId, next.title ?? '会话');
@@ -590,6 +600,15 @@ export class AppStore {
 
   isSessionSynced(sessionId: string): boolean {
     return this.getSessionSync(sessionId).phase === 'ready';
+  }
+
+  /** Presentation waits for the observed history boundary, not the delayed
+   * IndexedDB commit of each new live event. Interaction safety still uses
+   * the stricter durable isSessionSynced check above. */
+  isSessionHistoryLoading(sessionId: string): boolean {
+    return this.connectionState !== 'online' || !this.subscribed.has(sessionId) || this.sessionHydrations.has(sessionId) ||
+      this.sessionRollbacks.has(sessionId) || this.sessionSnapshotEnds.get(sessionId) === undefined ||
+      (this.sessionStreamEnds.get(sessionId) ?? 0) < (this.sessionServerEnds.get(sessionId) ?? 0);
   }
 
   isInteractionSynced(sessionId: string, op: 'answer' | 'approve', id: string): boolean {

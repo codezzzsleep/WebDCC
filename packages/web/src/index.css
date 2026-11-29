@@ -1183,6 +1183,17 @@ button.step-line:hover {
   border-radius: var(--radius-md);
   background: var(--bg);
 }
+.codex-tasks { min-width: 0; flex-shrink: 0; }
+.codex-tasks > details > summary { cursor: pointer; list-style: none; }
+.codex-tasks > details > summary::-webkit-details-marker { display: none; }
+.codex-tasks .task-bar-head > svg:last-child { margin-left: auto; flex-shrink: 0; }
+.subagent-task-body { max-height: min(280px, 30dvh); overflow: auto; overscroll-behavior: contain; padding: 0 12px 8px; }
+.codex-child { margin: 8px 0; min-width: 0; overflow-wrap: anywhere; }
+.codex-child > summary { cursor: pointer; padding: 4px 0; }
+.codex-child-body { padding: 0 4px 8px 12px; }
+.codex-child .output { white-space: pre-wrap; overflow-wrap: anywhere; }
+.subagent-source { font-size: 12px; color: var(--text-secondary); margin: 8px 0; }
+.history-sync-status { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 8px 20px; font-size: 13px; color: var(--text-secondary); }
 .task-bar-head {
   width: 100%;
   border: 0;

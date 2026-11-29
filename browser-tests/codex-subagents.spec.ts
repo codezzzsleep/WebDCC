@@ -44,8 +44,9 @@ it('failed parent and completed native children remain separate with their resul
     await page.reload();
     await expect.poll(() => throughSeq()).toBe(ctx.store.lastSeq(session.id));
     await expect.poll(() => panel.textContent()).toContain('父轮次失败，子任务已完成，待恢复汇总');
-    await panel.locator('summary').click();
-    await expect.poll(() => panel.getByText('retained child result', { exact: true }).isVisible()).toBe(true);
+    await panel.getByTestId('codex-subagents-disclosure').locator(':scope > summary').click();
+    await panel.getByTestId('codex-child').locator(':scope > summary').click();
+    await expect.poll(() => panel.getByText('retained child result', { exact: true }).first().isVisible()).toBe(true);
     expect(ctx.store.allEvents(session.id).filter(event => event.kind === 'turn.started')).toHaveLength(1);
     expect(ctx.store.allEvents(session.id).filter(event => event.kind === 'assistant.message')).toHaveLength(0);
     expect((ctx.store.allEvents(session.id).find(event => event.kind === 'turn.completed')?.data as EventData['turn.completed']).status).toBe('failed');
