@@ -37,6 +37,7 @@ import { NativeReconciliationStore } from './native-reconciliation.js';
 import { NativeActionStore } from './native-actions.js';
 import { InputAdmissionStore } from './input-admission.js';
 import { readSessionUsage } from './session-usage.js';
+import { readSessionResources } from './session-resources.js';
 
 interface SessionRow {
   id: string;
@@ -739,6 +740,16 @@ export class Store {
     return (this.db.prepare('SELECT * FROM events WHERE session_id = ? ORDER BY seq ASC').all(sessionId) as EventRow[]).map(
       toEvent,
     );
+  }
+
+  sessionResources(sessionId: string) {
+    return this.db.transaction(() => {
+      const session = this.getSession(sessionId);
+      if (session === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+      const workspace = this.getWorkspace(session.workspaceId);
+      if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+      return readSessionResources(this.db, session, workspace.path);
+    })();
   }
 
   latestInteractionEvent(sessionId: string, kind: InteractionKind, interactionId: string): InteractionEventResponse {

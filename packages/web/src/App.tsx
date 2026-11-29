@@ -378,7 +378,11 @@ function SessionPage(): React.ReactElement {
             )}
           </ErrorBoundary>
         </main>
-        <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null} onClose={() => showAgents(false)} />
+        <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null} onClose={() => showAgents(false)} onJump={seq => {
+          setTab('chat'); showAgents(false);
+          setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
+          window.location.hash = `e-${seq}`;
+        }} />
         {dock !== null ? (
           <ErrorBoundary label="dock">
             <Dock

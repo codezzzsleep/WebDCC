@@ -1,0 +1,108 @@
+import { basename, relative, resolve } from 'node:path';
+import type { SessionDto, SessionResource, SessionResources } from '@webdcc/protocol';
+import type { Db } from './db.js';
+
+interface ResourceRow {
+  seq: number;
+  kind: string;
+  path: string | null;
+  cwd: string | null;
+  status: string | null;
+  declined: number;
+  changes: string | null;
+  actions: string | null;
+  parts: string | null;
+  images: string | null;
+  text: string | null;
+}
+const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const array = (value: string | null): unknown[] => { if (value === null) return []; const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; };
+const memoryPath = (path: string): boolean => /(?:^|\/)MEMORY\.md$/i.test(path) || /(?:^|\/)(?:memory|memories)\/.+\.md$/i.test(path);
+const skillPath = (path: string): boolean => /(?:^|\/)SKILL\.md$/i.test(path);
+
+/** An index of recorded references, never a filesystem scan or a native action.
+ * Select metadata only: large command output, patches and reasoning stay on disk.
+ */
+export function readSessionResources(db: Db, session: SessionDto, workspacePath: string): SessionResources {
+  const resetSeq = session.conversation?.resetSeq ?? 0;
+  const groups = { inputs: new Map<string, SessionResource>(), outputs: new Map<string, SessionResource>(), memory: new Map<string, SessionResource>(), skills: new Map<string, SessionResource>() };
+  const add = (group: keyof typeof groups, entry: SessionResource): void => {
+    const previous = groups[group].get(entry.id);
+    if (entry.source === 'reply-link' && previous !== undefined && previous.source !== 'reply-link') return;
+    groups[group].set(entry.id, entry);
+  };
+  const file = (group: keyof typeof groups, path: unknown, row: ResourceRow, source: SessionResource['source'], deleted = false): void => {
+    if (typeof path !== 'string' || path === '' || path.length > 8192 || [...path].some(char => char.charCodeAt(0) < 32)) return;
+    const absolute = resolve(row.cwd ?? workspacePath, path);
+    const local = relative(workspacePath, absolute);
+    const shown = local !== '' && !local.startsWith('../') && local !== '..' ? local : absolute;
+    const status: SessionResource['status'] = row.declined ? 'failed' : row.status === 'failed' ? 'failed' : row.status === 'running' ? 'running'
+      : deleted ? 'deleted' : row.status === 'completed' ? 'completed' : 'unknown';
+    const entry: SessionResource = { id: absolute, name: basename(absolute), path: shown, seq: row.seq, source, status };
+    add(group, entry);
+    if (memoryPath(absolute)) add('memory', entry);
+    if (skillPath(absolute)) add('skills', { ...entry, name: basename(resolve(absolute, '..')) });
+  };
+  const attachment = (id: unknown, seq: number): void => {
+    if (typeof id !== 'string') return;
+    const found = db.prepare('SELECT id, name, mime, size FROM files WHERE id = ?').get(id) as { id: string; name: string; mime: string; size: number } | undefined;
+    add('inputs', { id: `file:${id}`, fileId: id, name: found?.name ?? id, seq, source: 'attachment', status: found === undefined ? 'unknown' : 'completed', ...(found === undefined ? {} : { mime: found.mime, size: found.size }) });
+  };
+  // Keep each item's final observation. A start and completion of the same
+  // operation are not two files; a later failed read remains a failed read.
+  const rows = db.prepare(`SELECT e.seq, e.kind,
+      json_extract(e.data, '$.path') AS path, json_extract(e.data, '$.cwd') AS cwd,
+      json_extract(e.data, '$.status') AS status,
+      (COALESCE(json_extract(e.native, '$.status') = 'declined', 0)
+        OR COALESCE(json_extract(e.native, '$.type') = 'tool/result' AND json_extract(e.native, '$.data.message.isError') = 1, 0)
+        OR EXISTS (SELECT 1 FROM json_each(e.native, '$.message.content') block
+          WHERE json_extract(block.value, '$.type') = 'tool_result' AND json_extract(block.value, '$.is_error') = 1
+            AND e.item_key = 'tool-' || json_extract(block.value, '$.tool_use_id'))) AS declined,
+      (SELECT json_group_array(json_object('path', json_extract(value, '$.path'), 'kind', json_extract(value, '$.kind')))
+        FROM json_each(e.data, '$.changes')) AS changes,
+      CASE WHEN e.kind = 'command' THEN json_extract(e.native, '$.commandActions') END AS actions,
+      CASE WHEN e.kind = 'user.message' THEN json_extract(e.data, '$.contentParts.parts') END AS parts,
+      CASE WHEN e.kind = 'user.message' THEN json_extract(e.data, '$.images') END AS images,
+      CASE WHEN e.kind = 'assistant.message' THEN json_extract(e.data, '$.text') END AS text
+    FROM events e WHERE e.session_id = ? AND e.seq > ? AND e.seq <= ?
+      AND e.kind IN ('user.message', 'assistant.message', 'file.read', 'file.change', 'command')
+      AND e.seq IN (SELECT MAX(seq) FROM events WHERE session_id = ? AND seq > ? AND seq <= ?
+        AND kind IN ('user.message', 'assistant.message', 'file.read', 'file.change', 'command')
+        GROUP BY turn_id, item_key, kind)
+    ORDER BY e.seq`).iterate(session.id, resetSeq, session.lastSeq, session.id, resetSeq, session.lastSeq) as Iterable<ResourceRow>;
+  for (const row of rows) {
+    if (row.kind === 'file.read') file('inputs', row.path, row, 'read');
+    if (row.kind === 'command') for (const value of array(row.actions)) {
+      const action = object(value);
+      if (action['type'] === 'read') file('inputs', action['path'], row, 'read');
+    }
+    if (row.kind === 'file.change') for (const value of array(row.changes)) {
+      const change = object(value); file('outputs', change['path'], row, 'change', change['kind'] === 'delete');
+    }
+    if (row.kind === 'user.message') {
+      for (const value of array(row.parts)) {
+        const part = object(value);
+        if (['file', 'image', 'audio'].includes(String(part['type']))) attachment(part['fileId'], row.seq);
+        if (part['type'] === 'skill' && typeof part['skillId'] === 'string' && typeof part['name'] === 'string') {
+          add('skills', { id: `skill:${part['skillId']}`, name: part['name'], seq: row.seq, source: 'skill-selection', status: 'unknown' });
+        }
+      }
+      for (const id of array(row.images)) attachment(id, row.seq);
+    }
+    if (row.kind === 'assistant.message' && row.text !== null) {
+      for (const match of row.text.matchAll(/\[[^\]\n]*\]\((?:<([^>\n]+)>|([^\s)]+))\)/gu)) {
+        let path = match[1] ?? match[2]!;
+        if (path.startsWith('sandbox:/')) path = path.slice('sandbox:'.length);
+        if (/^[a-z][a-z\d+.-]*:/iu.test(path) || path.startsWith('#') || /^\/(?:api|files|s)(?:\/|$)/u.test(path)) continue;
+        path = path.replace(/:\d+(?::\d+)?$/u, '');
+        file('outputs', path, { ...row, status: null }, 'reply-link');
+      }
+    }
+  }
+  const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 } };
+  for (const group of Object.keys(groups) as (keyof typeof groups)[]) {
+    result.totals[group] = groups[group].size;
+    result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq).slice(0, 200);
+  }
+  return result;
+}

@@ -388,6 +388,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return { events, hasMore: first !== undefined && first.seq > 1 };
   });
 
+  app.get('/api/sessions/:id/resources', (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return store.sessionResources((request.params as { id: string }).id);
+  });
+
   app.get('/api/sessions/:id/turn-inputs', async (request, reply) => {
     const { id } = request.params as { id: string };
     const { turnId } = request.query as { turnId?: string };

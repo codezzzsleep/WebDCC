@@ -98,6 +98,29 @@ export interface SessionUsageResponse {
   partial: boolean;
 }
 
+/** Recorded session references; existence and use are separate claims. */
+export interface SessionResource {
+  id: string;
+  name: string;
+  path?: string;
+  fileId?: string;
+  mime?: string;
+  size?: number;
+  seq: number;
+  source: 'attachment' | 'read' | 'change' | 'reply-link' | 'skill-selection';
+  status: 'running' | 'completed' | 'failed' | 'deleted' | 'unknown';
+}
+export interface SessionResources {
+  sessionId: string;
+  throughSeq: number;
+  resetSeq: number;
+  inputs: SessionResource[];
+  outputs: SessionResource[];
+  memory: SessionResource[];
+  skills: SessionResource[];
+  totals: Record<'inputs' | 'outputs' | 'memory' | 'skills', number>;
+}
+
 export interface EventsPageResponse {
   events: StoredEvent[];
   hasMore: boolean;

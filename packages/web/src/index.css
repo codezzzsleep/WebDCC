@@ -2320,6 +2320,19 @@ pre.code-block {
 .agent-side-panel { display: flex; flex-direction: column; flex: 0 0 360px; min-width: 0; max-width: min(420px, 32vw); align-self: flex-start; height: auto; max-height: calc(100dvh - 114px); margin: 12px 16px 12px 0; border: 1px solid var(--border-l2); border-radius: 16px; overflow: hidden; background: var(--bg-sidebar); }
 .agent-side-panel[hidden] { display: none; }
 .agent-side-content { min-height: 0; flex: 0 1 auto; overflow: auto; padding: 0 20px 16px; overflow-wrap: anywhere; }
+.session-resources-toolbar { padding: 4px 0 12px; font-size: 12px; }
+.session-resource-section { padding: 16px 0; border-top: 1px solid var(--border-l2); }
+.session-resource-section h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+.session-resource-section h3 .muted { font-size: 12px; font-weight: 400; }
+.session-resource-section > p, .session-skill-catalog p { margin: 8px 0; font-size: 12px; line-height: 1.6; }
+.session-resource-list { list-style: none; padding: 0; margin: 0; }
+.session-resource { padding: 10px 0; min-width: 0; font-size: 13px; }
+.session-resource-heading { display: flex; align-items: flex-start; gap: 10px; }
+.session-resource-heading svg { flex-shrink: 0; margin-top: 2px; color: var(--text-secondary); }
+.session-resource-name { min-width: 0; overflow-wrap: anywhere; color: var(--text-primary); }
+.session-resource-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 0 26px; font-size: 11px; }
+.session-resource-path { display: block; margin: 4px 0 0 26px; color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.session-skill-catalog { margin-top: 12px; }
 .agent-side-content .task-bar { margin: 0 0 12px; }
 .agent-side-content .subagent-task-body, .agent-side-content .claude-task-body { max-height: none; overflow: visible; }
 .agent-side-content .dsh-subagents { margin: 0; }

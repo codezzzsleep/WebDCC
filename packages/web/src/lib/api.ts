@@ -16,6 +16,7 @@ import type {
   SessionReferenceIdentity,
   SessionReferenceResponse,
   SessionUsageResponse,
+  SessionResources,
   InteractionKind,
   InteractionEventResponse,
   WorkspaceDto,
@@ -79,6 +80,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  sessionResources: (sessionId: string) => request<SessionResources>(`/api/sessions/${encodeURIComponent(sessionId)}/resources`),
   sessionReferenceIdentity: (id: string) => request<SessionReferenceIdentity>(`/api/sessions/${encodeURIComponent(id)}/reference`),
   prepareSessionReference: (id: string) => request<SessionReferenceResponse>(`/api/sessions/${encodeURIComponent(id)}/reference`, { method: 'POST', body: '{}' }),
   sessionUsage: (id: string, signal: AbortSignal) => request<SessionUsageResponse>(`/api/sessions/${encodeURIComponent(id)}/usage`, { signal }),
