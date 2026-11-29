@@ -48,7 +48,7 @@ it('Codex new-session menu reads all commands, applies Web choices without creat
     await page.getByTestId('access-mode-read-only').click(); expect(creates).toBe(0);
     await input.fill('/plan');
     await page.getByTestId('slash-menu').getByRole('button', { name: /^\/plan\b/ }).click();
-    await expect.poll(() => page.getByTestId('codex-input-mode').inputValue()).toBe('plan'); expect(creates).toBe(0);
+    await expect.poll(() => page.getByTestId('codex-input-mode').getAttribute('data-mode')).toBe('plan'); expect(creates).toBe(0);
     await input.fill('/does-not-exist'); await input.press('Enter');
     await page.getByText('当前原生目录没有此指令，请核对名称或重新读取目录').waitFor();
     expect(await input.inputValue()).toBe('/does-not-exist'); expect(creates).toBe(0); expect(sends).toBe(0);

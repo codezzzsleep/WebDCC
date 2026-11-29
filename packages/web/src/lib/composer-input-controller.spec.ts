@@ -97,7 +97,7 @@ it('editing native text elements cannot submit stale byte spans and can explicit
 it('a native input mode survives attachments, durable submission and draft clearing; an unverified mode or steer cannot be submitted', async () => {
   const { drafts, composer, capability } = controls(); await drafts.open('A');
   drafts.update('  原文  ', { version: 1, parts: [], collaborationMode: 'plan' });
-  expect(composer.reason('send')).toContain('原生目录');
+  expect(composer.reason('send')).toContain('暂时无法使用所选执行方式');
   capability.collaborationModes = ['plan', 'default'];
   expect(composer.reason('steer')).toContain('不能改变输入模式');
   expect(composer.appendPart(drafts.token()!, { type: 'text', text: '  原文  ' })).toBe(true);

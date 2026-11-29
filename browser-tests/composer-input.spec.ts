@@ -201,8 +201,9 @@ it('Codex mode persists through sending, empty-draft clearing and refresh before
     browser = await chromium.launch({ headless: true }); const { page, base } = await listener(ctx, browser);
     await page.goto(`${base}/s/${sessionId}`);
     const mode = page.getByTestId('codex-input-mode');
-    await expect.poll(() => mode.locator('option[value="plan"]').isEnabled()).toBe(true);
-    await mode.selectOption('plan');
+    await mode.click();
+    await expect.poll(() => page.getByRole('menuitemradio', { name: '先做计划', exact: true }).isEnabled()).toBe(true);
+    await page.getByRole('menuitemradio', { name: '先做计划', exact: true }).click();
     await page.getByTestId('composer-input').fill('  原文  ');
     await page.getByTestId('send-button').click();
     await expect.poll(() => ctx.store.allEvents(sessionId).filter(event => event.kind === 'user.message').length).toBe(1);
@@ -210,7 +211,7 @@ it('Codex mode persists through sending, empty-draft clearing and refresh before
     await expect.poll(() => page.getByTestId('composer-input').inputValue()).toBe('');
     await expect.poll(() => page.getByTestId('draft-sync-state').getAttribute('data-pending')).toBe('false');
     await page.reload();
-    await expect.poll(() => mode.inputValue()).toBe('plan');
+    await expect.poll(() => mode.getAttribute('data-mode')).toBe('plan');
     expect(await page.getByTestId('composer-input').inputValue()).toBe('');
     expect(ctx.store.getDraft(sessionId).contentParts?.collaborationMode).toBe('plan');
   } finally { await browser?.close(); await ctx.close(); }

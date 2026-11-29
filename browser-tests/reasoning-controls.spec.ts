@@ -127,7 +127,7 @@ it('DSH existing-session efforts follow the observed native Provider when anothe
   } finally { await browser?.close(); await ctx.close(); }
 }, 60_000);
 
-it('Codex work-style copy distinguishes configured next input from confirmed native mode and explains both can ask', async () => {
+it('Codex uses a compact execution menu without claiming an unknown default, and sends the explicit selection unchanged', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const adapter: AgentAdapter = new FakeAdapter({ id: 'codex' }); let actual: 'default' | 'plan' | null = null;
@@ -138,15 +138,20 @@ it('Codex work-style copy distinguishes configured next input from confirmed nat
     const session = await ctx.manager.createSession({ workspaceId: workspace.id, agent: 'codex' });
     browser = await chromium.launch({ headless: true }); const { page, base } = await pageFor(ctx, browser);
     await page.goto(`${base}/s/${session.id}`);
-    const selector = page.getByRole('combobox', { name: 'Codex 工作方式', exact: true });
-    await expect.poll(() => selector.locator('option[value="plan"]').isEnabled(), { timeout: 10_000 }).toBe(true);
-    expect(await selector.inputValue()).toBe(''); expect(await selector.locator('option[value=""]').textContent()).toBe('沿用原生（待确认）');
-    await selector.selectOption('plan'); expect(await page.getByTestId('codex-work-mode-state').textContent()).toContain('原生实际：待确认');
-    await page.getByTestId('composer-settings-help').getByText('设置说明', { exact: true }).click();
-    expect(await page.getByTestId('composer-settings-help').textContent()).toContain('两种方式都可提问');
+    const selector = page.getByTestId('codex-input-mode');
+    expect(await selector.getAttribute('data-mode')).toBe(''); expect(await selector.textContent()).toBe('执行方式');
+    expect(await page.getByTestId('composer-settings-help').count()).toBe(0);
+    expect(await page.getByTestId('codex-work-mode-state').count()).toBe(0);
+    await selector.click();
+    await expect.poll(() => page.getByRole('menuitemradio', { name: '先做计划', exact: true }).isEnabled()).toBe(true);
+    await page.getByRole('menuitemradio', { name: '先做计划', exact: true }).click();
+    expect(actual).toBeNull(); expect(await selector.getAttribute('title')).toBe('下一条消息：先做计划');
     await page.getByTestId('composer-input').fill('Plan style input'); await page.getByTestId('send-button').click();
-    await expect.poll(() => page.getByTestId('codex-work-mode-state').textContent(), { timeout: 10_000 }).toContain('原生实际：先做计划');
-    await page.reload(); await expect.poll(() => selector.inputValue(), { timeout: 10_000 }).toBe('plan');
-    await expect.poll(() => selector.locator('option[value=""]').textContent(), { timeout: 10_000 }).toBe('沿用原生（先做计划 · 已确认）');
+    await expect.poll(() => actual).toBe('plan');
+    expect((ctx.store.allEvents(session.id).find(event => event.kind === 'user.message')?.data as { contentParts?: { collaborationMode?: string } }).contentParts?.collaborationMode).toBe('plan');
+    await page.reload(); await expect.poll(() => selector.getAttribute('data-mode')).toBe('plan');
+    await selector.click(); await page.getByRole('menuitemradio', { name: '保持当前方式', exact: true }).click();
+    await expect.poll(() => selector.getAttribute('data-mode')).toBe('');
+    await expect.poll(() => selector.textContent()).toBe('先做计划');
   } finally { await browser?.close(); await ctx.close(); }
 }, 60_000);

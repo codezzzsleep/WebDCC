@@ -41,7 +41,7 @@ it('Codex native efforts include ultra, submit it unchanged and follow the exist
     await expect.poll(() => page.getByRole('menuitemradio').allTextContents()).toEqual(['low']);
     expect(ctx.store.getSession(session.id)?.reasoningEffort).toBe('ultra');
     expect(await page.getByTestId('reasoning-catalog-note').textContent()).toContain('未在当前模型目录中声明');
-    expect(await page.getByTestId('composer-settings-help').textContent()).toContain('上游模型');
+    expect(await page.getByTestId('composer-settings-help').count()).toBe(0);
   } finally { await browser?.close(); await ctx.close(); }
 }, 60_000);
 
