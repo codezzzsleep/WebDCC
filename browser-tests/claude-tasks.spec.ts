@@ -52,7 +52,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     await page.goto(`${base}/s/${first.sessionId}`);
     await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel');
     await panel.waitFor();
-    await panel.locator('summary').first().click();
+
     const row = (task: string) => panel.locator(`[data-task-id="${task}"]`);
     await expect.poll(() => row('first').textContent()).toContain('FIRST CHILD OUTPUT');
     await expect.poll(() => row('second').textContent()).toContain('SECOND CHILD OUTPUT');
@@ -68,7 +68,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     await expect.poll(() => row('second').locator('.claude-task-status').textContent()).toBe('运行中');
     await page.reload();
     await panel.waitFor();
-    await panel.locator('summary').first().click();
+
     await expect.poll(() => row('second').locator('.claude-task-status').textContent()).toBe('运行中');
     emitter.emit(first.sessionId, { type: 'item.complete', itemKey: 'controlled-query-unavailable', kind: 'internal',
       data: { nativeType: 'claude-query-runtime', claudeTaskRuntime: { id: `replay:${first.sessionId}`, state: 'unavailable' } }, scope: 'session' });
@@ -87,7 +87,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     await page.reload();
     await panel.waitFor();
     await expect.poll(() => throughSeq()).toBe(ctx.store.lastSeq(first.sessionId));
-    await panel.locator('summary').first().click();
+
     expect(await row('first').textContent()).toContain('NEW FIRST RUN OUTPUT');
     expect(await row('first').getByTestId('claude-task-prior-run').textContent()).toContain('FIRST CHILD OUTPUT');
     expect(await row('second').textContent()).toContain('SECOND FAILED');
@@ -104,7 +104,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     expect(recoveredEvent).toBeDefined();
     await expect.poll(() => throughSeq()).toBeGreaterThanOrEqual(recoveredEvent!.seq);
     await expect.poll(() => panel.textContent()).toContain('FIRST RECOVERED TASK');
-    if (await panel.locator('details').first().getAttribute('open') === null) await panel.locator('summary').first().click();
+
     await page.screenshot({ path: join(evidenceDirectory, 'desktop.png'), fullPage: true });
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const mobileThroughSeq = observeSessionSnapshots(mobile, first.sessionId);
@@ -113,7 +113,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     await revealSubagents(mobile);
     const mobilePanel = mobile.getByTestId('claude-tasks-panel');
     await mobilePanel.waitFor();
-    await mobilePanel.locator('summary').first().click();
+
     await expect.poll(() => mobileThroughSeq()).toBeGreaterThanOrEqual(recoveredEvent!.seq);
     expect(await mobilePanel.locator('[data-task-id="first"]').getAttribute('data-run-id')).toBe('002');
     expect(await mobilePanel.textContent()).toContain('NEW FIRST RUN OUTPUT');

@@ -40,16 +40,32 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     expect(boxes.content.width).toBeLessThanOrEqual(980); expect(boxes.input.width).toBeLessThanOrEqual(980);
     expect(Math.abs(boxes.content.x + boxes.content.width / 2 - boxes.main.x - boxes.main.width / 2)).toBeLessThan(2);
     expect(Math.abs(boxes.input.width - boxes.content.width)).toBeLessThan(2);
+    const entryBefore = await page.getByTestId('subagents-toggle').boundingBox();
     await page.getByTestId('subagents-toggle').click(); await browserExpect(page.getByTestId('subagent-dock')).toBeVisible();
+    const entryAfter = await page.getByTestId('subagents-toggle').boundingBox();
+    expect(entryAfter!.x).toBe(entryBefore!.x);
+    expect(entryAfter!.x + entryAfter!.width).toBeGreaterThan(width - 40);
+    const entryIcon = await page.getByTestId('subagents-toggle').locator('svg path').getAttribute('d');
+    expect(entryIcon).not.toBe(await page.getByTestId('dock-toggle').locator('svg path').getAttribute('d'));
     await browserExpect(page.getByTestId('codex-child')).toHaveCount(3);
-    const disclosure = page.getByTestId('codex-subagents-disclosure');
-    if (await disclosure.getAttribute('open') === null) await disclosure.locator(':scope > summary').click();
     if (evidence) await page.screenshot({ path: join(evidence, `reading-${width}-${theme}-overview.png`) });
+    const card = await page.getByTestId('subagent-dock').evaluate(element => {
+      const box = element.getBoundingClientRect(); const style = getComputedStyle(element);
+      return { x: box.x, y: box.y, right: box.right, height: box.height, radius: parseFloat(style.borderRadius) };
+    });
+    expect(card.y).toBeGreaterThan(0); expect(card.right).toBeLessThan(width);
+    expect(card.height).toBeLessThan(600); expect(card.radius).toBeGreaterThan(0);
+    expect(await page.getByTestId('codex-subagents-panel').locator(':scope > details').count()).toBe(0);
+    if (width >= 1024) {
+      await page.getByTestId('dock-toggle').click();
+      await browserExpect(page.getByRole('menu')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
     await page.getByTestId('codex-child').first().locator(':scope > summary').click();
     await browserExpect(page.getByTestId('codex-child-result').first()).toBeVisible();
     if (evidence) await page.screenshot({ path: join(evidence, `reading-${width}-${theme}-open.png`) });
     const side = await page.getByTestId('subagent-dock').boundingBox();
-    if (width >= 1024) expect(side!.width).toBeLessThanOrEqual(width * 0.35); else expect(side!.width).toBe(width);
+    if (width >= 1024) expect(side!.width).toBeLessThanOrEqual(width * 0.35); else { expect(side!.width).toBeLessThan(width); expect(side!.x).toBeGreaterThan(0); }
     await page.getByTestId('codex-child-result').first().getByText('查看原文', { exact: true }).scrollIntoViewIfNeeded();
     await browserExpect(page.getByRole('button', { name: '全部任务', exact: true })).toBeInViewport();
     await page.getByRole('button', { name: '全部任务', exact: true }).click();

@@ -24,7 +24,7 @@ it('DSH child state and actual history remain separate from the parent across pa
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
     await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
-    await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+
     await expect.poll(() => panel.getByTestId('dsh-child').count()).toBe(4);
     expect(snapshot()).toBeGreaterThanOrEqual(ctx.store.getSession(session.id)!.lastSeq);
     const reviewer = panel.locator('[data-child-id="reviewer"]');
@@ -88,7 +88,7 @@ it('DSH mobile child selection ignores late results for the previous child and t
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
     await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
-    await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+
     await expect.poll(() => panel.getByTestId('dsh-child').count()).toBe(4);
     const bounds = await panel.boundingBox();
     expect(bounds).not.toBeNull();
@@ -135,7 +135,7 @@ it('DSH child history preserves earlier context and labels native runtime input 
     const base = `http://127.0.0.1:${address.port}`; browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
-    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel'); await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
     const row = panel.locator('[data-child-id="reviewer"]'); await row.getByRole('button').click();
     const history = page.getByTestId('dsh-child-history');
     await expect.poll(() => history.textContent()).toContain('NEW CHILD ANSWER');
@@ -164,7 +164,7 @@ it('DSH historical parents restore native children after a fresh browser without
     await ctx.app.listen({ host: '127.0.0.1', port: 0 }); const address = ctx.app.server.address(); if (address === null || typeof address === 'string') throw new Error('cold browser listener missing');
     const base = `http://127.0.0.1:${address.port}`; browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]); await page.goto(`${base}/s/${session.id}`);
-    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel'); await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
     await panel.locator('[data-child-id="reviewer"]').getByRole('button').click();
     const history = page.getByTestId('dsh-child-history'); await expect.poll(() => history.textContent()).toContain('REVIEWER CHILD ONLY FINAL');
     await page.reload(); await expect.poll(() => history.textContent()).toContain('REVIEWER CHILD ONLY FINAL');

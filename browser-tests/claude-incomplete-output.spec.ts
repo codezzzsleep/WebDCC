@@ -44,7 +44,7 @@ it('interrupted main/child content and unexecuted tool input retain partial labe
       await expect.poll(() => target.getByTestId('claude-incomplete-tool').textContent()).toContain('执行状态待核对');
       await revealSubagents(target);
       const panel = target.getByTestId('claude-tasks-panel'); await panel.waitFor();
-      if (await panel.locator('details').first().getAttribute('open') === null) await panel.locator('summary').first().click();
+
       await expect.poll(() => target.locator('[data-task-id="child"]').textContent()).toContain('子思考原文未完成');
       expect(await target.locator('[data-task-id="child"]').textContent()).toContain('未完成');
       expect(await target.locator('.turn-body .spin, .turn-body .shimmer').count()).toBe(0);

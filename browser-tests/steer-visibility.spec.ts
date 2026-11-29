@@ -77,7 +77,7 @@ it.each(['codex', 'claude-code', 'dsh'])('%s keeps the middle column readable fo
     await page.getByTestId('subagents-toggle').click(); await browserExpect(side).toBeVisible(); await browserExpect(page.getByTestId('dock')).toHaveCount(0);
     await page.getByRole('button', { name: '收起子 Agent' }).click(); await browserExpect(input).toHaveValue(draft);
     await page.setViewportSize({ width: 390, height: 844 }); await page.getByTestId('subagents-toggle').click();
-    await browserExpect(side).toBeVisible(); expect((await side.boundingBox())!.width).toBe(390);
+    await browserExpect(side).toBeVisible(); expect((await side.boundingBox())!.width).toBeLessThan(390); expect((await side.boundingBox())!.x).toBeGreaterThan(0);
     await page.keyboard.press('Escape'); await browserExpect(side).toBeHidden();
     await browserExpect(page.getByTestId('subagents-toggle')).toBeFocused();
     await browserExpect(input).toBeVisible(); await browserExpect(input).toHaveValue(draft);

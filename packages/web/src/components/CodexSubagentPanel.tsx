@@ -66,11 +66,9 @@ export function CodexSubagentPanel({ sessionId, workspaceId, children, parentSta
   if (children.length === 0) return null;
   const recoveryText = codexSubagentRecoveryText(parentState, children);
   return <MarkdownWorkspace.Provider value={workspaceId}><section ref={panel} className="task-bar codex-tasks" data-testid="codex-subagents-panel" aria-label="Codex 子任务">
-    <details open data-testid="codex-subagents-disclosure">
-      <summary className="task-bar-head"><strong>任务</strong>
+      <div className="task-bar-head"><strong>任务</strong>
         <span className="summary">{children.filter(child => child.nativeStatus === 'completed').length} 已完成 · {children.filter(child => child.nativeStatus === 'running').length} 运行中 · {children.length} 总计</span>
-        <Icon name="chevronDown" size={14} />
-      </summary>
+      </div>
       {selected === undefined ? null : <div className="agent-task-navigation"><button type="button" className="btn small ghost" onClick={returnToList}><Icon name="arrowLeft" size={14} />全部任务</button></div>}
       <div className="subagent-task-body" tabIndex={0} aria-label="子任务详情">
         {recoveryText === undefined ? null : <p role="status">{recoveryText}</p>}
@@ -78,6 +76,5 @@ export function CodexSubagentPanel({ sessionId, workspaceId, children, parentSta
           open={selected?.childId === child.childId} hidden={selected !== undefined && selected.childId !== child.childId}
           onSelect={() => selected?.childId === child.childId ? returnToList() : selectChild(child.childId)} />)}
       </div>
-    </details>
   </section></MarkdownWorkspace.Provider>;
 }
