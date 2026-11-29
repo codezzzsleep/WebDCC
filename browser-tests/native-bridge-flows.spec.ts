@@ -90,7 +90,7 @@ it('shows passive child output, refreshes its prefix and settles to one committe
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
     await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
-    await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+
     await panel.locator('[data-child-id="reviewer"]').getByRole('button', { name: '查看子会话 · reviewer', exact: true }).click();
     const active = page.getByTestId('dsh-child-active-output');
     await expect.poll(() => active.textContent()).toContain('reviewer partial🐈\r\n ');

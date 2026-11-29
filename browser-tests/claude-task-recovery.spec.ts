@@ -29,7 +29,7 @@ it('source UI preserves task/output identities and unknown lifecycle after its w
     let socketGeneration = 0;
     page.on('websocket', () => { socketGeneration++; });
     await page.goto(`${base}/s/${sessionId}`);
-    await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel'); await panel.waitFor(); await panel.locator('summary').first().click();
+    await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel'); await panel.waitFor();
     const row = (id: string) => panel.locator(`[data-task-id="${id}"]`);
     for (const id of ['background', 'paused', 'pending', 'snapshot-only']) {
       await expect.poll(() => row(id).locator('.claude-task-status').textContent()).toBe('状态待确认');
@@ -39,7 +39,7 @@ it('source UI preserves task/output identities and unknown lifecycle after its w
     expect(await row('completed').textContent()).toContain('retained completed result');
     expect(await row('failed').locator('.claude-task-status').textContent()).toBe('失败');
     expect(await row('stopped').locator('.claude-task-status').textContent()).toBe('已停止');
-    await page.reload(); await panel.waitFor(); await panel.locator('summary').first().click();
+    await page.reload(); await panel.waitFor();
     await expect.poll(() => throughSeq()).toBe(ctx!.store.lastSeq(sessionId));
     expect(await row('background').locator('.claude-task-status').textContent()).toBe('状态待确认');
     const previousSocket = socketGeneration;

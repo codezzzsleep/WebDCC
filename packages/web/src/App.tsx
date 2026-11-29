@@ -338,55 +338,59 @@ function SessionPage(): React.ReactElement {
   };
 
   return (
-    <>
-      <main className="main" data-testid="main-column">
-        <ErrorBoundary label="main-column">
-          <SessionHeader
-            sessionId={mainId}
-            tab={tab}
-            onTab={setTab}
-            dockSessionId={dockSessionId ?? null}
-            onOpenDockSession={(id) => openSession(mainId, id)}
-            agentsOpen={agentsOpen && dock === null}
-            onToggleAgents={() => { if (dock !== null) openSession(mainId); showAgents(!agentsOpen || dock !== null); }}
-            onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
-          />
-          <RelayBar sessionId={mainId} onOpen={(id) => openSession(id)} onCompare={(id) => openSession(mainId, id)} />
-          {session?.agent === 'codex' ? <WatchdogBar sessionId={mainId} /> : null}
-          {tab === 'chat' ? (
-            <>
-              <Timeline sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={setHandoffText} />
-              <div className="composer-area">
-                <div className="composer-wrap" style={{ gap: 8 }}>
-                  <TaskPanel sessionId={mainId} />
+    <div className="session-page">
+      <ErrorBoundary label="session-header">
+        <SessionHeader
+          sessionId={mainId}
+          tab={tab}
+          onTab={setTab}
+          dockSessionId={dockSessionId ?? null}
+          onOpenDockSession={(id) => openSession(mainId, id)}
+          agentsOpen={agentsOpen && dock === null}
+          onToggleAgents={() => { if (dock !== null) openSession(mainId); showAgents(!agentsOpen || dock !== null); }}
+          onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
+        />
+      </ErrorBoundary>
+      <div className="session-columns">
+        <main className="main" data-testid="main-column">
+          <ErrorBoundary label="main-column">
+            <RelayBar sessionId={mainId} onOpen={(id) => openSession(id)} onCompare={(id) => openSession(mainId, id)} />
+            {session?.agent === 'codex' ? <WatchdogBar sessionId={mainId} /> : null}
+            {tab === 'chat' ? (
+              <>
+                <Timeline sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={setHandoffText} />
+                <div className="composer-area">
+                  <div className="composer-wrap" style={{ gap: 8 }}>
+                    <TaskPanel sessionId={mainId} />
+                  </div>
+                  <Composer workspaceId={session?.workspaceId ?? ''} mode={{ kind: 'session', sessionId: mainId, onContinueIn: (agent) => void continueIn(agent) }} />
                 </div>
-                <Composer workspaceId={session?.workspaceId ?? ''} mode={{ kind: 'session', sessionId: mainId, onContinueIn: (agent) => void continueIn(agent) }} />
-              </div>
-            </>
-          ) : (
-            <Trajectory
-              sessionId={mainId}
-              onJump={(seq) => {
-                setTab('chat');
-                setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
-                window.location.hash = `e-${seq}`;
-              }}
+              </>
+            ) : (
+              <Trajectory
+                sessionId={mainId}
+                onJump={(seq) => {
+                  setTab('chat');
+                  setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
+                  window.location.hash = `e-${seq}`;
+                }}
+              />
+            )}
+          </ErrorBoundary>
+        </main>
+        <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null} onClose={() => showAgents(false)} />
+        {dock !== null ? (
+          <ErrorBoundary label="dock">
+            <Dock
+              state={dock}
+              mainSessionId={mainId}
+              onClose={() => openSession(mainId)}
+              onPromote={(id) => openSession(id, mainId)}
+              onHandoff={setHandoffText}
             />
-          )}
-        </ErrorBoundary>
-      </main>
-      <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null} onClose={() => showAgents(false)} />
-      {dock !== null ? (
-        <ErrorBoundary label="dock">
-          <Dock
-            state={dock}
-            mainSessionId={mainId}
-            onClose={() => openSession(mainId)}
-            onPromote={(id) => openSession(id, mainId)}
-            onHandoff={setHandoffText}
-          />
-        </ErrorBoundary>
-      ) : null}
+          </ErrorBoundary>
+        ) : null}
+      </div>
       {handoffText !== null && session !== undefined ? (
         <HandoffDialog
           text={handoffText}
@@ -406,7 +410,7 @@ function SessionPage(): React.ReactElement {
           {toast}
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
 

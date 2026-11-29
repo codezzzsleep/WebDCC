@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DshSubagentCatalog, DshSubagentHistory, DshSubagentRecord, DshSubagentSummary } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
-import { Icon, Spinner } from './Icon.js';
+import { Spinner } from './Icon.js';
 import { DshChildStop } from './DshChildStop.js';
 import { DshChildComposer } from './DshChildComposer.js';
 import { onDshSubagentOpen } from '../lib/dsh-subagent-navigation.js';
@@ -17,18 +17,17 @@ const textBlocks = (value: unknown, kind = 'text'): string => Array.isArray(valu
   const block = object(raw); return block['type'] === kind && typeof block['text'] === 'string' ? [block['text']] : [];
 }).join('\n') : '';
 
-function restore(key: string): { open?: boolean; selected?: string } {
+function restore(key: string): { selected?: string } {
   try {
     const value = object(JSON.parse(sessionStorage.getItem(key) ?? '{}'));
-    return { open: value['open'] === true, ...(typeof value['selected'] === 'string' ? { selected: value['selected'] } : {}) };
+    return { ...(typeof value['selected'] === 'string' ? { selected: value['selected'] } : {}) };
   }
   catch { return {}; }
 }
 
 /** One read surface for native direct children, independent of parent answers. */
-export function DshSubagentPanel({ sessionId, nativeId }: { sessionId: string; nativeId?: string }): React.ReactElement {
+export function DshSubagentPanel({ sessionId, nativeId, active }: { sessionId: string; nativeId?: string; active: boolean }): React.ReactElement {
   const storageKey = `wdcc:dsh-children:${sessionId}:${nativeId ?? ''}`;
-  const [open, setOpen] = useState(() => restore(storageKey).open === true);
   const [selected, setSelected] = useState<string | undefined>(() => restore(storageKey).selected);
   const [catalog, setCatalog] = useState<DshSubagentCatalog>();
   const [error, setError] = useState<string>();
@@ -37,40 +36,38 @@ export function DshSubagentPanel({ sessionId, nativeId }: { sessionId: string; n
 
   useEffect(() => onDshSubagentOpen(target => {
     if (target.sessionId !== sessionId || target.parentSessionId !== nativeId) return;
-    setSelected(target.childSessionId); setOpen(true); setRefresh(value => value + 1);
+    setSelected(target.childSessionId); setRefresh(value => value + 1);
   }), [sessionId, nativeId]);
 
   useEffect(() => {
-    try { sessionStorage.setItem(storageKey, JSON.stringify({ open, selected })); } catch { /* Native reads still work without browser storage. */ }
-  }, [storageKey, open, selected]);
+    try { sessionStorage.setItem(storageKey, JSON.stringify({ selected })); } catch { /* Native reads still work without browser storage. */ }
+  }, [storageKey, selected]);
 
   useEffect(() => {
-    if (!open) return;
-    let active = true; let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!active) return;
+    let reading = true; let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async (): Promise<void> => {
-      if (!active) return;
+      if (!reading) return;
       if (document.visibilityState === 'hidden') { timer = setTimeout(() => void read(), 5000); return; }
       setLoading(true);
       try {
         const result = await api.subagents(sessionId);
-        if (!active) return;
+        if (!reading) return;
         if (nativeId !== undefined && result.nativeId !== nativeId) throw new Error('父会话原生身份已变化，请重新打开');
         setCatalog(result); setError(undefined);
-      } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : String(cause)); }
-      finally { if (active) { setLoading(false); timer = setTimeout(() => void read(), 5000); } }
+      } catch (cause) { if (reading) setError(cause instanceof Error ? cause.message : String(cause)); }
+      finally { if (reading) { setLoading(false); timer = setTimeout(() => void read(), 5000); } }
     };
     void read();
-    return () => { active = false; clearTimeout(timer); };
-  }, [sessionId, nativeId, open, refresh]);
+    return () => { reading = false; clearTimeout(timer); };
+  }, [sessionId, nativeId, active, refresh]);
 
   const child = catalog?.items.find(item => item.childId === selected);
   return <section className="dsh-subagents" data-testid="dsh-subagents-panel">
-    <button type="button" className="dsh-subagents-heading" onClick={() => setOpen(value => !value)} aria-expanded={open}>
-      <Icon name="tool" size={15} /><strong>子 Agent</strong>
+    <div className="dsh-subagents-heading"><strong>任务</strong>
       {catalog === undefined ? null : <span className="muted">{catalog.items.length}</span>}
-      <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} />
-    </button>
-    {open ? <div className="dsh-subagents-body">
+    </div>
+    {active ? <div className="dsh-subagents-body">
       <div className="row-actions"><button type="button" className="btn small ghost" onClick={() => setRefresh(value => value + 1)} disabled={loading}>刷新子 Agent</button>{loading ? <Spinner size={14} /> : null}</div>
       {error === undefined ? null : <p role="alert">{error}。上次读取的内容暂未同步。</p>}
       {catalog?.items.length === 0 ? <p className="muted">原生父会话尚未记录子 Agent。</p> : null}

@@ -17,7 +17,7 @@ for (const width of [1280, 390]) it(`DSH child input at ${width}px retains its d
     const page = await browser.newPage({ viewport: { width, height: 960 } });
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`); await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
-    await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+
     const row = panel.locator('[data-child-id="reviewer"]'); await row.getByRole('button').click();
     const composer = page.getByTestId('dsh-child-composer'); const input = composer.getByRole('textbox', { name: '子消息 · reviewer', exact: true });
     const text = '  原样子消息\n第二行  '; await input.fill(text); await page.reload();
@@ -53,7 +53,7 @@ it('native pre-acceptance rejection retains the child text and reason across ref
     if (address === null || typeof address === 'string') throw new Error('rejected child browser listener missing');
     const base = `http://127.0.0.1:${address.port}`; browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]); await page.goto(`${base}/s/${session.id}`);
-    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel'); await panel.getByRole('button', { name: '子 Agent', exact: true }).click();
+    await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
     await panel.locator('[data-child-id="reviewer"]').getByRole('button').click();
     const composer = page.getByTestId('dsh-child-composer'); const input = composer.getByRole('textbox', { name: '子消息 · reviewer', exact: true });
     await input.fill('retained rejected child text'); await composer.getByRole('button', { name: '发送到子 Agent 队列', exact: true }).click();

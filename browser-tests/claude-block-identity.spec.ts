@@ -64,7 +64,7 @@ it('source main/child block order and equal-tool-ID results recover through refr
     expect(await page.getByTestId('subagent-dock').isVisible()).toBe(false);
     await revealSubagents(page);
     const task = page.locator('[data-task-id="child"]'); const panel = page.getByTestId('claude-tasks-panel');
-    await panel.waitFor(); await panel.locator('summary').first().click();
+    await panel.waitFor();
     await expect.poll(() => task.getByTestId('claude-task-output').locator('pre').allTextContents()).toContain('CHILD BEFORE');
     const result = (parent: string | null, output: string) => ({ type: 'user', uuid: randomUUID(), session_id: nativeId, parent_tool_use_id: parent,
       message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'same-tool', content: output }] } });
@@ -84,7 +84,7 @@ it('source main/child block order and equal-tool-ID results recover through refr
     const verify = async (target: Page): Promise<void> => {
       await revealSubagents(target);
       const taskPanel = target.getByTestId('claude-tasks-panel'); await taskPanel.waitFor();
-      if (await taskPanel.locator('details').first().getAttribute('open') === null) await taskPanel.locator('summary').first().click();
+
       await expect.poll(() => target.locator('[data-task-id="child"]').getByTestId('claude-task-output').locator('pre').allTextContents()).toEqual(childExpected);
       expect(await taskPanel.textContent()).not.toContain('MAIN RESULT');
       const title = target.locator('.turn-title[aria-expanded]');

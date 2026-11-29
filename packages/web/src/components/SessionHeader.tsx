@@ -175,7 +175,6 @@ export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDock
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: 16 }}><strong>原生控制台</strong><button type="button" className="btn" onClick={() => setNativeOpen(false)}>关闭</button></div>
             <NativeControls key={sessionId} sessionId={sessionId} agent={session?.agent === 'claude-code' ? 'claude-code' : undefined} initialCommand={store.getNativeCommandRequest(sessionId)?.line} />
           </div> : null}
-          <button type="button" className={`icon-btn agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="子 Agent" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="子 Agent" data-testid="subagents-toggle"><Icon name="columns" size={18} /></button>
           <span className="menu-anchor">
             <button
               type="button"
@@ -304,6 +303,7 @@ export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDock
               </div>
             ) : null}
           </span>
+          <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="子 Agent" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="子 Agent" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">子 Agent</span></button>
         </div>
       </div>
       {copyNotice ? <div className="session-copy-notice" role={copyNotice.error ? 'alert' : 'status'}>{copyNotice.text}</div> : null}

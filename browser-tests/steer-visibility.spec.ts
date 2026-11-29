@@ -62,6 +62,7 @@ it.each(['codex', 'claude-code', 'dsh'])('%s keeps the middle column readable fo
   try {
     const workspace = ctx.store.createWorkspace('Wide composer', ctx.dataDir);
     const session = await ctx.manager.createSession({ workspaceId: workspace.id, agent: agent as 'codex' | 'claude-code' | 'dsh' });
+    ctx.store.updateSession(session.id, { title: '项目检查与子任务结果复核'.repeat(8) });
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
@@ -76,8 +77,14 @@ it.each(['codex', 'claude-code', 'dsh'])('%s keeps the middle column readable fo
     await browserExpect(page.getByTestId('dock')).toBeVisible(); await browserExpect(side).toBeHidden();
     await page.getByTestId('subagents-toggle').click(); await browserExpect(side).toBeVisible(); await browserExpect(page.getByTestId('dock')).toHaveCount(0);
     await page.getByRole('button', { name: '收起子 Agent' }).click(); await browserExpect(input).toHaveValue(draft);
-    await page.setViewportSize({ width: 390, height: 844 }); await page.getByTestId('subagents-toggle').click();
-    await browserExpect(side).toBeVisible(); expect((await side.boundingBox())!.width).toBe(390);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const entry = page.getByTestId('subagents-toggle'); const before = await entry.boundingBox();
+    expect(before!.x + before!.width).toBeLessThanOrEqual(390);
+    expect((await page.getByTestId('session-title').boundingBox())!.width).toBeGreaterThan(24);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+    await entry.click();
+    expect(Math.abs((await entry.boundingBox())!.x - before!.x)).toBeLessThan(2);
+    await browserExpect(side).toBeVisible(); expect((await side.boundingBox())!.width).toBeLessThan(390); expect((await side.boundingBox())!.x).toBeGreaterThan(0);
     await page.keyboard.press('Escape'); await browserExpect(side).toBeHidden();
     await browserExpect(page.getByTestId('subagents-toggle')).toBeFocused();
     await browserExpect(input).toBeVisible(); await browserExpect(input).toHaveValue(draft);

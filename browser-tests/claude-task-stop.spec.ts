@@ -64,7 +64,7 @@ it('keeps one Claude stop command while its receipt is unavailable, restores it 
     await page.goto(`${base}/s/${first.sessionId}`);
     step('source-ui-open');
     await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel');
-    await panel.waitFor(); await panel.locator('summary').first().click();
+    await panel.waitFor();
     const row = (taskId: string) => panel.locator(`[data-task-id="${taskId}"]`);
     const stopA = row('a').getByRole('button', { name: '停止此任务' });
     await expect.poll(() => stopA.isEnabled()).toBe(true);
@@ -75,18 +75,18 @@ it('keeps one Claude stop command while its receipt is unavailable, restores it 
     step('lost-reply-retains-command');
     expect(ctx.store.nativeActions.get(commandId, first.sessionId)).toMatchObject({ state: 'submitted', callReturnedAt: expect.any(String), reference: { id: 'a', runId: '001' } });
     expect(await row('b').getByRole('button', { name: '停止此任务' }).isEnabled()).toBe(true);
-    await page.reload(); await panel.waitFor(); await panel.locator('summary').first().click();
+    await page.reload(); await panel.waitFor();
     await expect.poll(() => stopA.isDisabled()).toBe(true);
     expect(calls).toEqual([{ sessionId: first.sessionId, taskId: 'a', runId: '001' }]);
     hideReceipt = false;
-    await page.reload(); await panel.waitFor(); await panel.locator('summary').first().click();
+    await page.reload(); await panel.waitFor();
     await expect.poll(() => row('a').getByTestId('claude-task-stop-receipt').textContent()).toContain('等待原生停止通知');
     expect(await row('a').getByTestId('claude-task-stop-receipt').textContent()).toContain('调用已返回');
     await page.locator(`a[href="/s/${other.id}"]`).click();
     await expect.poll(() => page.url()).toContain(`/s/${other.id}`);
     await page.locator(`a[href="/s/${first.sessionId}"]`).click();
     await expect.poll(() => panel.textContent()).toContain('等待原生停止通知');
-    if (await panel.locator('details').first().getAttribute('open') === null) await panel.locator('summary').first().click();
+
     step('reload-and-session-switch-recovered');
     expect(calls).toHaveLength(1);
     tasks.get('a')!.status = 'stopped';
