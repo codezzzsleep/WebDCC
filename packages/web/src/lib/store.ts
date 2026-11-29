@@ -3,7 +3,7 @@ import type { Command, EventData, EventKind, OpenItem, ServerMessage, SessionDto
 import type { DshApprovalRecoveryView, DshQuestionRecoveryView } from '@webdcc/protocol';
 import type { HotObservation, HotRecovery } from '@webdcc/protocol';
 import type { CompletedRecovery, RecoveredCompletion } from '@webdcc/protocol';
-import { isInputContent, isQueueInputReorderable, publicInputContent, reduceTurn, ulid } from '@webdcc/protocol';
+import { isInputContent, isQueueInputReorderable, isValidEventData, publicInputContent, reduceTurn, ulid } from '@webdcc/protocol';
 import { api } from './api.js';
 import { completeRecentEventPage } from './recent-event-history.js';
 import { FeedCheckpoint } from './feed-checkpoint.js';
@@ -121,6 +121,7 @@ export class AppStore {
   private sessionSnapshotEnds = new Map<string, number>();
   private sessionStreamEnds = new Map<string, number>();
   private sessionRollbacks = new Set<string>();
+  private inputHistoryErrors = new Map<string, string>();
   private connectionEpoch = 0;
   private interactionAuthorities = new Map<string, { found: boolean; throughSeq: number }>();
   private interactionLookups = new Map<string, Promise<void>>();
@@ -351,6 +352,16 @@ export class AppStore {
         };
         this.sessions.set(message.sessionId, next);
         this.feedCheckpoint.record(next as CachedSession, message.feedSeq);
+        if (this.interests.has(message.sessionId) && (existing?.status === 'running' || existing?.status === 'waiting') &&
+          (next.status === 'idle' || next.status === 'error')) {
+          // The small completion feed can arrive while the history stream is
+          // still catching up. Read the bounded latest page rather than wait
+          // for every older process record before showing the real result.
+          void Promise.resolve(this.sessionHydrations.get(message.sessionId)).catch(() => undefined).then(() => {
+            const current = this.sessions.get(message.sessionId);
+            if (this.interests.has(message.sessionId) && (current?.status === 'idle' || current?.status === 'error')) return this.ensureSession(message.sessionId);
+          }).catch(() => undefined);
+        }
         if (patch['created'] === true && this.subscribed.has(message.sessionId)) this.connection.subscribe(message.sessionId, this.coverage.cursor(message.sessionId));
         if (existing !== undefined && !this.subscribed.has(message.sessionId) &&
           (next.status === 'waiting' && existing.status !== 'waiting' || next.status === 'idle' && (existing.status === 'running' || existing.status === 'waiting'))) this.bumpUnread(message.sessionId, next.title ?? '会话');
@@ -592,6 +603,17 @@ export class AppStore {
     return this.getSessionSync(sessionId).phase === 'ready';
   }
 
+  /** Presentation waits for the observed history boundary, not the delayed
+   * IndexedDB commit of each new live event. Interaction safety still uses
+   * the stricter durable isSessionSynced check above. */
+  isSessionHistoryLoading(sessionId: string): boolean {
+    return this.connectionState !== 'online' || !this.subscribed.has(sessionId) || this.sessionHydrations.has(sessionId) ||
+      this.sessionRollbacks.has(sessionId) || this.sessionSnapshotEnds.get(sessionId) === undefined ||
+      (this.sessionStreamEnds.get(sessionId) ?? 0) < (this.sessionServerEnds.get(sessionId) ?? 0);
+  }
+
+  inputHistoryError(sessionId: string): string | undefined { return this.inputHistoryErrors.get(sessionId); }
+
   isInteractionSynced(sessionId: string, op: 'answer' | 'approve', id: string): boolean {
     if (this.isViewingConversationHistory(sessionId)) return false;
     if (!this.isSessionSynced(sessionId)) return false;
@@ -686,6 +708,22 @@ export class AppStore {
     } else {
       const cursor = this.coverage.cursor(sessionId);
       if (this.interests.has(sessionId)) { this.subscribed.add(sessionId); this.connection.subscribe(sessionId, cursor); }
+    }
+    const recentTurn = [...(this.events.get(sessionId)?.values() ?? [])].sort((a, b) => b.seq - a.seq).find(event => event.turnId !== null)?.turnId;
+    if (typeof recentTurn === 'string' && this.interests.has(sessionId)) {
+      try {
+        const inputs = await api.turnInputs(sessionId, recentTurn);
+        if (inputs.turnId !== recentTurn || !Array.isArray(inputs.events) || inputs.events.length > 21 || !Number.isSafeInteger(inputs.throughSeq) || inputs.throughSeq < 0 ||
+          inputs.events.some(event => event === null || event.sessionId !== sessionId || event.turnId !== recentTurn || event.kind !== 'user.message' || !isValidEventData(event.kind, event.data) || typeof event.at !== 'string' ||
+            !Number.isSafeInteger(event.seq) || event.seq < 1 || event.seq > inputs.throughSeq) || new Set(inputs.events.map(event => event.seq)).size !== inputs.events.length)
+          throw new Error('补充输入记录身份不匹配');
+        const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
+        for (const event of inputs.events) if (!map.has(event.seq)) map.set(event.seq, event);
+        this.events.set(sessionId, map);
+        // Sparse input rows never certify the process records in between.
+        await cache.putEvents(inputs.events);
+        this.inputHistoryErrors.delete(sessionId);
+      } catch { this.inputHistoryErrors.set(sessionId, '本轮输入记录未完整读取'); }
     }
     this.trace['ensureEnd'] = performance.now();
     this.notify();
@@ -790,6 +828,17 @@ export class AppStore {
   async refreshQueue(sessionId: string): Promise<void> {
     const result = await api.queue(sessionId).catch(() => undefined);
     if (result !== undefined) this.applyQueueSnapshot(sessionId, result);
+  }
+
+  inputDeliveryLabel(sessionId: string, commandId?: string): string {
+    if (commandId === undefined) return '服务端已记录';
+    const state = this.outbox.get(commandId)?.status ?? this.durableQueue.get(sessionId)?.find(row => row.commandId === commandId)?.state;
+    if (state === 'uncertain') return '原生接收待核对';
+    if (state === 'failed') return '提交失败';
+    if (state === 'native-accepted' || state === 'completed') return '原生已接收';
+    if (state === 'pending' || state === 'received' || state === 'dispatching') return '正在提交';
+    if (state === 'queued') return '队列中';
+    return '服务端已记录';
   }
 
   private applyQueueSnapshot(sessionId: string, result: QueueSnapshot): void {

@@ -147,6 +147,7 @@ export const api = {
     `/api/workspaces/${encodeURIComponent(workspaceId)}/preview`, { method: 'POST', body: JSON.stringify({ path, external, ...(content === undefined ? {} : { content }) }) }),
   feed: (after: number) => request<{ entries: { feedSeq: number; sessionId: string; patch: Record<string, unknown> }[] }>(`/api/feed?after=${after}`),
   session: (id: string) => request<SessionDetailResponse>(`/api/sessions/${id}`),
+  turnInputs: (id: string, turnId: string) => request<{ turnId: string; throughSeq: number; events: StoredEvent[] }>(`/api/sessions/${encodeURIComponent(id)}/turn-inputs?turnId=${encodeURIComponent(turnId)}`),
   interaction: (sessionId: string, kind: InteractionKind, id: string) => request<InteractionEventResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/interactions/${kind}?${new URLSearchParams({ interactionId: id })}`),
   dshApprovalRecovery: (sessionId: string, approvalId: string) => request<DshApprovalRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/approval-recovery?${new URLSearchParams({ approvalId })}`),
   dshQuestionRecovery: (sessionId: string, questionId: string) => request<DshQuestionRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/question-recovery?${new URLSearchParams({ questionId })}`),

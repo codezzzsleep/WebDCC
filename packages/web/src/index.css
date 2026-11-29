@@ -756,7 +756,7 @@ textarea.text-input {
   padding: 18px 24px 8px;
 }
 .timeline-inner {
-  max-width: 760px;
+  max-width: none;
   margin: 0 auto;
 }
 .turn {
@@ -1183,6 +1183,17 @@ button.step-line:hover {
   border-radius: var(--radius-md);
   background: var(--bg);
 }
+.codex-tasks { min-width: 0; flex-shrink: 0; }
+.codex-tasks > details > summary { cursor: pointer; list-style: none; }
+.codex-tasks > details > summary::-webkit-details-marker { display: none; }
+.codex-tasks .task-bar-head > svg:last-child { margin-left: auto; flex-shrink: 0; }
+.subagent-task-body { max-height: min(280px, 30dvh); overflow: auto; overscroll-behavior: contain; padding: 0 12px 8px; }
+.codex-child { margin: 8px 0; min-width: 0; overflow-wrap: anywhere; }
+.codex-child > summary { cursor: pointer; padding: 4px 0; }
+.codex-child-body { padding: 0 4px 8px 12px; }
+.codex-child .output { white-space: pre-wrap; overflow-wrap: anywhere; }
+.subagent-source { font-size: 12px; color: var(--text-secondary); margin: 8px 0; }
+.history-sync-status { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 8px 20px; font-size: 13px; color: var(--text-secondary); }
 .task-bar-head {
   width: 100%;
   border: 0;
@@ -1249,7 +1260,7 @@ button.step-line:hover {
 }
 .composer-wrap {
   width: 100%;
-  max-width: 776px;
+  max-width: none;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -2315,3 +2326,19 @@ pre.code-block {
 .claude-task-stop { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .claude-task-stop p { font-size: 12px; margin: 6px 0; }
 .send-btn.stop-btn:has(span) { width: auto; border-radius: 12px; padding: 0 8px; gap: 4px; font-size: 12px; }
+
+/* The information column owns child work; the centre owns reading and input. */
+.agent-side-panel { flex: 0 0 360px; max-width: min(420px, 32vw); }
+.agent-side-panel[hidden] { display: none; }
+.agent-side-content { min-height: 0; flex: 1; overflow: auto; padding: 12px; overflow-wrap: anywhere; }
+.agent-side-content .task-bar { margin: 0 0 12px; }
+.agent-side-content .subagent-task-body, .agent-side-content .claude-task-body { max-height: none; overflow: visible; }
+.agent-side-content .dsh-subagents { margin: 0; }
+@media (max-width: 1023px) {
+  .agent-side-panel { width: 100%; max-width: none; }
+}
+.latest-steer { display: flex; align-items: center; gap: 8px; padding: 4px 20px; flex-shrink: 0; color: var(--text-secondary); font-size: 12px; }
+.latest-steer > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
+.latest-steer > button { flex-shrink: 0; }
+.additional-input { margin: 8px 0; }
+.input-continuation { align-self: flex-end; font-size: 12px; }

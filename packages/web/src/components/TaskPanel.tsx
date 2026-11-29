@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { currentGoal, goalLabel, currentCodexSubagents, codexSubagentRecoveryText, codexSubagentStatusLabel, codexSubagentSnapshotKey, currentClaudeTaskViews } from '@webdcc/protocol';
+import { currentGoal, goalLabel } from '@webdcc/protocol';
 import { useStoreVersion } from '../lib/hooks.js';
 import { store } from '../lib/store.js';
 import { agentText } from '../lib/agents.js';
 import { Icon, Spinner } from './Icon.js';
-import { ClaudeTaskPanel } from './ClaudeTaskPanel.js';
-import { CodexChildCommand } from './CodexChildCommand.js';
 
 /**
  * 输入框上方的任务条（DSH 的"任务"位置）。三家用同一个位置，内容是各自原生的：
@@ -19,10 +17,7 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
   const plan = [...turns].reverse().find((turn) => turn.plan !== undefined)?.plan;
   const goalData = currentGoal(store.getConversationEvents(sessionId));
   const showGoal = goalData !== undefined && goalData.status !== 'cleared' && goalData.objective !== '';
-  const subagents = currentCodexSubagents(store.getConversationEvents(sessionId));
-  const recoveryText = codexSubagentRecoveryText(turns.at(-1)?.state, subagents);
-  const claudeView = currentClaudeTaskViews(session?.agent === 'claude-code' ? store.getEvents(sessionId) : [], session?.agent === 'claude-code' ? store.getHot(sessionId) : []);
-  if (store.isViewingConversationHistory(sessionId) || plan === undefined && !showGoal && subagents.length === 0 && claudeView.tasks.length === 0 && claudeView.unassignedOutputs.length === 0) return null;
+  if (store.isViewingConversationHistory(sessionId) || plan === undefined && !showGoal) return null;
 
   const agentName = agentText(session?.agent ?? '').name;
   const items = plan ?? [];
@@ -31,32 +26,6 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
 
   return (
     <>
-      <ClaudeTaskPanel sessionId={sessionId} view={claudeView} />
-      {subagents.length > 0 ? <div className="task-bar" data-testid="codex-subagents-panel">
-        <div className="task-bar-head"><Icon name="tool" size={15} /><strong>子任务</strong>
-          <span className="summary">{subagents.filter(child => child.nativeStatus === 'completed').length} 已完成 · {subagents.length} 总计</span>
-        </div>
-        {recoveryText === undefined ? null : <p role="status">{recoveryText}</p>}
-        {subagents.map(child => <details key={child.childId}>
-          <summary>{child.agentPath ?? child.childId} · {codexSubagentStatusLabel(child.nativeStatus)}</summary>
-          <p>原生线程：{child.childId}<br />父线程：{child.parentThreadId}</p>
-          {child.results.map(result => <div key={JSON.stringify([result.nativeTurnId ?? null, result.itemId])} data-testid="codex-child-result"
-            data-child-id={child.childId} data-native-turn-id={result.nativeTurnId} data-native-item-id={result.itemId}>
-            {result.incomplete ? <p role="status">正文未完成</p> : null}
-            <pre className="output">{result.text}</pre>
-          </div>)}
-          {child.commands?.map(command => <CodexChildCommand key={JSON.stringify([command.nativeTurnId, command.itemId])}
-            sessionId={sessionId} childId={child.childId} command={command} />)}
-          {child.snapshots?.map(snapshot => <details key={codexSubagentSnapshotKey(snapshot)} data-testid="codex-collab-observation"
-            data-child-id={child.childId} data-native-call-id={snapshot.callId}>
-            <summary>原生 {snapshot.tool} 观测 · {codexSubagentStatusLabel(snapshot.status)}</summary>
-            <p>调用：{snapshot.callId} · {snapshot.callStatus}<br />来源线程：{snapshot.senderThreadId}<br />
-              来源轮次：{snapshot.nativeTurnId ?? '原生未提供来源轮次'}</p>
-            {snapshot.applied ? null : <p role="status">此调用的观测未用于当前子状态。</p>}
-            {snapshot.message === null ? <p>原生没有返回正文</p> : <pre className="output" data-testid="codex-collab-message">{snapshot.message}</pre>}
-          </details>)}
-        </details>)}
-      </div> : null}
       {showGoal && goalData !== undefined ? (
         <div className="task-bar" data-testid="goal-panel">
           <div className="task-bar-head" style={{ cursor: 'default' }}>

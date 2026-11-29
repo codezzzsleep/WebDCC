@@ -52,10 +52,12 @@ it('the source child panel persists both native collab observations and refreshe
     call('wait:string:id', 'wait', { 'child-a': { status: 'completed', message: first },
       'child-b': { status: 'errored', message: second } }, 'completed');
     const verify = async () => {
+      const disclosure = panel.getByTestId('codex-subagents-disclosure');
+      if (await disclosure.getAttribute('open') === null) await disclosure.locator(':scope > summary').click();
       await expect.poll(() => panel.textContent()).toContain('child-a · 已完成');
       await expect.poll(() => panel.textContent()).toContain('child-b · 失败');
       for (const [childId, message] of [['child-a', first], ['child-b', second]]) {
-        const child = panel.locator('details').filter({ has: page.locator('summary', { hasText: new RegExp('^' + childId + ' ·') }) }).first();
+        const child = panel.getByTestId('codex-child').filter({ has: page.locator('summary', { hasText: new RegExp('^' + childId + ' ·') }) }).first();
         await child.locator(':scope > summary').click();
         const observation = panel.getByTestId('codex-collab-observation').filter({ has: page.locator('[data-testid="codex-collab-message"]') })
           .and(page.locator('[data-native-call-id="wait:string:id"][data-child-id="' + childId + '"]'));

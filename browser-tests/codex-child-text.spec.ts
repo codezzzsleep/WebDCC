@@ -51,8 +51,10 @@ it('the source child panel restores live partial and interrupted text, authorita
     const panel = page.getByTestId('codex-subagents-panel');
     const result = (childId: string) => panel.getByTestId('codex-child-result').and(page.locator('[data-child-id="' + childId + '"]'));
     const openChildren = async (activePage: Page) => {
+      const disclosure = panel.getByTestId('codex-subagents-disclosure');
+      if (await disclosure.getAttribute('open') === null) await disclosure.locator(':scope > summary').click();
       for (const childId of ['child-a', 'child-b']) {
-        const detail = panel.locator(':scope > details').filter({ has: activePage.locator('summary', { hasText: new RegExp('^' + childId + ' ·') }) });
+        const detail = panel.getByTestId('codex-child').filter({ has: activePage.locator('summary', { hasText: new RegExp('^' + childId + ' ·') }) });
         if (await detail.getAttribute('open') === null) await detail.locator(':scope > summary').click();
       }
     };
@@ -134,11 +136,13 @@ it('a last-known completed child retains identical late text chunks as separate 
     await page.goto(base + '/s/' + session.id);
     const panel = page.getByTestId('codex-subagents-panel');
     await expect.poll(() => panel.textContent()).toContain('late-child · 已完成');
-    await panel.locator(':scope > details > summary').click();
+    await panel.getByTestId('codex-subagents-disclosure').locator(':scope > summary').click();
+    await panel.getByTestId('codex-child').locator(':scope > summary').click();
     const result = page.getByTestId('codex-child-result');
     await expect.poll(() => result.locator('pre').textContent()).toBe('same🐈 same🐈 ');
     expect(await result.getByRole('status').textContent()).toBe('正文未完成');
-    await page.reload(); await panel.locator(':scope > details > summary').click();
+    await page.reload(); await panel.getByTestId('codex-subagents-disclosure').locator(':scope > summary').click();
+    await panel.getByTestId('codex-child').locator(':scope > summary').click();
     await expect.poll(() => result.locator('pre').textContent()).toBe('same🐈 same🐈 ');
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);
