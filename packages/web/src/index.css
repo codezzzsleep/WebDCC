@@ -1330,36 +1330,20 @@ button.step-line:hover {
 .composer-bar > .composer-attach {
   flex: 0 0 auto;
 }
-.composer-settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  min-width: 0;
-  font-size: 12px;
-}
-.composer-settings .composer-work-mode {
-  min-width: 0;
-  max-width: 100%;
-  padding: 0;
-}
-.composer-work-mode select {
-  min-width: 0;
-  max-width: 100%;
-}
-.composer-settings > [role="status"] {
-  flex-basis: 100%;
-  overflow-wrap: anywhere;
-}
-.composer-settings details {
-  max-width: 100%;
-}
-.composer-settings details p {
-  margin: 4px 0;
-}
 .composer-bar > .menu-anchor > .pill {
   min-width: 0;
   max-width: 100%;
+}
+@media (max-width: 767px) {
+  .composer-bar { flex-wrap: wrap; }
+  .composer-bar > .menu-anchor:has([data-testid="model-menu"]),
+  .composer-bar > .menu-anchor:has([data-testid="reasoning-menu"]) { order: 10; flex: 1 0 calc(50% - 4px); }
+  .composer-bar:has([data-testid="codex-input-mode"]) > .menu-anchor:has([data-testid="model-menu"]),
+  .composer-bar:has([data-testid="codex-input-mode"]) > .menu-anchor:has([data-testid="reasoning-menu"]),
+  .composer-bar > .menu-anchor:has([data-testid="codex-input-mode"]) { order: 10; flex: 1 0 calc(33.333% - 4px); }
+  .composer-bar > .menu-anchor:has([data-testid="codex-input-mode"]) .pill,
+  .composer-bar > .menu-anchor:has([data-testid="model-menu"]) .pill,
+  .composer-bar > .menu-anchor:has([data-testid="reasoning-menu"]) .pill { width: 100%; padding-inline: 6px; }
 }
 .composer-bar .send-btn,
 .composer-bar .round-btn {

@@ -51,7 +51,7 @@ interface MentionState {
   start: number;
 }
 
-type MenuName = 'harness' | 'mode' | 'model' | 'reasoning' | 'attach' | 'skill' | null;
+type MenuName = 'harness' | 'mode' | 'model' | 'reasoning' | 'work' | 'attach' | 'skill' | null;
 const CLAUDE_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 function matchesDshRoute(id: string, provider: string, model: string): boolean {
@@ -152,6 +152,9 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     return () => { offDrafts(); offUploads(); offSync(); };
   }, [controls]);
   const draftSessionId = sessionId ?? `new:${workspaceId}`;
+  const requestedWorkMode = controls.drafts.snapshot()?.contentParts.collaborationMode;
+  const workModeLabel = requestedWorkMode === 'plan' ? '先做计划' : requestedWorkMode === 'default' ? '直接执行'
+    : inputModes.observedMode === 'plan' ? '先做计划' : inputModes.observedMode === 'default' ? '直接执行' : '执行方式';
   useEffect(() => () => { replyRequest.current++; }, [draftSessionId]);
   useEffect(() => { if (!mention.open) replyRequest.current++; }, [mention.open]);
   const pendingSlashControl = sessionId === null ? undefined : store.getSlashControlRequest(sessionId);
@@ -878,6 +881,32 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
             </span>
           ) : null}
 
+          {agent === 'codex' ? <span className="menu-anchor">
+            <button type="button" className="pill" aria-label={`执行方式：${workModeLabel}`} aria-haspopup="menu" aria-expanded={menu === 'work'}
+              data-testid="codex-input-mode" data-mode={requestedWorkMode ?? ''}
+              disabled={controls.drafts.loading() || controls.drafts.snapshot()?.sessionId !== draftSessionId}
+              title={requestedWorkMode === undefined ? '选择直接执行或先做计划' : `下一条消息：${workModeLabel}`}
+              onClick={() => setMenu(menu === 'work' ? null : 'work')}>
+              <span className="pill-text">{workModeLabel}</span><Icon name="chevronDown" size={12} strokeWidth={2} className="caret" />
+            </button>
+            {menu === 'work' ? <div className="menu up left" role="menu" aria-label="执行方式" style={{ width: 260 }}>
+              <div className="menu-group-title">执行方式</div>
+              {([{ id: '', label: '保持当前方式' }, { id: 'default', label: '直接执行' }, { id: 'plan', label: '先做计划' }] as const).map(item => <button
+                key={item.id} type="button" role="menuitemradio" className="menu-item" aria-checked={(requestedWorkMode ?? '') === item.id}
+                disabled={item.id !== '' && !inputModes.modes.some(mode => mode.id === item.id)}
+                onClick={() => {
+                  const draft = controls.drafts.snapshot(); if (draft?.sessionId !== draftSessionId) return;
+                  const { collaborationMode: _old, ...contentParts } = draft.contentParts;
+                  controls.drafts.update(draft.text, { ...contentParts, ...(item.id === '' ? {} : { collaborationMode: item.id }) });
+                  setMenu(null);
+                }}>
+                {item.label}{(requestedWorkMode ?? '') === item.id ? <Icon name="check" size={15} className="check" /> : null}
+              </button>)}
+              <div className="menu-note">选择后从下一条消息开始使用。保持当前方式不会改变已有设置。</div>
+              {inputModes.reason === undefined ? null : <div className="menu-note" role="status">暂时无法切换执行方式。<button type="button" className="btn small ghost" onClick={() => setModeCatalogRevision(value => value + 1)}>重试</button></div>}
+            </div> : null}
+          </span> : null}
+
           <span className="grow" />
 
           {/* Provider · 模型 */}
@@ -1096,26 +1125,6 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
               ))}
             </div>
           ) : null}
-        </div>
-        <div className="composer-settings">
-          {agent === 'codex' ? <label className="pill composer-work-mode" title="默认执行和先做计划都可向你提问。这里只选择工作方式，随下一条消息发送后生效。">
-            <span className="pill-text">工作方式</span>
-            <select aria-label="Codex 工作方式" data-testid="codex-input-mode" value={controls.drafts.snapshot()?.contentParts.collaborationMode ?? ''}
-              disabled={controls.drafts.loading() || controls.drafts.snapshot()?.sessionId !== draftSessionId}
-              onChange={event => {
-                const draft = controls.drafts.snapshot(); if (draft?.sessionId !== draftSessionId) return;
-                const { collaborationMode: _old, ...contentParts } = draft.contentParts;
-                const selected = event.target.value;
-                controls.drafts.update(draft.text, { ...contentParts, ...(selected === 'default' || selected === 'plan' ? { collaborationMode: selected } : {}) });
-              }}>
-              <option value="">沿用原生{inputModes.observedMode === 'plan' ? '（先做计划 · 已确认）' : inputModes.observedMode === 'default' ? '（默认执行 · 已确认）' : '（待确认）'}</option>
-              <option value="default" disabled={!inputModes.modes.some(mode => mode.id === 'default')}>默认执行</option>
-              <option value="plan" disabled={!inputModes.modes.some(mode => mode.id === 'plan')}>先做计划</option>
-            </select>
-          </label> : null}
-          {agent === 'codex' && inputModes.reason !== undefined ? <span className="muted" role="status">{inputModes.reason} <button type="button" onClick={() => setModeCatalogRevision(value => value + 1)}>重新读取模式</button></span> : null}
-          {agent === 'codex' ? <span className="muted" data-testid="codex-work-mode-state">原生实际：{inputModes.observedMode === 'plan' ? '先做计划' : inputModes.observedMode === 'default' ? '默认执行' : '待确认'}；选择随下条消息生效</span> : null}
-          <details className="muted" data-testid="composer-settings-help"><summary>设置说明</summary><p>权限决定可执行的操作；Provider 提供模型连接；模型决定处理能力；思考强度控制推理投入。{agent === 'codex' ? '默认执行和先做计划是工作方式，两种方式都可提问。沿用原生会保留原生设置，待确认表示尚未读到实际值。思考档位来自当前模型目录，此处显示请求值；原生接受的档位与发往上游模型的实际值可能不同，需以原生记录核对。' : agent === 'dsh' ? 'DSH 思考等级来自当前 Provider 和模型，已有会话确认成功后才更新显示。' : '沿用原生会保留原生设置。'}</p></details>
         </div>
       </div>
       {stopError === undefined ? null : <div className="composer-error" role="alert">{stopError}</div>}

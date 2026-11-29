@@ -36,7 +36,7 @@ export class ComposerInputController<Part extends PreparedPart = PreparedPart> {
     if (this.sending) return '消息正在保存';
     if (this.drafts.error() !== undefined) return this.drafts.error()!.message;
     if (capabilities.unavailableReason !== undefined) return capabilities.unavailableReason;
-    if (draft.contentParts.collaborationMode !== undefined && !capabilities.collaborationModes?.includes(draft.contentParts.collaborationMode)) return '所选输入模式尚未取得原生目录确认，请选择沿用原生或重新读取模式';
+    if (draft.contentParts.collaborationMode !== undefined && !capabilities.collaborationModes?.includes(draft.contentParts.collaborationMode)) return '暂时无法使用所选执行方式，请在执行方式中重试或选择保持当前方式';
     if (intent === 'steer' && draft.contentParts.collaborationMode !== undefined) return '介入当前轮次不能改变输入模式';
     if (!capabilities.intents.includes(intent)) return '当前原生会话不支持此发送方式';
     if (intent === 'send' && capabilities.running) return '当前会话正在运行，请选择加入队列或介入当前轮';

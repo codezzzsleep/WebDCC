@@ -310,7 +310,9 @@ export class AppStore {
           this.feedCheckpoint.retry();
           break;
         }
-        if (message.patch.queueRevision !== undefined) void this.refreshQueue(message.sessionId);
+        // The global feed is a list of small metadata updates. Queue snapshots
+        // include full input bodies and belong only to explicitly opened views.
+        if (message.patch.queueRevision !== undefined && this.visibleSessionIds.has(message.sessionId)) void this.refreshQueue(message.sessionId);
         this.feedSeq = Math.max(this.feedSeq, message.feedSeq);
         const existing = this.sessions.get(message.sessionId);
         const patch = message.patch as Record<string, unknown>;
