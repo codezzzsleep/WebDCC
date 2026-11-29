@@ -28,6 +28,7 @@ private val markdownParser: Parser = Parser.builder().extensions(listOf<Extensio
 private fun Node.children(): List<Node> = buildList { var n = firstChild; while (n != null) { add(n); n = n.next } }
 
 @Composable fun RichText(text: String, modifier: Modifier = Modifier) {
+    if (contentPageEnd(text, 0) < text.length) { PagedContent(text, modifier) { RichText(it) }; return }
     val document = remember(text) { markdownParser.parse(text) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(11.dp)) { document.children().forEach { MarkdownBlock(it) } }
 }
@@ -72,6 +73,7 @@ private fun Node.children(): List<Node> = buildList { var n = firstChild; while 
     }
 }
 @Composable fun CodeBlock(code: String, language: String = "", title: String = "") {
+    if (contentPageEnd(code, 0) < code.length) { PagedContent(code) { CodeBlock(it, language, title.ifBlank { "代码 · 当前段" }) }; return }
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1600); copied = false } }
@@ -85,6 +87,19 @@ private fun Node.children(): List<Node> = buildList { var n = firstChild; while 
             }
             SelectionContainer { Text(code, fontFamily = Mono, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 13.dp, end = 13.dp, bottom = 14.dp)) }
         }
+    }
+}
+@Composable private fun PagedContent(text: String, modifier: Modifier = Modifier, render: @Composable (String) -> Unit) {
+    var starts by remember(text.take(128)) { mutableStateOf(listOf(0)) }
+    val start = starts.last().coerceAtMost(text.length)
+    val end = contentPageEnd(text, start)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("长内容分段显示 · 第 ${starts.size} 段", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            TextButton(enabled = starts.size > 1, onClick = { starts = starts.dropLast(1) }) { Text("上一段", fontSize = 11.sp) }
+            TextButton(enabled = end < text.length, onClick = { starts = starts + end }) { Text("下一段", fontSize = 11.sp) }
+        }
+        render(text.substring(start, end))
     }
 }
 @Composable private fun MarkdownTable(table: TableBlock) {

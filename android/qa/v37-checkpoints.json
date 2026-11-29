@@ -1,0 +1,51 @@
+[
+  {
+    "name": "fresh generic installation opens an empty native connection form with dark default and no preset destination",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  },
+  {
+    "name": "generic release binds through the complete native token-link flow",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  },
+  {
+    "name": "saved Todo and completion survive a real process stop and cold start",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  },
+  {
+    "name": "real Android completion notification after process death restores matching Todo draft with GET only and no duplicate model request or notification",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff",
+    "notification": {
+      "sessionId": "01M838QJBFXV6GF0V4XR8E643E",
+      "postTime": 1795406171924
+    }
+  },
+  {
+    "name": "background monitor stops after all planning turns finish",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  },
+  {
+    "name": "missing recognition service keeps typed text and shows a keyboard-input fallback",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  },
+  {
+    "name": "no AndroidRuntime fatal exception observed during the final isolated checks",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  },
+  {
+    "name": "Android reports no remaining TaskMonitorService after the finished plans",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  },
+  {
+    "name": "the visible Todo plan used read-only planning and produced no foreground completion alert",
+    "passed": true,
+    "candidateSha256": "e82ded5a99a740a3db6f0c1a7c316a5a1f6f04243baa48a949a1e95f317323ff"
+  }
+]

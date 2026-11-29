@@ -5,3 +5,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "WebDCCMobile"
 include(":app")
+include(":todo-core", ":todo-android")

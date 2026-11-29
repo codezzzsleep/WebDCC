@@ -1,0 +1,22 @@
+{
+  "version": "3.8.0",
+  "versionCode": 12,
+  "bytes": 1914601,
+  "sha256": "aa2139cf908ee606475f1921e5bb6595b91d3596bea8de92e2e61163d3085407",
+  "certificateSha256": "6ac6e6a53c075a716d73f0d8bd3e46204defbeb6dcc6981f422c5e5ab39d27e2",
+  "tests": {
+    "app": {
+      "tests": 63,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "todo-core": {
+      "tests": 53,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "nativeAcceptance": "API26 initial candidate: 11 passed. API35 delivery candidate: startup in progress."
+}

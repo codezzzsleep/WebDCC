@@ -1,0 +1,23 @@
+[
+  {
+    "name": "com.webdcc.android.ReviewBehaviorTest",
+    "tests": "6",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "com.webdcc.android.ProtocolBehaviorTest",
+    "tests": "9",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "com.webdcc.android.PreferencesTest",
+    "tests": "5",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  }
+]

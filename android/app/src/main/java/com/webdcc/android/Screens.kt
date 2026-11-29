@@ -39,13 +39,14 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable fun ConnectionBanner(s: AppState, vm: MobileViewModel) {
     if (s.connection == "online") return
     val expired = s.connection == "expired"
     Row(Modifier.fillMaxWidth().background(if (expired) Red.copy(alpha = .06f) else Soft).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (expired) "登录已过期，重新绑定后继续" else if (s.connection == "connecting") "正在同步电脑上的任务…" else "连接已断开 · 正在重连", color = if (expired) Red else Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        TextButton(onClick = { if (expired) vm.showConnection() else vm.retryConnection() }, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (expired) "重新绑定" else "重试", fontSize = 12.sp) }
+        TextButton(onClick = { if (expired) vm.showConnection(preserveDestination = true) else vm.retryConnection() }, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (expired) "重新绑定" else "重试", fontSize = 12.sp) }
     }
 }
 @Composable fun ConnectScreen(s: AppState, vm: MobileViewModel, sheet: (String) -> Unit) {
@@ -55,12 +56,15 @@ import kotlinx.coroutines.launch
     val clipboard = LocalClipboardManager.current
     val parsed = remember(text) { runCatching { LaunchLink.fromText(text) }.getOrNull() }
     val local = parsed?.isLocalAddress == true
+    val presetEntry = text.isBlank() && vm.hasStartupPreset
     LaunchedEffect(text) {
         if (parsed != null && !local && text != autoAttempt && !s.binding) { delay(800); autoAttempt = text; vm.bind(text) }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.address.isNotBlank()) TextButton(onClick = vm::back) { Text("返回任务") }
+            val profiles by vm.serverProfiles.collectAsStateWithLifecycle()
+            if (profiles.isNotEmpty()) TextButton(onClick = { sheet("servers") }) { Text("服务器列表") }
             Spacer(Modifier.weight(1f))
             RoundButton(Icons.Outlined.Brightness6, "外观", { sheet("theme") })
         }
@@ -83,12 +87,47 @@ import kotlinx.coroutines.launch
         }
         if (s.connectionError.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(s.connectionError, color = Red, fontSize = 13.sp, lineHeight = 21.sp) }
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { autoAttempt = text; vm.bind(text, host) }, enabled = text.isNotBlank() && !s.binding && (!local || host.isNotBlank()), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+        Button(onClick = { if (presetEntry) vm.retryStartupPreset() else { autoAttempt = text; vm.bind(text, host) } }, enabled = (presetEntry || text.isNotBlank()) && !s.binding && (!local || host.isNotBlank()), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
             if (s.binding) { CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = OnAction); Spacer(Modifier.width(10.dp)); Text("正在绑定…") }
-            else { Text("连接并自动绑定"); Spacer(Modifier.width(10.dp)); Glyph(Icons.AutoMirrored.Outlined.ArrowForward, null, OnAction, 18) }
+            else { Text(if (presetEntry) "连接预置服务器" else "连接并自动绑定"); Spacer(Modifier.width(10.dp)); Glyph(Icons.AutoMirrored.Outlined.ArrowForward, null, OnAction, 18) }
         }
         Spacer(Modifier.height(18.dp))
         Text("复制终端中带 token 的整条链接即可，也可以把整行提示粘贴进来。连接成功后会记住登录状态。", color = Muted, fontSize = 12.sp, lineHeight = 20.sp)
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+@Composable fun PresetConnectionScreen(s: AppState, vm: MobileViewModel, sheet: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("WebDCC", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            RoundButton(Icons.Outlined.Brightness6, "外观", { sheet("theme") })
+        }
+        Spacer(Modifier.height(52.dp))
+        Box(Modifier.size(56.dp).background(Soft, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+            Glyph(Icons.Outlined.Link, null, Ink, 28)
+        }
+        Spacer(Modifier.height(28.dp))
+        Text("服务器已预置", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(12.dp))
+        Text("连接信息已内置，无需输入链接。", color = Muted, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(24.dp))
+        Text(vm.startupOrigin, style = MaterialTheme.typography.bodyMedium, color = Muted)
+        Spacer(Modifier.height(32.dp))
+        if (s.binding) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
+                Spacer(Modifier.width(12.dp)); Text("正在连接并打开对话…", style = MaterialTheme.typography.bodyMedium)
+            }
+        } else if (s.connectionError.isNotBlank()) {
+            Text(s.connectionError, color = if (s.connection == "retrying") Muted else Amber, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = vm::retryStartupPreset, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("立即重试") }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("连接成功后自动进入你的对话。", color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(30.dp))
+        TextButton(onClick = { vm.showConnection() }, contentPadding = PaddingValues(0.dp)) { Text("更换服务器", color = Muted) }
         Spacer(Modifier.height(30.dp))
     }
 }
@@ -97,16 +136,17 @@ import kotlinx.coroutines.launch
     var filter by rememberSaveable { mutableStateOf("全部") }
     var search by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    val tasks = s.tasks.values.filter { it.archived == s.archiveFilter && (s.projectId.isBlank() || it.workspaceId == s.projectId) }
+    var sorting by remember { mutableStateOf(false) }
+    val tasks = s.conversationOrder.sorted(s.projectTasks)
         .filter { search.isBlank() || it.title.contains(search, true) }
         .filter { when (filter) { "进行中" -> it.status == "running"; "待处理" -> it.status in setOf("waiting", "error"); "已完成" -> it.status == "idle"; else -> true } }
-        .sortedWith(compareByDescending<Task> { it.pinned }.thenByDescending { it.updatedAt })
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            MobileBar("WebDCC", if (s.connection == "online") "已连接到电脑" else "") {
+            MobileBar("WebDCC", "") {
                 RoundButton(Icons.Outlined.Search, "搜索任务", { searching = !searching })
                 RoundButton(Icons.Outlined.Settings, "连接与设置", { sheet("settings") })
             }
+            ServerSwitcher(s, vm) { sheet("servers") }
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).clickable { sheet("projects") }, verticalAlignment = Alignment.CenterVertically) {
                 Glyph(Icons.Outlined.FolderOpen, null, Muted, 19); Spacer(Modifier.width(9.dp))
                 Text(s.project?.name ?: "选择项目", fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -115,12 +155,28 @@ import kotlinx.coroutines.launch
             if (searching) OutlinedTextField(search, { search = it }, placeholder = { Text("搜索任务名称") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), shape = RoundedCornerShape(13.dp), trailingIcon = { IconButton(onClick = { search = ""; searching = false }) { Glyph(Icons.Outlined.Close, "关闭搜索") } })
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp, end = 14.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (s.archiveFilter) "已归档" else "任务", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                Box {
+                    TextButton(onClick = { sorting = true }, contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.semantics { contentDescription = "对话排序：" + if (s.conversationOrder.manual) "手动排序" else "最近更新" }) {
+                        Glyph(Icons.Outlined.Sort, null, Muted, 17); Spacer(Modifier.width(5.dp))
+                        Text(if (s.conversationOrder.manual) "手动排序" else "最近更新", color = Muted, fontSize = 12.sp)
+                        Glyph(Icons.Outlined.ExpandMore, null, Muted, 15)
+                    }
+                    DropdownMenu(sorting, { sorting = false }) {
+                        DropdownMenuItem(text = { Text("手动排序") }, onClick = { sorting = false; vm.setConversationSort(true) },
+                            trailingIcon = { if (s.conversationOrder.manual) Glyph(Icons.Outlined.Check, null, Blue, 18) })
+                        DropdownMenuItem(text = { Text("最近更新") }, onClick = { sorting = false; vm.setConversationSort(false) },
+                            trailingIcon = { if (!s.conversationOrder.manual) Glyph(Icons.Outlined.Check, null, Blue, 18) })
+                    }
+                }
                 if (s.refresh) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp) else RoundButton(Icons.Outlined.Refresh, "同步任务", vm::refresh)
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("全部", "进行中", "待处理", "已完成").forEach { label -> Pill(label + if (label == "待处理") tasks.count { it.status in setOf("waiting", "error") }.takeIf { it > 0 }?.let { " $it" }.orEmpty() else "", selected = filter == label) { filter = label } }
             }
-            Spacer(Modifier.height(15.dp))
+            if (tasks.size > 1) Text(if (s.conversationOrder.manual) "长按拖动排序 · 新对话放在末尾" else "长按对话可拖动排序", color = Muted,
+                fontSize = 11.sp, modifier = Modifier.padding(start = 22.dp, top = 12.dp, bottom = 6.dp))
+            else Spacer(Modifier.height(15.dp))
             if (tasks.isEmpty()) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Glyph(if (s.projects.isEmpty()) Icons.Outlined.CreateNewFolder else Icons.Outlined.ChatBubbleOutline, null, Muted, 34)
@@ -128,21 +184,8 @@ import kotlinx.coroutines.launch
                     Spacer(Modifier.height(8.dp)); Text(if (s.projects.isEmpty()) "选择电脑上的项目目录，然后描述你想做的事。" else "描述要修改的内容，跟进进展，审阅结果。", color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                     if (s.projects.isEmpty()) TextButton(onClick = { sheet("projects") }) { Text("添加项目") }
                 }
-            } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 110.dp)) {
-                items(tasks, key = { it.id }) { task ->
-                    Column(Modifier.fillMaxWidth().clickable { vm.openTask(task.id) }.padding(start = 20.dp, end = 20.dp, top = 17.dp, bottom = 17.dp)) {
-                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                            AgentMark(task.agent)
-                            Column(Modifier.weight(1f)) {
-                                Text(task.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Spacer(Modifier.height(6.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(task.status); Text(" · ${agentLabel(task.agent)}", color = Muted, fontSize = 12.sp); if (task.pinned) { Spacer(Modifier.width(6.dp)); Glyph(Icons.Outlined.PushPin, "已置顶", Muted, 12) } }
-                            }
-                            Text(relativeTime(task.updatedAt), fontSize = 11.sp, color = Muted, modifier = Modifier.padding(top = 3.dp))
-                        }
-                    }
-                    HorizontalDivider(Modifier.padding(start = 63.dp), color = Line.copy(alpha = .7f))
-                }
+            } else key(s.address, s.projectId, s.archiveFilter, filter, search) {
+                ConversationList(tasks, s.conversationOrder.manual, Modifier.weight(1f), { vm.openTask(it) }, vm::reorderConversations)
             }
         }
         ExtendedFloatingActionButton(onClick = vm::newTask, icon = { Glyph(Icons.Outlined.Add, null, OnAction) }, text = { Text("新任务") }, containerColor = Ink, contentColor = OnAction, shape = RoundedCornerShape(24.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp).semantics { contentDescription = "新任务" })
@@ -193,13 +236,16 @@ import kotlinx.coroutines.launch
                 Spacer(Modifier.height(if (newTask) 12.dp else 5.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RoundButton(Icons.Outlined.Add, "添加附件或引用", { sheet("attach") }, enabled = !s.uploading && !s.creating)
-                    TextButton(onClick = { sheet("model") }, contentPadding = PaddingValues(horizontal = 5.dp), modifier = Modifier.weight(1f).height(36.dp).semantics { contentDescription = "选择模型" }) {
-                        Text(if (newTask) agentLabel(agent).removeSuffix(" Code") + model.let { if (it.isBlank()) "" else " · $it" } else model.ifBlank { agentLabel(agent) }, fontSize = 12.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); Glyph(Icons.Outlined.ExpandMore, null, Muted, 14)
+                    TextButton(onClick = { sheet("model") }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "模型与思考：${model.ifBlank { agentLabel(agent) }}，${effortLabel(effort)}" }) {
+                        Column(Modifier.weight(1f)) {
+                            Text(model.ifBlank { agentLabel(agent) }, fontSize = 12.sp, lineHeight = 16.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("思考 ${effortLabel(effort)}", fontSize = 10.sp, lineHeight = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Glyph(Icons.Outlined.ExpandMore, null, Muted, 14)
                     }
-                    TextButton(onClick = { sheet("effort") }, enabled = "effort:${s.sessionId}" !in s.busyActions, contentPadding = PaddingValues(horizontal = 5.dp), modifier = Modifier.height(36.dp).semantics { contentDescription = "思考强度：${effortLabel(effort)}" }) {
-                        Text("思考 ${effortLabel(effort)}", fontSize = 12.sp, color = Ink, maxLines = 1); Glyph(Icons.Outlined.ExpandMore, null, Muted, 14)
-                    }
-                    IconButton(onClick = { sheet("permissions") }, modifier = Modifier.size(32.dp)) { Glyph(if (permissions.removePrefix(":") in setOf("read-only", "plan")) Icons.Outlined.Lock else Icons.Outlined.Shield, "权限：${modeLabel(permissions)}", Muted, 18) }
+                    Spacer(Modifier.width(6.dp))
+                    ComposerPermissionButton(permissions, enabled = !s.creating && "mode" !in s.busyActions) { sheet("permissions") }
+                    Spacer(Modifier.width(16.dp))
                     val canSend = (s.draft.text.isNotBlank() || s.draft.attachments.any { it.isImage }) && !s.uploading && !s.creating
                     if (!newTask && s.live && !canSend) RoundButton(Icons.Outlined.Stop, "停止当前任务", vm::stop, enabled = "stop:${s.sessionId}" !in s.busyActions, filled = true)
                     else if (s.creating) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(23.dp), strokeWidth = 2.dp) }

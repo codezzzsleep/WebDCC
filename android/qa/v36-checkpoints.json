@@ -1,0 +1,12 @@
+[
+  "fresh final APK starts dark, automatically binds the configured host, saves an encrypted cookie and opens the exact configured conversation in its own project",
+  "normal cold launch opens the preset conversation using the saved cookie without authenticating again",
+  "a cold notification destination before the first bind wins over the configured default conversation",
+  "configuration changes keep the current conversation and do not replay default navigation",
+  "a shared manual server link takes priority and its successful server selection survives the next cold launch",
+  "upgrade with an unapplied preset migrates the old encrypted login to the new host without contacting the old server, sending its queued message or deleting its draft",
+  "failed automatic authentication offers a usable retry and a successful retry opens the configured conversation",
+  "an explicit light preference survives cold launch while the initial default remains dark",
+  "an actual Android completion notification opens its own conversation after process death, is not replaced by the preset, stays deduplicated and ends idle monitoring",
+  "all fixture requests remained GET and all WebSocket traffic was read-only subscription/heartbeat traffic"
+]

@@ -1,0 +1,15 @@
+{
+  "initial_apk": {
+    "version": "3.5.0",
+    "versionCode": 8,
+    "bytes": 1767361,
+    "sha256": "e6631e38692d36604d1aacc5831afaa94ba2daac746dc0cb8bff2df4bf59ec22"
+  },
+  "final_apk": {
+    "version": "3.5.0",
+    "versionCode": 8,
+    "bytes": 1767361,
+    "sha256": "0e775a70befba7bcec72273f04f2c0a8296919749996f4f807dca62a717791ae"
+  },
+  "final_change": "Restore the original viewport when a drag is cancelled. Initial native checks remain in the checkpoint log; final APK rechecks drag/drop/cancel, pinned boundary, long scrolling and appearance."
+}

@@ -1,5 +1,5 @@
-import type { AgentAdapter, AgentId, AdapterEvent, ApprovalDecision, CreateOpts, UserInput } from '../../WebDCC/packages/protocol/src/adapter.ts';
-import { readFile, writeFile, appendFile } from 'node:fs/promises';
+import type { AgentAdapter, AgentId, AdapterEvent, ApprovalDecision, CreateOpts, UserInput } from '../../packages/protocol/src/adapter.ts';
+import { readFile, writeFile, appendFile, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -17,7 +17,7 @@ export class ScenarioAdapter implements AgentAdapter {
   async listModels() { return [{ id: 'qa-model', label: 'UI 验收模型' }, { id: 'qa-model-fast', label: 'UI 验收模型 · 快速', reasoningEfforts: ['low', 'high'], defaultReasoningEffort: 'low' }]; }
   accessModes() { return this.id === 'codex' ? [{id:'read-only',label:'只读'},{id:'workspace',label:'工作区可写'},{id:'danger-full-access',label:'完全访问'}] : this.id === 'claude-code' ? [{id:'default',label:'默认权限'},{id:'plan',label:'规划模式'}] : [{id:'read-only',label:'只读'},{id:'workspace-write',label:'编辑项目'}]; }
   buildLaunchSpec() { return { command:'ui-qa-fixture',env:{} }; }
-  async create(opts: CreateOpts) { this.sessions.set(opts.sessionId,{generation:0}); return { nativeId: 'qa-'+randomUUID() }; }
+  async create(opts: CreateOpts) { this.sessions.set(opts.sessionId,{generation:0}); await appendFile(resolve(this.root,'created-sessions.jsonl'),JSON.stringify({sessionId:opts.sessionId,agent:this.id,model:opts.model,effort:opts.reasoningEffort,accessMode:opts.accessMode})+'\n'); return { nativeId: 'qa-'+randomUUID() }; }
   async resume(opts: CreateOpts) { this.sessions.set(opts.sessionId,{generation:0}); }
   async send(id: string, input: UserInput) { const runtime = this.sessions.get(id)!; runtime.generation++; void this.run(id,input,runtime,runtime.generation); }
   async interrupt(id: string) { const s=this.sessions.get(id); if(!s)return; s.generation++; s.approval?.({approvalId:'',optionId:'cancelled'});s.question?.({cancelled:true});this.emit(id,{type:'turn.end',status:'interrupted'}); }
@@ -30,6 +30,54 @@ export class ScenarioAdapter implements AgentAdapter {
     const emit = (e: AdapterEvent) => {if(runtime.generation===generation)this.emit(id,e);};
     const complete = (key:string,kind:any,data:any) => emit({type:'item.complete',itemKey:key,kind,data,turnId:turn});
     emit({type:'turn.start',nativeTurnId:turn});
+    if (input.text.startsWith('你现在只帮助用户整理计划')) {
+      await appendFile(resolve(this.root,'todo-planning-inputs.jsonl'),JSON.stringify({sessionId:id,text:input.text})+'\n');
+      if (input.text.includes('todo-delayed')) {
+        while (runtime.generation === generation) {
+          if (await readFile(resolve(this.root,'release-todo-plan'),'utf8').then(()=>true,()=>false)) break;
+          await wait(200);
+        }
+      } else await wait(600);
+      if (runtime.generation !== generation) return;
+      const result={schemaVersion:1,title:'手机端内嵌待办',summary:'先确认交互，再实现清单与关系图，最后验证。',tasks:[
+        {id:'t1',title:'确认待办交互',notes:'保留原话和对话来源',dependsOn:[],dueDate:null},
+        {id:'t2',title:'实现清单与关系图',notes:'两种视图共用任务数据',dependsOn:['t1'],dueDate:null},
+        {id:'t3',title:'验证并打包',notes:'检查主题、排序和恢复',dependsOn:['t2'],dueDate:null}
+      ],questions:['自动执行的范围稍后确认']};
+      complete('todo-answer-'+turn,'assistant.message',{text:JSON.stringify(result),nativePhase:'final_answer'});
+      emit({type:'turn.end',nativeTurnId:turn,status:'completed'});return;
+    }
+    if (input.text.startsWith('notify-')) {
+      const name = input.text.match(/^notify-([a-z0-9-]+)/)?.[0] ?? 'notify-complete';
+      while (runtime.generation === generation) {
+        if (await readFile(resolve(this.root, 'release-' + name), 'utf8').then(() => true, () => false)) break;
+        await wait(200);
+      }
+      if (runtime.generation !== generation) return;
+      if (!name.includes('wait')) {
+        if (name.includes('fail')) emit({type:'turn.end',nativeTurnId:turn,status:'failed'});
+        else {
+          complete('notify-answer-'+turn,'assistant.message',{text:'后台通知验收：任务已完成，可以查看结果。',nativePhase:'final_answer'});
+          emit({type:'turn.end',nativeTurnId:turn,status:'completed'});
+        }
+        return;
+      }
+    }
+    if(input.text.includes('review-mobile')) {
+      const client='src/features/account/preferences/user-preferences-controller.ts';
+      const content='export async function loadPreferences(userId: string) {\n  const response = await fetch("https://api.example.test/v2/users/" + encodeURIComponent(userId) + "/preferences?include=notifications,privacy,appearance,security,language,timeZone,accessibility,keyboardNavigation,reduceMotion&client=android");\n  if (!response.ok) {\n    throw new Error("Failed to load preferences");\n  }\n  return response.json();\n}\n';
+      await writeFile(resolve(this.workspace,client),content);
+      await writeFile(resolve(this.workspace,'config/preferences.json'),'{\n  "theme": "system",\n  "reduceMotion": true\n}\n');
+      await writeFile(resolve(this.workspace,'src/theme.ts'),'export const palette = {\n  accent: "#3562D6",\n  surface: "#FCFCFD",\n};\n');
+      await unlink(resolve(this.workspace,'docs/old-guide.md')).catch(()=>{});
+      const paths=[client,'config/preferences.json','docs/old-guide.md','src/theme.ts'];
+      const changes=paths.map(path=>{const diff=execFileSync('git',['diff','--',path],{cwd:this.workspace,encoding:'utf8'});return {path,kind:path==='docs/old-guide.md'?'delete':'modify',diff,added:diff.split('\n').filter(l=>l.startsWith('+')&&!l.startsWith('+++ ')).length,removed:diff.split('\n').filter(l=>l.startsWith('-')&&!l.startsWith('--- ')).length};});
+      await writeFile(resolve(this.root,'review-changes.json'),JSON.stringify(changes));
+      complete('review-change-'+turn,'file.change',{changes,status:'completed'});
+      complete('review-diff-'+turn,'turn.diff',{changes,status:'completed'});
+      complete('review-answer-'+turn,'assistant.message',{text:'已调整偏好设置，共修改 4 个文件。请打开改动审阅检查长行、配置和删除的文档。',nativePhase:'final_answer'});
+      emit({type:'turn.end',nativeTurnId:turn,status:'completed'});return;
+    }
     const plan = [{text:'检查项目主题',status:'in_progress'},{text:'修改强调色',status:'pending'},{text:'汇总改动供审阅',status:'pending'}];
     complete('plan-'+turn,'plan',{items:plan});
     const slow = input.text.toLowerCase().includes('slow');

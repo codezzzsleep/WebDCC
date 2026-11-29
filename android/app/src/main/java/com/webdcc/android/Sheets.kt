@@ -28,22 +28,27 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable fun SheetContent(target: SheetTarget, s: AppState, vm: MobileViewModel, close: () -> Unit, open: (String) -> Unit, pickFile: (Array<String>) -> Unit) {
+@Composable fun SheetContent(target: SheetTarget, s: AppState, vm: MobileViewModel, close: () -> Unit, open: (String) -> Unit, pickFile: (Array<String>) -> Unit, requestNotifications: () -> Unit) {
     val max = (LocalConfiguration.current.screenHeightDp * .85f).dp
     Column(Modifier.fillMaxWidth().heightIn(max = max).navigationBarsPadding().padding(bottom = 16.dp)) {
         when (target.name) {
             "projects" -> ProjectsSheet(s, vm, close, open)
+            "servers" -> ServersSheet(s, vm, close)
             "addProject" -> AddProjectSheet(vm, close)
             "agent" -> AgentSheet(s, vm, close)
-            "model" -> ModelSheet(s, vm, close, open)
-            "effort" -> EffortSheet(s, vm, close)
+            "model" -> CombinedModelSheet(s, vm, close, open)
+            "agentForModel" -> AgentSheet(s, vm) { open("model") }
+            "effort" -> CombinedModelSheet(s, vm, close, open)
             "theme" -> ThemeSheet(vm, close)
             "permissions" -> PermissionSheet(s, vm, close)
             "config" -> ConfigSheet(s, open)
             "files" -> FilesSheet(vm, close)
             "attach" -> AttachSheet(close, open, pickFile)
             "task" -> TaskSheet(s, vm, close, open)
+            "todoCapture" -> TodoCaptureSheet(s, vm, close)
+            "todoModel" -> TodoModelSheet(s, vm, close, open)
             "settings" -> SettingsSheet(s, vm, close, open)
+            "notifications" -> NotificationSettingsSheet(vm, requestNotifications)
             "providers" -> ProvidersSheet(s, vm, open)
             "addProvider" -> ProviderEditor(vm, close)
             "dsh" -> DshSheet(vm)
@@ -62,8 +67,39 @@ import org.json.JSONObject
     }
 }
 @Composable private fun ColumnScope.ProjectsSheet(s: AppState, vm: MobileViewModel, close: () -> Unit, open: (String) -> Unit) {
-    SheetTitle("选择项目", "任务会在这台电脑上的项目目录里执行。")
-    LazyColumn(Modifier.weight(1f, fill = false)) { items(s.projects, key = { it.id }) { p -> SheetRow(p.name, p.path, Icons.Outlined.FolderOpen, p.id == s.projectId) { vm.selectProject(p.id); close() } } }
+    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf("") }
+    var restoring by remember { mutableStateOf("") }
+    var archived by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var menu by remember { mutableStateOf("") }
+    SheetTitle("选择项目", vm.serverName())
+    Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!archived, { archived = false }, label = { Text("使用中 ${s.projects.count { !it.archived }}") })
+        FilterChip(archived, { archived = true }, label = { Text("已归档 ${s.projects.count { it.archived }}") })
+    }
+    OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), placeholder = { Text("搜索项目或目录") }, shape = RoundedCornerShape(12.dp))
+    if (error.isNotBlank()) Text(error, color = Red, modifier = Modifier.padding(horizontal = 24.dp))
+    val choices = projectChoices(s.projects, archived, query)
+    LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 100.dp)) {
+      if (choices.isEmpty()) item { Text(if (archived) "没有已归档项目" else "没有匹配的项目", color = Muted, modifier = Modifier.padding(24.dp)) }
+      items(choices, key = { it.id }) { p ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 22.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clickable { vm.selectProject(p.id); close() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(Icons.Outlined.FolderOpen, null, Muted, 20); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp); Text(p.path, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Muted) }
+                if (p.id == s.projectId) Glyph(Icons.Outlined.Check, null, Blue, 20)
+            }
+            if (archived) Box {
+                IconButton(enabled = restoring.isBlank(), onClick = { menu = p.id }) { Glyph(Icons.Outlined.MoreVert, "项目选项：${p.name}") }
+                DropdownMenu(menu == p.id, { menu = "" }) { DropdownMenuItem(text = { Text("恢复到使用中") }, leadingIcon = { Glyph(Icons.Outlined.Unarchive) }, onClick = {
+                    menu = ""; restoring = p.id; scope.launch { try { vm.restoreProject(p.id); error = "" } catch (e: Exception) { error = e.message.orEmpty() }; restoring = "" }
+                }) }
+            }
+        }
+      }
+    }
+    if (restoring.isNotBlank()) BusyLine("正在恢复项目…")
     HorizontalDivider(color = Line)
     SheetRow("添加电脑上的目录", "浏览服务器上的项目文件夹", Icons.Outlined.CreateNewFolder) { open("addProject") }
 }
@@ -102,34 +138,6 @@ import org.json.JSONObject
         }
     }
 }
-@Composable private fun ColumnScope.ModelSheet(s: AppState, vm: MobileViewModel, close: () -> Unit, open: (String) -> Unit) {
-    val newTask = s.route == "new"
-    val agent = if (newTask) s.selection.agent else s.task?.agent.orEmpty()
-    val providerId = if (newTask) s.selection.providerId else s.task?.providerId?.ifBlank { null }
-    val current = if (newTask) s.selection.model else s.task?.model.orEmpty()
-    val providers = s.providers.filter { it.supports(agent) && (newTask || it.id == providerId) }
-    val nativeModels = s.agents.find { it.id == agent }?.models.orEmpty()
-    var custom by remember { mutableStateOf("") }
-    SheetTitle("模型", if (newTask) "选择服务商和模型，配置直接使用电脑上的 WebDCC。" else "切换当前任务的模型。切换服务商请新建任务。")
-    if (newTask) SheetRow("Agent", agentLabel(agent), Icons.Outlined.UnfoldMore) { open("agent") }
-    SheetRow("思考强度", effortLabel(if (newTask) s.selection.effort else s.task?.effort.orEmpty()), Icons.Outlined.Tune) { open("effort") }
-    LazyColumn(Modifier.weight(1f, fill = false)) {
-        providers.forEach { provider ->
-            item("provider:${provider.id}") { Column(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) { Text(provider.name, fontSize = 12.sp, color = Muted, fontWeight = FontWeight.SemiBold); if (provider.note.isNotBlank()) Text(provider.note, fontSize = 11.sp, color = Amber) } }
-            items(provider.models, key = { "${provider.id}:$it" }) { model -> SheetRow(provider.modelLabel(model), if (provider.modelLabel(model) != model) model else "", selected = current == model && providerId == provider.id) { vm.selectModel(provider.id, model); close() } }
-        }
-        if (newTask || providerId == null) {
-            item("native") { Text("${agentLabel(agent)} 本机配置", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) }
-            items(nativeModels) { row -> SheetRow(row.str("label", row.str("id")), selected = providerId == null && current == row.str("id")) { vm.selectModel(null, row.str("id")); close() } }
-        }
-        if (providers.isEmpty() && nativeModels.isEmpty()) item("none") { Text("电脑没有返回模型列表。可填写模型 ID，或在服务商设置里扫描本机配置。", color = Muted, fontSize = 13.sp, lineHeight = 21.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) }
-    }
-    if (providers.isEmpty() || nativeModels.isEmpty()) Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(custom, { custom = it }, label = { Text("模型 ID") }, singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp))
-        TextButton(onClick = { vm.selectModel(providerId, custom.trim()); close() }, enabled = custom.isNotBlank()) { Text("使用") }
-    }
-    SheetRow("服务商设置", "扫描本机配置或添加 API 服务商", Icons.Outlined.Settings) { open("providers") }
-}
 @Composable private fun PermissionSheet(s: AppState, vm: MobileViewModel, close: () -> Unit) {
     val newTask = s.route == "new"
     val agent = if (newTask) s.selection.agent else s.task?.agent.orEmpty()
@@ -142,8 +150,7 @@ import org.json.JSONObject
 @Composable private fun ConfigSheet(s: AppState, open: (String) -> Unit) {
     SheetTitle("任务配置")
     SheetRow("Agent", agentLabel(s.selection.agent)) { open("agent") }
-    SheetRow("模型", s.selection.model.ifBlank { "使用本机默认模型" }) { open("model") }
-    SheetRow("思考强度", effortLabel(s.selection.effort), Icons.Outlined.Tune) { open("effort") }
+    SheetRow("模型与思考", s.selection.model.ifBlank { "本机默认" } + " · " + effortLabel(s.selection.effort)) { open("model") }
     SheetRow("权限", modeLabel(s.selection.mode)) { open("permissions") }
 }
 @Composable private fun ColumnScope.FilesSheet(vm: MobileViewModel, close: () -> Unit) {
@@ -181,61 +188,52 @@ import org.json.JSONObject
     if (renaming) Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(title, { title = it }, singleLine = true, modifier = Modifier.weight(1f), label = { Text("任务名称") }); TextButton(onClick = { vm.rename(title); close() }, enabled = title.isNotBlank()) { Text("保存") } }
     else SheetRow("重命名", icon = Icons.Outlined.Edit) { renaming = true }
     SheetRow(if (s.task?.pinned == true) "取消置顶" else "置顶任务", icon = Icons.Outlined.PushPin) { vm.togglePin(); close() }
-    SheetRow("模型", s.task?.model.orEmpty()) { open("model") }
-    SheetRow("思考强度", effortLabel(s.task?.effort.orEmpty()), Icons.Outlined.Tune) { open("effort") }
+    SheetRow("模型与思考", s.task?.model.orEmpty() + " · " + effortLabel(s.task?.effort.orEmpty())) { open("model") }
     SheetRow("权限", modeLabel(s.task?.accessMode.orEmpty())) { open("permissions") }
     if (s.live) SheetRow("停止当前轮", "正在排队的消息会在之后继续执行", Icons.Outlined.StopCircle) { vm.stop(); close() }
     SheetRow(if (s.task?.archived == true) "恢复到任务列表" else "归档任务", "归档后仍可从设置中查看", Icons.Outlined.Archive) { vm.toggleArchive(); close() }
+    SheetRow("整理为待办", "保留原话，生成可编辑的清单和关系图", Icons.Outlined.Checklist) { open("todoCapture") }
     }
 }
 @Composable private fun SettingsSheet(s: AppState, vm: MobileViewModel, close: () -> Unit, open: (String) -> Unit) {
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     Column(Modifier.verticalScroll(rememberScrollState())) {
     SheetTitle("连接与设置", s.address)
+    SheetRow("管理服务器", "${vm.serverProfiles.collectAsStateWithLifecycle().value.size} 台已绑定 · ${vm.serverName()}", Icons.Outlined.Dns) { open("servers") }
     SheetRow("外观", theme.label + if (theme == ThemeMode.SYSTEM) if (isSystemInDarkTheme()) " · 当前暗色" else " · 当前亮色" else "", Icons.Outlined.Brightness6) { open("theme") }
+    val notifications by vm.notificationsEnabled.collectAsStateWithLifecycle()
+    val access by vm.notificationAccess.collectAsStateWithLifecycle()
+    SheetRow("任务通知", if (!notifications) "已关闭" else if (access) "完成、失败和等待处理时提醒" else "需要允许系统通知", Icons.Outlined.Notifications) { open("notifications") }
     SheetRow("连接状态", when (s.connection) { "online" -> "实时同步已连接"; "expired" -> "登录过期"; else -> s.connectionError.ifBlank { "正在连接" } }, Icons.Outlined.Refresh) { vm.retryConnection(); close() }
     SheetRow("服务商与模型", "使用电脑配置，也可手动添加") { open("providers") }
     SheetRow("连接 DSH", "粘贴 DSH 侧车的完整启动链接") { open("dsh") }
     SheetRow(if (s.archiveFilter) "返回当前任务" else "查看已归档任务", icon = Icons.Outlined.Archive) { vm.setArchiveFilter(!s.archiveFilter); close() }
-    SheetRow("更换服务器 / 重新绑定", icon = Icons.Outlined.Link) { close(); vm.showConnection() }
+    SheetRow("添加服务器 / 更新连接", icon = Icons.Outlined.AddLink) { close(); vm.showConnection() }
     Text("WebDCC Android ${BuildConfig.VERSION_NAME} · 原生界面", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 24.dp, top = 17.dp))
+    }
+}
+
+@Composable private fun NotificationSettingsSheet(vm: MobileViewModel, request: () -> Unit) {
+    val enabled by vm.notificationsEnabled.collectAsStateWithLifecycle()
+    val access by vm.notificationAccess.collectAsStateWithLifecycle()
+    SheetTitle("任务通知", "放到后台后，任务完成、执行失败或需要你处理时提醒。")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("任务状态提醒"); Text(if (enabled) "已开启" else "已关闭", color = Muted, fontSize = 12.sp) }
+            Switch(enabled, vm::setNotificationsEnabled)
+        }
+        Text("点通知直接回到对应任务。正在查看的任务不重复弹通知；同一事件只提醒一次。", color = Muted, fontSize = 13.sp, lineHeight = 21.sp)
+        Text("有任务运行或等待处理时，通知栏会显示后台监听状态。没有进行中的任务后会自动结束监听。", color = Muted, fontSize = 12.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 12.dp))
+        Button(onClick = request, modifier = Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) { Text(if (access) "系统通知设置" else "允许系统通知") }
     }
 }
 
 @Composable private fun ThemeSheet(vm: MobileViewModel, close: () -> Unit) {
     val mode by vm.themeMode.collectAsStateWithLifecycle()
-    SheetTitle("外观", "默认跟随手机的系统外观，选择后立即生效。")
+    SheetTitle("外观", "选择亮色、暗色或跟随系统，立即生效。")
     ThemeMode.entries.forEach { value -> SheetRow(value.label, when (value) { ThemeMode.SYSTEM -> "随系统自动切换亮色和暗色"; ThemeMode.LIGHT -> "始终使用亮色界面"; ThemeMode.DARK -> "始终使用暗色界面" }, selected = mode == value) { vm.setTheme(value); close() } }
 }
 
-@Composable private fun ColumnScope.EffortSheet(s: AppState, vm: MobileViewModel, close: () -> Unit) {
-    val newTask = s.route == "new"
-    val agent = if (newTask) s.selection.agent else s.task?.agent.orEmpty()
-    val current = if (newTask) s.selection.effort else s.task?.effort.orEmpty()
-    val choices = s.currentReasoningChoices()
-    val busy = "effort:${s.sessionId}" in s.busyActions
-    var pending by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(agent) {
-        if (agent == "dsh") { loading = true; try { vm.refreshReasoningMetadata() } catch (e: Exception) { error = e.message.orEmpty() }; loading = false }
-    }
-    LaunchedEffect(current, busy) { if (pending != null && current == pending && !busy) close() }
-    SheetTitle("思考强度", (if (newTask) "${agentLabel(agent)} · " else "后续回复使用所选强度 · ") + "当前：${effortLabel(current)}")
-    if (loading) BusyLine("正在读取模型的可选等级…")
-    LazyColumn(Modifier.weight(1f, fill = false)) {
-        items(choices.values, key = { it }) { value ->
-            SheetRow(effortLabel(value) + "  ·  $value", effortDescription(value), selected = current == value, enabled = !busy) {
-                vm.clearError(); pending = value; vm.selectEffort(value); if (newTask) close()
-            }
-        }
-    }
-    if (busy) BusyLine("正在应用思考强度…")
-    ErrorStrip(s.actionError, vm::clearError)
-    if (choices.values.isEmpty() && !loading) Text(if (error.isNotBlank()) error else "当前模型没有提供可选的思考等级。", color = Muted, fontSize = 13.sp, lineHeight = 21.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 15.dp))
-    if (agent == "dsh" && error.isNotBlank()) TextButton(onClick = { loading = true; error = ""; scope.launch { try { vm.refreshReasoningMetadata() } catch (e: Exception) { error = e.message.orEmpty() }; loading = false } }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("重新读取") }
-}
 @Composable private fun ColumnScope.ProvidersSheet(s: AppState, vm: MobileViewModel, open: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }

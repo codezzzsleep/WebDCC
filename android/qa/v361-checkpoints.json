@@ -1,0 +1,12 @@
+[
+  "upgrade from the installed 3.6.0 release repairs its startup preset, opens the requested conversation/project and preserves dark appearance with an encrypted login",
+  "fresh startup and repeated HTTP 503 failures show a preset status screen with no link input and retry automatically",
+  "automatic failure retries pause in the background and resume without a form when the app returns",
+  "when the server recovers the app binds and opens the exact default conversation without input or a retry tap",
+  "server-side cookie expiry automatically reauthenticates and keeps the currently selected other conversation",
+  "a notification destination survives an initial failed bind and automatic retry instead of being replaced by the default conversation",
+  "HTTP 401 rejection is explained without showing a link input or entering an automatic retry loop",
+  "only an explicit change-server action opens the manual form, and a successful manual server selection survives cold launch without being overwritten",
+  "an actual Android completion notification remains deduplicated, opens its own conversation after process death, and idle background monitoring stops",
+  "the final APK still opens the default conversation on normal cold launch and all fixture requests remain GET with read-only WebSocket traffic"
+]

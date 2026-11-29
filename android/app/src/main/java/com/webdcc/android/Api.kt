@@ -22,20 +22,20 @@ class MobileApi(val address: String, val cookie: String) {
         .followRedirects(false).followSslRedirects(false).build()
     val origin: String = LaunchLink.saved(address).origin()
     fun request(path: String): Request.Builder = Request.Builder().url(origin + path)
-        .header("Cookie", cookie).header("User-Agent", "WebDCC-Native-Android/3.0").header("Accept", "application/json")
+        .header("Cookie", cookie).header("User-Agent", "WebDCC-Native-Android/${BuildConfig.VERSION_NAME}").header("Accept", "application/json")
     suspend fun json(path: String, method: String = "GET", data: JSONObject? = null): Any = withContext(Dispatchers.IO) {
         val request = request(path).apply {
             if (method != "GET") method(method, (data ?: JSONObject()).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         }.build()
         try {
             client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
+                val body = ResponseLimits.read(response.body, uncertain = method != "GET")
                 if (!response.isSuccessful) {
                     if (response.code == 401 || response.code == 403) throw ApiError("登录已过期，请用新的完整 token 链接重新绑定。", "auth")
                     val detail = runCatching { JSONObject(body).str("error") }.getOrDefault("")
                     throw ApiError(detail.ifBlank { "服务返回 HTTP ${response.code}，请稍后重试。" }, "http-${response.code}")
                 }
-                if (body.isBlank()) JSONObject() else runCatching { JSONTokener(body).nextValue() }.getOrElse { throw ApiError("服务返回的内容无法识别，请确认是 WebDCC 地址。", "format") }
+                if (body.isBlank()) JSONObject() else runCatching { com.webdcc.todo.TodoCodec.guardJson(body); JSONTokener(body).nextValue() }.getOrElse { throw ApiError("服务返回的内容无法识别，请确认是 WebDCC 地址。", "format", method != "GET") }
             }
         } catch (e: ApiError) { throw e } catch (e: Exception) {
             throw ApiError("网络连接中断，请确认电脑上的 WebDCC 仍在运行。", "network", true)
@@ -45,6 +45,16 @@ class MobileApi(val address: String, val cookie: String) {
         val result = json("/api/commands", "POST", obj("command" to command)) as JSONObject
         if (!result.optBoolean("ok")) throw ApiError(result.str("error", "操作失败，请重试。"), result.str("code"))
         return result.optJSONObject("value") ?: JSONObject()
+    }
+    suspend fun events(session: String, before: Long? = null, after: Long? = null, initialLimit: Int = 100): MobileEventPage {
+        var limit = initialLimit.coerceIn(1, 500)
+        val id = java.net.URLEncoder.encode(session, "UTF-8").replace("+", "%20")
+        while (true) {
+            try {
+                val page = json("/api/sessions/$id/events?limit=$limit" + (before?.let { "&before=$it" } ?: "") + (after?.let { "&after=$it" } ?: "")) as JSONObject
+                return MobileEventPage(page, limit)
+            } catch (e: ApiError) { if (e.code != "response-too-large" || limit == 1) throw e; limit = (limit / 2).coerceAtLeast(1) }
+        }
     }
     suspend fun bytes(path: String): String = withContext(Dispatchers.IO) {
         try {
@@ -79,11 +89,19 @@ class MobileApi(val address: String, val cookie: String) {
 class LocalStore(context: Context) {
     private val folder = File(context.filesDir, "mobile-v3").apply { mkdirs() }
     private var name = "unbound"
+    var readNotice: String = ""
+        private set
     fun useServer(origin: String) {
         name = java.security.MessageDigest.getInstance("SHA-256").digest(origin.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
     }
     @Synchronized fun read(): JSONObject = try {
-        JSONObject(AtomicFile(File(folder, "$name.json")).openRead().bufferedReader().use { it.readText() })
+        readNotice = ""
+        AtomicFile(File(folder, "$name.json")).openRead().use { input ->
+            val large = input.channel.size() > 8 * 1024 * 1024
+            StreamingCache.read(input.reader(Charsets.UTF_8), skipHistory = large).also {
+                if (large) readNotice = "历史缓存较大，草稿与排序已保留；进入对话后重新加载历史。"
+            }
+        }
     } catch (_: Exception) { JSONObject() }
     @Synchronized fun currentKey(): String = name
     @Synchronized fun write(data: JSONObject, key: String = name): Boolean {

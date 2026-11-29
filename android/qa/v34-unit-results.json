@@ -1,0 +1,70 @@
+{
+  "version": "3.4.0",
+  "versionCode": 7,
+  "tests": 30,
+  "failures": 0,
+  "suites": [
+    {
+      "class": "com.webdcc.android.PreferencesTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "cases": [
+        "declaredModelCapabilitiesReplaceGenericDefaultsAndPreserveCustomCodexLevels",
+        "nativeAgentsExposeTheirActualUpstreamEffortChoices",
+        "dshUsesTheSelectedModelsCapabilitiesInsteadOfAnUnrelatedDefaultModel",
+        "firstInstallAndUnknownStoredValuesFollowTheSystem",
+        "providerAndNativeModelMetadataAreBothUnderstood"
+      ]
+    },
+    {
+      "class": "com.webdcc.android.ProtocolBehaviorTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "cases": [
+        "fullTerminalLineKeepsEntireEncodedTokenAndDropsItFromSavedAddress",
+        "cumulativeDiffReplacesIntermediateEditsWithoutDoubleCounting",
+        "lateRestFeedCannotUndoLiveStatusOrRename",
+        "persistedEventReplacesStreamingItemAndDuplicateReplayIsIdempotent",
+        "questionCanResolveUnderDifferentItemKeyAndOutsideTurn",
+        "pendingMessageRetainsExactTextAndIdAcrossColdStart",
+        "diffLineNumbersHandleInsertionsAndDeletions",
+        "emptyAuthoritativeAnswerDoesNotTurnInterimTextIntoResult",
+        "completedAnswerUsesAuthoritativeKeysAndPreservesMarkdown"
+      ]
+    },
+    {
+      "class": "com.webdcc.android.ReviewBehaviorTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "cases": [
+        "longUnicodeLinesAreReadableFragmentsWithOneOriginalAnchor",
+        "diffKeepsCodeThatLooksLikeFileHeaders",
+        "stagedNotesPreserveDraftAttachmentsAndDistinguishDeletedLines",
+        "reviewScopeKeepsSessionsAndRevisionsApart",
+        "blankDiffLinesAndMultipleHunksKeepTheirCoordinates",
+        "savedNotesRoundTripWithoutLosingScopeOrLocation"
+      ]
+    },
+    {
+      "class": "com.webdcc.android.TaskAlertsTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "cases": [
+        "savedLoginUrlAndTaskIntentShareTheSameCredentialFreeOrigin",
+        "persistedWaitingRequestIsNotRepeatedButNewQuestionIsDelivered",
+        "durableCursorDeduplicatesReplayAndRejectsOtherSessions",
+        "initialSnapshotSeedsOnlyUnresolvedRequestsWithoutHistoricalCompletion",
+        "resolvedRequestInSameCatchupBatchDoesNotProduceStaleAlert",
+        "answerRemovesQuestionAndNextRequestCanNotify",
+        "unpostedPendingRequestCanBeRemindedAfterLeavingTask",
+        "latestServerSnapshotRemovesStaleUiRequestWithoutHistoricalCompletionAlert",
+        "newTurnSupersedesOldCompletionAndRequests",
+        "completedAndFailedAreDistinctAndManualStopIsQuiet"
+      ]
+    }
+  ]
+}

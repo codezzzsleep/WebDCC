@@ -24,9 +24,9 @@ M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会
 
 ## 原生 Android 客户端
 
-[Android 3.1.0 源码](android/README.md) · [APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/android-v3.1.0)
+[Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
 
-**安卓端有意滞后于网页版，按独立计划迭代。源码晚于网页端更新是正常且预期的，不要求同步最新网页功能。** Android 3.1.0 保留原交付版本，对接 WebDCC `97b3c07` 协议基线；网页端继续独立更新。
+Android 使用独立版本号。当前源码为 **3.9.0 / versionCode 13**，对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。Android 与网页版分别迭代，不要求功能同时更新。
 
 ## 架构
 

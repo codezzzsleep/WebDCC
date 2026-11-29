@@ -1,0 +1,79 @@
+{
+  "connected": true,
+  "active": [],
+  "history": [
+    {
+      "id": 7301,
+      "postTime": 1795405669767,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795405670655,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795405676134,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795406155112,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795406156295,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795406168571,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795406170100,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M838QJBFXV6GF0V4XR8E643E",
+      "postTime": 1795406171924,
+      "channel": "task_events_v1",
+      "title": "你现在只帮助用户整理计划，不执行计划、不调用工具、不读取或修改文件。",
+      "text": "任务已完成，点此查看结果",
+      "eventSeq": 4
+    },
+    {
+      "id": 7301,
+      "postTime": 1795406172075,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    }
+  ]
+}

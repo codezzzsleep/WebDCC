@@ -1,0 +1,10 @@
+{
+  "version": "3.6.1",
+  "versionCode": 10,
+  "private_preset": true,
+  "default_dark": true,
+  "server_origin": "http://webdcc.example.test",
+  "default_session": "mobile-preset-fixture-session",
+  "bytes": 1783497,
+  "sha256": "12ee87d1a7295db2e7c4dd477ba62164904ce5216271deebaf44be54649db78c"
+}

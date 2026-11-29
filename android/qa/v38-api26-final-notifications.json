@@ -1,0 +1,176 @@
+{
+  "connected": true,
+  "active": [],
+  "history": [
+    {
+      "id": 7401,
+      "postTime": 1795886913205,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795886913383,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887173645,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887173925,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887317032,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887317173,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887498685,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887498905,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:direct-0ed29eeb-5119-4de0-b81a-3b23c42967f8",
+      "postTime": 1795887509836,
+      "channel": "task_events_v1",
+      "title": "待办 · qa-delayed",
+      "text": "待办已整理好，点此确认保存",
+      "eventSeq": 1795887498196
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887651678,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887652023,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887662641,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887663564,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7401,
+      "postTime": 1795887664528,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:direct-185e689f-5b6a-45ce-a070-882b2da40a0a",
+      "postTime": 1795887665317,
+      "channel": "task_events_v1",
+      "title": "待办 · qa-delayed-recovery",
+      "text": "待办整理结果尚未确认，点此查看",
+      "eventSeq": 1795887651380
+    },
+    {
+      "id": 7301,
+      "postTime": 1795887788697,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795887789627,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795887795100,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795887824118,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795887824971,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795887852392,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    }
+  ]
+}

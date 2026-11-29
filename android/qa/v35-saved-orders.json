@@ -1,0 +1,21 @@
+{
+  "conversationOrders": {
+    "[\"01M7HBMYYZQZHZNWG6PYH6S62T\",false]": {
+      "manual": true,
+      "ids": [
+        "01M7HBXSHZC4SF9BC1HK53ADK7",
+        "01M7HBXSHP65D2TGPG3ARTZEEV",
+        "01M7HBXSHV5MYT4TXMP08CTGTM",
+        "01M7HBXSHCJWDTC8GE2J6MSWS8"
+      ]
+    },
+    "[\"01M7HBXSJ59BZ7W0D37Z4YM498\",false]": {
+      "manual": true,
+      "ids": [
+        "01M7HC3CHSYG80KX2CMYQJXWTN",
+        "01M7HC3CRARMFJK0Y26BQBQRJW"
+      ]
+    }
+  },
+  "projectId": "01M7HBMYYZQZHZNWG6PYH6S62T"
+}

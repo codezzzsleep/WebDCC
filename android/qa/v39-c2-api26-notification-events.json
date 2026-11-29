@@ -1,0 +1,161 @@
+{
+  "connected": true,
+  "active": [],
+  "history": [
+    {
+      "id": 7301,
+      "postTime": 1795927438164,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795927438216,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795927439233,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "2 台服务器 · 1 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928278631,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928279709,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928311541,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928311639,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928312752,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 台服务器 · 1 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928416371,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "2 台服务器 · 1 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928808323,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "2 台服务器 · 2 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M8JSVWW0E93BVJAQAMGA6B4R",
+      "postTime": 1795928823309,
+      "channel": "task_events_v1",
+      "title": "开发机 · 开发机完成测试",
+      "text": "任务已完成，点此查看结果",
+      "eventSeq": 4
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928823701,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "2 台服务器 · 1 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:ea3f423e7e32e71cb553c89c:01M8JV5NNP3VQS7Z14DZ6E1CXH",
+      "postTime": 1795928858106,
+      "channel": "task_events_v1",
+      "title": "备用机 · 备用机完成测试",
+      "text": "任务已完成，点此查看结果",
+      "eventSeq": 4
+    },
+    {
+      "id": 7301,
+      "postTime": 1795928858877,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "2 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795929110860,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795929110890,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795929113057,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "2 台服务器 · 1 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795929134617,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "2 台服务器 · 0 个任务执行中或等待处理",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M8JVEY356B7W5F2H211KXR2A",
+      "postTime": 1795929134680,
+      "channel": "task_events_v1",
+      "title": "开发机 · 你现在只帮助用户整理计划，不执行计划、不调用工具、不读取或修改文件。",
+      "text": "任务已完成，点此查看结果",
+      "eventSeq": 4
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+[
+  {
+    "name": "actual 3.8 versionCode 12 to 13 upgrade preserves encrypted login, light theme, exact manual order and Todo draft",
+    "passed": true,
+    "candidateSha256": "322699bf73af601403c9436dbae9613147b9aa047904ee4d229517739af26711",
+    "api": 26
+  },
+  {
+    "name": "two distinct encrypted bindings coexist, can be named and switch without login",
+    "passed": true,
+    "candidateSha256": "322699bf73af601403c9436dbae9613147b9aa047904ee4d229517739af26711",
+    "api": 26
+  },
+  {
+    "name": "native project picker defaults to active only; archive tab uses compact overflow restore and real upstream PATCH",
+    "passed": true,
+    "candidateSha256": "322699bf73af601403c9436dbae9613147b9aa047904ee4d229517739af26711",
+    "api": 26
+  },
+  {
+    "name": "chat drafts, Todo drafts and exact server-specific conversation order remain isolated through switches and cold launch",
+    "passed": true,
+    "candidateSha256": "322699bf73af601403c9436dbae9613147b9aa047904ee4d229517739af26711",
+    "api": 26
+  },
+  {
+    "name": "final versionCode 12 to 13 upgrade migrates legacy ciphertext with original device key, retains exact draft/order/Todo data and repairs the previously missing real task title",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "legacySetup": "signed userdebug downgrade; only the new servers_v1 key is removed, old 3.8 ciphertext and original Keystore retained",
+    "api": 26
+  },
+  {
+    "name": "two distinct encrypted bindings coexist, can be named and switch without login",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "final binary independently restores both server chat drafts and Todo inputs after migration/rebinding without replacing their original text",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "inactive server completion posts one actual named Android alert; tap switches origin and opens exact conversation using GET only",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "second server completion remains independent and its own PendingIntent switches back without creating any command",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "one stopped upstream does not prevent the other server loading its native draft",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "removing an inactive binding preserves the other binding and removed-server draft/order files",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "no observed app AndroidRuntime fatal exception; idle monitor and direct-model service have stopped",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "inactive-server WebDCC Todo completion switches back to its matching editable draft with GET only and one alert",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "sessionId": "01M8JVEY356B7W5F2H211KXR2A",
+    "api": 26
+  },
+  {
+    "name": "expiring only one saved profile preserves the other login and both caches; expired server remains readable with a rebind entry",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "expirySource": "isolated test edits the saved expiry, not a production auth rotation",
+    "api": 26
+  },
+  {
+    "name": "no observed app AndroidRuntime fatal exception; idle monitor and direct-model service have stopped",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "native project picker defaults to active only; archive tab uses compact overflow restore and real upstream PATCH",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "final archive picker and restoration remain functional in light appearance; named multi-server picker remains functional in dark appearance",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "no observed app AndroidRuntime fatal exception; idle monitor and direct-model service have stopped",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 26
+  },
+  {
+    "name": "final APK strips a synthetic 1 MiB legacy list-cache body and excludes four large live/recovered detail bodies while repairing the true title with GET only",
+    "passed": true,
+    "candidateSha256": "66a05636ae0634f21f5a2f2099280bc9a2df4df11dc10aef58781d0edd5d07bb",
+    "legacyBytes": 1054101,
+    "responseSnapshotCharacters": 393237,
+    "finalCacheBytes": 5472,
+    "api": 26
+  },
+  {
+    "name": "no observed app AndroidRuntime fatal exception; idle monitor and direct-model service have stopped",
+    "passed": true,
+    "candidateSha256": "66a05636ae0634f21f5a2f2099280bc9a2df4df11dc10aef58781d0edd5d07bb",
+    "api": 26
+  },
+  {
+    "name": "fresh generic dark startup and full native link binding",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 35
+  },
+  {
+    "name": "Android15 denies POST_NOTIFICATIONS while the native direct-model plan still completes and its dataSync service does not crash",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 35
+  },
+  {
+    "name": "Android15 actual direct-model background completion alert opens its original draft once without another model POST and its foreground service stops",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 35
+  },
+  {
+    "name": "Android15 notification regrant enables actual background completion and correct draft return",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 35
+  },
+  {
+    "name": "no observed app AndroidRuntime fatal exception; idle monitor and direct-model service have stopped",
+    "passed": true,
+    "candidateSha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "api": 35
+  }
+]

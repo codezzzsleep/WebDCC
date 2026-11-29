@@ -1,0 +1,18 @@
+[
+  "release 3.5 installs, binds natively and displays server conversations using the inherited recent sort",
+  "long press then drag upward activates manual sort, persists the new order and never opens a conversation or sends a server command",
+  "dragging down reorders the native list and saves the matching task IDs",
+  "cancelling an in-progress drag restores the previous order without saving a partial move",
+  "a full process stop and cold launch restores the saved manual mode and conversation order",
+  "dragging within a search result changes only the visible slots and preserves both hidden conversations",
+  "the drag handle also provides working move-up/move-down menu actions",
+  "recent/manual switching preserves and restores the remembered manual order",
+  "an actual new server turn and completed reply do not disturb the saved manual conversation order",
+  "another project starts with recent sort and saves its own manual order without changing the first project",
+  "new conversations append after the saved manual order rather than jumping ahead of existing conversations",
+  "holding a dragged conversation at the bottom edge scrolls and moves it beyond the initial viewport",
+  "final APK cancels a drag by restoring both saved order and the original viewport position",
+  "final APK reinstallation preserves ordering data and still supports successful drags in both positions",
+  "pinned conversations remain above regular conversations when a drag reaches the group boundary",
+  "manual sorting remains available in dark appearance and at 320dp width with 130 percent font size"
+]

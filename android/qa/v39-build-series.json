@@ -1,0 +1,33 @@
+{
+  "initial": {
+    "sha256": "322699bf73af601403c9436dbae9613147b9aa047904ee4d229517739af26711",
+    "scope": "Four initial API26 checks; actual title-loss defect found afterwards"
+  },
+  "functionalCandidate": {
+    "sha256": "2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942",
+    "scope": "API26 upgrade, two bindings and isolated data, named cross-server chat/Todo notifications, offline/expiry/removal and light/dark UI; API35 fresh binding, permission denial/regrant and actual direct-model completion PendingIntent"
+  },
+  "delivery": {
+    "sha256": "66a05636ae0634f21f5a2f2099280bc9a2df4df11dc10aef58781d0edd5d07bb",
+    "scope": "131 passing tests; cache-only follow-up, actual API26 large metadata/cache repair, original draft/order preservation, A/B switching and idle service inspection",
+    "deltaFromFunctionalCandidate": "Only session metadata extraction and its restore/detail call sites exclude live and recovered content; no UI, auth, routing, HTTP model or notification implementation changes"
+  },
+  "nativeEvidence": {
+    "API26:2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942": {
+      "records": 14,
+      "uniqueChecks": 12
+    },
+    "API26:322699bf73af601403c9436dbae9613147b9aa047904ee4d229517739af26711": {
+      "records": 4,
+      "uniqueChecks": 4
+    },
+    "API26:66a05636ae0634f21f5a2f2099280bc9a2df4df11dc10aef58781d0edd5d07bb": {
+      "records": 2,
+      "uniqueChecks": 2
+    },
+    "API35:2da762439eb186f268146dfbce75583ab648b42648206381f75b2f2f51c0b942": {
+      "records": 5,
+      "uniqueChecks": 5
+    }
+  }
+}
