@@ -40,11 +40,19 @@ it.each(['codex', 'dsh'])('%s actually submitted steer appears at the current ex
     expect(positions.indexOf(event.seq)).toBeLessThan(positions.indexOf(event.seq + 1));
     admit(); await browserExpect(bubble).toContainText('原生已接收');
     await bubble.getByText('从这条补充继续查看').click(); expect(page.url()).toContain(`#e-${event.seq}`);
-    await page.reload(); await browserExpect(page.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' })).toBeVisible();
+    for (let i = 0; i < 350; i++) emit({ type: 'item.complete', nativeTurnId: 'original-native-turn', itemKey: `later-${i}`, kind: 'command', data: { command: `Much later action ${i}`, status: 'completed' } });
+    await page.reload(); await page.getByRole('button', { name: '定位补充位置' }).click();
+    await browserExpect(page.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' })).toBeVisible();
     expect(await page.getByTestId('user-message').filter({ hasText: 'User steering at this exact point' }).count()).toBe(0);
     expect(await page.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' }).count()).toBe(1);
     await page.getByRole('button', { name: '定位补充位置' }).click();
     await browserExpect(page.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' })).toBeVisible();
+    const fresh = await browser.newPage({ viewport: { width: 1365, height: 900 } });
+    await fresh.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    await fresh.goto(`${base}/s/${session.id}`);
+    await browserExpect(fresh.getByTestId('latest-steer')).toContainText('User steering at this exact point');
+    await fresh.getByRole('button', { name: '定位补充位置' }).click();
+    await browserExpect(fresh.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' })).toBeVisible();
     expect(calls).toBe(1); expect(errors).toEqual([]);
   } finally { admit?.(); await browser?.close(); await ctx.close(); }
 }, 30_000);

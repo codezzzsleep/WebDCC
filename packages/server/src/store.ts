@@ -720,6 +720,14 @@ export class Store {
     return rows.map(toEvent);
   }
 
+  turnInputs(sessionId: string, turnId: string): StoredEvent[] {
+    const first = this.db.prepare("SELECT * FROM events WHERE session_id = ? AND turn_id = ? AND kind = 'user.message' ORDER BY seq LIMIT 1").get(sessionId, turnId) as EventRow | undefined;
+    const recent = this.db.prepare("SELECT * FROM events WHERE session_id = ? AND turn_id = ? AND kind = 'user.message' ORDER BY seq DESC LIMIT 20").all(sessionId, turnId) as EventRow[];
+    const rows = new Map(recent.map(row => [row.seq, row]));
+    if (first !== undefined) rows.set(first.seq, first);
+    return [...rows.values()].sort((a, b) => a.seq - b.seq).map(toEvent);
+  }
+
   sessionUsage(sessionId: string): SessionUsageResponse | undefined {
     return this.db.transaction(() => {
       const session = this.getSession(sessionId);

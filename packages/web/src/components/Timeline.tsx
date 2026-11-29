@@ -54,7 +54,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const ended = session?.status === 'idle' || session?.status === 'error';
   const syncText = loading
     ? store.connectionState === 'online' ? '正在加载对话记录…' : '连接恢复后继续加载对话记录…'
-    : !history && ended && incomplete.some(turn => turn.turnId === executionTurnId) ? '此轮结束记录尚未同步' : undefined;
+    : store.inputHistoryError(sessionId) ?? (!history && ended && incomplete.some(turn => turn.turnId === executionTurnId) ? '此轮结束记录尚未同步' : undefined);
   const hotCount = store.getHot(sessionId).length;
   const newestInput = turns.flatMap(turn => [(turn.inputs?.at(-1)?.seq ?? turn.userSeq), ...(turn.pendingInputs ?? []).map(input => input.clientCommandId)]).at(-1);
   const standalone = new Map<string, StoredEvent>();

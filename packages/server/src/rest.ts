@@ -388,6 +388,16 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return { events, hasMore: first !== undefined && first.seq > 1 };
   });
 
+  app.get('/api/sessions/:id/turn-inputs', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { turnId } = request.query as { turnId?: string };
+    const session = store.getSession(id);
+    if (session === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+    if (typeof turnId !== 'string' || turnId.length === 0 || turnId.length > 512) throw Object.assign(new Error('轮次无效'), { statusCode: 400 });
+    reply.header('cache-control', 'no-store');
+    return { turnId, throughSeq: session.lastSeq, events: store.turnInputs(id, turnId) };
+  });
+
   app.get('/api/sessions/:id/export', async (request, reply) => {
     const { id } = request.params as { id: string };
     if (store.getSession(id) === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
