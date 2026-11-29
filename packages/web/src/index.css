@@ -2211,7 +2211,10 @@ pre.code-block {
   .session-header {
     padding: 10px 12px 0;
   }
-  .harness-chip .chip-model {
+  .session-header-row { gap: 6px; }
+  .session-header-row > .drawer-toggle, .header-actions { flex-shrink: 0; }
+  .harness-chip { padding-inline: 4px; }
+  .harness-chip .agent-name, .harness-chip .chip-model {
     display: none;
   }
   .header-actions .btn.ghost .label {
