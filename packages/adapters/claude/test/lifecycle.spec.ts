@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Options, Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { AdapterEvent } from '@webdcc/protocol';
+import type { AdapterEvent, ProviderRuntimeConfig } from '@webdcc/protocol';
 
 const mocks = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ query: mocks.query }));
@@ -27,6 +27,29 @@ function fakeQuery(onClose?: () => void) {
   return q;
 }
 afterEach(() => mocks.query.mockReset());
+
+it.each([false, true])('switches Provider on the same native history with settings intact; rollback=%s', async fail => {
+  const queries: ReturnType<typeof fakeQuery>[] = [], selected: Options[] = [];
+  mocks.query.mockImplementation(({ options }: { options: Options }) => {
+    const q = fakeQuery(); if (fail && queries.length === 1) q.initializationResult.mockRejectedValue(new Error('target initialization failed'));
+    queries.push(q); selected.push(options); return q as unknown as Query;
+  });
+  const provider = (id: string): ProviderRuntimeConfig => ({ id, name: id, baseUrl: `https://${id}.invalid`, protocols: ['anthropic-messages'], apiKey: `${id}-private-key` });
+  const adapter = new ClaudeAdapter(), seen: AdapterEvent[] = []; adapter.onEvent((_id, event) => seen.push(event));
+  try {
+    await adapter.create({ sessionId: 'local', cwd: '/tmp', providerId: 'source', provider: provider('source'), model: 'old', accessMode: 'plan', reasoningEffort: 'high' });
+    queries[0]!.push({ type: 'system', subtype: 'init', session_id: 'native', permissionMode: 'plan', slash_commands: [] });
+    await vi.waitFor(() => expect(seen.some(event => event.type === 'native-id')).toBe(true));
+    const switching = adapter.switchProvider('local', { sessionId: 'local', cwd: '/tmp', providerId: 'target', provider: provider('target'), model: 'new' });
+    if (fail) await expect(switching).rejects.toMatchObject({ message: 'target initialization failed', code: 'native-control-rejected-no-effect' });
+    else await expect(switching).resolves.toEqual({ nativeId: 'native', sourceNativeId: 'native', model: 'new' });
+    expect(queries[0]!.close).toHaveBeenCalledOnce();
+    expect(selected[1]).toMatchObject({ resume: 'native', model: 'new', permissionMode: 'plan', effort: 'high', env: { ANTHROPIC_BASE_URL: 'https://target.invalid', ANTHROPIC_AUTH_TOKEN: 'target-private-key' } });
+    expect(selected[1]!.systemPrompt).toEqual(selected[0]!.systemPrompt);
+    expect(selected[1]!.tools).toEqual(selected[0]!.tools);
+    if (fail) expect(selected[2]).toMatchObject({ resume: 'native', model: 'old', env: { ANTHROPIC_BASE_URL: 'https://source.invalid', ANTHROPIC_AUTH_TOKEN: 'source-private-key' } });
+  } finally { await adapter.dispose('local'); }
+});
 
 it('command preview keeps the requested project scope, disables persistence/hooks and closes its empty-input query', async () => {
   const adapter = new ClaudeAdapter();

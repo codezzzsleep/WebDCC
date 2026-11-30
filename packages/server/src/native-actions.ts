@@ -37,6 +37,9 @@ export class NativeActionStore {
     const row = this.db.prepare('SELECT * FROM native_actions WHERE command_id = ? AND session_id = ?').get(commandId, sessionId) as Row | undefined;
     return row === undefined ? undefined : receipt(row);
   }
+  unsettledProviderSwitch(sessionId: string): boolean {
+    return this.db.prepare("SELECT 1 FROM native_actions WHERE session_id = ? AND type = 'provider-switch' AND state IN ('dispatching','submitted','uncertain') LIMIT 1").get(sessionId) !== undefined;
+  }
   /** Slash command output is a redacted user-visible projection. Other native
    * actions (including secret replies) still retain only their receipt. */
   saveSlashResult(commandId: string, sessionId: string, result: unknown): void {
@@ -56,6 +59,19 @@ export class NativeActionStore {
   bind(commandId: string, identity: RuntimeIdentity, nativeId: string): void {
     this.db.prepare('UPDATE native_actions SET runtime_key = ?, native_id = ? WHERE command_id = ?')
       .run(payloadHash(identity), nativeId, commandId);
+  }
+  /** Binding, provenance and durable receipt commit together. A lost response
+   * is recovered by reading the receipt, never repeating the native fork. */
+  recordProviderSwitch<T>(commandId: string, sessionId: string, identity: RuntimeIdentity, sourceNativeId: string, nativeId: string, publish: () => T): T {
+    return this.db.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM native_actions WHERE command_id = ? AND session_id = ?').get(commandId, sessionId) as
+        (Row & { runtime_key: string; native_id: string }) | undefined;
+      if (row?.type !== 'provider-switch' || row.state !== 'dispatching' || row.runtime_key !== payloadHash(identity) || row.native_id !== sourceNativeId) throw Object.assign(new Error('Provider 切换来源或运行身份已变化，结果待核对'), { code: 'uncertain' });
+      const result = publish();
+      this.db.prepare("UPDATE native_actions SET reference = ?, state = 'completed', error = NULL, updated_at = ? WHERE command_id = ?")
+        .run(JSON.stringify({ id: nativeId }), new Date().toISOString(), commandId);
+      return result;
+    })();
   }
   /** The session, feed and completed receipt commit together after the native
    * fork returns. A crash before this transaction leaves an uncertain action. */

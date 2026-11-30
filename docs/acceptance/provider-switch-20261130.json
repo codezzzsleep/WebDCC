@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "scope": "Isolated source server and actual official natives; specific live provider scenarios and read-only native scenarios kept separate. Not deployment acceptance.",
+  "nativeVersions": {
+    "codex": "0.172.0",
+    "claudeSdk": "0.3.322",
+    "claudeCli": "2.1.322",
+    "dsh": "0.2.2-rc.1/fcc0ad4"
+  },
+  "evidence": [
+    {
+      "evidence": "live-codex-encrypted-freegg-3/report.json",
+      "sha256": "1dd27266a1f136e0a2187ab7750586f291a6fb5c6c6fa6c35539bd47595a1e07",
+      "scope": "Actual official CLI with unmodified prompts/tools/permissions. Synthetic history only; loopback recording forwards unchanged inference bytes. Not deployment acceptance.",
+      "passed": true,
+      "modelRequests": 3
+    },
+    {
+      "evidence": "live-ui-encrypted-4/report.json",
+      "sha256": "8a5b3e0230320f0cce4fa39c6b40cc3bd342cd9b6dbc1a7b0784e91a01e8852c",
+      "scope": "Live actual Codex0.172.0 in isolated source server and Chromium. Existing synthetic FreeGG tool+cipher history, web crossProvider switch to configured 轻享 then one distinct recall prompt; official native prompts/tools/permissions unchanged. No production session/deployment. Four request diagnostic limit includes native retries.",
+      "passed": true,
+      "modelRequests": 1
+    },
+    {
+      "evidence": "live-ui-claude-recovery-5/report.json",
+      "sha256": "2c56473a7e89d34e9904aa5a7ed2c8e1073166517604ee1c095c32db2b9be6b6",
+      "scope": "Live actual Claude SDK0.3.322/CLI2.1.322 browser switch from original native configuration to working OpenAI Next, then one distinct tool-result recall. Reuses isolated synthetic native transcript. No production/deployment or resend of unknown original task.",
+      "passed": true,
+      "modelRequests": 1
+    },
+    {
+      "evidence": "native-dsh-ui-7/report.json",
+      "sha256": "617b2b84bdcf3d9b5f0dfb056b0688cce2c8d585ce7a6e0c3f24488ecc7260af",
+      "scope": "Actual isolated official DSH Host0.2.2rc1 + adapter/manager/browser model selection over existing real synthetic native history. No user prompt or model call, does not prove upstream availability. Native settings retained.",
+      "passed": true,
+      "modelRequests": 0
+    },
+    {
+      "evidence": "native-ui-offline-2/recheck.json",
+      "sha256": "40cb4b3caf381cbc5ce058d6c8baed7685c22f7d1d221e8c0118018634dcd380",
+      "scope": "Read-only native history comparison after already-completed browser/manager switch. Codex paginated fork references immutable source history; raw child rollout intentionally does not duplicate response_items. Initial validator failure retained. Zero inference.",
+      "passed": true,
+      "modelRequests": 0
+    }
+  ],
+  "realCipher": "FreeGG->轻享 exact cipher/tool evidence passed; other combinations unverified; historic invalid cipher remains open in #386",
+  "failuresRetained": [
+    "prior source calls with no cipher were not crypto passes",
+    "Codex cloned profile referenced an absolute old rollout path; rejected fork retained",
+    "Codex paginated fork body validator expected duplicated response_items; official readback corrected separately",
+    "DSH validator mistook hydrated original user messages for newly submitted prompts; failure retained",
+    "Claude prior source zero-byte timeouts and unanswered approval retained",
+    "Claude browser diagnostic bridge saw non-JSON request; inference completed; full auxiliary endpoint acceptance not claimed"
+  ],
+  "deployment": "not-performed"
+}
