@@ -5,6 +5,7 @@ import { nativeForkFixture } from './fixtures/native-fork-runtime.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { InteractionRecorder } from '../src/interaction-recorder.js';
 
 async function setup(agent: AgentId = 'codex', dbPath?: string) {
   const ctx = await createTestApp({}, undefined, {}, { dbPath });
@@ -87,6 +88,22 @@ it('rechecks a child input after async readiness when a Provider switch has just
     expect(await child).toMatchObject({ message: expect.stringContaining('切换结果待确认') });
     await changing; expect(sendChild).not.toHaveBeenCalled();
   } finally { await ctx.close(); }
+});
+
+it.each([false, true])('keeps diagnostic history bound to the source until a successful publish; failed=%s', async fail => {
+  const { ctx, source, switcher, request, url, headers, providers } = await setup();
+  const recorder = new InteractionRecorder(ctx.dataDir); await recorder.init();
+  (ctx.manager as unknown as { options: { recorder: InteractionRecorder } }).options.recorder = recorder;
+  recorder.bind({ sessionId: source.id, agent: 'codex', workspaceId: source.workspaceId, cwd: ctx.dataDir, nativeId: source.nativeId, providerId: source.providerId, model: source.model });
+  switcher.mockImplementationOnce(async () => {
+    expect(recorder.context(source.id)).toMatchObject({ nativeId: source.nativeId, providerId: source.providerId });
+    if (fail) throw new Error('native fork outcome lost');
+    return { sourceNativeId: source.nativeId!, nativeId: 'native-target', model: 'fixture', accessMode: 'inherit' };
+  });
+  try {
+    await ctx.app.inject({ method: 'POST', url, headers, payload: request });
+    expect(recorder.context(source.id)).toMatchObject({ nativeId: fail ? source.nativeId : 'native-target', providerId: fail ? source.providerId : providers[1]!.id });
+  } finally { await recorder.flush(); await ctx.close(); }
 });
 
 it('does not roll back through a retired Claude owner when switching loses ownership', async () => {

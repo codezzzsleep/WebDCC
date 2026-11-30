@@ -234,7 +234,7 @@ export class SessionManager {
     if (adapter.id === 'codex') this.watchdog.start();
   }
 
-  private async prepareLaunch<T extends CreateOpts>(session: SessionDto, opts: T): Promise<T> {
+  private async prepareLaunch<T extends CreateOpts>(session: SessionDto, opts: T, recordModel = true): Promise<T> {
     if (session.agent === 'codex') opts = { ...opts, restoreCodexSubagents: currentCodexSubagents(this.store.allEvents(session.id)) };
     if (session.agent === 'claude-code' && session.nativeId !== undefined && opts.restoreNativeHistory !== true) {
       const recovery = this.claudeConfiguration(session.id);
@@ -272,6 +272,7 @@ export class SessionManager {
     if (opts.accessMode === 'inherit') { const { accessMode: _accessMode, ...rest } = opts; void _accessMode; opts = rest as T; }
     const recorder = this.options.recorder;
     if (recorder === undefined) return opts;
+    if (!recordModel) return { ...opts, traceSink: recorder.sink(session.id) };
     recorder.bind({ sessionId: session.id, agent: session.agent as AgentId, workspaceId: session.workspaceId, cwd: opts.cwd, nativeId: session.nativeId, model: opts.model, providerId: opts.providerId });
     const traced = { ...opts, traceSink: recorder.sink(session.id) };
     if (this.adapters.get(session.agent)?.kind === 'fake') return traced;
@@ -500,7 +501,7 @@ export class SessionManager {
       const target: CreateOpts = { sessionId, cwd: workspace.path, providerId: provider.id, provider, model: action['model'],
         ...(source.accessMode === undefined ? {} : { accessMode: source.accessMode }),
         ...(source.reasoningEffort === undefined ? {} : { reasoningEffort: source.reasoningEffort }) };
-      const launch = source.agent === 'codex' ? await this.prepareLaunch(source, target) : target;
+      const launch = source.agent === 'codex' ? await this.prepareLaunch(source, target, false) : target;
       this.store.nativeEvents.addSecret(provider.apiKey);
       this.store.nativeActions.bind(request.commandId, runtime.identity, source.nativeId);
       const release = this.holdNativeActivity(sessionId);
@@ -531,6 +532,8 @@ export class SessionManager {
             level: 'info', nativeType: 'provider-switch', text: `已切换至 ${provider.name} · ${result.model}。${source.agent === 'codex' ? '已保留历史并建立原生接续分支，来源记录保留。' : '继续使用原生会话历史。'}下一条消息使用新连接；上游兼容性以实际回复为准。` } });
         });
         committed = true;
+        this.options.recorder?.bind({ sessionId, agent: source.agent as AgentId, workspaceId: source.workspaceId,
+          cwd: workspace.path, nativeId: result.nativeId, providerId: provider.id, model: result.model });
         if (source.agent === 'codex') await this.dispose(sessionId);
         if (publication) this.hooks.onFeed(sessionId, { providerId: provider.id, model: result.model, nativeId: result.nativeId, ...(result.accessMode === undefined ? {} : { accessMode: result.accessMode }) }, publication.feedSeq);
         if (notice) this.hooks.onEvent(notice);
