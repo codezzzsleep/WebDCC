@@ -21,12 +21,14 @@ it.each([1365, 390])('reads headerless native patches and unstructured originals
     ctx.store.appendEvent({ ...common, itemKey: 'end', kind: 'turn.completed', data: { status: 'completed' } });
     const before = ctx.store.allEvents(sessionId), base = await ctx.app.listen({ host: '127.0.0.1', port: 0 });browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width, height: 900 } }); page.setDefaultTimeout(8000); await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    if (width === 390) await page.addInitScript(() => localStorage.setItem('wdcc:theme', 'dark'));
     await page.goto(`${base}/s/${sessionId}`);await page.getByTestId('composer-input').fill('keep this draft');
     await page.locator('.turn-title').first().click();
     await page.getByText('edited.ts 等 2 个文件', { exact: true }).click();
     await page.getByRole('button', { name: 'edited.ts', exact: true }).click();
     const preview = page.getByTestId('diff-preview');await browserExpect(preview).toContainText('new_review_value');await browserExpect(preview).toContainText('old_review_value');
     expect(await preview.locator('.d2h-ins').count()).toBeGreaterThan(0);expect(await preview.locator('.d2h-del').count()).toBeGreaterThan(0);
+    mkdirSync('.artifacts/ui-defects', { recursive: true }); await page.screenshot({ path: `.artifacts/ui-defects/diff-rendered-${width}.png`, fullPage: true });
     await preview.getByRole('button', { name: '查看原文' }).click();await browserExpect(page.getByTestId('diff-original')).toHaveText(patch);
     mkdirSync('.artifacts/ui-defects', { recursive: true });await page.screenshot({ path: `.artifacts/ui-defects/diff-${width}.png`, fullPage: true });
     await page.getByTestId('dock-close').click();await page.getByText('new.ts', { exact: true }).first().click();
