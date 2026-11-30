@@ -22,7 +22,7 @@ it.each([1365, 390])('reads headerless native patches and unstructured originals
     const before = ctx.store.allEvents(sessionId), base = await ctx.app.listen({ host: '127.0.0.1', port: 0 });browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width, height: 900 } }); page.setDefaultTimeout(8000); await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`);await page.getByTestId('composer-input').fill('keep this draft');
-    await page.locator('summary').filter({ hasText: /过程|执行|编辑/ }).first().click();
+    await page.locator('.turn-title').first().click();
     await page.getByText('edited.ts 等 2 个文件', { exact: true }).click();
     await page.getByRole('button', { name: 'edited.ts', exact: true }).click();
     const preview = page.getByTestId('diff-preview');await browserExpect(preview).toContainText('new_review_value');await browserExpect(preview).toContainText('old_review_value');
@@ -51,7 +51,7 @@ it('shows fetch failures and empty records, retries explicitly, and ignores a la
     let failed = true;
     await page.route(`**/files/${records[2]!.id}`, async route => { if (failed) await route.fulfill({ status: 503 }); else await route.continue(); });
     await page.goto(`${base}/s/${sessionId}`);
-    await page.locator('summary').filter({ hasText: /过程|执行|编辑/ }).first().click();
+    await page.locator('.turn-title').first().click();
     await page.getByText('0.ts 等 3 个文件', { exact: true }).click();
     await page.getByRole('button', { name: '0.ts', exact: true }).click();
     await browserExpect(page.getByRole('status')).toContainText('正在读取代码改动');
