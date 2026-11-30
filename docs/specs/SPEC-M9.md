@@ -227,7 +227,7 @@ adapter 发出的事件不带 `turnId`，只带可选的 `nativeTurnId`。`TurnT
 2. 事件带 `nativeTurnId` 但还没绑定，且存在 `starting` 的轮 → 绑定到它并归它。
 3. 存在活动轮 → 归活动轮。
 4. 没有活动轮，事件属于"收尾类"（条目关闭、改动、用量），且上一轮终止不超过 10 秒 → 归上一轮，事件上标 `late: true`。
-5. 其余 → 轮外事件，`turnId` 为 `null`，只在轨迹标签显示。
+5. 其余 → 轮外事件，`turnId` 为 `null`，可通过会话事件接口查询。
 
 Codex 的 `turn/diff/updated`、`item/completed` 相对 `turn/completed` 的先后顺序【轨迹核实】（S03、S10）；第 4 条的 10 秒窗口按轨迹里实际出现的最大延迟调整。
 

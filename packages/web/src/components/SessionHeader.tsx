@@ -12,8 +12,6 @@ import { codexDeepLink, sessionLink, sessionReferenceText } from '../lib/session
 
 interface SessionHeaderProps {
   sessionId: string;
-  tab: 'chat' | 'trajectory';
-  onTab: (tab: 'chat' | 'trajectory') => void;
   dockSessionId: string | null;
   onOpenDockSession: (sessionId: string) => void;
   onOpenFiles: () => void;
@@ -21,7 +19,7 @@ interface SessionHeaderProps {
   onToggleAgents: () => void;
 }
 
-export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDockSession, onOpenFiles, agentsOpen, onToggleAgents }: SessionHeaderProps): React.ReactElement {
+export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onOpenFiles, agentsOpen, onToggleAgents }: SessionHeaderProps): React.ReactElement {
   useStoreVersion();
   const { providers } = useAppData();
   const session = store.getSession(sessionId);
@@ -316,20 +314,6 @@ export function SessionHeader({ sessionId, tab, onTab, dockSessionId, onOpenDock
           <div className="modal-actions"><button type="button" className="btn" onClick={() => setManualCopy(undefined)}>关闭</button></div>
         </div>
       </div> : null}
-      <nav className="tabs" aria-label="视图">
-        <button type="button" className={tab === 'chat' ? 'tab active' : 'tab'} onClick={() => onTab('chat')} data-testid="tab-chat" aria-current={tab === 'chat'}>
-          对话
-        </button>
-        <button
-          type="button"
-          className={tab === 'trajectory' ? 'tab active' : 'tab'}
-          onClick={() => onTab('trajectory')}
-          data-testid="tab-trajectory"
-          aria-current={tab === 'trajectory'}
-        >
-          轨迹
-        </button>
-      </nav>
     </header>
   );
 }

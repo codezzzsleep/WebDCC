@@ -1,16 +1,23 @@
 import { Children, createContext, isValidElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
+import { Link } from '@tanstack/react-router';
+import { parseArtifactForm } from '@webdcc/protocol';
 import remarkGfm from 'remark-gfm';
-import { workspaceFileUrl, isImageUrl } from '../lib/workspace-url.js';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import { workspaceFileUrl, isImageUrl, isPreviewFile, workspacePathFromUrl, imagePreviewUrl } from '../lib/workspace-url.js';
 import { ImagePreview } from './ImagePreview.js';
+import { MermaidDiagram } from './MermaidDiagram.js';
 export const MarkdownWorkspace = createContext<string | undefined>(undefined);
+export const MarkdownSession = createContext<string | undefined>(undefined);
+const ArtifactEvent = createContext<number | undefined>(undefined);
 
 type Highlighter = {
   codeToHtml: (code: string, options: { lang: string; theme: string }) => string;
 };
 
 let highlighterPromise: Promise<Highlighter> | null = null;
-const remarkPlugins = [remarkGfm];
+const remarkPlugins = [remarkGfm, remarkMath];
 
 function getHighlighter(): Promise<Highlighter> | null {
   if (highlighterPromise === null) {
@@ -81,41 +88,49 @@ function currentCodeTheme(): 'github-light' | 'github-dark' {
 // every Markdown render remounts CodeBlock, resets its async Shiki state to
 // <pre>, and can form a render/measure loop with the virtualized timeline.
 const markdownComponents: Components = {
-  pre({ children }) {
+  pre({ children, node }) {
+    const sessionId = useContext(MarkdownSession);
+    const seq = useContext(ArtifactEvent);
     const child = Children.toArray(children).find(isValidElement);
     if (!isValidElement<{ className?: string; children?: ReactNode }>(child)) return <pre className="code-block" tabIndex={0} aria-label="代码块">{children}</pre>;
     const language = /language-(\S+)/.exec(child.props.className ?? '')?.[1] ?? '';
-    return <CodeBlock code={String(child.props.children).replace(/\n$/, '')} language={language} />;
+    const code = String(child.props.children).replace(/\n$/, '');
+    if (language === 'artifact' && sessionId !== undefined && seq !== undefined && node?.position?.start.offset !== undefined) {
+      const form = parseArtifactForm(code);
+      if (form !== undefined) return <Link className="btn small artifact-link" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: `artifact:${seq}:${node.position.start.offset}` }}>{form.title}</Link>;
+    }
+    return language === 'mermaid' ? <MermaidDiagram source={code} /> : <CodeBlock code={code} language={language} />;
   },
   code({ children }) {
     return <code className="inline-code">{children}</code>;
   },
   a({ href, children }) {
     const workspaceId = useContext(MarkdownWorkspace);
-    const target = workspaceFileUrl(href, workspaceId, window.location.origin);
+    const sessionId = useContext(MarkdownSession);
+    const path = workspacePathFromUrl(href, workspaceId);
     return (
       <>
-      <a href={target} target="_blank" rel="noreferrer">
-        {children}
-      </a>
-      {href !== undefined && target !== undefined && target.startsWith('/api/workspaces/') && isImageUrl(href) ? <ImagePreview src={target} alt="工作区图片" /> : null}
+      {path !== undefined && sessionId !== undefined && isPreviewFile(path)
+        ? <Link to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files', path }}>{children}</Link>
+        : <a href={href} target="_blank" rel="noreferrer">{children}</a>}
+      {href !== undefined && path !== undefined && isImageUrl(path) ? <ImagePreview src={imagePreviewUrl(href)} alt="工作区图片" /> : null}
       </>
     );
   },
   img({ src, alt }) {
     const workspaceId = useContext(MarkdownWorkspace);
-    const target = workspaceFileUrl(src, workspaceId, window.location.origin);
-    return target === undefined ? null : <ImagePreview src={target} alt={alt ?? '图片'} />;
+    const path = workspacePathFromUrl(src, workspaceId);
+    return src === undefined ? null : <ImagePreview src={path === undefined ? src : imagePreviewUrl(src)} alt={alt ?? '图片'} />;
   },
 };
 
-export function Markdown({ text }: { text: string }): React.ReactElement {
+export function Markdown({ text, eventSeq }: { text: string; eventSeq?: number }): React.ReactElement {
   const workspaceId = useContext(MarkdownWorkspace);
   return (
-    <div className="markdown">
-      <ReactMarkdown remarkPlugins={remarkPlugins} components={markdownComponents} urlTransform={url => defaultUrlTransform(workspaceFileUrl(url, workspaceId, window.location.origin) ?? '')}>
+    <ArtifactEvent.Provider value={eventSeq}><div className="markdown">
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={[[rehypeKatex, { trust: false, maxExpand: 500, maxSize: 20 }]]} components={markdownComponents} urlTransform={url => defaultUrlTransform(workspaceFileUrl(url, workspaceId, window.location.origin) ?? '')}>
         {text}
       </ReactMarkdown>
-    </div>
+    </div></ArtifactEvent.Provider>
   );
 }

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { store } from '../lib/store.js';
 import { Icon } from './Icon.js';
+import { Link } from '@tanstack/react-router';
+import { isPreviewFile } from '../lib/workspace-url.js';
 
 function evidence(entry: SessionResource): string {
   if (entry.source === 'reply-link') return '已交付';
@@ -39,7 +41,9 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
     const href = entry.fileId === undefined ? entry.path === undefined ? undefined : api.rawUrl(workspaceId, entry.path) : `/files/${encodeURIComponent(entry.fileId)}`;
     return <li key={entry.id} className="session-resource" data-testid="session-resource" data-resource-source={entry.source}>
       <div className="session-resource-heading"><Icon name={entry.mime?.startsWith('image/') ? 'image' : 'fileText'} size={16} />
-        {href === undefined || entry.status === 'deleted' ? <span className="session-resource-name">{entry.name}</span> : <a className="session-resource-name" href={href} target="_blank" rel="noreferrer" title={entry.path ?? entry.name}>{entry.name}</a>}
+        {href === undefined || entry.status === 'deleted' ? <span className="session-resource-name">{entry.name}</span> : entry.fileId === undefined && entry.path !== undefined && isPreviewFile(entry.path)
+          ? <Link className="session-resource-name" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files', path: entry.path }} title={entry.path}>{entry.name}</Link>
+          : <a className="session-resource-name" href={href} target="_blank" rel="noreferrer" title={entry.path ?? entry.name}>{entry.name}</a>}
       </div>
       <button type="button" className="icon-btn session-resource-more" aria-label={`详情：${entry.name}`} aria-expanded={details === entry.id} onClick={() => setDetails(value => value === entry.id ? null : entry.id)}><Icon name="more" size={14} /></button>
       {details === entry.id ? <div className="session-resource-detail"><span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span>
@@ -90,7 +94,8 @@ export function SessionResources({ sessionId, workspaceId, agent, resetSeq, onJu
   }, [agent, workspaceId, sessionId, catalogRevision]);
   const current = index?.sessionId === sessionId && index.resetSeq === resetSeq ? index : null;
   return <div data-testid="session-resources">
-    <div className="session-resources-toolbar"><button type="button" className="link-button" onClick={() => setRevision(value => value + 1)}>刷新</button></div>
+    <div className="session-resources-toolbar"><button type="button" className="link-button" onClick={() => setRevision(value => value + 1)}>刷新</button>
+      <Link className="link-button" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'artifact-guide' }}>交付指南</Link></div>
     {error === null ? current === null ? <p className="dock-notice" role="status">正在读取会话文件清单…</p> : null : <p className="status-failed" role="alert">文件清单读取失败：{error}</p>}
     {(['outputs', 'inputs', 'memory', 'skills'] as const).map(group => {
       const titles = { outputs: '输出文件', inputs: '输入文件', memory: 'Memory', skills: 'Skills' };

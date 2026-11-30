@@ -10,6 +10,7 @@ import { useModalFocus } from '../lib/modal-focus.js';
 interface HandoffDialogProps {
   text: string;
   fromSessionId: string;
+  includeSource?: boolean;
   workspaceId: string;
   onClose: () => void;
   /** 放进已有会话 */
@@ -19,7 +20,7 @@ interface HandoffDialogProps {
 }
 
 /** "带到…"：把回答原文放进别的会话的输入框，绝不自动发送（SPEC 9.10） */
-export function HandoffDialog({ text, fromSessionId, workspaceId, onClose, onHanded, onContinueIn }: HandoffDialogProps): React.ReactElement {
+export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId, onClose, onHanded, onContinueIn }: HandoffDialogProps): React.ReactElement {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, onClose);
   useStoreVersion();
@@ -30,17 +31,16 @@ export function HandoffDialog({ text, fromSessionId, workspaceId, onClose, onHan
     () =>
       store
         .getSessions()
-        .filter((session) => session.workspaceId === workspaceId && session.id !== fromSessionId && session.archived !== true)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .filter((session) => session.workspaceId === workspaceId && (includeSource || session.id !== fromSessionId) && session.archived !== true)
+        .sort((a, b) => (includeSource ? Number(b.id === fromSessionId) - Number(a.id === fromSessionId) : 0) || b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, 12),
-    [workspaceId, fromSessionId, store.getVersion()],
+    [workspaceId, fromSessionId, includeSource, store.getVersion()],
   );
 
   const handoffTo = async (sessionId: string, title: string): Promise<void> => {
     setBusy(true); setError('');
     try {
-      store.appendDraft(sessionId, text);
-      await store.flushDraft(sessionId);
+      await store.handoffDraft(sessionId, text);
       onHanded(sessionId, title);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -86,7 +86,7 @@ export function HandoffDialog({ text, fromSessionId, workspaceId, onClose, onHan
               onClick={() => void handoffTo(session.id, session.title ?? '新会话')}
             >
               <AgentMark agent={session.agent} />
-              <span className="menu-item-body">{session.title ?? '新会话'}</span>
+              <span className="menu-item-body">{session.id === fromSessionId ? '当前会话' : session.title ?? '新会话'}</span>
               <span className="menu-item-sub">{agentText(session.agent).name}</span>
             </button>
           ))}

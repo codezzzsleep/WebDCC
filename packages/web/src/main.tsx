@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
 import { router } from './App.js';
+import 'katex/dist/katex.min.css';
 import './index.css';
 import { applyTheme, readTheme } from './lib/theme.js';
 

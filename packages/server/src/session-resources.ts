@@ -2,6 +2,7 @@ import { basename, relative, resolve } from 'node:path';
 import type { SessionDto, SessionResource, SessionResources } from '@webdcc/protocol';
 import type { Db } from './db.js';
 import { deliveredFiles, userFileReferences } from './delivered-files.js';
+import { workspaceAttachmentFilename } from './workspace-attach.js';
 
 interface ResourceRow {
   seq: number;
@@ -27,6 +28,12 @@ const skillPath = (path: string): boolean => /(?:^|\/)SKILL\.md$/i.test(path);
  */
 export function readSessionResources(db: Db, session: SessionDto, workspacePath: string): SessionResources {
   const resetSeq = session.conversation?.resetSeq ?? 0;
+  const aliases = new Map<string, string>();
+  const uploads = db.prepare('SELECT f.id, f.name FROM files f JOIN file_session_grants g ON g.file_id = f.id WHERE g.session_id = ?').all(session.id) as { id: string; name: string }[];
+  for (const upload of uploads) {
+    try { aliases.set(resolve(workspacePath, '.webdcc/uploads', workspaceAttachmentFilename(upload.id, upload.name)), upload.id); }
+    catch { /* Invalid legacy names do not establish an alias. */ }
+  }
   const groups = { inputs: new Map<string, SessionResource>(), outputs: new Map<string, SessionResource>(), memory: new Map<string, SessionResource>(), skills: new Map<string, SessionResource>() };
   const add = (group: keyof typeof groups, entry: SessionResource): void => {
     const previous = groups[group].get(entry.id);
@@ -36,6 +43,8 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
   const file = (group: keyof typeof groups | null, path: unknown, row: ResourceRow, source: SessionResource['source'], deleted = false): void => {
     if (typeof path !== 'string' || path === '' || path.length > 8192 || [...path].some(char => char.charCodeAt(0) < 32)) return;
     const absolute = resolve(row.cwd ?? workspacePath, path);
+    const upload = aliases.get(absolute);
+    if (group === 'inputs' && upload !== undefined) { attachment(upload, row.seq, path); return; }
     const local = relative(workspacePath, absolute);
     const shown = local !== '' && !local.startsWith('../') && local !== '..' ? local : absolute;
     const status: SessionResource['status'] = row.declined ? 'failed' : row.status === 'failed' ? 'failed' : row.status === 'running' ? 'running'
@@ -45,10 +54,12 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
     if (memoryPath(absolute)) add('memory', entry);
     if (skillPath(absolute)) add('skills', { ...entry, name: basename(resolve(absolute, '..')) });
   };
-  const attachment = (id: unknown, seq: number): void => {
+  const attachment = (id: unknown, seq: number, path?: string): void => {
     if (typeof id !== 'string') return;
     const found = db.prepare('SELECT id, name, mime, size FROM files WHERE id = ?').get(id) as { id: string; name: string; mime: string; size: number } | undefined;
-    add('inputs', { id: `file:${id}`, fileId: id, name: found?.name ?? id, seq, source: 'attachment', status: found === undefined ? 'unknown' : 'completed', ...(found === undefined ? {} : { mime: found.mime, size: found.size }) });
+    const previous = groups.inputs.get(`file:${id}`);
+    const reference = path ?? previous?.path;
+    add('inputs', { id: `file:${id}`, fileId: id, name: found?.name ?? id, seq, source: 'attachment', status: found === undefined ? 'unknown' : 'completed', ...(reference === undefined ? {} : { path: reference }), ...(found === undefined ? {} : { mime: found.mime, size: found.size }) });
   };
   // Keep each item's final observation. A start and completion of the same
   // operation are not two files; a later failed read remains a failed read.
@@ -98,7 +109,7 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
       for (const path of userFileReferences(row.text ?? '')) file('inputs', path, row, 'user-reference');
     }
     if (row.kind === 'assistant.message' && row.text !== null && (row.phase === 'final' || row.phase === 'final_answer')) {
-      for (const path of deliveredFiles(row.text)) {
+      for (const path of deliveredFiles(row.text, workspacePath)) {
         file('outputs', path, { ...row, status: null }, 'reply-link');
       }
     }

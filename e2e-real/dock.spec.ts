@@ -105,9 +105,8 @@ test.describe('7.8 窄屏', () => {
     await app.page.getByTestId('drawer-toggle').click();
     await app.shot('MOB-03-drawer');
     await app.page.getByTestId('drawer-backdrop').click();
-    await app.page.getByTestId('tab-chat').click();
-    await app.shot('MOB-03-timeline');
     await expect(app.page.getByTestId('timeline')).toBeVisible();
+    await app.shot('MOB-03-timeline');
   });
 
   test('MOB-04 900×800 侧边栏窄栏与停靠区', async ({ app }) => {

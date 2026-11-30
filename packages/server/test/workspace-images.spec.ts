@@ -22,3 +22,23 @@ it('absolute workspace image links and the raw API return image bytes with authe
     expect((await ctx.app.inject({ url: outside, headers: { cookie: ctx.cookie } })).statusCode).toBe(404);
   } finally { await ctx.close(); }
 });
+
+it('previews SVG and PDF only on explicit preview requests and preserves original download bytes', async () => {
+  const ctx = await createTestApp();
+  try {
+    const workspace = ctx.store.createWorkspace('vector-and-document', ctx.dataDir);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>parent.x=1</script><circle r="12"/></svg>';
+    const pdf = '%PDF-1.4\n%%EOF';
+    for (const [name, content, preview, mime] of [['shape.svg', svg, 'image', 'image/svg+xml'], ['report.pdf', pdf, 'pdf', 'application/pdf']]) {
+      await writeFile(join(ctx.dataDir, name!), content!);
+      const raw = `/api/workspaces/${workspace.id}/raw?path=${name}`;
+      const headers = { cookie: ctx.cookie };
+      const download = await ctx.app.inject({ url: raw, headers });
+      expect(download.headers['content-disposition']).toContain('attachment;'); expect(download.body).toBe(content);
+      const response = await ctx.app.inject({ url: `${raw}&preview=${preview}`, headers });
+      expect(response.headers['content-type']).toBe(mime); expect(response.body).toBe(content);
+      expect(response.headers['x-content-type-options']).toBe('nosniff');
+      if (preview === 'image') expect(response.headers['content-security-policy']).toContain("sandbox; default-src 'none'");
+    }
+  } finally { await ctx.close(); }
+});

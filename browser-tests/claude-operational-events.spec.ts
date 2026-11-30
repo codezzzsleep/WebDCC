@@ -21,11 +21,15 @@ it.each([390, 1280])('reads Claude tools without housekeeping spam, and still lo
       type: 'system', subtype: 'hook_response', uuid: 'hook-error', session_id: 'native-session', hook_id: 'hook', hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit', stdout: '', stderr: 'TEST HOOK FAILURE', output: '', outcome: 'error', exit_code: 1 } });
     append({ sessionId: session.id, turnId: 'turn', itemKey: 'future', kind: 'unknown', data: { nativeType: 'future/business-event' } });
     append({ sessionId: session.id, turnId: 'turn', itemKey: 'answer', kind: 'assistant.message', data: { text: 'Page read successfully' } });
+    append({ sessionId: session.id, turnId: 'turn', itemKey: 'informational', kind: 'unknown', data: { nativeType: 'system/informational' }, native: { type: 'system', subtype: 'informational', uuid: 'notice-in-turn', session_id: 'native-session', level: 'warning', content: 'Provider billing compatibility notice' } });
     append({ sessionId: session.id, turnId: 'turn', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed' } });
+    append({ sessionId: session.id, turnId: null, itemKey: 'standalone-informational', kind: 'unknown', data: { nativeType: 'system/informational' }, native: { type: 'system', subtype: 'informational', uuid: 'notice-outside-turn', session_id: 'native-session', level: 'info', content: 'Standalone native information' } });
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width, height: 700 } });
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
+    await expect.poll(() => page.getByTestId('notice-card').allTextContents()).toContain('Provider billing compatibility notice');
+    await expect.poll(() => page.getByTestId('notice-card').allTextContents()).toContain('Standalone native information');
     await page.locator('.turn-summary').click();
     await expect.poll(() => page.getByTestId('unknown-card').count()).toBe(1);
     expect(await page.getByTestId('timeline').innerText()).not.toContain('system/thinking_tokens');
@@ -34,11 +38,10 @@ it.each([390, 1280])('reads Claude tools without housekeeping spam, and still lo
     expect(await page.getByTestId('timeline').innerText()).toContain('future/business-event');
     await page.reload(); await page.locator('.turn-summary').click();
     await expect.poll(() => page.getByTestId('unknown-card').count()).toBe(1);
-    await page.getByTestId('tab-trajectory').click(); await page.getByTestId('trajectory-search').fill('estimate-259');
-    await page.getByTestId('trajectory-row').click();
+    await page.goto(`${base}/s/${session.id}#e-${targetSeq}`);
     await expect.poll(() => page.getByTestId('trajectory-event-detail').innerText()).toContain(`事件 ${targetSeq}`);
     expect(await page.getByTestId('trajectory-event-detail').innerText()).toContain('system/thinking_tokens');
-    expect(ctx.store.allEvents(session.id).filter(event => event.kind === 'unknown')).toHaveLength(262);
+    expect(ctx.store.allEvents(session.id).filter(event => event.kind === 'unknown')).toHaveLength(264);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await browser?.close(); await ctx.close(); }
 }, 60_000);

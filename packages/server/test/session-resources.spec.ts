@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createTestApp, seedWorkspaceAndSession } from './helpers.js';
 import type { SessionResources } from '@webdcc/protocol';
+import { workspaceAttachmentFilename } from '../src/workspace-attach.js';
 
 it.each(['codex', 'claude-code', 'dsh'])('indexes complete %s session references without loading bodies, activating native runtime or changing history', async agent => {
   const ctx = await createTestApp();
@@ -65,4 +66,22 @@ it.each(['claude-code','dsh'])('uses the completed-turn final answer identity fo
     ctx.store.appendEvent({...common,itemKey:'terminal',kind:'turn.completed',data:{status:'completed',answerItemKeys:['final']}});
     expect(ctx.store.sessionResources(sessionId).outputs.map(file=>file.path)).toEqual(['report.pdf']);
   }finally{await ctx.close();}
+});
+
+it.each(['codex', 'claude-code', 'dsh'])('merges %s upload aliases and recognizes explicit deliverables independent of wording', async agent => {
+  const ctx = await createTestApp();
+  try {
+    const { sessionId, workspaceId } = await seedWorkspaceAndSession(ctx, agent);
+    const workspace = ctx.store.getWorkspace(workspaceId)!;
+    const id = '018f0000-1111-2222-3333-444444444444', name = '产品说明.md';
+    ctx.store.insertFile({ id, name, mime: 'text/markdown', size: 20, sha256: 'b'.repeat(64) });
+    ctx.store.grantFile(sessionId, id, 'upload');
+    const alias = `.webdcc/uploads/${workspaceAttachmentFilename(id, name)}`;
+    ctx.store.appendEvent({ sessionId, itemKey: 'upload', kind: 'user.message', data: { text: 'Read this', contentParts: { version: 1, parts: [{ type: 'file', fileId: id }] } } });
+    ctx.store.appendEvent({ sessionId, itemKey: 'alias', kind: 'user.message', data: { text: `"${workspace.path}/${alias}"\n"${alias}"` } });
+    ctx.store.appendEvent({ sessionId, itemKey: 'final', kind: 'assistant.message', data: { phase: 'final', text: `[查看交互结果](deliverables/dashboard.html) [数据](./deliverables/data.json) [渲染](<${workspace.path}/deliverables/图.svg>)\n[下载文件](download.zip) [源码](${workspace.path}/source.ts:12) [验证记录](evidence.json)` } });
+    const result = ctx.store.sessionResources(sessionId);
+    expect(result.inputs).toEqual([expect.objectContaining({ fileId: id, name, source: 'attachment' })]);
+    expect(result.outputs.map(entry => entry.path).sort()).toEqual(['deliverables/dashboard.html', 'deliverables/data.json', 'deliverables/图.svg', 'download.zip'].sort());
+  } finally { await ctx.close(); }
 });

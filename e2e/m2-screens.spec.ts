@@ -28,12 +28,6 @@ test.describe('M2 / A12 界面截图', () => {
     await page.waitForTimeout(300);
     await shot(page, 'session-expanded');
 
-    // 轨迹
-    await page.getByTestId('tab-trajectory').click();
-    await page.waitForTimeout(300);
-    await shot(page, 'trajectory');
-    await page.getByTestId('tab-chat').click();
-
     // @ 菜单
     await page.getByTestId('composer-input').fill('@');
     await page.waitForTimeout(400);

@@ -15,6 +15,11 @@ export function claudeOperationalEvent(value: unknown): Presentation | undefined
   const type = frame['type'], subtype = frame['subtype'];
   const nativeType = type === 'system' ? `system/${String(subtype)}` : String(type);
   const internal: Presentation = { kind: 'internal', data: { nativeType } };
+  if (type === 'system' && subtype === 'informational') {
+    const level = frame['level'];
+    if (!text(frame['content']) || !['info', 'notice', 'suggestion', 'warning'].some(value => value === level)) return;
+    return { kind: 'notice', data: { level: level === 'warning' ? 'warning' : 'info', nativeType, text: frame['content'] } };
+  }
   if (type === 'system' && subtype === 'thinking_tokens') {
     if (count(frame['estimated_tokens']) && count(frame['estimated_tokens_delta'])) return internal;
     return;

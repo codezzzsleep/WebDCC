@@ -158,6 +158,7 @@ export class AppStore {
   private readonly preparedDraftWrites = new Map<string, Promise<void>>();
   private readonly syncedLegacyDrafts = new SyncedInputDraftStore(this.preparationStore, new UploadController({ store: this.preparationStore }));
   private readonly draftRecovery = new Map<string, (input: Extract<Command, { op: 'send' }>) => boolean>();
+  private readonly draftAppenders = new Map<string, (text: string) => Promise<void>>();
 
   readonly connection: SyncConnection;
   readonly dshQuestionWaits: DshQuestionWaits;
@@ -532,6 +533,18 @@ export class AppStore {
     this.preparedDraftWrites.set(sessionId, write); void write.catch(() => undefined);
   }
 
+  bindDraftAppender(sessionId: string, append: (text: string) => Promise<void>): () => void {
+    this.draftAppenders.set(sessionId, append);
+    return () => { if (this.draftAppenders.get(sessionId) === append) this.draftAppenders.delete(sessionId); };
+  }
+
+  async handoffDraft(sessionId: string, text: string): Promise<void> {
+    const append = this.draftAppenders.get(sessionId);
+    if (append !== undefined) return append(text);
+    this.appendDraft(sessionId, text);
+    await this.flushDraft(sessionId);
+  }
+
   applyEvent(event: StoredEvent, historical = false): void {
     const map = this.events.get(event.sessionId) ?? new Map<number, StoredEvent>();
     const seen = map.has(event.seq);
@@ -896,7 +909,7 @@ export class AppStore {
     const recovered = history ? [] : this.getCompletedProjection(sessionId);
     const byTurn = new Map<string, TurnModel>();
     const order: string[] = [];
-    // 轮次之外的事件（turnId 为 null）不构成一轮，只在轨迹里显示（F4）
+    // 轮次之外的事件（turnId 为 null）不构成一轮。
     const orphans: StoredEvent[] = [];
     for (const event of events) {
       if (event.turnId === null) {

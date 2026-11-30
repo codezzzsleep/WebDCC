@@ -204,6 +204,19 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }, [draftSessionId, controls]);
   useEffect(() => {
     if (sessionId === null) return;
+    return store.bindDraftAppender(sessionId, async appended => {
+      const current = controls.drafts.snapshot();
+      if (current?.sessionId !== sessionId || controls.drafts.loading() || controls.input.busy()) throw new Error('输入框正在恢复或处理消息，请稍后重试');
+      if (current.contentParts.parts.some(part => part.type === 'text' && part.elements?.length)) throw new Error('当前草稿包含原生文字元素，请先处理草稿再带入记录');
+      controls.drafts.update(current.text === '' ? appended : `${current.text}\n${appended}`);
+      await controls.drafts.flush(sessionId);
+      await controls.synced.sync(sessionId);
+      const error = controls.synced.state(sessionId)?.error;
+      if (error !== undefined) throw new Error(error);
+    });
+  }, [sessionId, controls]);
+  useEffect(() => {
+    if (sessionId === null) return;
     return store.bindDraftRecovery(sessionId, input => {
       const current = controls.drafts.snapshot();
       if (current?.sessionId !== sessionId || controls.drafts.loading() || controls.input.busy()) return false;

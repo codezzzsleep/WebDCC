@@ -39,6 +39,7 @@ import { NativeActionStore } from './native-actions.js';
 import { InputAdmissionStore } from './input-admission.js';
 import { readSessionUsage } from './session-usage.js';
 import { readSessionResources } from './session-resources.js';
+import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 
 interface SessionRow {
   id: string;
@@ -766,6 +767,15 @@ export class Store {
       if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
       return readSessionResources(this.db, session, workspace.path);
     })();
+  }
+
+  artifactState(sessionId: string, seq: number, offset: number, before?: { at: string; id: string }) {
+    const location = { sessionId, seq, offset };
+    return { form: artifactForm(this.db, location), submissions: artifactSubmissions(this.db, location, before) };
+  }
+
+  submitArtifact(sessionId: string, seq: number, offset: number, input: unknown) {
+    return saveArtifactSubmission(this.db, { sessionId, seq, offset }, input);
   }
 
   latestInteractionEvent(sessionId: string, kind: InteractionKind, interactionId: string): InteractionEventResponse {

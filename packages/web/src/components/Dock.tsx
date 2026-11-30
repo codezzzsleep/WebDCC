@@ -9,11 +9,15 @@ import { Icon } from './Icon.js';
 import { Timeline } from './Timeline.js';
 import { FileEditor } from './FileEditor.js';
 import { DiffPreview } from './DiffPreview.js';
+import { ArtifactFormPanel } from './ArtifactFormPanel.js';
+import { ArtifactGuide } from './ArtifactGuide.js';
 
 export type DockState =
   | { kind: 'session'; sessionId: string }
   | { kind: 'diff'; fileId: string; path: string; sessionId: string }
-  | { kind: 'files'; workspaceId: string };
+  | { kind: 'artifact'; sessionId: string; workspaceId?: string; seq: number; offset: number }
+  | { kind: 'artifact-guide' }
+  | { kind: 'files'; workspaceId: string; path?: string };
 
 interface DockProps {
   state: DockState;
@@ -51,7 +55,7 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff }: Do
             <span className="title">{state.path}</span>
             <span className="sub">改动</span>
           </>
-        ) : (
+        ) : state.kind === 'artifact' || state.kind === 'artifact-guide' ? <><Icon name="fileText" /><span className="title">{state.kind === 'artifact' ? 'Artifact' : '交付指南'}</span></> : (
           <>
             <Icon name="folder" />
             <span className="title">工作区文件</span>
@@ -75,19 +79,23 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff }: Do
         ) : null}
         {state.kind === 'session' && !sameAsMain ? <Timeline sessionId={state.sessionId} onOpenDiff={() => undefined} onHandoff={onHandoff} compact /> : null}
         {state.kind === 'diff' ? <DiffPreview fileId={state.fileId} path={state.path} /> : null}
-        {state.kind === 'files' ? <FilesView workspaceId={state.workspaceId} /> : null}
+        {state.kind === 'artifact' ? <ArtifactFormPanel key={`${state.sessionId}:${state.seq}:${state.offset}`} {...state} onHandoff={onHandoff} /> : null}
+        {state.kind === 'artifact-guide' ? <ArtifactGuide onHandoff={onHandoff} /> : null}
+        {state.kind === 'files' ? <FilesView key={`${state.workspaceId}:${state.path ?? ''}`} workspaceId={state.workspaceId} initialFile={state.path} /> : null}
       </div>
       {state.kind === 'session' && !sameAsMain ? <div className="dock-foot">并排只是对照着看；要给它发消息，就"移到主栏"。</div> : null}
     </aside>
   );
 }
 
-function FilesView({ workspaceId }: { workspaceId: string }): React.ReactElement {
+function FilesView({ workspaceId, initialFile }: { workspaceId: string; initialFile?: string }): React.ReactElement {
   const [location, setLocation] = useState({ workspaceId, path: '' });
   const path = location.workspaceId === workspaceId ? location.path : '';
-  const setPath = (next: string): void => setLocation({ workspaceId, path: next });
+  const [linkedFile, setLinkedFile] = useState(initialFile);
+  const setPath = (next: string): void => { setLinkedFile(undefined); setLocation({ workspaceId, path: next }); };
   const [listing, setListing] = useState<FsListResponse | FsReadResponse | null>(null);
   const [preview, setPreview] = useState<{ workspaceId: string; file: FsReadResponse } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const generation = useRef(0);
   const currentWorkspace = useRef(workspaceId); currentWorkspace.current = workspaceId;
   const [creating, setCreating] = useState<'file' | 'dir' | null>(null);
@@ -100,15 +108,16 @@ function FilesView({ workspaceId }: { workspaceId: string }): React.ReactElement
       return;
     }
     void api
-      .fs(workspaceId, path)
+      .fs(workspaceId, linkedFile ?? path)
       .then((result) => {
         if (generation.current !== epoch) return;
         setListing(result);
-        setPreview(null);
+        setPreview('content' in result ? { workspaceId, file: result } : null);
+        setPreviewError(null);
       })
-      .catch(() => { if (generation.current === epoch) setListing(null); });
+      .catch(cause => { if (generation.current === epoch) { setListing(null); setPreview(null); setPreviewError(cause instanceof Error ? cause.message : String(cause)); } });
     return () => { if (generation.current === epoch) generation.current += 1; };
-  }, [workspaceId, path]);
+  }, [workspaceId, path, linkedFile]);
   return (
     <div className="files-view">
       <div className="crumbs">
@@ -127,14 +136,15 @@ function FilesView({ workspaceId }: { workspaceId: string }): React.ReactElement
             </span>
           ))}
       </div>
-      <div className="row-actions" style={{ marginBottom: 10 }}>
+      {linkedFile === undefined ? <div className="row-actions" style={{ marginBottom: 10 }}>
         <button type="button" className="btn small" onClick={() => { setCreating('file'); setNewName(''); setCreateError(null); }}>
           新建文件
         </button>
         <button type="button" className="btn small" onClick={() => { setCreating('dir'); setNewName(''); setCreateError(null); }}>
           新建文件夹
         </button>
-      </div>
+      </div> : null}
+      {previewError === null ? null : <p className="status-failed" role="alert">{previewError}</p>}
       {creating !== null ? (
         <form
           className="row-actions"
@@ -167,8 +177,8 @@ function FilesView({ workspaceId }: { workspaceId: string }): React.ReactElement
                     const epoch = ++generation.current;
                     void api
                       .fs(workspaceId, entry.path)
-                      .then((result) => { if (generation.current === epoch && currentWorkspace.current === workspaceId && 'content' in result) setPreview({ workspaceId, file: result }); })
-                      .catch(() => { if (generation.current === epoch) setPreview({ workspaceId, file: { path: entry.path, content: '（无法预览）', truncated: false, editable: false } }); });
+                      .then((result) => { if (generation.current === epoch && currentWorkspace.current === workspaceId && 'content' in result) { setPreview({ workspaceId, file: result }); setPreviewError(null); } })
+                      .catch(cause => { if (generation.current === epoch) { setPreview(null); setPreviewError(cause instanceof Error ? cause.message : String(cause)); } });
                   }
                 }}
               >

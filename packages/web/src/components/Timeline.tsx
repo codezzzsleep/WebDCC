@@ -12,7 +12,7 @@ import { api } from '../lib/api.js';
 import { duration, shortNumber } from '../lib/format.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { Icon, Spinner, type IconName } from './Icon.js';
-import { Markdown, MarkdownWorkspace } from './Markdown.js';
+import { Markdown, MarkdownSession, MarkdownWorkspace } from './Markdown.js';
 import { AgentError } from './AgentError.js';
 import { ElicitationForm } from './ElicitationForm.js';
 import { InputAttachments } from './InputAttachments.js';
@@ -23,7 +23,7 @@ import { OlderHistoryRecovery } from './OlderHistoryRecovery.js';
 import { CodexNativeToolStatus } from './CodexNativeToolStatus.js';
 import { HotRecoveryNotice, RecoveredHotItem } from './RecoveredHot.js';
 import { NativeTerminalResults } from './NativeTerminalResults.js';
-import { isIncompleteClaudeOutput, orderClaudeBlocks } from '@webdcc/protocol';
+import { isIncompleteClaudeOutput, orderClaudeBlocks, presentClaudeOperationalEvent } from '@webdcc/protocol';
 import { CompletedRecoveryNotice, RecoveredCompletionCard } from './RecoveredCompletion.js';
 import { acceptQuestionAnswer, acceptSecretQuestionAnswer, clearQuestionDraft, markSecretQuestionEdited, questionDraftKey, questionDraftVersion, questionHasUnsavedChanges, readQuestionDraft, saveQuestionDraft, subscribeQuestionDrafts } from '../lib/question-drafts.js';
 import { awaitsQuestionAnswer, focusQuestion, latestQuestions, needsQuestionAnswer } from '../lib/question-navigation.js';
@@ -58,8 +58,9 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const hotCount = store.getHot(sessionId).length;
   const newestInput = turns.flatMap(turn => [(turn.inputs?.at(-1)?.seq ?? turn.userSeq), ...(turn.pendingInputs ?? []).map(input => input.clientCommandId)]).at(-1);
   const standalone = new Map<string, StoredEvent>();
-  for (const event of store.getConversationEvents(sessionId, history)) {
-    if (event.kind === 'notice' && ['slash.command', 'conversation_reset_projection_failed'].includes((event.data as EventData['notice']).nativeType ?? '')) standalone.set(event.itemKey, event);
+  for (const stored of store.getConversationEvents(sessionId, history)) {
+    const event = stored.turnId === null ? presentClaudeOperationalEvent(stored) : stored;
+    if (event.kind === 'notice' && ['slash.command', 'conversation_reset_projection_failed', 'system/informational'].includes((event.data as EventData['notice']).nativeType ?? '')) standalone.set(event.itemKey, event);
     if (event.kind === 'question') standalone.set(`question:${(event.data as EventData['question']).questionId}`, event);
     if (event.kind === 'approval.request') standalone.set(`approval:${(event.data as EventData['approval.request']).approvalId}`, event);
     if (event.kind === 'approval.resolved' && store.getSession(sessionId)?.agent !== 'dsh') standalone.delete(`approval:${(event.data as EventData['approval.resolved']).approvalId}`);
@@ -90,13 +91,16 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   });
   const targetEvent = highlightSeq === undefined ? undefined : store.getEvents(sessionId).find(event => event.seq === highlightSeq);
   const targetTurn = targetEvent === undefined ? -1 : turns.findIndex(turn => turn.turnId === targetEvent.turnId || turn.userSeq === targetEvent.seq);
-  const targetHasRow = targetEvent !== undefined && targetTurn >= 0 && (turns[targetTurn]?.userSeq === targetEvent.seq || turns[targetTurn]?.inputs?.some(input => input.seq === targetEvent.seq) || turns[targetTurn]?.steps.some(event => event.seq === targetEvent.seq));
+  const standaloneTarget = targetEvent?.turnId === null && standalone.get(targetEvent.itemKey)?.seq === targetEvent.seq;
+  const targetHasRow = standaloneTarget || targetEvent !== undefined && targetTurn >= 0 && (turns[targetTurn]?.userSeq === targetEvent.seq || turns[targetTurn]?.inputs?.some(input => input.seq === targetEvent.seq) || turns[targetTurn]?.steps.some(event => event.seq === targetEvent.seq));
   const lastJump = useRef('');
+  const locating = useRef(false);
   useEffect(() => {
     if (highlightSeq === undefined || targetEvent === undefined) return;
     const key = JSON.stringify([sessionId, highlightSeq, jumpRevision, targetTurn, targetHasRow, history]);
     if (lastJump.current === key) return;
     lastJump.current = key;
+    locating.current = true;
     setUnlocatedSeq(undefined);
     setStickToBottom(false);
     if (targetTurn >= 0 && targetHasRow) {
@@ -108,12 +112,16 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       if (cancelled) return;
       const selector = targetHasRow ? `[data-event-seq="${highlightSeq}"]` : '[data-testid="trajectory-event-detail"]';
       const element = scrollRef.current?.querySelector<HTMLElement>(selector);
-      if (element) { element.scrollIntoView({ block: 'center' }); element.focus({ preventScroll: true }); }
+      if (element) {
+        element.scrollIntoView({ block: 'center' });
+        element.focus({ preventScroll: true });
+        locating.current = false;
+      }
       else if (attempts++ < 30) requestAnimationFrame(focus);
-      else setUnlocatedSeq(highlightSeq);
+      else { locating.current = false; setUnlocatedSeq(highlightSeq); }
     };
     const frame = requestAnimationFrame(focus);
-    return () => { cancelled = true; cancelAnimationFrame(frame); };
+    return () => { cancelled = true; locating.current = false; cancelAnimationFrame(frame); };
   }, [sessionId, highlightSeq, jumpRevision, targetTurn, targetHasRow, history]);
   useEffect(() => {
     if (unlocatedSeq === undefined || unlocatedSeq !== highlightSeq) return;
@@ -135,13 +143,13 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   };
 
   useEffect(() => {
-    if (stickToBottom && turns.length > 0) {
+    if (stickToBottom && !locating.current && turns.length > 0) {
       virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
     }
   }, [turns.length, hotCount, stickToBottom, virtualizer]);
 
   useEffect(() => {
-    if (!stickToBottom || newestInput === undefined) return;
+    if (!stickToBottom || locating.current || newestInput === undefined) return;
     const frame = requestAnimationFrame(() => {
       const element = scrollRef.current;
       if (element !== null) element.scrollTop = element.scrollHeight;
@@ -153,12 +161,12 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     const element = scrollRef.current;
     if (element === null) return;
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
-    setStickToBottom(distance < 80);
+    if (!locating.current) setStickToBottom(distance < 80);
     if (element.scrollTop < 40 && store.getOlderHistoryState(sessionId).phase !== 'error') void store.loadOlder(sessionId);
   };
 
   return (
-    <MarkdownWorkspace.Provider value={store.getSession(sessionId)?.workspaceId}>
+    <MarkdownSession.Provider value={sessionId}><MarkdownWorkspace.Provider value={store.getSession(sessionId)?.workspaceId}>
     {syncText === undefined ? null : <div className="history-sync-status" role="status" data-testid="history-sync-status">
       {loading ? <Spinner size={14} /> : null}{syncText}
       {!loading ? <button type="button" className="btn small ghost" onClick={() => void store.ensureSession(sessionId)}>重新加载记录</button> : null}
@@ -201,7 +209,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         </button>
       </div> : null}
       {[...standalone.values()].filter(event => event.turnId === null).map(event => <div key={event.itemKey} className="timeline-inner">
-        {event.kind === 'notice' ? <pre className="notice-card" style={{ whiteSpace: 'pre-wrap' }}>{(event.data as EventData['notice']).text}</pre> : event.kind === 'question' ? <QuestionCard event={event} data={event.data as EventData['question']} /> : <ApprovalCard event={event} data={event.data as EventData['approval.request']} />}
+        {event.kind === 'notice' ? <StepRow event={event} highlight={event.seq === highlightSeq} onOpenDiff={onOpenDiff} /> : event.kind === 'question' ? <QuestionCard event={event} data={event.data as EventData['question']} /> : <ApprovalCard event={event} data={event.data as EventData['approval.request']} />}
       </div>)}
       <div className="timeline-inner" style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
         {virtualizer.getVirtualItems().map((item) => {
@@ -234,7 +242,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         })}
       </div>
     </div>
-    </MarkdownWorkspace.Provider>
+    </MarkdownWorkspace.Provider></MarkdownSession.Provider>
   );
 }
 
@@ -286,6 +294,7 @@ function TurnView({
   const showAll = running && !loading || expanded;
   const claude = store.getSession(sessionId)?.agent === 'claude-code';
   const displayedSteps = showAll ? visibleSteps : visibleSteps.filter(event => INTERACTIVE_KINDS.has(event.kind) || event.kind === 'error' || answerKeys.has(event.itemKey)
+    || (event.kind === 'notice' && (event.data as EventData['notice']).nativeType === 'system/informational')
     || failedFileOperation(event) || codexReviewItem(event)?.phase === 'finished');
   const displayedLive = turn.live.filter(item => item.kind !== 'assistant.message' || !reviewCopy(item.data as EventData['assistant.message']));
   const waitingOnUser = turn.activity?.kind === 'waiting';
@@ -617,7 +626,7 @@ function StepContent({
   const className = `step-row ${highlight === true ? 'highlight' : ''}`;
   // 渲染前再校验一次：不合格的事件显示占位，而不是让组件崩掉（F2）
   if (!isValidEventData(event.kind, event.data)) {
-    return <div className="render-fallback">这条内容无法显示 · 在轨迹中查看</div>;
+    return <div className="render-fallback">这条内容无法显示。<Link to="/settings/native-events" search={{ sessionId: event.sessionId }}>查看原生记录</Link></div>;
   }
   const toggle = (): void => setOpen((value) => !value);
   const claudeIncomplete = store.getSession(event.sessionId)?.agent === 'claude-code' && isIncompleteClaudeOutput(event);
@@ -627,7 +636,7 @@ function StepContent({
       const data = event.data as EventData['assistant.message'];
       return (
         <div className={`${className} assistant`} data-testid="assistant-message" data-raw-text={data.text}>
-          <Markdown text={data.text} />
+          <Markdown text={data.text} eventSeq={event.seq} />
           {claudeIncomplete ? <small className="muted" role="status" data-testid="claude-incomplete-output">原生输出未完成</small> : null}
         </div>
       );
@@ -785,7 +794,7 @@ function StepContent({
     case 'notice': {
       const data = event.data as EventData['notice'];
       return (
-        <div className="notice-card" data-testid="notice-card">
+        <div className="notice-card" data-testid="notice-card" data-level={data.level}>
           <Icon name="alert" size={15} />
           <div><span>{data.text}</span>{data.details === undefined ? null : <details>
             <summary>查看失败尝试的部分输出</summary><pre className="output">{data.details}</pre>
@@ -802,7 +811,7 @@ function StepContent({
       return (
         <div className={className} data-testid="unknown-card">
           <StepLine icon="help" label="未知事件" detail={data.nativeType} onClick={toggle} open={open} />
-          {claudeIncomplete ? <small className="muted" role="status" data-testid="claude-incomplete-output">原生不透明内容未完成，原文保留在轨迹</small> : null}
+          {claudeIncomplete ? <small className="muted" role="status" data-testid="claude-incomplete-output">原生不透明内容未完成</small> : null}
           {open ? <pre className="output">{JSON.stringify(event.native ?? event.data, null, 2)}</pre> : null}
         </div>
       );

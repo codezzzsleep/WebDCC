@@ -3,7 +3,7 @@
  * 产物：packages/server/dist/main.js
  */
 import { build } from 'esbuild';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { BuildManifest } from '../packages/protocol/src/build.js';
@@ -38,5 +38,6 @@ await build({
   logLevel: 'info',
 });
 await writeFile(join(dirname(output), 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+await cp('packages/server/src/skills', join(dirname(output), 'skills'), { recursive: true });
 process.stdout.write(`built ${output} @ ${manifest.commit}\n`);
 await build({ entryPoints: ['packages/server/src/native-http-recorder.ts'], outfile: join(dirname(output), 'native-http-recorder.cjs'), bundle: true, platform: 'node', format: 'cjs', target: 'node24', logLevel: 'info' });

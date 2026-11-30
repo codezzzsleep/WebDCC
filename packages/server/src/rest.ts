@@ -42,6 +42,7 @@ import { workspaceAsset, sendWorkspaceAsset } from './workspace-assets.js';
 import { createWorkspaceEntry } from './workspace-create.js';
 import { registerNativeControlRoutes } from './native-control-routes.js';
 import { prepareSessionReference, sessionReferenceIdentity } from './session-reference.js';
+import { readArtifactSkill } from './artifact-guide.js';
 
 export interface RouteDeps {
   store: Store;
@@ -78,7 +79,7 @@ function dshEndpoint(endpoint: string): void {
 /** 解析符号链接后必须仍在工作区内（SPEC 11.1） */
 export async function resolveInsideWorkspace(workspacePath: string, requested: string): Promise<string> {
   const root = await realpath(workspacePath);
-  const target = await realpath(resolve(root, requested.replace(/^\/+/, '')));
+  const target = await realpath(resolve(root, requested === '/' ? '' : requested));
   const rel = relative(root, target);
   if (rel !== '' && (rel.startsWith('..') || isAbsolute(rel))) throw badRequest('路径必须在工作区内');
   return target;
@@ -337,12 +338,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   app.get('/api/workspaces/:id/raw', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const query = request.query as { path?: string };
+    const query = request.query as { path?: string; preview?: string };
     const workspace = store.getWorkspace(id);
     if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
     const target = await workspaceAsset(workspace.path, query.path ?? '').catch(() => undefined);
     if (target === undefined) throw badRequest('路径必须在工作区内');
-    return sendWorkspaceAsset(reply, target, workspace.path);
+    return sendWorkspaceAsset(reply, target, workspace.path, query.preview);
   });
 
   // ---------- feed / sessions ----------
@@ -391,6 +392,31 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/sessions/:id/resources', (request, reply) => {
     reply.header('cache-control', 'no-store');
     return store.sessionResources((request.params as { id: string }).id);
+  });
+
+  app.get('/api/artifact-skill', async (request, reply) => {
+    const text = await readArtifactSkill();
+    reply.header('cache-control', 'no-store');
+    if ((request.query as { download?: string }).download === '1') {
+      return reply.header('content-disposition', 'attachment; filename="SKILL.md"').type('text/markdown; charset=utf-8').send(text);
+    }
+    return { text };
+  });
+
+  const artifactLocation = (params: unknown) => {
+    const { id, seq, offset } = params as { id: string; seq: string; offset: string };
+    if (!/^\d+$/.test(seq) || !/^\d+$/.test(offset) || !Number.isSafeInteger(Number(seq)) || Number(seq) < 1 || !Number.isSafeInteger(Number(offset))) throw badRequest('Artifact 位置无效');
+    return [id, Number(seq), Number(offset)] as const;
+  };
+  app.get('/api/sessions/:id/artifacts/:seq/:offset', (request, reply) => {
+    const { before, beforeId } = request.query as { before?: string; beforeId?: string };
+    if ((before !== undefined || beforeId !== undefined) && (typeof before !== 'string' || !Number.isFinite(Date.parse(before)) || typeof beforeId !== 'string' || !/^[a-f0-9-]{36}$/.test(beforeId))) throw badRequest('提交记录位置无效');
+    reply.header('cache-control', 'no-store');
+    return store.artifactState(...artifactLocation(request.params), before !== undefined && beforeId !== undefined ? { at: before, id: beforeId } : undefined);
+  });
+  app.post('/api/sessions/:id/artifacts/:seq/:offset/submissions', { bodyLimit: 2_000_000 }, (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return store.submitArtifact(...artifactLocation(request.params), request.body);
   });
 
   app.get('/api/sessions/:id/turn-inputs', async (request, reply) => {
@@ -869,11 +895,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   // ---------- files ----------
   app.get('/files/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    const { preview } = request.query as { preview?: string };
     const found = await files.readAll(id);
     if (found === undefined) throw Object.assign(new Error('文件不存在'), { statusCode: 404 });
     const { file, buffer } = found;
     const etag = `"${file.sha256}"`;
-    fileResponseHeaders(reply, file.name, buffer);
+    fileResponseHeaders(reply, file.name, buffer, preview);
     reply.header('cache-control', 'private, max-age=31536000, immutable');
     reply.header('etag', etag);
     reply.header('accept-ranges', 'bytes');
