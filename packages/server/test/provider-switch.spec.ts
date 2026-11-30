@@ -78,6 +78,17 @@ it.each(['completed', 'uncertain'])('retains the %s receipt and binding through 
   } finally { if (!closed) await ctx.close(); await rm(root, { recursive: true, force: true }); }
 });
 
+it('rechecks a child input after async readiness when a Provider switch has just been claimed', async () => {
+  const { ctx, source, fixture, request } = await setup();
+  const sendChild = vi.fn(async () => undefined); fixture.adapter.sendSubagent = sendChild;
+  try {
+    const child = ctx.manager.sendSubagent(source.id, 'child', 'do not race the switch').catch((error: unknown) => error);
+    const changing = ctx.manager.executeNativeControl(source.id, request);
+    expect(await child).toMatchObject({ message: expect.stringContaining('切换结果待确认') });
+    await changing; expect(sendChild).not.toHaveBeenCalled();
+  } finally { await ctx.close(); }
+});
+
 it('does not roll back through a retired Claude owner when switching loses ownership', async () => {
   const { ctx, source, switcher, request, url, headers } = await setup('claude-code');
   try {

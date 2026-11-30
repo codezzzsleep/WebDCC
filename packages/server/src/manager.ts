@@ -1598,6 +1598,7 @@ export class SessionManager {
     }
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
+    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，子 Agent 输入未提交');
     if (runtime.adapter.sendSubagent === undefined) throw Object.assign(new Error('该 Agent 不支持继续子 Agent'), { statusCode: 400 });
     await runtime.adapter.sendSubagent(sessionId, childSessionId, text);
     this.assertOwner(runtime);
