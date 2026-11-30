@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { openDb } from '../src/db.js';
+import { captureProcess } from '../src/process-identity.js';
 import { Store } from '../src/store.js';
 
 it('native process acknowledgement belongs to one resource; an earlier process cannot confirm the next start', async () => {
@@ -41,6 +42,33 @@ it('a late native return cannot overwrite the uncertain result established by di
     expect(response.receipt).toMatchObject({ state: 'uncertain', error: 'native-connection-closed' });
     store.nativeActions.confirmReference(session.id, identity, 'native', 'native-process-start', 'late-process');
     expect(store.nativeActions.get('late-return-command', session.id)?.state).toBe('uncertain');
+  } finally { db.close(); }
+});
+
+it('recovers unbound Provider preflight after dispatcher exit and preserves other in-progress claims', () => {
+  const db = openDb(':memory:');
+  try {
+    const store = new Store(db);
+    const workspace = store.createWorkspace('provider recovery', '/tmp');
+    const session = store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+    const identity = captureProcess(process.pid)!;
+    const live = JSON.stringify(identity);
+    const exited = JSON.stringify({ ...identity, bootId: 'previous-boot' });
+    const unknown = JSON.stringify({ ...identity, machineId: 'another-machine' });
+    const insert = db.prepare(`INSERT INTO native_actions
+      (command_id, session_id, type, payload_hash, target_key, state, runtime_key, native_id, server_process, updated_at)
+      VALUES (?, ?, 'provider-switch', 'payload', 'provider-target', 'dispatching', ?, ?, ?, ?)`);
+    const now = new Date().toISOString();
+    insert.run('exited-preflight', session.id, null, null, exited, now);
+    insert.run('exited-after-binding', session.id, 'runtime', 'native-source', exited, now);
+    insert.run('live-preflight', session.id, null, null, live, now);
+    insert.run('unknown-preflight', session.id, null, null, unknown, now);
+
+    const restored = new Store(db).nativeActions;
+    expect(restored.get('exited-preflight', session.id)).toMatchObject({ state: 'failed', error: 'dispatcher-exited-before-dispatch' });
+    expect(restored.get('exited-after-binding', session.id)).toMatchObject({ state: 'uncertain', error: 'dispatcher-exited' });
+    expect(restored.get('live-preflight', session.id)?.state).toBe('dispatching');
+    expect(restored.get('unknown-preflight', session.id)?.state).toBe('dispatching');
   } finally { db.close(); }
 });
 

@@ -10,6 +10,9 @@ interface Row {
 }
 const error = (message: string, statusCode = 409): Error => Object.assign(new Error(message), { statusCode, code: 'native-control-rejected' });
 const targetKey = (action: Record<string, unknown>): string => payloadHash({ type: action['type'], id: action['requestId'] ?? action['taskId'] ?? action['cardId'] ?? action['childSessionId'] ?? action['terminalId'] ?? action['processId'] ?? null, runId: action['runId'] ?? null });
+// A Provider switch binds its source before calling the adapter. With neither
+// a binding nor a result reference, the command is still before dispatch.
+const unboundProviderSwitch = "type = 'provider-switch' AND runtime_key IS NULL AND native_id IS NULL AND reference IS NULL";
 const receipt = (row: Row): NativeActionReceipt => {
   const reference = row.reference === null ? undefined : JSON.parse(row.reference) as NonNullable<NativeActionReceipt['reference']> & { callReturnedAt?: string; continuation?: NativeForkContinuation };
   return { commandId: row.command_id, sessionId: row.session_id, type: row.type, state: row.state, updatedAt: row.updated_at,
@@ -22,7 +25,7 @@ const receipt = (row: Row): NativeActionReceipt => {
 };
 
 /** Claim before any native side effect. Neither replies nor results are stored.
- * A dead dispatcher is uncertain; a retry can never resubmit its operation. */
+ * A dead dispatcher's operation is uncertain unless pre-dispatch is proven. */
 export class NativeActionStore {
   private readonly process: ManagedProcessIdentity;
   constructor(private readonly db: Db) {
@@ -30,8 +33,14 @@ export class NativeActionStore {
     if (identity === undefined) throw new Error('Cannot capture native action dispatcher identity');
     this.process = identity;
     for (const row of db.prepare("SELECT * FROM native_actions WHERE state IN ('dispatching','submitted')").all() as Row[]) {
-      if (processState(JSON.parse(row.server_process) as ManagedProcessIdentity) === 'exited') this.finish(row.command_id, 'uncertain', 'dispatcher-exited');
+      if (processState(JSON.parse(row.server_process) as ManagedProcessIdentity) !== 'exited') continue;
+      if (row.type === 'provider-switch' && this.failUnboundProviderSwitch(row.command_id, 'dispatcher-exited-before-dispatch')) continue;
+      this.finish(row.command_id, 'uncertain', 'dispatcher-exited');
     }
+    // Recover historical receipts that were marked uncertain before binding.
+    db.prepare(`UPDATE native_actions SET state = 'failed', error = 'recovered-before-dispatch', updated_at = ?
+      WHERE state = 'uncertain' AND error IN ('native-outcome-unconfirmed', 'dispatcher-exited') AND ${unboundProviderSwitch}`)
+      .run(new Date().toISOString());
   }
   get(commandId: string, sessionId: string): NativeActionReceipt | undefined {
     const row = this.db.prepare('SELECT * FROM native_actions WHERE command_id = ? AND session_id = ?').get(commandId, sessionId) as Row | undefined;
@@ -55,6 +64,11 @@ export class NativeActionStore {
   private finish(commandId: string, state: NativeActionState, reason?: string): void {
     this.db.prepare("UPDATE native_actions SET state = ?, error = ?, updated_at = ? WHERE command_id = ? AND state IN ('dispatching','submitted')")
       .run(state, reason ?? null, new Date().toISOString(), commandId);
+  }
+  private failUnboundProviderSwitch(commandId: string, reason: string): boolean {
+    return this.db.prepare(`UPDATE native_actions SET state = 'failed', error = ?, updated_at = ?
+      WHERE command_id = ? AND state = 'dispatching' AND ${unboundProviderSwitch}`)
+      .run(reason, new Date().toISOString(), commandId).changes === 1;
   }
   bind(commandId: string, identity: RuntimeIdentity, nativeId: string): void {
     this.db.prepare('UPDATE native_actions SET runtime_key = ?, native_id = ? WHERE command_id = ?')
@@ -196,6 +210,7 @@ export class NativeActionStore {
       return { receipt: this.get(value.commandId, sessionId)!, result };
     } catch (failure) {
       if (value.action.type === 'stop-task') this.recordStopReturn(value.commandId, (failure as { nativeCallReturn?: unknown } | null)?.nativeCallReturn);
+      if (value.action.type === 'provider-switch' && this.failUnboundProviderSwitch(value.commandId, 'rejected-before-dispatch')) throw failure;
       // A verified adapter-specific native rejection can also prove no
       // operation effect. A received RPC error alone does not prove that.
       const code = (failure as { code?: string } | null)?.code;
