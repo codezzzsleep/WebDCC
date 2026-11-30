@@ -38,6 +38,20 @@ export function claudeOperationalEvent(value: unknown): Presentation | undefined
       text: `Claude 钩子${frame['outcome'] === 'cancelled' ? '已取消' : frame['outcome'] === 'error' || frame['exit_code'] !== undefined && frame['exit_code'] !== 0 ? '执行失败' : '有诊断输出'}：${frame['hook_name']}`,
       details: String(frame['stderr'] || frame['output'] || '') } };
   }
+  // A hook can exit successfully while returning a blocking decision. Only
+  // known context-only JSON output is housekeeping; preserve other feedback.
+  const output = String(frame['output'] || frame['stdout'] || '');
+  if (output.trim()) {
+    let contextOnly = false;
+    try {
+      const body = record(JSON.parse(output));
+      const specific = record(body?.['hookSpecificOutput']);
+      contextOnly = body !== undefined && Object.keys(body).every(key => key === 'hookSpecificOutput')
+        && specific !== undefined && Object.keys(specific).every(key => ['hookEventName', 'additionalContext'].includes(key))
+        && typeof specific['additionalContext'] === 'string';
+    } catch { /* Non-JSON hook feedback is visible too. */ }
+    if (!contextOnly) return { kind: 'notice', data: { level: 'info', nativeType, text: `Claude 钩子输出：${frame['hook_name']}`, details: output } };
+  }
   return internal;
 }
 

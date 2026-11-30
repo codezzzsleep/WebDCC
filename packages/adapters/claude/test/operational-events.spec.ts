@@ -8,8 +8,8 @@ const token = frame({ type: 'system', subtype: 'thinking_tokens', estimated_toke
 const samples = [token,
   ...['queued', 'started', 'completed'].map(state => frame({ type: 'command_lifecycle', command_uuid: 'input', state })),
   hook({ subtype: 'hook_started' }),
-  hook({ subtype: 'hook_progress', stdout: 'progress', stderr: '', output: '' }),
-  hook({ subtype: 'hook_response', stdout: 'context', stderr: '', output: 'context', outcome: 'success', exit_code: 0 }),
+  hook({ subtype: 'hook_progress', stdout: '', stderr: '', output: '' }),
+  hook({ subtype: 'hook_response', stdout: '', stderr: '', output: JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'context' } }), outcome: 'success', exit_code: 0 }),
   frame({ type: 'tool_progress', tool_use_id: 'tool-heartbeat-0', tool_name: 'WebFetch', parent_tool_use_id: 'tool', elapsed_time_seconds: 30, heartbeat: true }),
 ];
 const replay = (native: unknown) => ClaudeAdapter.replay().feed({ i: 1, t: 0, dir: 'in', ch: 'sdk', frame: native });
@@ -34,6 +34,8 @@ it.each([
   hook({ subtype: 'hook_response', stdout: '', stderr: '', output: 'cancelled', outcome: 'cancelled' }),
   hook({ subtype: 'hook_progress', stdout: '', stderr: 'diagnostic', output: '' }),
   frame({ type: 'command_lifecycle', command_uuid: 'input', state: 'cancelled' }),
+  hook({ subtype: 'hook_response', stdout: '', stderr: '', output: JSON.stringify({ decision: 'block', reason: 'review needed' }), outcome: 'success', exit_code: 0 }),
+  hook({ subtype: 'hook_response', stdout: 'user feedback', stderr: '', output: '', outcome: 'success', exit_code: 0 }),
 ])('keeps hook problems and cancellations visible in new and historical views: %j', native => {
   expect(replay(native)).toMatchObject([{ kind: 'notice', native }]);
   expect(reduceTurn([stored(native, 1)]).steps).toMatchObject([{ kind: 'notice', seq: 1, itemKey: 'native-1', native }]);
