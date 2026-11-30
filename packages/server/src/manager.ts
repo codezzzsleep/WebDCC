@@ -427,6 +427,7 @@ export class SessionManager {
     if (request?.action?.type === 'provider-switch') return this.switchProvider(sessionId, request);
     this.requireSession(sessionId);
     return this.store.nativeActions.execute(sessionId, request, () => this.control(sessionId, async () => {
+      if (this.store.nativeActions.unsettledProviderSwitch(sessionId) && !['stop-task', 'interrupt', 'cancel'].includes(request.action.type)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
       if (!request.revision) throw this.nativeControlRejected('缺少已读取的原生状态版本', 400);
       const snapshot = await this.nativeControls(sessionId);
       const taskQueryRevision = snapshot.agent === 'claude-code' && request.action.type === 'stop-task'
@@ -1533,6 +1534,7 @@ export class SessionManager {
     const response = await this.store.nativeActions.execute(sessionId, { commandId: request.commandId, revision: request.revision,
       action: { type, line: request.line, ...(request.replaceGoal === undefined ? {} : { replaceGoal: request.replaceGoal }), ...(request.editGoal === undefined ? {} : { editGoal: request.editGoal }),
         ...(request.contentParts === undefined ? {} : { contentParts: request.contentParts }) } }, () => this.control(sessionId, async () => {
+      if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，原生指令未提交');
       const catalog = await this.slashCommandCatalog(sessionId);
       if (catalog.status !== 'ready' || catalog.revision !== request.revision) throw this.nativeControlRejected('指令目录已变化或未读取，请重新核对');
       const command = slashCommandFor(catalog.commands, request.line);
@@ -1570,6 +1572,7 @@ export class SessionManager {
 
   async sendSubagent(sessionId: string, childSessionId: string, text: string, input?: Omit<DshSubagentInputRequest, 'text'>): Promise<void | NativeActionResponse> {
     const session = this.requireSession(sessionId);
+    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，子 Agent 输入未提交');
     if (session.agent === 'dsh') {
       if (input === undefined) throw this.nativeControlRejected('子消息需要独立命令身份', 400);
       const action = { type: 'dsh-child-prompt', childSessionId, text, requestId: input.commandId, delivery: input.delivery,
@@ -1670,6 +1673,7 @@ export class SessionManager {
   }
 
   private async applyReasoningEffort(sessionId: string, reasoningEffort: string): Promise<void> {
+    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
@@ -1684,6 +1688,7 @@ export class SessionManager {
   }
 
   private async applyAccessMode(sessionId: string, mode: string): Promise<string> {
+    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);

@@ -114,6 +114,13 @@ it('preserves an uncertain native fork and blocks a new command from repeating i
     expect(switcher).toHaveBeenCalledTimes(1); expect(ctx.store.getSession(source.id)?.nativeId).toBe(source.nativeId);
     await expect(ctx.manager.send(source.id, { text: 'another device must not send' }, 'other-device-send')).rejects.toThrow('切换结果待确认');
     await expect(ctx.manager.setModel(source.id, 'other-model')).rejects.toThrow('切换结果待确认');
+    const native = vi.spyOn(ctx.manager.adapter('codex')!, 'executeNativeControl');
+    await expect(ctx.manager.executeNativeControl(source.id, { commandId: 'other-control-cannot-compact', revision: request.revision, action: { type: 'compact' } })).rejects.toThrow('切换结果待确认');
+    expect(native).not.toHaveBeenCalled();
+    await expect(ctx.manager.executeSlashControl(source.id, { commandId: 'other-slash-cannot-compact', revision: request.revision!, line: '/compact' })).rejects.toThrow('切换结果待确认');
+    await expect(ctx.manager.sendSubagent(source.id, 'child', 'do not send')).rejects.toThrow('切换结果待确认');
+    await expect(ctx.manager.setReasoningEffort(source.id, 'high')).rejects.toThrow('切换结果待确认');
+    await expect(ctx.manager.setAccessMode(source.id, 'inherit')).rejects.toThrow('切换结果待确认');
     expect(ctx.store.journal.queue(source.id)).toHaveLength(0);
   } finally { await ctx.close(); }
 });
