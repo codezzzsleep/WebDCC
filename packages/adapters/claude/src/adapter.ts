@@ -53,6 +53,7 @@ import { ClaudeNativeState } from './native-state.js';
 import { claudeSlashCommands } from './slash.js';
 import { permissionProposal, permissionSuggestions, type ClaudePermissionOptions } from './permission-proposal.js';
 import { taskStopAffordance } from './task-stop-affordance.js';
+import { claudeOperationalEvent } from '@webdcc/protocol';
 
 export const PINNED_SDK_VERSION = '0.3.322';
 export const PINNED_CLI_VERSION = '2.1.322';
@@ -1330,6 +1331,12 @@ export class ClaudeAdapter implements AgentAdapter {
   private onSdkMessage(sessionId: string, message: SDKMessage): void {
     const runtime = this.sessions.get(sessionId);
     if (runtime === undefined) return;
+
+    const operational = claudeOperationalEvent(message);
+    if (operational) {
+      this.emit(sessionId, { type: 'item.complete', itemKey: `claude-operational-${message.uuid ?? runtime.frameSeq}`, ...operational, native: message });
+      return;
+    }
 
     switch (message.type) {
       case 'conversation_reset': {
