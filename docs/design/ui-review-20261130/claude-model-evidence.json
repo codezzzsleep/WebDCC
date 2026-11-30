@@ -1,0 +1,115 @@
+{
+  "scope": "Official documentation and pinned SDK/source analysis; no live model or native configuration change",
+  "observedAt": "2026-11-30T23:26:51.449148+00:00",
+  "webdccBase": "07d3f995c7e18bf62f8e2887602ebdabd1746bbf",
+  "targets": {
+    "sdk": "0.3.322",
+    "cli": "2.1.322"
+  },
+  "sources": [
+    {
+      "name": "model-config",
+      "url": "https://code.claude.com/docs/en/model-config.md",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "name": "sub-agents",
+      "url": "https://code.claude.com/docs/en/sub-agents.md",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "name": "costs",
+      "url": "https://code.claude.com/docs/en/costs.md",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "name": "settings",
+      "url": "https://code.claude.com/docs/en/settings.md",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "name": "model-config-html",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "resolvedUrl": "https://code.claude.com/docs/en/model-config",
+      "contentType": "text/markdown; charset=utf-8",
+      "bytes": 137845,
+      "sha256": "19f13163bbc00a329259e0638858009991a27fdc1c2c5e2284a6d40211cf3289",
+      "retrievedAt": "2026-11-30T23:23:06.239948+00:00"
+    },
+    {
+      "name": "sdk-subagents",
+      "url": "https://platform.claude.com/docs/en/agent-sdk/subagents.md",
+      "resolvedUrl": "https://code.claude.com/docs/en/agent-sdk/subagents",
+      "contentType": "text/markdown; charset=utf-8",
+      "bytes": 42600,
+      "sha256": "39e8862dc192aa0a70a5153f84efe78010ae959a3f6f12a1f7b2c5982f0aaaed",
+      "retrievedAt": "2026-11-30T23:23:06.310007+00:00"
+    },
+    {
+      "name": "model-config-legacy",
+      "url": "https://docs.claude.com/en/docs/claude-code/model-config",
+      "resolvedUrl": "https://code.claude.com/docs/en/model-config",
+      "contentType": "text/markdown; charset=utf-8",
+      "bytes": 137845,
+      "sha256": "19f13163bbc00a329259e0638858009991a27fdc1c2c5e2284a6d40211cf3289",
+      "retrievedAt": "2026-11-30T23:23:06.240185+00:00"
+    },
+    {
+      "name": "claude-changelog",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "resolvedUrl": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "contentType": "text/plain; charset=utf-8",
+      "bytes": 1459004,
+      "sha256": "39982e50386292621692bcfcac691dab50e6db84b52abcda25697ba5dac4e537",
+      "retrievedAt": "2026-11-30T23:23:05.656299+00:00"
+    },
+    {
+      "name": "sub-agents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "contentType": "text/markdown; charset=utf-8",
+      "bytes": 114129,
+      "sha256": "61643ff25371c2fc37c8445a34226e2b4a47cbb3065b5496f61c6752ba7a60ca",
+      "retrievedAt": "2026-11-30T23:23:52.070574+00:00"
+    },
+    {
+      "name": "env-vars",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "contentType": "text/markdown; charset=utf-8",
+      "bytes": 194199,
+      "sha256": "505caf07d74041e783f5c192d96c7b03eee83604b6ffe2d4675792ef405bbc5b",
+      "retrievedAt": "2026-11-30T23:23:51.766042+00:00"
+    },
+    {
+      "name": "costs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "contentType": "text/markdown; charset=utf-8",
+      "bytes": 47313,
+      "sha256": "9a2f16861fbf16c26ac7e8964d1a25707a893b55d55f940ecd38ab17319bfd55",
+      "retrievedAt": "2026-11-30T23:23:51.881731+00:00"
+    }
+  ],
+  "officialChangelog": {
+    "commit": "372f63688832fd7c63129f63392856b076689b40",
+    "url": "https://raw.githubusercontent.com/anthropics/claude-code/372f63688832fd7c63129f63392856b076689b40/CHANGELOG.md",
+    "sha256": "39982e50386292621692bcfcac691dab50e6db84b52abcda25697ba5dac4e537"
+  },
+  "sdkTypes": {
+    "package": "@anthropic-ai/claude-agent-sdk@0.3.322",
+    "file": "sdk.d.ts",
+    "sha256": "c228b60931a217ea96e222ef41f47a0a83bee0a394d1735e3eb668e3f8838b2f"
+  },
+  "sourceFiles": [
+    {
+      "path": "packages/adapters/claude/src/adapter.ts",
+      "sha256": "1339f245e90a3b016d62ab2963a969305d181b1cef7a07dffb48fc71dc968dc4"
+    },
+    {
+      "path": "packages/server/src/provider-import.ts",
+      "sha256": "ebd60d93546d83731e25e19a3179fee21fe5f1aa9bd54b1a403d2701b5b5ad3d"
+    }
+  ],
+  "newModelRequests": 0,
+  "settingsChanged": false,
+  "upstream325PlanModeFixVerifiedOn322": false,
+  "unverified": "Provider actual supported model IDs, routing and prices; default/force/plan-mode behavior on the fixed native runtime"
+}
