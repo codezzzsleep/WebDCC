@@ -1397,6 +1397,38 @@ button.step-line:hover {
 .pill svg.caret {
   color: var(--text-tertiary);
 }
+.composer-bar > .composer-model-settings {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-l1);
+  border-radius: 12px;
+  max-width: 440px;
+  min-width: 0;
+}
+.composer-model-settings > .model-trigger { flex: 1 1 auto; min-width: 0; }
+.composer-model-settings > .reasoning-trigger { flex: 0 1 auto; border-left: 1px solid var(--border-l1); border-radius: 0 12px 12px 0; }
+.model-settings-menu { width: 360px; overflow: hidden; }
+.model-settings-tabs { display: flex; gap: 4px; padding: 3px; flex: 0 0 auto; }
+.model-settings-tabs > button { flex: 1; border: 0; border-radius: 8px; padding: 7px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; }
+.model-settings-tabs > button.active { background: var(--hover); color: var(--text); }
+.model-search { display: flex; align-items: center; gap: 8px; margin: 6px; flex: 0 0 auto; }
+.model-search input { min-width: 0; height: 34px; }
+.model-settings-list { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.model-settings-list .menu-item { width: 100%; }
+.composer-model-settings > .pill[aria-busy="true"] { opacity: .6; }
+.model-current { overflow-wrap: anywhere; }
+.permission-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--text-tertiary); flex-shrink: 0; }
+.permission-dot[data-phase="observed"] { background: var(--success); }
+.permission-dot[data-phase="failed"] { background: var(--danger); }
+.permission-readback { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 10px 10px; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-l1); }
+.permission-readback [role="alert"] { color: var(--danger); overflow-wrap: anywhere; }
+.composer-setting-status { font-size: 12px; color: var(--text-secondary); padding: 4px 12px; }
+@media (max-width: 767px) {
+  .composer-bar > .composer-model-settings { flex: 1 0 100%; max-width: none; }
+  .composer-bar:has([data-testid="codex-input-mode"]) > .composer-model-settings { flex: 2 0 calc(66.666% - 4px); }
+  .composer-model-settings > .model-trigger { width: auto !important; flex: 1 1 58%; }
+  .composer-model-settings > .reasoning-trigger { width: auto !important; flex: 1 1 42%; }
+}
 .round-btn {
   width: 32px;
   height: 32px;

@@ -96,6 +96,7 @@ export const api = {
     return { blob: await response.blob(), filename };
   },
   nativeControls: (sessionId: string, catalog = false) => request<NativeControlSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/native${catalog ? '?catalog=1' : ''}`),
+  refreshPermissions: (sessionId: string) => request<unknown>(`/api/sessions/${encodeURIComponent(sessionId)}/native/permissions/refresh`, { method: 'POST', body: '{}' }),
   inputSkills: (agent: string, workspaceId: string, sessionId?: string) => {
     const query = new URLSearchParams({ workspaceId, ...(sessionId === undefined ? {} : { sessionId }) });
     return request<InputSkillCatalog>(`/api/agents/${encodeURIComponent(agent)}/input-skills?${query}`);

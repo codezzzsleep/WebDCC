@@ -45,6 +45,20 @@ const taskSnapshot = { type: 'system', subtype: 'background_tasks_changed', sess
   { task_id: 'two', run_id: 'current-two', task_type: 'local_agent', description: 'Current task two' },
 ] };
 
+it('permission readback reuses only an observation from the current live query and cannot confirm a replacement from old history', async () => {
+  const h = harness();
+  try {
+    await h.adapter.create(oldOptions);
+    await expect(h.adapter.refreshPermissions('s')).rejects.toThrow('尚未报告');
+    h.queries[0]!.q.push({ type: 'system', subtype: 'status', session_id: 'native-current', status: null, permissionMode: 'plan' });
+    await vi.waitFor(() => expect(h.events.some(event => event.type === 'permissions' && event.observation.effective === 'plan')).toBe(true));
+    await h.adapter.refreshPermissions('s');
+    expect(h.events.at(-1)).toMatchObject({ type: 'permissions', observation: { effective: 'plan', source: 'current-query:last-native-permission' } });
+    await h.adapter.dispose('s'); await h.adapter.create(newOptions);
+    await expect(h.adapter.refreshPermissions('s')).rejects.toThrow('尚未报告');
+  } finally { for (const { q } of h.queries) q.close(); await h.adapter.dispose('s'); }
+});
+
 it('an old model initialization failure cannot close the recovered query, discard its tasks or cancel its approval', async () => {
   const h = harness(); const initialize = deferred(); let changing: Promise<unknown> | undefined;
   let permission: Promise<unknown> | undefined; let permissionDone = false;

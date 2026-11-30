@@ -4,7 +4,7 @@ import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
 import type { AdapterEvent, AgentAdapter } from '../packages/protocol/src/index.js';
 import { createSourceTestApp } from './helpers.js';
 
-it('NP-07 the browser shows current native permission while a requested change is pending and disables forbidden profiles', async () => {
+it('NP-07 the browser shows the next-message permission with the last observation in its menu and disables forbidden profiles', async () => {
   const ctx = await createSourceTestApp();
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   let finish!: () => void;
@@ -37,8 +37,9 @@ it('NP-07 the browser shows current native permission while a requested change i
     expect(await page.getByTestId('access-mode-danger-full-access').isDisabled()).toBe(true);
     await page.getByTestId('access-mode-workspace').click();
     await expect.poll(() => requested).toBe('workspace');
-    await expect.poll(() => pill.textContent()).toContain('待生效');
-    expect(await pill.textContent()).toContain('只读');
+    await expect.poll(() => pill.textContent()).toBe('工作区可写 · 下轮生效');
+    await pill.click();
+    expect(await page.getByTestId('permission-readback').textContent()).toContain('上次确认：只读');
     finish();
     callback(session.id, { type: 'permissions', observation: { effective: 'workspace', source: 'native-fixture', scope: 'turn' } });
     await expect.poll(() => pill.textContent()).toBe('工作区可写');

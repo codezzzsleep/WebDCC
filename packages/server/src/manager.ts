@@ -396,6 +396,20 @@ export class SessionManager {
     }));
   }
 
+  /** Explicit readback may reconnect a released runtime, but never submits
+   * input, drains the queue, or applies a permission selection. */
+  async refreshPermissions(sessionId: string) {
+    return this.control(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      const adapter = this.adapters.get(session.agent);
+      if (!adapter?.refreshPermissions) throw this.nativeControlRejected('此 Agent 暂不支持权限回读', 501);
+      const runtime = await this.ensureReady(session, this.requireWorkspace(session.workspaceId).path);
+      await adapter.refreshPermissions(sessionId);
+      this.assertOwner(runtime);
+      return this.requireSession(sessionId).permissions;
+    });
+  }
+
   private nativeControlRejected(message: string, statusCode = 409): Error {
     return Object.assign(new Error(message), { statusCode, code: 'native-control-rejected' });
   }
@@ -1832,6 +1846,10 @@ export class SessionManager {
     // some resumed-thread payloads. Keep the database/page value aligned with
     // the native response instead of only trusting the requested value.
     if (typeof native['reasoningEffort'] === 'string') return native['reasoningEffort'];
+    if (event.data !== null && typeof event.data === 'object' && 'nativeType' in event.data && event.data.nativeType === 'thread/settings/updated') {
+      const settings = native['threadSettings'];
+      if (settings !== null && typeof settings === 'object' && typeof (settings as Record<string, unknown>)['effort'] === 'string') return (settings as Record<string, unknown>)['effort'] as string;
+    }
     const thread = native['thread'];
     if (typeof thread === 'object' && thread !== null && typeof (thread as Record<string, unknown>)['reasoningEffort'] === 'string') {
       return (thread as Record<string, unknown>)['reasoningEffort'] as string;

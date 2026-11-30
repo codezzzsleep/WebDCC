@@ -1,5 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { ClaudeTaskProjection } from '@webdcc/protocol';
+import { ClaudeTaskProjection, type NativePermissionObservation } from '@webdcc/protocol';
 import { record } from './native.js';
 
 export type { ClaudeTask } from '@webdcc/protocol';
@@ -20,6 +20,7 @@ export class ClaudeNativeState {
   auth?: unknown;
   structuredOutput?: unknown;
   transport: 'live' | 'closed' | 'failed' = 'live';
+  permissions?: NativePermissionObservation;
 
   system(message: Extract<SDKMessage, { type: 'system' }>): boolean {
     return this.taskProjection.system(message);

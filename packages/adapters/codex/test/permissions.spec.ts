@@ -28,6 +28,7 @@ function nativeFixture() {
     if (method === 'initialize') return { userAgent: 'fixture', codexHome: '/tmp/fixture', platformFamily: 'unix', platformOs: 'linux' };
     if (method === 'thread/start') { notification({ method: 'thread/started', params: {} }); return structuredClone(policy); }
     if (method === 'thread/resume') return structuredClone(policy);
+    if (method === 'thread/turns/list') return { data: [], nextCursor: null, backwardsCursor: null };
     if (method === 'turn/start') return { turn: { id: 'turn', rootTurnId: null, items: [], itemsView: 'full', status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null } };
     if (method === 'permissionProfile/list') return { data: [{ id: ':workspace', description: null, allowed: false }] };
     throw new Error(`unexpected method: ${method}`);
@@ -71,6 +72,21 @@ it('NP-07 inherit reads the current native default and sends no policy overrides
     expect(start).not.toHaveProperty('approvalPolicy');
     expect(start).not.toHaveProperty('sandboxPolicy');
     expect(start).not.toHaveProperty('approvalsReviewer');
+  } finally { await ctx.adapter.dispose('local'); }
+});
+
+it('explicit permission readback uses the current native thread without sending input or policy overrides', async () => {
+  const ctx = nativeFixture();
+  try {
+    await ctx.adapter.create({ sessionId: 'local', cwd: '/tmp/fixture', providerId: null, reasoningEffort: 'high' });
+    expect(ctx.request.mock.calls.find(([method]) => method === 'thread/start')?.[1]).toMatchObject({ config: { model_reasoning_effort: 'high' } });
+    ctx.request.mockClear();
+    await ctx.adapter.refreshPermissions('local');
+    expect(ctx.request.mock.calls).toEqual([['thread/resume', { threadId: 'native', excludeTurns: true }]]);
+    expect(ctx.events.at(-1)).toMatchObject({ type: 'permissions', observation: { effective: 'workspace' } });
+    await ctx.adapter.dispose('local'); ctx.request.mockClear();
+    await ctx.adapter.resume({ sessionId: 'local', nativeId: 'native', cwd: '/tmp/fixture', providerId: null, reasoningEffort: 'low' });
+    expect(ctx.request.mock.calls.find(([method]) => method === 'thread/resume')?.[1]).toMatchObject({ config: { model_reasoning_effort: 'low' } });
   } finally { await ctx.adapter.dispose('local'); }
 });
 
