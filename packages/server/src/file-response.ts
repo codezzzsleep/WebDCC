@@ -12,10 +12,12 @@ export function rasterMime(bytes: Buffer): string | undefined {
   return undefined;
 }
 
-export function fileResponseHeaders(reply: FastifyReply, name: string, head: Buffer): void {
-  const mime = rasterMime(head);
+export function fileResponseHeaders(reply: FastifyReply, name: string, head: Buffer, preview?: string): void {
+  const svg = preview === 'image' && /\.svg$/i.test(name);
+  const pdf = preview === 'pdf' && head.subarray(0, 5).toString('ascii') === '%PDF-';
+  const mime = rasterMime(head) ?? (svg ? 'image/svg+xml' : pdf ? 'application/pdf' : undefined);
   reply.header('content-type', mime ?? 'application/octet-stream');
   reply.header('x-content-type-options', 'nosniff');
-  reply.header('content-security-policy', "sandbox; default-src 'none'");
+  reply.header('content-security-policy', pdf ? "default-src 'none'; frame-ancestors 'self'" : "sandbox; default-src 'none'");
   if (mime === undefined) reply.header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(Buffer.from(name.replace(/[\r\n]/g, ''), 'utf8').toString('utf8'))}`);
 }

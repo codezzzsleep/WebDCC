@@ -14,12 +14,12 @@ export async function workspaceAsset(rootPath: string, path: string): Promise<st
   if (rel === '..' || rel.startsWith('../') || isAbsolute(rel)) throw Object.assign(new Error('路径必须在工作区内'), { statusCode: 400 });
   return target;
 }
-export async function sendWorkspaceAsset(reply: FastifyReply, target: string, rootPath: string): Promise<FastifyReply> {
+export async function sendWorkspaceAsset(reply: FastifyReply, target: string, rootPath: string, preview?: string): Promise<FastifyReply> {
   const file = await openWorkspaceRead(rootPath, target); let stream: ReadStream | undefined;
   try {
     const head = Buffer.alloc(32);
     const { bytesRead } = await file.read(head, 0, head.length, 0);
-    fileResponseHeaders(reply, basename(target), head.subarray(0, bytesRead));
+    fileResponseHeaders(reply, basename(target), head.subarray(0, bytesRead), preview);
     reply.header('cache-control', 'private, no-cache');
     stream = file.createReadStream({ start: 0 });
     return await reply.send(stream);

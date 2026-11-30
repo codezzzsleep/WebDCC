@@ -9,5 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "mdast-util-from-markdown": "^2.1.0"
   }
 }

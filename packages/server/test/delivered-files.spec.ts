@@ -15,3 +15,9 @@ it('recognizes files explicitly supplied in user text, preserving quoted spaces 
   expect(userFileReferences('工作区："/root" [输入](</tmp/input report.md>)\nhttps://example.test/readme.md')).toEqual(['/tmp/input report.md']);
   expect(userFileReferences('```sh\ncat /root/example.md\n```')).toEqual([]);
 });
+
+it('uses real Markdown links for canonical delivery, including parentheses, references and link titles', () => {
+  expect(deliveredFiles('[Preview](deliverables/graph(x).svg "Open SVG")\n[Data][result]\n\n[result]: <deliverables/data set.json>')).toEqual(['deliverables/graph(x).svg', 'deliverables/data set.json']);
+  expect(deliveredFiles('~~~md\n[Example](deliverables/not-created.html)\n~~~\n\n`[Example](deliverables/not-created.html)`')).toEqual([]);
+  expect(deliveredFiles('[下载](result.zip) [Source](source.ts:10) [验证记录](evidence.json)')).toEqual(['result.zip']);
+});

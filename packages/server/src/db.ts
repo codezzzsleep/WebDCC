@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NU
 CREATE TABLE IF NOT EXISTS watchdog_jobs (
   session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS artifact_submissions (
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  event_seq INTEGER NOT NULL, source_offset INTEGER NOT NULL, id TEXT NOT NULL,
+  values_json TEXT NOT NULL, submitted_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, event_seq, source_offset, id),
+  FOREIGN KEY (session_id, event_seq) REFERENCES events(session_id, seq) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS artifact_submissions_page ON artifact_submissions(session_id, event_seq, source_offset, submitted_at DESC, id DESC);
 `;
 
 export function openDb(file: string): Db {

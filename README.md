@@ -19,6 +19,7 @@ WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示�
 - DSH attach 模式：自动发现本机运行的 DSH 并复用同一个进程；自动发现失败时保留手动链接入口
 - SQLite 事件存储、文件存储和 token → HttpOnly Cookie 认证
 - Web 文本文件编辑、版本冲突保护、工作区图片预览和原始交互轨迹下载
+- [通用 Artifacts](docs/artifacts.md)：HTML、SVG、公式和流程图预览、交互表单、持久记录、导出与交付 Skill
 
 M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会明确标出已通过、失败和未实现项目。
 

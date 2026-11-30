@@ -9,7 +9,6 @@ import { refreshWorkspaces, useAppData } from './lib/appData.js';
 import { Sidebar } from './components/Sidebar.js';
 import { RelayBar, SessionHeader } from './components/SessionHeader.js';
 import { Timeline } from './components/Timeline.js';
-import { Trajectory } from './components/Trajectory.js';
 import { Composer } from './components/Composer.js';
 import { AgentSidePanel } from './components/AgentSidePanel.js';
 import { onDshSubagentOpen } from './lib/dsh-subagent-navigation.js';
@@ -248,15 +247,14 @@ function SessionPage(): React.ReactElement {
   const navigate = useNavigate();
   const [mainId = '', dockSessionId] = sid.split('+');
   const session = store.getSession(mainId);
-  const [tab, setTab] = useState<'chat' | 'trajectory'>('chat');
   const [jump, setJump] = useState<{ sessionId: string; seq: number; revision: number }>();
-  const [handoffText, setHandoffText] = useState<string | null>(null);
+  const [handoffText, setHandoffText] = useState<{ text: string; includeSource?: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     const locate = (): void => {
       const seq = /^#e-(\d+)$/.exec(window.location.hash)?.[1];
       if (seq !== undefined && Number.isSafeInteger(Number(seq)) && Number(seq) > 0) {
-        setTab('chat'); setJump(previous => ({ sessionId: mainId, seq: Number(seq), revision: (previous?.revision ?? 0) + 1 }));
+        setJump(previous => ({ sessionId: mainId, seq: Number(seq), revision: (previous?.revision ?? 0) + 1 }));
       } else setJump(undefined);
     };
     locate(); window.addEventListener('hashchange', locate);
@@ -280,7 +278,10 @@ function SessionPage(): React.ReactElement {
   const dock: DockState | null = useMemo(() => {
     if (dockSessionId !== undefined) return { kind: 'session', sessionId: dockSessionId };
     if (search.dock === undefined) return null;
-    if (search.dock === 'files') return { kind: 'files', workspaceId: session?.workspaceId ?? '' };
+    if (search.dock === 'artifact-guide') return { kind: 'artifact-guide' };
+    if (search.dock === 'files') return { kind: 'files', workspaceId: session?.workspaceId ?? '', path: search.path };
+    const artifact = /^artifact:(\d+):(\d+)$/.exec(search.dock);
+    if (artifact !== null) return { kind: 'artifact', sessionId: mainId, workspaceId: session?.workspaceId, seq: Number(artifact[1]), offset: Number(artifact[2]) };
     if (search.dock.startsWith('diff:')) return { kind: 'diff', fileId: search.dock.slice(5), path: search.path ?? '', sessionId: mainId };
     return null;
   }, [dockSessionId, search.dock, search.path, session?.workspaceId, mainId]);
@@ -342,8 +343,6 @@ function SessionPage(): React.ReactElement {
       <ErrorBoundary label="session-header">
         <SessionHeader
           sessionId={mainId}
-          tab={tab}
-          onTab={setTab}
           dockSessionId={dockSessionId ?? null}
           onOpenDockSession={(id) => openSession(mainId, id)}
           agentsOpen={agentsOpen && dock === null}
@@ -356,30 +355,17 @@ function SessionPage(): React.ReactElement {
           <ErrorBoundary label="main-column">
             <RelayBar sessionId={mainId} onOpen={(id) => openSession(id)} onCompare={(id) => openSession(mainId, id)} />
             {session?.agent === 'codex' ? <WatchdogBar sessionId={mainId} /> : null}
-            {tab === 'chat' ? (
-              <>
-                <Timeline sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={setHandoffText} />
-                <div className="composer-area">
-                  <div className="composer-wrap" style={{ gap: 8 }}>
-                    <TaskPanel sessionId={mainId} />
-                  </div>
-                  <Composer workspaceId={session?.workspaceId ?? ''} mode={{ kind: 'session', sessionId: mainId, onContinueIn: (agent) => void continueIn(agent) }} />
-                </div>
-              </>
-            ) : (
-              <Trajectory
-                sessionId={mainId}
-                onJump={(seq) => {
-                  setTab('chat');
-                  setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
-                  window.location.hash = `e-${seq}`;
-                }}
-              />
-            )}
+            <Timeline sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={text => setHandoffText({ text })} />
+            <div className="composer-area">
+              <div className="composer-wrap" style={{ gap: 8 }}>
+                <TaskPanel sessionId={mainId} />
+              </div>
+              <Composer workspaceId={session?.workspaceId ?? ''} mode={{ kind: 'session', sessionId: mainId, onContinueIn: (agent) => void continueIn(agent) }} />
+            </div>
           </ErrorBoundary>
         </main>
         <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null} onClose={() => showAgents(false)} onJump={seq => {
-          setTab('chat'); showAgents(false);
+          showAgents(false);
           setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
           window.location.hash = `e-${seq}`;
         }} />
@@ -390,14 +376,15 @@ function SessionPage(): React.ReactElement {
               mainSessionId={mainId}
               onClose={() => openSession(mainId)}
               onPromote={(id) => openSession(id, mainId)}
-              onHandoff={setHandoffText}
+              onHandoff={text => setHandoffText({ text, includeSource: dock.kind !== 'session' })}
             />
           </ErrorBoundary>
         ) : null}
       </div>
       {handoffText !== null && session !== undefined ? (
         <HandoffDialog
-          text={handoffText}
+          text={handoffText.text}
+          includeSource={handoffText.includeSource}
           fromSessionId={mainId}
           workspaceId={session.workspaceId}
           onClose={() => setHandoffText(null)}
@@ -405,7 +392,7 @@ function SessionPage(): React.ReactElement {
           onHanded={(targetSessionId, title) => {
             setHandoffText(null);
             setToast(`已放进「${title}」的输入框，还没发送`);
-            openSession(mainId, targetSessionId);
+            openSession(mainId, targetSessionId === mainId ? undefined : targetSessionId);
           }}
         />
       ) : null}

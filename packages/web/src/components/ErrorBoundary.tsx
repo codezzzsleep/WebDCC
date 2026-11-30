@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   override render(): ReactNode {
-    if (this.state.failed) return this.props.fallback ?? <div className="render-fallback">这条内容无法显示 · 在轨迹中查看</div>;
+    if (this.state.failed) return this.props.fallback ?? <div className="render-fallback">这条内容无法显示</div>;
     return this.props.children;
   }
 }

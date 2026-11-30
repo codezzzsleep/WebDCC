@@ -64,10 +64,12 @@ test.describe('7.9 弱网与同步', () => {
     const started = Date.now();
     await sendMessage(app.page, '慢网再来一轮');
     await expect.poll(async () => app.page.getByTestId('timeline').innerText(), { timeout: 120_000 }).toContain('第1块流式文本');
-    // 展开/切换标签要在 1 秒内有响应
+    const menu = app.page.getByTestId('session-more');
     const clickStart = Date.now();
-    await app.page.getByTestId('tab-trajectory').click();
-    await app.page.getByTestId('tab-chat').click();
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
     expect(Date.now() - clickStart).toBeLessThan(1000);
     console.log(`NET-01：慢网下首个块出现耗时 ${Date.now() - started}ms`);
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });

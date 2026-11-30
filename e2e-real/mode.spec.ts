@@ -4,6 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import type { EventsPageResponse } from '@webdcc/protocol';
 import { expect, run, test } from './fixtures.js';
 import { newSession, waitTurnDone, type AgentKey } from './helpers.js';
 
@@ -63,13 +64,15 @@ test.describe('7.5 访问模式', () => {
     test(`MODE-${agent}-02 只读模式写不了文件`, async ({ app }) => {
       await app.login();
       await app.planFor(agent, 'full');
-      await newSession(app.page, agent, '只读模式');
+      const sessionId = await newSession(app.page, agent, '只读模式');
       // 先切到只读，再发消息
       await pickMode(app.page, READ_ONLY_MODE[agent]);
-      // 轨迹里能看到切换事件
-      await app.page.getByTestId('tab-trajectory').click();
-      await expect.poll(async () => app.page.getByTestId('trajectory').innerText(), { timeout: 30_000 }).toContain('access-mode');
-      await app.page.getByTestId('tab-chat').click();
+      await expect.poll(async () => {
+        const response = await app.page.request.get(`${run.baseURL}/api/sessions/${sessionId}/events?limit=500`);
+        if (!response.ok()) return false;
+        const { events } = await response.json() as EventsPageResponse;
+        return events.some(event => event.itemKey.startsWith('access-mode-'));
+      }, { timeout: 30_000 }).toBe(true);
       await app.page.getByTestId('composer-input').fill('只读模式下跑一轮');
       await app.page.getByTestId('send-button').click();
       // 遇到审批一律拒绝

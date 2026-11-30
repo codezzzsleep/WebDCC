@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { InputContent } from '@webdcc/protocol';
 import type { PreparedPart } from '../lib/composer-input-controller.js';
 import { Icon } from './Icon.js';
+import { imagePreviewUrl } from '../lib/workspace-url.js';
 
 export function AttachmentPreview({ part, blob }: { part: PreparedPart; blob?: Blob }): React.ReactElement {
   const [localUrl, setLocalUrl] = useState<string>();
@@ -11,6 +12,7 @@ export function AttachmentPreview({ part, blob }: { part: PreparedPart; blob?: B
   }, [blob]);
   const url = part.fileId === undefined ? localUrl : `/files/${encodeURIComponent(part.fileId)}`;
   const label = part.name ?? (part.type === 'image' ? '图片' : part.type === 'audio' ? '音频' : '文件');
+  if (part.fileId !== undefined && /\.svg$/i.test(label)) return <a href={url} download={label}><img src={imagePreviewUrl(url!)} alt={label} style={{ maxWidth: 120, maxHeight: 96, objectFit: 'contain' }} /></a>;
   if (url !== undefined && part.type === 'image') return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={label} style={{ maxWidth: 120, maxHeight: 96, objectFit: 'contain' }} /></a>;
   if (url !== undefined && part.type === 'audio') return <audio controls src={url} aria-label={label} style={{ maxWidth: 240 }} />;
   return url === undefined ? <span>{label}</span> : <a href={url} target="_blank" rel="noreferrer">{label}</a>;

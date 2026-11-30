@@ -2,6 +2,7 @@
  * SPEC-M8 7.7 / 7.10：会话管理（SES）、@ 与交接（HO）、斜杠命令（SL）。
  */
 import type { Page } from '@playwright/test';
+import type { EventsPageResponse } from '@webdcc/protocol';
 import { expect, run, test } from './fixtures.js';
 import { newSession, waitTurnDone } from './helpers.js';
 
@@ -77,17 +78,18 @@ test.describe('7.10 会话管理', () => {
     for (const line of lines) expect(() => JSON.parse(line) as unknown).not.toThrow();
   });
 
-  test('SES-04 轨迹里能看到 internal/unknown 并且搜索过滤生效', async ({ app }) => {
+  test('SES-04 会话直接显示对话，事件接口保留原始条目', async ({ app }) => {
     await app.login();
     await app.planFor('dsh', 'full');
-    await newSession(app.page, 'dsh', '轨迹测试');
+    const sessionId = await newSession(app.page, 'dsh', '会话事件测试');
     await waitTurnDone(app.page);
-    await app.page.getByTestId('tab-trajectory').click();
-    await expect.poll(async () => app.page.getByTestId('trajectory').innerText()).toContain('internal');
-    const all = await app.page.getByTestId('trajectory-row').count();
-    await app.page.getByTestId('trajectory-search').fill('user.message');
-    await expect.poll(async () => app.page.getByTestId('trajectory-row').count()).toBeLessThan(all);
-    expect(await app.page.getByTestId('trajectory-row').count()).toBeGreaterThan(0);
+    await expect(app.page.getByTestId('timeline')).toBeVisible();
+    await expect(app.page.getByTestId('composer-input')).toBeVisible();
+    await expect(app.page.getByTestId('session-header').getByRole('navigation', { name: '视图' })).toHaveCount(0);
+    const response = await app.page.request.get(`${run.baseURL}/api/sessions/${sessionId}/events?limit=500`);
+    expect(response.ok()).toBe(true);
+    const { events } = await response.json() as EventsPageResponse;
+    expect(events.map(event => event.kind)).toEqual(expect.arrayContaining(['internal', 'user.message']));
   });
 });
 

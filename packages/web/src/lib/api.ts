@@ -26,6 +26,9 @@ import type {
   CapabilitySnapshot,
   QueueSnapshot,
   DshSettingsView,
+  ArtifactFormState,
+  ArtifactSubmission,
+  ArtifactValues,
   DshProviderUpdate,
   DshProviderSetup,
   DshProviderSetupResult,
@@ -83,7 +86,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  artifactSkill: () => request<{ text: string }>('/api/artifact-skill'),
   sessionResources: (sessionId: string) => request<SessionResources>(`/api/sessions/${encodeURIComponent(sessionId)}/resources`),
+  artifact: (sessionId: string, seq: number, offset: number, before?: ArtifactSubmission) =>
+    request<ArtifactFormState>(`/api/sessions/${encodeURIComponent(sessionId)}/artifacts/${seq}/${offset}${before === undefined ? '' : `?${new URLSearchParams({ before: before.submittedAt, beforeId: before.id })}`}`),
+  submitArtifact: (sessionId: string, seq: number, offset: number, input: { id: string; values: ArtifactValues }) =>
+    request<ArtifactSubmission>(`/api/sessions/${encodeURIComponent(sessionId)}/artifacts/${seq}/${offset}/submissions`, { method: 'POST', body: JSON.stringify(input) }),
   sessionReferenceIdentity: (id: string) => request<SessionReferenceIdentity>(`/api/sessions/${encodeURIComponent(id)}/reference`),
   prepareSessionReference: (id: string) => request<SessionReferenceResponse>(`/api/sessions/${encodeURIComponent(id)}/reference`, { method: 'POST', body: '{}' }),
   sessionUsage: (id: string, signal: AbortSignal) => request<SessionUsageResponse>(`/api/sessions/${encodeURIComponent(id)}/usage`, { signal }),
