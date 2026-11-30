@@ -14,6 +14,7 @@ interface Props {
   blocked: boolean;
   crossProviderBlocked: boolean;
   onPick: (providerId: string | null, model: string) => void;
+  onReadableContinuation?: () => void;
   children: ReactNode;
 }
 
@@ -56,6 +57,10 @@ export function ModelSettingsMenu(props: Props): React.ReactElement {
         </div>)}
         {groups.length === 0 ? <div className="menu-note" role="status">没有匹配的模型</div> : null}
       </div>
+      {props.onReadableContinuation ? <button type="button" role="menuitem" className="menu-item" data-testid="readable-provider-choice"
+        disabled={props.blocked || props.crossProviderBlocked} onClick={props.onReadableContinuation}>
+        <span className="menu-item-body">用可读历史切换 Provider<span className="menu-item-sub">新建接续对话，检查草稿后发送</span></span>
+      </button> : null}
     </>}
   </div>;
 }
