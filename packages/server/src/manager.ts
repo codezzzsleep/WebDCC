@@ -484,6 +484,9 @@ export class SessionManager {
       if (provider.id === (source.providerId ?? null)) throw this.nativeControlRejected('Provider 未改变，请直接选择模型');
       const snapshot = await this.nativeControls(sessionId);
       if (snapshot.revision !== request.revision) throw this.nativeControlRejected('会话状态已变化，请重新选择 Provider');
+      const native = snapshot.state as { turnActive?: boolean; transport?: string; thread?: { status?: { type?: string } }; goal?: { status?: string } };
+      if (native.turnActive === true || native.transport !== undefined && native.transport !== 'live'
+        || native.thread?.status?.type !== undefined && native.thread.status.type !== 'idle' || native.goal?.status === 'active') throw this.nativeControlRejected('原生轮次、目标或连接尚未确认空闲，暂不能切换 Provider');
       const runtime = this.runtimes.get(sessionId)!;
       const events = this.store.allEvents(sessionId);
       const questions = new Map(events.filter(event => event.kind === 'question').map(event => [(event.data as EventData['question']).questionId, event.data as EventData['question']]));

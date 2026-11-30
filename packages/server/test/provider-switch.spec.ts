@@ -99,8 +99,8 @@ it('does not roll back through a retired Claude owner when switching loses owner
   } finally { await ctx.close(); }
 });
 
-it.each(['queued', 'running', 'approval', 'stale-source', 'stale-revision', 'incompatible'])('rejects %s before dispatch and leaves binding and draft intact', async failure => {
-  const { ctx, source, switcher, request, url, headers } = await setup();
+it.each(['queued', 'running', 'approval', 'stale-source', 'stale-revision', 'incompatible', 'native-goal', 'native-active', 'native-lost'])('rejects %s before dispatch and leaves binding and draft intact', async failure => {
+  const { ctx, source, fixture, switcher, request, url, headers } = await setup();
   try {
     if (failure === 'queued') ctx.store.journal.enqueue('queued', source.id, 'queued-turn', { text: 'do not migrate' });
     if (failure === 'running') ctx.manager.getRuntime(source.id)!.turnId = 'active';
@@ -108,6 +108,11 @@ it.each(['queued', 'running', 'approval', 'stale-source', 'stale-revision', 'inc
     if (failure === 'stale-source') request.action['sourceNativeId'] = 'different';
     if (failure === 'stale-revision') request.revision = 'stale';
     if (failure === 'incompatible') request.action['providerId'] = 'missing';
+    if (failure.startsWith('native-')) {
+      fixture.adapter.nativeState = () => ({ nativeId: source.nativeId, turnActive: false,
+        ...(failure === 'native-goal' ? { goal: { status: 'active' } } : failure === 'native-active' ? { thread: { status: { type: 'active' } } } : { transport: 'lost' }) });
+      request.revision = (await ctx.manager.nativeControls(source.id)).revision;
+    }
     const response = await ctx.app.inject({ method: 'POST', url, headers, payload: request });
     expect(response.statusCode).toBeGreaterThanOrEqual(400); expect(switcher).not.toHaveBeenCalled();
     expect(ctx.store.getSession(source.id)?.providerId).toBe(source.providerId); expect(ctx.store.getDraft(source.id).text).toBe('unsent draft🐈');
