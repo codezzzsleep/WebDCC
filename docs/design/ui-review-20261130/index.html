@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WebDCC · 完整 UI 设计评审</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="gallery.css"></head>
+<body>
+<header class="review-header"><div><span class="brand">WebDCC</span><span class="review-label">UI DESIGN REVIEW · 2026.11.30</span></div><nav><a href="README.md">设计说明</a><a href="DECISIONS.md">待确认事项</a><a href="SCREEN-MAP.md">源码覆盖表</a><a href="mockups.html?screen=preview" target="_blank" rel="noopener">打开演示</a></nav></header>
+<main class="review-main"><div class="review-intro"><div><h1>完整界面，先看再定。</h1><p>52 组页面和状态 · 桌面与手机各一套 · 平板、深色和长内容补充</p></div><div class="review-boundary">这是一份独立的设计稿。<br>正式功能、原生 Harness 与生产服务未修改。</div></div>
+<section class="focus"><a href="#preview" data-screen="preview"><span>01</span><strong>Artifact 成果空间</strong><p>成果目录、预览、表单和记录。</p></a><a href="#outline" data-screen="outline"><span>02</span><strong>按输入定位长对话</strong><p>搜索提问，定位原消息并高亮。</p></a><a href="#resources" data-screen="resources"><span>03</span><strong>文件与扩展来源</strong><p>输入、交付、已发现和已加载各有依据。</p></a></section>
+<div class="review-tools"><input id="query" type="search" placeholder="搜索页面、菜单或状态" aria-label="搜索设计稿"><select id="group" aria-label="选择分组"><option value="">所有分组</option></select><div class="device-tools" role="group" aria-label="显示设备"><button class="active" data-device="both">对照</button><button data-device="desktop">桌面</button><button data-device="mobile">手机</button></div><button id="expand" type="button">展开全部图稿</button><span id="count"></span></div>
+<div id="gallery"></div>
+<section class="review-extras"><h2>补充画面</h2><p>核心界面的平板布局、深色模式与完整长内容。</p><div id="extras"></div></section>
+<section class="review-baseline"><h2>实际基线与设计稿</h2><p>基线是此前受控浏览器的原始截图，未重新绘制。设计稿使用演示数据；比较展示布局变化。</p><div class="baseline-links"><a href="boards/form-desktop.html">桌面前后对照</a><a href="boards/form-mobile.html">手机前后对照</a><a href="baseline/artifact-desktop.png">原始表单</a><a href="baseline/html-desktop.png">原始 HTML 预览</a></div></section>
+</main><footer>WebDCC · Review only · 新能力在确认后另行实现</footer>
+<dialog id="lightbox"><button id="close-lightbox" aria-label="关闭图片">关闭 ×</button><img alt="完整设计图" id="lightbox-image"></dialog>
+<script src="catalog.js"></script><script src="details.js"></script><script src="gallery.js"></script></body></html>
