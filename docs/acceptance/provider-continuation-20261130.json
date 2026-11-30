@@ -1,0 +1,114 @@
+{
+  "scope": "Offline verification of captured live native diagnostics; no current provider or deployment claim",
+  "codex": {
+    "nativeVersion": "codex-cli 0.172.0",
+    "providerAndModelFork": "verified",
+    "nativeThreadChanged": true,
+    "sourceRawUnchangedAtFork": true,
+    "tools": [
+      {
+        "outputSha256": "910dd4f8bde6db28918ca1571cde6d74389f7dadc037aa1b8f82e51bbbb72043",
+        "callIdChanged": false
+      }
+    ],
+    "crypto": "NOT_TRIGGERED"
+  },
+  "dsh": {
+    "nativeVersion": "0.2.2-rc.1",
+    "sameSessionModelChange": "verified",
+    "tools": [
+      {
+        "outputSha256": "bdeb17b6e9b45f3fc6150e4ed39c24de6115ccd068945e18d6babfeb969abb59",
+        "callIdChanged": true
+      }
+    ],
+    "failedProviderRecovery": "completed-on-B-after-A-401",
+    "completedToolHistoryAcrossProviders": "NOT_TRIGGERED",
+    "originalDriverFailure": "retained; whole-object equality rejected native call ID normalization"
+  },
+  "claude": {
+    "sdkVersion": "0.3.322",
+    "cliVersion": "2.1.322",
+    "sameSessionModelChange": "verified",
+    "tools": [
+      {
+        "outputSha256": "741523e790308bed136dd94c5d9dea6d2184e2b2d652dde181ec630eec58fadc",
+        "callIdChanged": false
+      },
+      {
+        "outputSha256": "f4fbe64d6b0989e4ba7bc4d7e4b9913e86c3a6b955771f9c8ca98262d9100042",
+        "callIdChanged": false
+      }
+    ],
+    "completedToolHistoryAcrossProviders": "INCOMPLETE; A timed out with zero response bytes",
+    "originalFailure": "retained"
+  },
+  "evidence": [
+    {
+      "name": "live-claude-continuation-3/native-projected-redacted.jsonl",
+      "sha256": "4e355a7b2d7146c49bff36730da60ec8cb3f4e411f13f3ac6ccf203f05df5a22"
+    },
+    {
+      "name": "live-claude-continuation-3/native-projected-redacted.jsonl",
+      "sha256": "4e355a7b2d7146c49bff36730da60ec8cb3f4e411f13f3ac6ccf203f05df5a22"
+    },
+    {
+      "name": "live-claude-continuation-3/provider-A-redacted.jsonl",
+      "sha256": "f90b598fea4c9f51c8d50e0762beceb7b6a4ff9fadb19c80b19619b1deeb3135"
+    },
+    {
+      "name": "live-claude-continuation-3/provider-B-redacted.jsonl",
+      "sha256": "54f0d2fcde397075f6de4b677f7d946d505f75bd1d2fa6edebeb0759a28f5c80"
+    },
+    {
+      "name": "live-claude-continuation-3/report.json",
+      "sha256": "5a4af1ed0a1591b735de5736d1d3dff006a5d553d8011aacb7e8d6d69afccae3"
+    },
+    {
+      "name": "live-codex-62-continuation-6/native-redacted.jsonl",
+      "sha256": "4f3987ada711e86e68708d8cbdfa464cc913f1a19027ece9ca272fb2518f1189"
+    },
+    {
+      "name": "live-codex-62-continuation-6/report.json",
+      "sha256": "8c6ee4306bff77b70de467ac440cec28c7605f7957e84534c01427c7b7b9de6c"
+    },
+    {
+      "name": "live-codex-62-continuation-6/route_b-model-redacted.jsonl",
+      "sha256": "3362ab71f72632b5875079667ee0f8d8e5a3b5384f2fcda836835cba10037ba7"
+    },
+    {
+      "name": "live-codex-62-encrypted-4/report.json",
+      "sha256": "d286ca5d2ee802cae21921cb71c97fc46fabb29e66240b747d258cd12ad9ffde"
+    },
+    {
+      "name": "live-codex-62-encrypted-4/route_a-model-redacted.jsonl",
+      "sha256": "42b4f4a35968cfa56810673229540c90f1adb5c0ad4e745bbd59abb140467175"
+    },
+    {
+      "name": "live-codex-62-encrypted-4/source-original-rollout.jsonl",
+      "sha256": "0ce309e2ceb62e15593264dd3bb4e36046e6bd3e2fc39815e5619a8e0b6329b6"
+    },
+    {
+      "name": "live-dsh-recovery-2/native-projected-redacted.jsonl",
+      "sha256": "d9de124f8c40f8ed2af0b6eb411dae7ac0b4abff7954bc6a0a1a27d1cf1acdbc"
+    },
+    {
+      "name": "live-dsh-recovery-2/native-projected-redacted.jsonl",
+      "sha256": "d9de124f8c40f8ed2af0b6eb411dae7ac0b4abff7954bc6a0a1a27d1cf1acdbc"
+    },
+    {
+      "name": "live-dsh-recovery-2/provider-B-redacted.jsonl",
+      "sha256": "b7d2fddeec046abe852708cdb568718921db423cb43a67bce2fc50de3812995a"
+    },
+    {
+      "name": "live-dsh-recovery-2/report.json",
+      "sha256": "1ba637bedb9b06761b044b8b745b9539d00aed4ab72bc7614d31b8464dda8146"
+    }
+  ],
+  "observedAt": "2026-11-30T02:43:43.585Z",
+  "sourceCommits": {
+    "codex": "19ecd75655f2b707330ba5c7539c131f14abec3e",
+    "dsh": "19ecd75655f2b707330ba5c7539c131f14abec3e",
+    "claude": "1e1d0685b7d9104e1512e043252dac8dc0b77541"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "scope": "CONTROLLED fixture through installed unchanged native converter; artificial signature does not prove real ciphertext compatibility",
+  "nativePackage": "1.3.0",
+  "moduleSha256": "919b1dbf276ab8805f6ce26bfe389da189711dad8f79354534091d2225e6d25a",
+  "transformSha256": "5654d81fdacdf3f3e9ca9eb89c4dfa71b742b852163ecd49ba38307f876db63e",
+  "cases": [
+    {
+      "name": "same-model",
+      "reasoningItems": 1,
+      "callId": "call_fixture",
+      "outputSha256": "ec80121c9ab596f02b63634acdad271ba4b47220f30614158487bf54ddacde79",
+      "inputUnchanged": true
+    },
+    {
+      "name": "different-model",
+      "reasoningItems": 0,
+      "callId": "call_fixture_fc_fixture",
+      "outputSha256": "ec80121c9ab596f02b63634acdad271ba4b47220f30614158487bf54ddacde79",
+      "inputUnchanged": true
+    },
+    {
+      "name": "different-provider",
+      "reasoningItems": 0,
+      "callId": "call_fixture_fc_fixture",
+      "outputSha256": "ec80121c9ab596f02b63634acdad271ba4b47220f30614158487bf54ddacde79",
+      "inputUnchanged": true
+    }
+  ]
+}
