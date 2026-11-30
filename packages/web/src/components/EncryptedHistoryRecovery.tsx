@@ -35,6 +35,11 @@ export function EncryptedHistoryRecovery({ sessionId }: { sessionId: string }): 
     const scope = owner.current, id = randomUuid(); setBusy(true); setError('');
     let dispatched = false;
     try {
+      const saved = sessionStorage.getItem(`readable-continuation:${sessionId}`);
+      if (saved && saved !== commandId) {
+        const existing = await api.nativeActionReceipt(sessionId, saved);
+        if (existing.state !== 'failed') { setCommandId(saved); setReceipt(existing); return; }
+      }
       sessionStorage.setItem(`readable-continuation:${sessionId}`, id); setCommandId(id);
       dispatched = true;
       const response = await api.readableContinuation(sessionId, { commandId: id, action: { type: 'readable-continuation', sourceNativeId: session.nativeId, providerId, model: model.trim() } });

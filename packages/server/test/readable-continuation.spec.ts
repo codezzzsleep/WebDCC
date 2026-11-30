@@ -52,3 +52,23 @@ it('creates an idempotent fresh-native draft on the selected Provider with no re
     expect((await ctx.app.inject({ method: 'POST', url: `/api/sessions/${sessionId}/native/readable-continuation`, payload: request })).statusCode).toBe(401);
   } finally { await ctx.close(); }
 });
+
+it('does not overwrite a concurrently edited new draft or turn an uncertain creation into a second session', async () => {
+  const ctx = await createTestApp(); const adapter: AgentAdapter = new FakeAdapter({ id: 'codex' });
+  ctx.manager.registerAdapter(adapter);
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx, 'codex');
+    const source = ctx.store.getSession(sessionId)!;
+    const create = adapter.create.bind(adapter);
+    adapter.create = async options => { const result = await create(options); ctx.store.setDraft(options.sessionId, 'user edit while preparing', []); return result; };
+    const provider = (await ctx.app.inject({ method: 'POST', url: '/api/providers', headers: { cookie: ctx.cookie }, payload: { name: 'Destination', baseUrl: 'https://fixture.invalid/v1', protocols: ['openai-responses'], models: ['destination'], apiKey: 'fixture-key' } })).json();
+    const request: NativeActionRequest = { commandId: 'readable-draft-race', action: { type: 'readable-continuation', sourceNativeId: source.nativeId, providerId: provider.id, model: 'destination' } };
+    await expect(ctx.manager.readableContinuation(sessionId, request)).rejects.toMatchObject({ code: 'draft-conflict' });
+    const linked = ctx.store.listSessions().filter(session => session.parentId === sessionId);
+    expect(linked).toHaveLength(1); expect(ctx.store.getDraft(linked[0]!.id).text).toBe('user edit while preparing');
+    expect(ctx.store.nativeActions.get(request.commandId, sessionId)).toMatchObject({ state: 'uncertain' });
+    const retry = await ctx.manager.readableContinuation(sessionId, request);
+    expect(retry.receipt.state).toBe('uncertain');
+    expect(ctx.store.listSessions().filter(session => session.parentId === sessionId)).toHaveLength(1);
+  } finally { await ctx.close(); }
+});
