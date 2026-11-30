@@ -1,0 +1,286 @@
+{
+  "scope": "Native source/documentation feasibility research, no live provider/native execution or config changes",
+  "observedAt": "2026-11-30T23:12:44.387375+00:00",
+  "webdccBase": "07d3f995c7e18bf62f8e2887602ebdabd1746bbf",
+  "nativeSourceRefs": {
+    "codex": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+    "dsh": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+    "claudeSDK": "0.3.322",
+    "claudeCLIProtocolTarget": "2.1.322"
+  },
+  "sources": [
+    {
+      "product": "dsh",
+      "path": "packages/skill/skill-filesystem/README.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/skill/skill-filesystem/README.md",
+      "bytes": 11848,
+      "sha256": "f73e09f41d99ca7684bcb96d20f26c5d177331a68c23392b7c36d8182f6bd608",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/skill/skill-filesystem/src/index.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/skill/skill-filesystem/src/index.ts",
+      "bytes": 39980,
+      "sha256": "fec9bf70095a01fd7eb61e5a7aa77480490a17e663224ecaeb84852cb025207f",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/skill/skill/src/index.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/skill/skill/src/index.ts",
+      "bytes": 35965,
+      "sha256": "af4fad67fb086c3f5c93aed4604830718b4535e7e59a60d680404b07ea08477c",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/mcp/mcp-client/README.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/mcp/mcp-client/README.md",
+      "bytes": 18671,
+      "sha256": "92d8f0fc08518fbfd30550be89e87490db9fb5906493fb6a86c86bf7c8e3291b",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/mcp/mcp-client/src/index.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/mcp/mcp-client/src/index.ts",
+      "bytes": 9464,
+      "sha256": "f279bd88743ca73b0d9834915d1bb31e455e21c87f4990808cfd55b273db4d1c",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "dsh",
+      "path": "docs/subsystems/mcp.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/docs/subsystems/mcp.md",
+      "bytes": 9787,
+      "sha256": "b3e08b346299df637704427c6d63db8859db8b2a46ff986fe7a5276434e158cf",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "dsh",
+      "path": "docs/cordis-tutorial/06-composition-and-hmr.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/docs/cordis-tutorial/06-composition-and-hmr.md",
+      "bytes": 4895,
+      "sha256": "cfb68f631d12d4183d0dadfca58a31be574f7f458a7b1d1fd415c6df142b8ecd",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/app-server/src/skills.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/app-server/src/skills.rs",
+      "error": "HTTP Error 404: Not Found",
+      "result": "failed lookup; not accepted evidence"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/core/src/skills/manager.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/skills/manager.rs",
+      "error": "HTTP Error 404: Not Found",
+      "result": "failed lookup; not accepted evidence"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/app-server/src/request_processors/skills_processor.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/app-server/src/request_processors/skills_processor.rs",
+      "error": "HTTP Error 404: Not Found",
+      "result": "failed lookup; not accepted evidence"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/app-server/src/request_processors/mcp_processor.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/app-server/src/request_processors/mcp_processor.rs",
+      "bytes": 36524,
+      "sha256": "a23924752ef88b62836b66290dba8195cf5149662da5ce95c77c3467bef75782",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "path": "codex-rs/ext/skills/src/manager.rs",
+      "error": "HTTP Error 404: Not Found",
+      "result": "failed lookup; not accepted evidence",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/manager.rs"
+    },
+    {
+      "path": "codex-rs/ext/skills/src/loader.rs",
+      "error": "HTTP Error 404: Not Found",
+      "result": "failed lookup; not accepted evidence",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader.rs"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/config/src/skills_config.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/skills_config.rs",
+      "bytes": 7307,
+      "sha256": "df7e8bcd53b9aef6309a930a25203bfb052345b71091b4e2000e200dedeb2d6b",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/core/src/skills.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/skills.rs",
+      "bytes": 12835,
+      "sha256": "3581f3ad3e06b88a2da5d7a1a90ba24b76401610374e521ced7aabfcfc9e987d",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/app-server/tests/suite/v2/skills_list.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/app-server/tests/suite/v2/skills_list.rs",
+      "bytes": 48621,
+      "sha256": "8e0136fb55a82c9296587d2eab43b71a7f744572817eb08bc882a733d2a6490f",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/app-server/src/mcp_refresh.rs",
+      "sha256": "b57bf796848b0c109028586e15f219bee495dac2e8564b2d0049d9846cce28c7",
+      "retrievedAt": "2026-11-30T23:06:00.343092+00:00",
+      "status": 200,
+      "product": "codex",
+      "result": "source retrieved; source review only"
+    },
+    {
+      "name": "claude-skills",
+      "url": "https://code.claude.com/docs/en/skills.md",
+      "resolvedUrl": "https://code.claude.com/docs/en/skills.md",
+      "status": 200,
+      "bytes": 112200,
+      "sha256": "3e6f064ad891ae44ab84197460861edc74ca3cfa052682bc621179661b10bf9a",
+      "retrievedAt": "2026-11-30T22:57:55.255134+00:00",
+      "result": "current official documentation snapshot; not fixed CLI source"
+    },
+    {
+      "name": "claude-sdk-skills",
+      "url": "https://platform.claude.com/docs/en/agent-sdk/skills.md",
+      "resolvedUrl": "https://code.claude.com/docs/en/agent-sdk/skills",
+      "status": 200,
+      "bytes": 552404,
+      "sha256": "436c11d8c4c6664d2ee11bd3f233cabd920cf049eae1b93a99d5427abb8c3419",
+      "retrievedAt": "2026-11-30T22:57:55.566798+00:00",
+      "result": "initial retrieval returned HTML; direct markdown fetched separately"
+    },
+    {
+      "name": "claude-sdk-mcp",
+      "url": "https://platform.claude.com/docs/en/agent-sdk/mcp.md",
+      "resolvedUrl": "https://code.claude.com/docs/en/agent-sdk/mcp",
+      "status": 200,
+      "bytes": 802670,
+      "sha256": "d8787de36bda545d299896d91b0219e31a514643a0f464648f2821b415684edb",
+      "retrievedAt": "2026-11-30T22:57:55.861621+00:00",
+      "result": "initial retrieval returned HTML; direct markdown fetched separately"
+    },
+    {
+      "name": "claude-plugins",
+      "url": "https://code.claude.com/docs/en/plugins-reference.md",
+      "resolvedUrl": "https://code.claude.com/docs/en/plugins/manifest-reference.md",
+      "status": 200,
+      "bytes": 43583,
+      "sha256": "bcd6278cef41259de55b509ae9d9f91c9d2fba1c369798ec1a6667738ae32986",
+      "retrievedAt": "2026-11-30T22:57:55.341959+00:00",
+      "result": "current official documentation snapshot; not fixed CLI source"
+    },
+    {
+      "name": "claude-settings",
+      "url": "https://code.claude.com/docs/en/settings.md",
+      "resolvedUrl": "https://code.claude.com/docs/en/settings.md",
+      "status": 200,
+      "bytes": 46611,
+      "sha256": "9926b88d6dad03c37a82546981d83e35bc64f49ed6a650b6f7dbd098d410a527",
+      "retrievedAt": "2026-11-30T22:57:55.235289+00:00",
+      "result": "current official documentation snapshot; not fixed CLI source"
+    },
+    {
+      "product": "claude",
+      "url": "https://code.claude.com/docs/en/agent-sdk/skills.md",
+      "bytes": 28350,
+      "sha256": "2f354b9ef0092b59ee87feb47048d185030bfbc566e323d84643dc68dc061cbe",
+      "snapshotObservedAt": "2026-11-30T23:12:44.387375+00:00",
+      "result": "direct markdown retrieved and reviewed; current documentation"
+    },
+    {
+      "product": "claude",
+      "url": "https://code.claude.com/docs/en/agent-sdk/mcp.md",
+      "bytes": 40223,
+      "sha256": "458574239098f76cfc90e9cd3c609b29a68e3c1fd8e2be071f6abb1eaa266e0a",
+      "snapshotObservedAt": "2026-11-30T23:12:44.387375+00:00",
+      "result": "direct markdown retrieved and reviewed; current documentation"
+    },
+    {
+      "product": "claude",
+      "package": "@anthropic-ai/claude-agent-sdk@0.3.322",
+      "file": "sdk.d.ts",
+      "sha256": "c228b60931a217ea96e222ef41f47a0a83bee0a394d1735e3eb668e3f8838b2f",
+      "bytes": 586750,
+      "result": "fixed installed package type declaration reviewed; no new native execution"
+    },
+    {
+      "product": "codex",
+      "url": "https://learn.chatgpt.com/docs/build-skills",
+      "snapshot": "official Codex manual fetched by openai-docs helper",
+      "sha256": "8fcbfc99cb66538854171fab37affdd687af921d1ef816475c7a6de7334fd6f4",
+      "bytes": 3750463,
+      "result": "current manual snapshot; used separately from pinned 0.172.0 source"
+    }
+  ],
+  "webdccFiles": [
+    {
+      "path": "packages/server/src/manager.ts",
+      "sha256": "a2665c08868e30d85ffeb101033c62ced5a862da0546debb39dcf6c60b6061eb"
+    },
+    {
+      "path": "packages/server/src/files.ts",
+      "sha256": "641a591b8c3c0b551be4aa0b4fb6d57db50ed0f47263e04aa450ece9eb467338"
+    },
+    {
+      "path": "packages/server/src/workspace-attach.ts",
+      "sha256": "3a6ac8d876d85ab7ecea2e0248fcc167ffbceecbbc9393d45588dc68e229cb6a"
+    },
+    {
+      "path": "packages/server/src/delivered-files.ts",
+      "sha256": "a4ef4efb34bc6453e7e070a373d910781ff5f8d11987711f4cb4addefd2221d4"
+    },
+    {
+      "path": "packages/server/src/session-resources.ts",
+      "sha256": "0e4f60b70dc915d80c1a832d6dc79adc669e3566d88827e160c23705e93fdc7b"
+    },
+    {
+      "path": "packages/web/src/lib/upload-controller.ts",
+      "sha256": "d3873c90d1e537e0031a8921c6ddf4f873e9c3aba0637e3cb0336fce6989b757"
+    },
+    {
+      "path": "packages/web/src/lib/composer-input-controller.ts",
+      "sha256": "70a6dea61954526c342546a5f4c0242056e7b06284fa7341d11cde26499939df"
+    },
+    {
+      "path": "packages/adapters/codex/src/adapter.ts",
+      "sha256": "a85b806a719d18992a130ccdab817f833387a0018966838db0daf355266a5545"
+    },
+    {
+      "path": "packages/adapters/codex/src/input.ts",
+      "sha256": "b63d5539685390ad6bb1eebd41a121464d67c4c62b009fbec9ae0720d6c701cd"
+    },
+    {
+      "path": "packages/adapters/claude/src/adapter.ts",
+      "sha256": "1339f245e90a3b016d62ab2963a969305d181b1cef7a07dffb48fc71dc968dc4"
+    },
+    {
+      "path": "packages/adapters/claude/src/input.ts",
+      "sha256": "f7513bf6c5254c56e98cd8c7e1c2c1ded2127800db9bd4a27bcc2f2bc89afcb0"
+    },
+    {
+      "path": "packages/adapters/dsh/src/adapter.ts",
+      "sha256": "bd1817f2efed8160b4729d55a7409e218b70df3fd4c40597329a2496c7eb2cb5"
+    },
+    {
+      "path": "packages/adapters/dsh/src/input.ts",
+      "sha256": "84f66c3138865d3ad08fb6fb90ec22cc790b92c004f13c2f75a3135444150b44"
+    },
+    {
+      "path": "fixtures/dsh/host-api-catalog.json",
+      "sha256": "7657ac04ba463fa9a64b9a1cdbbb3b6ce8c93afad6ea074c66097f6963ea3384"
+    }
+  ],
+  "liveProviderValidation": false,
+  "newModelRequests": 0,
+  "nativeConfigurationChanged": false,
+  "deployment": false
+}

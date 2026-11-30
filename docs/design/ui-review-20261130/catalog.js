@@ -43,7 +43,7 @@ window.SCREENS = [
   ['provider-create', '新增或编辑 Provider', '菜单与弹层', 'existing', '/settings/providers', 'pages/Providers.tsx', '名称、地址、模型、密钥为主要字段，高级协议可展开。'],
   ['model-edit', '模型能力编辑', '菜单与弹层', 'existing', '/settings/providers', 'pages/Providers.tsx', '模型 ID、显示名和思考档位单独编辑，DSH 专属容量设置分别保留。'],
   ['guide', 'Artifact 交付指南', '扩展与文件约定', 'existing', '/s/$sid?dock=artifact-guide', 'components/ArtifactGuide.tsx; server/src/skills/webdcc-artifacts/SKILL.md', '说明实际目录与格式，下载或带入草稿，不假设已安装。'],
-  ['extensions', '扩展安装计划与状态', '扩展与文件约定', 'proposal', 'proposed settings view', 'Discussion #501', '仅供讨论：已安装、原生已发现、本次加载确认分别展示。'],
+  ['extensions', '扩展选择、安装计划与状态', '扩展与文件约定', 'proposal', 'proposed settings view', 'Discussion #501', '仅供讨论：通用与专项扩展按 Agent 选择，范围和生效证据分别展示。'],
   ['subagent-model', 'Codex 子模型偏好', '菜单与弹层', 'existing', '/s/$sid', 'components/SubagentModelSettings.tsx', '显示原生支持和生效条件，保留主模型继承。'],
   ['provider-switch', '跨 Provider 接续确认', '菜单与弹层', 'existing', '/s/$sid overlay', 'components/Composer.tsx; components/EncryptedHistoryRecovery.tsx', '保留原生历史与可读历史两条路径，呈现缓存与工具身份影响。'],
   ['recovery', '中断与历史恢复', '状态与异常', 'existing', '/s/$sid', 'components/OlderHistoryRecovery.tsx; components/RecoveredCompletion.tsx; components/AgentError.tsx', '保持失败证据，状态先到而正文未齐时不冒充已完成。'],
@@ -53,4 +53,5 @@ window.SCREENS = [
   ['media', '图片与音频附件', '成果与文件', 'existing', '/s/$sid', 'components/InputAttachments.tsx; components/ImagePreview.tsx', '图片、SVG、音频与下载信息保留，不把附件误记成交付。'],
   ['login', '访问受限', '基础页面', 'existing', '/?token=…', 'server/src/app.ts:UNAUTHORIZED_HTML; server/src/auth.ts', '未认证状态保留带 token 链接的进入方式，不新增登录接口。'],
   ['mobile-nav', '侧栏、搜索与主题', '基础页面', 'existing', 'global drawer', 'components/Sidebar.tsx; lib/theme.ts', '手机使用抽屉，平板收成窄栏，主题沿用现有变量。'],
+  ['server-status', '服务器状态与详情', '基础页面', 'existing', 'global sidebar', 'components/ServerMetricsBar.tsx; components/Sidebar.tsx', '品牌下方保留 CPU、内存、网络与磁盘，详情可展开；平板保留状态入口。'],
 ].map((r, index) => ({ id:r[0], number:String(index+1).padStart(2,'0'), title:r[1], group:r[2], status:r[3], route:r[4], source:r[5], note:r[6] }));

@@ -422,12 +422,12 @@
   {
     "id": "extensions",
     "number": "43",
-    "title": "扩展安装计划与状态",
+    "title": "扩展选择、安装计划与状态",
     "group": "扩展与文件约定",
     "status": "proposal",
     "route": "proposed settings view",
     "source": "Discussion #501",
-    "note": "仅供讨论：已安装、原生已发现、本次加载确认分别展示。"
+    "note": "仅供讨论：通用与专项扩展按 Agent 选择，范围和生效证据分别展示。"
   },
   {
     "id": "subagent-model",
@@ -518,5 +518,15 @@
     "route": "global drawer",
     "source": "components/Sidebar.tsx; lib/theme.ts",
     "note": "手机使用抽屉，平板收成窄栏，主题沿用现有变量。"
+  },
+  {
+    "id": "server-status",
+    "number": "53",
+    "title": "服务器状态与详情",
+    "group": "基础页面",
+    "status": "existing",
+    "route": "global sidebar",
+    "source": "components/ServerMetricsBar.tsx; components/Sidebar.tsx",
+    "note": "品牌下方保留 CPU、内存、网络与磁盘，详情可展开；平板保留状态入口。"
   }
 ]
