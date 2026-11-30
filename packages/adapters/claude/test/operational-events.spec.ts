@@ -29,6 +29,14 @@ it('preserves native identities while excluding verified housekeeping from both 
   expect(JSON.stringify(events)).toBe(before);
 });
 
+it.each(['info', 'notice', 'suggestion', 'warning'])('shows official informational level %s in both live and saved history, preserving native content', level => {
+  const native = frame({ type: 'system', subtype: 'informational', level, content: 'Gateway compatibility notice\nhttps://example.test/details', isMeta: false, timestamp: '2026-11-30T18:30:03.471Z' });
+  const data = { text: native.content, level: level === 'warning' ? 'warning' : 'info', nativeType: 'system/informational' };
+  expect(replay(native)).toMatchObject([{ kind: 'notice', data, native }]);
+  expect(reduceTurn([stored(native, 1)]).steps).toMatchObject([{ kind: 'notice', data, native, seq: 1 }]);
+  expect(replay({ ...native, level: 'future' })).toMatchObject([{ kind: 'unknown' }]);
+});
+
 it.each([
   hook({ subtype: 'hook_response', stdout: '', stderr: 'hook failure', output: '', outcome: 'error', exit_code: 1 }),
   hook({ subtype: 'hook_response', stdout: '', stderr: '', output: 'cancelled', outcome: 'cancelled' }),
