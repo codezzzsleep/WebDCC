@@ -32,7 +32,7 @@ export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId,
       store
         .getSessions()
         .filter((session) => session.workspaceId === workspaceId && (includeSource || session.id !== fromSessionId) && session.archived !== true)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .sort((a, b) => (includeSource ? Number(b.id === fromSessionId) - Number(a.id === fromSessionId) : 0) || b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, 12),
     [workspaceId, fromSessionId, includeSource, store.getVersion()],
   );

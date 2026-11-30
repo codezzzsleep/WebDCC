@@ -20,6 +20,8 @@ it.each(['codex', 'claude-code', 'dsh'])('%s opens shared Artifacts, recovers a 
     const saved = ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'answer', kind: 'assistant.message', data: { text: message, phase: 'final' } });
     ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['answer'] } });
     const events = ctx.store.allEvents(sessionId);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    for (let index = 0; index < 13; index++) ctx.store.createSession({ workspaceId: ctx.store.getSession(sessionId)!.workspaceId, agent: agent as 'codex' | 'claude-code' | 'dsh', title: `Newer conversation ${index}` });
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
@@ -57,6 +59,7 @@ it.each(['codex', 'claude-code', 'dsh'])('%s opens shared Artifacts, recovers a 
       if (process.env['WDCC_ARTIFACT_EVIDENCE_DIR']) await page.screenshot({ path: join(process.env['WDCC_ARTIFACT_EVIDENCE_DIR'], `artifact-${agent}-${width}.png`) });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await record.getByRole('button', { name: '带到对话', exact: true }).click();
+      await browserExpect(page.getByTestId('handoff-dialog').locator('[data-testid^="handoff-target-"]').first()).toHaveAttribute('data-testid', `handoff-target-${sessionId}`);
       await page.getByTestId(`handoff-target-${sessionId}`).click();
       await browserExpect(page.getByTestId('handoff-dialog')).toBeHidden();
       await page.waitForURL(url => !url.searchParams.has('dock'));
