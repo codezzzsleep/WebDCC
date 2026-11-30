@@ -107,7 +107,7 @@ export interface SessionResource {
   mime?: string;
   size?: number;
   seq: number;
-  source: 'attachment' | 'read' | 'change' | 'reply-link' | 'skill-selection';
+  source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection';
   status: 'running' | 'completed' | 'failed' | 'deleted' | 'unknown';
 }
 export interface SessionResources {

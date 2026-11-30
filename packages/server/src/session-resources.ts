@@ -1,6 +1,7 @@
 import { basename, relative, resolve } from 'node:path';
 import type { SessionDto, SessionResource, SessionResources } from '@webdcc/protocol';
 import type { Db } from './db.js';
+import { deliveredFiles, userFileReferences } from './delivered-files.js';
 
 interface ResourceRow {
   seq: number;
@@ -14,6 +15,7 @@ interface ResourceRow {
   parts: string | null;
   images: string | null;
   text: string | null;
+  phase: string | null;
 }
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const array = (value: string | null): unknown[] => { if (value === null) return []; const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; };
@@ -31,7 +33,7 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
     if (entry.source === 'reply-link' && previous !== undefined && previous.source !== 'reply-link') return;
     groups[group].set(entry.id, entry);
   };
-  const file = (group: keyof typeof groups, path: unknown, row: ResourceRow, source: SessionResource['source'], deleted = false): void => {
+  const file = (group: keyof typeof groups | null, path: unknown, row: ResourceRow, source: SessionResource['source'], deleted = false): void => {
     if (typeof path !== 'string' || path === '' || path.length > 8192 || [...path].some(char => char.charCodeAt(0) < 32)) return;
     const absolute = resolve(row.cwd ?? workspacePath, path);
     const local = relative(workspacePath, absolute);
@@ -39,7 +41,7 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
     const status: SessionResource['status'] = row.declined ? 'failed' : row.status === 'failed' ? 'failed' : row.status === 'running' ? 'running'
       : deleted ? 'deleted' : row.status === 'completed' ? 'completed' : 'unknown';
     const entry: SessionResource = { id: absolute, name: basename(absolute), path: shown, seq: row.seq, source, status };
-    add(group, entry);
+    if (group !== null) add(group, entry);
     if (memoryPath(absolute)) add('memory', entry);
     if (skillPath(absolute)) add('skills', { ...entry, name: basename(resolve(absolute, '..')) });
   };
@@ -63,21 +65,26 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
       CASE WHEN e.kind = 'command' THEN json_extract(e.native, '$.commandActions') END AS actions,
       CASE WHEN e.kind = 'user.message' THEN json_extract(e.data, '$.contentParts.parts') END AS parts,
       CASE WHEN e.kind = 'user.message' THEN json_extract(e.data, '$.images') END AS images,
-      CASE WHEN e.kind = 'assistant.message' THEN json_extract(e.data, '$.text') END AS text
+      CASE WHEN e.kind IN ('assistant.message','user.message') THEN json_extract(e.data, '$.text') END AS text,
+      CASE WHEN e.kind = 'assistant.message' THEN CASE WHEN EXISTS (
+        SELECT 1 FROM events terminal, json_each(terminal.data, '$.answerItemKeys') answer
+        WHERE terminal.session_id = e.session_id AND terminal.turn_id = e.turn_id AND terminal.kind = 'turn.completed'
+          AND terminal.seq <= ? AND answer.value = e.item_key)
+        THEN 'final' ELSE COALESCE(json_extract(e.data, '$.phase'), json_extract(e.native, '$.phase')) END END AS phase
     FROM events e WHERE e.session_id = ? AND e.seq > ? AND e.seq <= ?
       AND e.kind IN ('user.message', 'assistant.message', 'file.read', 'file.change', 'command')
       AND e.seq IN (SELECT MAX(seq) FROM events WHERE session_id = ? AND seq > ? AND seq <= ?
         AND kind IN ('user.message', 'assistant.message', 'file.read', 'file.change', 'command')
         GROUP BY turn_id, item_key, kind)
-    ORDER BY e.seq`).iterate(session.id, resetSeq, session.lastSeq, session.id, resetSeq, session.lastSeq) as Iterable<ResourceRow>;
+    ORDER BY e.seq`).iterate(session.lastSeq, session.id, resetSeq, session.lastSeq, session.id, resetSeq, session.lastSeq) as Iterable<ResourceRow>;
   for (const row of rows) {
-    if (row.kind === 'file.read') file('inputs', row.path, row, 'read');
+    if (row.kind === 'file.read') file(null, row.path, row, 'read');
     if (row.kind === 'command') for (const value of array(row.actions)) {
       const action = object(value);
-      if (action['type'] === 'read') file('inputs', action['path'], row, 'read');
+      if (action['type'] === 'read') file(null, action['path'], row, 'read');
     }
     if (row.kind === 'file.change') for (const value of array(row.changes)) {
-      const change = object(value); file('outputs', change['path'], row, 'change', change['kind'] === 'delete');
+      const change = object(value); file(null, change['path'], row, 'change', change['kind'] === 'delete');
     }
     if (row.kind === 'user.message') {
       for (const value of array(row.parts)) {
@@ -88,13 +95,10 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
         }
       }
       for (const id of array(row.images)) attachment(id, row.seq);
+      for (const path of userFileReferences(row.text ?? '')) file('inputs', path, row, 'user-reference');
     }
-    if (row.kind === 'assistant.message' && row.text !== null) {
-      for (const match of row.text.matchAll(/\[[^\]\n]*\]\((?:<([^>\n]+)>|([^\s)]+))\)/gu)) {
-        let path = match[1] ?? match[2]!;
-        if (path.startsWith('sandbox:/')) path = path.slice('sandbox:'.length);
-        if (/^[a-z][a-z\d+.-]*:/iu.test(path) || path.startsWith('#') || /^\/(?:api|files|s)(?:\/|$)/u.test(path)) continue;
-        path = path.replace(/:\d+(?::\d+)?$/u, '');
+    if (row.kind === 'assistant.message' && row.text !== null && (row.phase === 'final' || row.phase === 'final_answer')) {
+      for (const path of deliveredFiles(row.text)) {
         file('outputs', path, { ...row, status: null }, 'reply-link');
       }
     }

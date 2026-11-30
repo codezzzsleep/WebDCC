@@ -8,6 +8,7 @@ import { AgentMark } from './AgentMark.js';
 import { Icon } from './Icon.js';
 import { Timeline } from './Timeline.js';
 import { FileEditor } from './FileEditor.js';
+import { DiffPreview } from './DiffPreview.js';
 
 export type DockState =
   | { kind: 'session'; sessionId: string }
@@ -73,39 +74,11 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff }: Do
           </div>
         ) : null}
         {state.kind === 'session' && !sameAsMain ? <Timeline sessionId={state.sessionId} onOpenDiff={() => undefined} onHandoff={onHandoff} compact /> : null}
-        {state.kind === 'diff' ? <DiffView fileId={state.fileId} path={state.path} /> : null}
+        {state.kind === 'diff' ? <DiffPreview fileId={state.fileId} path={state.path} /> : null}
         {state.kind === 'files' ? <FilesView workspaceId={state.workspaceId} /> : null}
       </div>
       {state.kind === 'session' && !sameAsMain ? <div className="dock-foot">并排只是对照着看；要给它发消息，就"移到主栏"。</div> : null}
     </aside>
-  );
-}
-
-function DiffView({ fileId, path }: { fileId: string; path: string }): React.ReactElement {
-  const [html, setHtml] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void fetch(`/files/${fileId}`, { credentials: 'same-origin' })
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`${response.status}`))))
-      .then(async (text) => {
-        const { html: renderDiff } = await import('diff2html');
-        if (cancelled) return;
-        setHtml(renderDiff(text, { drawFileList: false, matching: 'lines', outputFormat: 'line-by-line' }));
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) setError(String(cause));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fileId]);
-  if (error !== null) return <div className="dock-notice">无法加载 diff：{error}</div>;
-  if (html === null) return <div className="dock-notice">加载中…</div>;
-  return (
-    <div className="diff-view" aria-label={`${path} 的改动`}>
-      <div dangerouslySetInnerHTML={{ __html: html }} />
-    </div>
   );
 }
 

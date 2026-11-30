@@ -5,7 +5,8 @@ import { store } from '../lib/store.js';
 import { Icon } from './Icon.js';
 
 function evidence(entry: SessionResource): string {
-  if (entry.source === 'reply-link') return '回复中的文件';
+  if (entry.source === 'reply-link') return '已交付';
+  if (entry.source === 'user-reference') return '用户提供';
   if (entry.source === 'skill-selection') return '消息中已选择';
   if (entry.source === 'attachment') return '已发送附件';
   if (entry.status === 'failed') return entry.source === 'read' ? '读取失败' : '改动失败';
@@ -19,6 +20,7 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
   const active = useRef(true);
   const [locating, setLocating] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [details, setDetails] = useState<string | null>(null);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const locate = async (seq: number): Promise<void> => {
     setLocating(seq); setError(null);
@@ -39,8 +41,11 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
       <div className="session-resource-heading"><Icon name={entry.mime?.startsWith('image/') ? 'image' : 'fileText'} size={16} />
         {href === undefined || entry.status === 'deleted' ? <span className="session-resource-name">{entry.name}</span> : <a className="session-resource-name" href={href} target="_blank" rel="noreferrer" title={entry.path ?? entry.name}>{entry.name}</a>}
       </div>
-      <div className="session-resource-meta"><span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span><button type="button" className="link-button" disabled={locating !== null} onClick={() => { void locate(entry.seq); }}>{locating === entry.seq ? '正在定位…' : '查看过程'}</button></div>
-      {entry.path === undefined ? null : <span className="session-resource-path" title={entry.path}>{entry.path}</span>}
+      <button type="button" className="icon-btn session-resource-more" aria-label={`详情：${entry.name}`} aria-expanded={details === entry.id} onClick={() => setDetails(value => value === entry.id ? null : entry.id)}><Icon name="more" size={14} /></button>
+      {details === entry.id ? <div className="session-resource-detail"><span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span>
+        {entry.path === undefined ? null : <span className="session-resource-path">{entry.path}</span>}
+        <button type="button" className="link-button" disabled={locating !== null} onClick={() => { void locate(entry.seq); }}>{locating === entry.seq ? '正在定位…' : '查看过程'}</button>
+      </div> : null}
     </li>;
   })}{error === null ? null : <li className="status-failed" role="alert">无法定位文件记录：{error}</li>}</ul>;
 }
@@ -85,24 +90,26 @@ export function SessionResources({ sessionId, workspaceId, agent, resetSeq, onJu
   }, [agent, workspaceId, sessionId, catalogRevision]);
   const current = index?.sessionId === sessionId && index.resetSeq === resetSeq ? index : null;
   return <div data-testid="session-resources">
-    <div className="session-resources-toolbar"><button type="button" className="link-button" onClick={() => setRevision(value => value + 1)}>刷新文件清单</button></div>
+    <div className="session-resources-toolbar"><button type="button" className="link-button" onClick={() => setRevision(value => value + 1)}>刷新</button></div>
     {error === null ? current === null ? <p className="dock-notice" role="status">正在读取会话文件清单…</p> : null : <p className="status-failed" role="alert">文件清单读取失败：{error}</p>}
     {(['outputs', 'inputs', 'memory', 'skills'] as const).map(group => {
       const titles = { outputs: '输出文件', inputs: '输入文件', memory: 'Memory', skills: 'Skills' };
-      const empty = { outputs: '尚无文件改动或回复中的文件链接。', inputs: '尚无附件或文件读取记录。', memory: '尚未记录 Memory 文件的读取或改动。', skills: '尚未记录技能选择或 SKILL.md 的读取。' };
-      return <section key={group} className="session-resource-section" data-testid={`session-resources-${group}`} aria-label={titles[group]}>
-        <h3>{titles[group]}{current === null ? null : <span className="muted">{current.totals[group]}</span>}</h3>
+      const empty = { outputs: '尚无文件交付', inputs: '尚无用户文件', memory: '尚无记忆记录', skills: '尚无技能记录' };
+      return <details key={group} className="session-resource-section" open={expanded[`section:${group}`] ?? (current !== null && current[group].length > 0 && (group === 'outputs' || group === 'inputs'))} onToggle={event => { const open = event.currentTarget.open; setExpanded(value => value[`section:${group}`] === open ? value : { ...value, [`section:${group}`]: open }); }} data-testid={`session-resources-${group}`} aria-label={titles[group]}>
+        <summary><h3>{titles[group]}{current === null ? null : <span className="muted">{current.totals[group]}</span>}</h3></summary>
+        <div className="session-resource-group-body">
         {current === null ? null : current[group].length === 0 ? <p className="muted">{empty[group]}</p> : <ResourceList entries={expanded[group] ? current[group] : current[group].slice(0, 3)} sessionId={sessionId} workspaceId={workspaceId} onJump={onJump} />}
-        {current !== null && current[group].length > 3 ? <button type="button" className="link-button" aria-expanded={!!expanded[group]} onClick={() => setExpanded(value => ({ ...value, [group]: !value[group] }))}>{expanded[group] ? '收起文件列表' : `查看全部 ${current[group].length} 项`}</button> : null}
+        {current !== null && current[group].length > 3 ? <button type="button" className="link-button" aria-expanded={!!expanded[group]} onClick={() => setExpanded(value => ({ ...value, [group]: !value[group] }))}>{expanded[group] ? '收起' : `全部 ${current[group].length} 项`}</button> : null}
         {current !== null && current.totals[group] > current[group].length ? <p className="muted">显示最近 {current[group].length} 项，共 {current.totals[group]} 项。</p> : null}
         {group !== 'skills' ? null : <>
           <button type="button" className="link-button" disabled={catalogLoading} onClick={() => setCatalogRevision(value => value + 1)}>{catalogLoading ? '正在读取技能目录…' : catalog === null ? '查看可用技能' : '刷新可用技能'}</button>
           {catalogError === null ? null : <p className="status-failed" role="alert">技能目录读取失败：{catalogError}</p>}
-          {catalog === null ? null : <div className="session-skill-catalog"><p className="muted">{catalog.scope === 'current-runtime' ? '当前 Agent 的可用技能' : '工作区可用技能'}，使用记录见上方。</p>
-            {catalog.status === 'error' || catalog.status === 'unavailable' ? <p className="muted">{catalog.reason ?? '当前没有可读取的技能目录。'}</p> : catalog.skills.length === 0 ? <p className="muted">目录中暂无技能。</p> : <ul className="session-resource-list">{catalog.skills.map(skill => <li key={skill.skillId} className="session-resource"><strong>{skill.name}</strong>{skill.enabled ? null : <span className="muted"> · 已停用</span>}<p className="muted">{skill.description}</p></li>)}</ul>}
+          {catalog === null ? null : <div className="session-skill-catalog"><p className="muted">{catalog.scope === 'current-runtime' ? '当前 Agent 的可用技能' : '工作区可用技能'}</p>
+            {catalog.status === 'error' || catalog.status === 'unavailable' ? <p className="muted">{catalog.reason ?? '当前没有可读取的技能目录。'}</p> : catalog.skills.length === 0 ? <p className="muted">目录中暂无技能。</p> : <ul className="session-resource-list">{catalog.skills.map(skill => <li key={skill.skillId} className="session-resource"><strong>{skill.name}</strong>{skill.enabled ? null : <span className="muted"> · 已停用</span>}<details><summary>说明</summary><p className="muted">{skill.description}</p></details></li>)}</ul>}
           </div>}
         </>}
-      </section>;
+        </div>
+      </details>;
     })}
   </div>;
 }
