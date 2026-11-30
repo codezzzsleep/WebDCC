@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readDshHostIdentity, verifiedDshHostClient, type DshHostClient, type DshHostIdentity } from '@webdcc/adapter-dsh';
-import type { DshCredentialUpdate, DshDefaultModelUpdate, DshProviderCreate, DshSettingsPreview, DshSettingsTarget, DshSettingsView } from '@webdcc/protocol';
+import type { DshCredentialUpdate, DshDefaultModelUpdate, DshProviderCreate, DshProviderSetup, DshProviderSetupResult, DshSettingsPreview, DshSettingsTarget, DshSettingsView } from '@webdcc/protocol';
 import type { DshConnection, DshConnectionStore } from './dsh-connection.js';
 import { dshCapabilities, OFFICIAL_DSH_PROVIDERS } from './dsh-capabilities.js';
 import { jsonValueEqual as equal } from './json-value-equal.js';
@@ -19,6 +19,20 @@ interface Plan { context: Context; namespace: Namespace; ops: SetOp[]; preview: 
 
 const error = (message: string, statusCode = 400, code = 'invalid-settings'): Error => Object.assign(new Error(message), { statusCode, code });
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const providerAPIs = ['openai-completions', 'openai-responses', 'anthropic-messages'];
+
+function assertBaseURL(value: unknown): asserts value is string {
+  if (typeof value !== 'string') throw error('Base URL 必须是字符串');
+  let url: URL;
+  try { url = new URL(value); } catch { throw error('Base URL 无效'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '' || url.hash !== '') throw error('Base URL 必须是不含凭据的 HTTP(S) 地址');
+}
+
+function createPlan(context: Context, namespace: Namespace, providerKey: string, profile: Record<string, unknown>): Plan {
+  const path = ['providers', providerKey];
+  return { context, namespace, providerKey, creating: true, ops: [{ op: 'set', path, value: profile }], preview: { target: context.target, namespace: 'llm-pi-ai', expectedRevision: namespace.revision, changes: [{ path, after: profile }] } };
+}
+
 function includesDeclared(actual: unknown, expected: unknown): boolean {
   if (Array.isArray(expected)) return Array.isArray(actual) && actual.length === expected.length && expected.every((item, index) => includesDeclared(actual[index], item));
   if (expected !== null && typeof expected === 'object') return actual !== null && typeof actual === 'object' && !Array.isArray(actual)
@@ -107,13 +121,8 @@ export class DshSettingsService {
     // Keep the official-provider refusal independent of connection availability.
     if (OFFICIAL_DSH_PROVIDERS.has(String(record(value)['providerKey']))) throw error('官方 Provider 由 DSH 原生设置管理', 409);
     const body = validate(value, ['targetId', 'expectedRevision', 'providerKey', 'model', 'previousModel', 'name', 'baseURL', 'apiKeyEnv', 'reasoningEfforts', 'contextWindow', 'maxTokens', ...(creating ? ['api'] : [])]) as unknown as DshProviderCreate;
-    if (creating && (!['openai-completions', 'openai-responses', 'anthropic-messages'].includes(body.api) || !body.baseURL || !body.apiKeyEnv)) throw error('新增 Provider 需要接口类型、Base URL 和独立 apiKeyEnv');
-    if (body.baseURL !== undefined) {
-      if (typeof body.baseURL !== 'string') throw error('Base URL 必须是字符串');
-      let url: URL;
-      try { url = new URL(body.baseURL); } catch { throw error('Base URL 无效'); }
-      if (!['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '' || url.hash !== '') throw error('Base URL 必须是不含凭据的 HTTP(S) 地址');
-    }
+    if (creating && (!providerAPIs.includes(body.api) || !body.baseURL || !body.apiKeyEnv)) throw error('新增 Provider 需要接口类型、Base URL 和独立 apiKeyEnv');
+    if (body.baseURL !== undefined) assertBaseURL(body.baseURL);
     for (const size of [body.contextWindow, body.maxTokens]) if (size != null && (!Number.isSafeInteger(size) || size <= 0)) throw error('模型容量必须是正整数');
     if (body.reasoningEfforts != null && (!Array.isArray(body.reasoningEfforts) || body.reasoningEfforts.some(item => typeof item !== 'string' || item.trim() === '') || new Set(body.reasoningEfforts).size !== body.reasoningEfforts.length)) throw error('思考等级必须是无重复的非空字符串列表');
     const context = await this.context(body.targetId);
@@ -139,9 +148,8 @@ export class DshSettingsService {
     const ops: SetOp[] = [];
     const changes: DshSettingsPreview['changes'] = [];
     if (creating) {
-      const path = ['providers', body.providerKey];
       const created = { api: body.api, baseURL: body.baseURL, apiKeyEnv: body.apiKeyEnv, models: [next] };
-      return { context, namespace, providerKey: body.providerKey, creating: true, ops: [{ op: 'set', path, value: created }], preview: { target: context.target, namespace: 'llm-pi-ai', expectedRevision: namespace.revision, changes: [{ path, after: created }] } };
+      return createPlan(context, namespace, body.providerKey, created);
     }
     if (body.apiKeyEnv !== undefined && body.apiKeyEnv !== provider['apiKeyEnv']) {
       const path = ['providers', body.providerKey, 'apiKeyEnv'];
@@ -208,10 +216,48 @@ export class DshSettingsService {
   async createProvider(value: unknown): Promise<DshSettingsView> { return this.exclusive(async () => this.apply(await this.providerPlan(value, true))); }
   async updateDefault(value: unknown): Promise<DshSettingsView> { return this.exclusive(async () => this.apply(await this.defaultPlan(value))); }
 
+  async setupProvider(value: unknown): Promise<DshProviderSetupResult> { return this.exclusive(() => this.setup(value)); }
+
+  private async setup(value: unknown): Promise<DshProviderSetupResult> {
+    const body = validate(value, ['targetId', 'expectedRevision', 'requestId', 'name', 'baseURL', 'api', 'models', 'apiKey'], ['targetId', 'requestId', 'name', 'baseURL']) as unknown as DshProviderSetup;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.requestId)) throw error('新增 Provider 请求 ID 无效');
+    if (!providerAPIs.includes(body.api)) throw error('DSH 接口协议无效');
+    assertBaseURL(body.baseURL);
+    if (!Array.isArray(body.models) || body.models.length === 0 || body.models.some(model => typeof model !== 'string' || model.trim() === '')) throw error('DSH 至少需要一个模型 ID');
+    const models = body.models.map(model => model.trim());
+    if (new Set(models).size !== models.length) throw error('模型 ID 不能重复');
+    if (body.apiKey !== undefined && (typeof body.apiKey !== 'string' || body.apiKey.trim() === '')) throw error('需要非空 API 密钥');
+
+    // One request ID identifies both native writes, including a retry after a lost response.
+    const stem = body.requestId.replaceAll('-', '');
+    const providerKey = `webdcc-${stem}`;
+    const apiKeyEnv = `WEBDCC_${stem.toUpperCase()}`;
+    const profile = { displayName: body.name.trim(), api: body.api, baseURL: body.baseURL.trim(), apiKeyEnv, models: models.map(id => ({ id, name: id })) };
+    const context = await this.context(body.targetId);
+    const namespace = this.namespace(context, 'llm-pi-ai');
+    const providers = record(record(namespace.value)['providers']);
+    this.assertReference(apiKeyEnv, providers, providerKey);
+    let revision = namespace.revision;
+    if (Object.hasOwn(providers, providerKey)) {
+      if (!includesDeclared(providers[providerKey], profile)) throw error('本次请求的 Provider 已变更，请刷新后核对', 409);
+    } else {
+      this.namespace(context, 'llm-pi-ai', body.expectedRevision);
+      revision = (await this.apply(createPlan(context, namespace, providerKey, profile))).providerRevision;
+    }
+
+    if (body.apiKey === undefined) return { providerKey, credential: 'not-requested' };
+    try {
+      await this.writeCredential({ targetId: body.targetId, expectedRevision: revision, providerKey, apiKeyEnv, apiKey: body.apiKey }, true);
+      return { providerKey, credential: 'saved' };
+    } catch {
+      return { providerKey, credential: 'unconfirmed' };
+    }
+  }
+
   /** Keys cross the wire in one direction, to the explicitly reviewed reference. */
   async updateCredential(value: unknown): Promise<{ apiKeyEnv: string; configured: boolean }> { return this.exclusive(() => this.writeCredential(value)); }
 
-  private async writeCredential(value: unknown): Promise<{ apiKeyEnv: string; configured: boolean }> {
+  private async writeCredential(value: unknown, initialize = false): Promise<{ apiKeyEnv: string; configured: boolean }> {
     const body = validate(value, ['targetId', 'expectedRevision', 'providerKey', 'apiKeyEnv', 'apiKey'], ['targetId', 'providerKey', 'apiKeyEnv']) as unknown as DshCredentialUpdate;
     if (typeof body.apiKey !== 'string' || body.apiKey.trim() === '') throw error('需要非空 API 密钥');
     if (OFFICIAL_DSH_PROVIDERS.has(body.providerKey)) throw error('官方 Provider 凭据由 DSH 原生登录管理', 409);
@@ -223,6 +269,7 @@ export class DshSettingsService {
     const info = await context.client.rpc<Record<string, { configured: boolean; writable: boolean }>>('credentials/describe', { refs: [body.apiKeyEnv] })
       .catch(() => { throw error('无法读取该 Host 的原生凭据状态，密钥尚未提交', 502, 'credential-unavailable'); });
     this.assertTarget(context.target);
+    if (initialize && info[body.apiKeyEnv]?.configured === true) return { apiKeyEnv: body.apiKeyEnv, configured: true };
     if (info[body.apiKeyEnv]?.writable !== true) throw error('原生凭据不可写', 409);
     const admitted = await this.context(body.targetId);
     this.namespace(admitted, 'llm-pi-ai', body.expectedRevision);

@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { ProviderDto, ProviderEndpointMap, DshSettingsView, DshSettingsPreview, DshProviderUpdate, DshDefaultModelUpdate } from '@webdcc/protocol';
+import type { ProviderDto, ProviderEndpointMap, DshSettingsView, DshSettingsPreview, DshProviderUpdate, DshDefaultModelUpdate, DshProviderSetup } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { AGENT_IDS, agentText, isCompatible, sourceLabel, type AgentKey } from '../lib/agents.js';
 import { refreshAppData, refreshDsh, refreshProviders, useAppData } from '../lib/appData.js';
-import { DshCreateProvider, DshProviderCredentials } from '../components/DshCredentials.js';
+import { DshProviderCredentials } from '../components/DshCredentials.js';
 import { store } from '../lib/store.js';
+import { randomUuid } from '../lib/uuid.js';
 import { AgentMark } from '../components/AgentMark.js';
 import { Icon } from '../components/Icon.js';
 
 const PROTOCOLS = [
   { id: 'openai-responses', label: 'OpenAI Responses' },
   { id: 'anthropic-messages', label: 'Anthropic Messages' },
-];
+] as const;
 
 type ModelDetail = { id: string; name: string; reasoningEfforts?: string[] };
 type ProviderEdit = { name?: string; endpoint?: { protocol: keyof ProviderEndpointMap; url: string }; apiKey?: string };
@@ -23,11 +24,11 @@ function modelDetails(provider: ProviderDto): ModelDetail[] {
   return provider.models.map((id) => provider.modelDetails?.find((model) => model.id === id) ?? { id, name: id });
 }
 
-function providerProtocol(agent: AgentKey): keyof ProviderEndpointMap {
+function providerProtocol(agent: Exclude<AgentKey, 'dsh'>): keyof ProviderEndpointMap {
   return agent === 'codex' ? 'openai-responses' : 'anthropic-messages';
 }
 
-function endpoint(provider: ProviderDto, agent: AgentKey): string {
+function endpoint(provider: ProviderDto, agent: Exclude<AgentKey, 'dsh'>): string {
   return provider.endpoints?.[providerProtocol(agent)] ?? provider.baseUrl;
 }
 
@@ -67,10 +68,11 @@ export function ProvidersPage(): React.ReactElement {
   };
   useEffect(() => {
     if (dsh?.connected !== true) { setDshProvider(null); return; }
+    if (harness !== 'dsh') return;
     let active = true;
     void api.dshProvider(selectedDshProvider).then(view => { if (active) setDshProvider(view); }).catch(() => { if (active) setDshProvider(null); });
     return () => { active = false; };
-  }, [dsh?.connected, selectedDshProvider]);
+  }, [dsh?.connected, harness, selectedDshProvider]);
 
   const compatible = useMemo(() => providers.filter((provider) => isCompatible(harness, provider)), [harness, providers]);
   return (
@@ -87,7 +89,7 @@ export function ProvidersPage(): React.ReactElement {
         {harness === 'dsh' ? <DshHarness key={`${dshProvider?.target.id}:${dshProvider?.providerKey}`} dsh={dsh} dshLink={dshLink} setDshLink={setDshLink} dshError={dshError} setDshError={setDshError} provider={dshProvider} onReload={reload} onSelectProvider={setSelectedDshProvider} /> : (
           <section className="panel provider-tree-panel" aria-label={agentText(harness).name + ' Provider'} data-testid={'harness-provider-' + harness}>
             <div className="panel-head"><div><h2>{agentText(harness).name} <span className="muted">/ Provider</span></h2><small className="panel-subtitle">连接信息在 Provider 层，模型信息在 Model 层</small></div><div className="row-actions">{scanInfo !== null ? <span className="muted" style={{ fontSize: 12 }}>{scanInfo}</span> : null}<button type="button" className="btn small ghost" data-testid="provider-scan" onClick={() => void api.providerScan().then((result) => { setScanInfo('扫描完成，新增 ' + result.imported + ' 个 Provider'); reload(); }).catch((cause: unknown) => setScanInfo(String(cause)))}><Icon name="refresh" size={14} /> 扫描</button><button type="button" className="btn small ghost" data-testid="provider-restore" onClick={() => void api.providerRestore().then((result) => { setScanInfo('已恢复 ' + result.imported + ' 个 Provider'); reload(); }).catch((cause: unknown) => setScanInfo(String(cause)))}>恢复已忽略</button><button type="button" className="btn small" onClick={() => setShowCreate((value) => !value)}>{showCreate ? '收起' : '新增 Provider'}</button></div></div>
-            {showCreate ? <CreateProviderForm agent={harness} onSaved={() => { setShowCreate(false); reload(); }} /> : null}
+            {showCreate ? <CreateProviderForm key={harness} agent={harness} onSaved={() => { setShowCreate(false); reload(); }} /> : null}
             <div className="provider-tree-list">{compatible.length === 0 ? <div className="empty-state provider-empty"><strong>还没有 {agentText(harness).name} Provider</strong><span>点击“新增 Provider”填写连接信息，之后在 Provider 里面添加 Model。</span></div> : null}{compatible.map((provider) => <ProviderTree key={provider.id} provider={provider} agent={harness} onSaved={reload} />)}</div>
           </section>
         )}
@@ -96,21 +98,84 @@ export function ProvidersPage(): React.ReactElement {
   );
 }
 
-function CreateProviderForm({ agent, onSaved }: { agent: AgentKey; onSaved: () => void }): React.ReactElement {
-  const [form, setForm] = useState({ name: '', baseUrl: '', apiKey: '', protocols: [agent === 'codex' ? 'openai-responses' : 'anthropic-messages'], codexCatalogPath: '', models: '' });
+type CreateProviderFormProps =
+  | { agent: Exclude<AgentKey, 'dsh'>; onSaved: () => void }
+  | { agent: 'dsh'; view: DshSettingsView; onSaved: (providerKey: string) => void; onReload: () => void };
+
+function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement {
+  const [form, setForm] = useState({ name: '', baseUrl: '', models: '', apiKey: '', codexCatalogPath: '' });
+  const [protocols, setProtocols] = useState<(keyof ProviderEndpointMap)[]>(() => props.agent === 'dsh' ? [] : [providerProtocol(props.agent)]);
+  const [dshProtocol, setDshProtocol] = useState<DshProviderSetup['api']>('openai-completions');
+  const [requestId] = useState(() => props.agent === 'dsh' ? randomUuid() : '');
+  const [credentialPending, setCredentialPending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const toggle = (protocol: string): void => setForm((current) => ({ ...current, protocols: current.protocols.includes(protocol) ? current.protocols.filter((item) => item !== protocol) : [...current.protocols, protocol] }));
-  const submit = (): void => {
-    if (form.name.trim() === '' || form.baseUrl.trim() === '' || form.protocols.length === 0) return;
-    setSaving(true); setError(null);
-    const modelIds = form.models.split(',').map((value) => value.trim()).filter(Boolean);
-    void api.createProvider({ name: form.name.trim(), baseUrl: form.baseUrl.trim(), protocols: form.protocols, models: modelIds, ...(modelIds.length === 0 ? {} : { modelDetails: modelIds.map((id) => ({ id, name: id })) }), ...(form.apiKey === '' ? {} : { apiKey: form.apiKey }), ...(form.codexCatalogPath === '' ? {} : { codexCatalogPath: form.codexCatalogPath.trim() }) }).then(onSaved).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
+  const [stale, setStale] = useState(false);
+  const name = form.name.trim();
+  const baseUrl = form.baseUrl.trim();
+  const models = form.models.split(',').map(value => value.trim()).filter(Boolean);
+  const apiKey = form.apiKey.trim() === '' ? {} : { apiKey: form.apiKey };
+  const profileDisabled = saving || credentialPending;
+  const ready = name !== '' && baseUrl !== '' && (props.agent === 'dsh' ? models.length > 0 : protocols.length > 0)
+    && (!credentialPending || apiKey.apiKey !== undefined);
+
+  const change = (field: keyof typeof form, value: string) => setForm(current => ({ ...current, [field]: value }));
+  const toggle = (protocol: keyof ProviderEndpointMap) => setProtocols(current => current.includes(protocol) ? current.filter(item => item !== protocol) : [...current, protocol]);
+  const submit = async (): Promise<void> => {
+    if (saving || !ready) return;
+    setSaving(true);
+    setError(null);
+    setStale(false);
+    try {
+      if (props.agent === 'dsh') {
+        const result = await api.setupDshProvider({ targetId: props.view.target.id, expectedRevision: props.view.providerRevision, requestId, name, baseURL: baseUrl, api: dshProtocol, models, ...apiKey });
+        if (result.credential === 'unconfirmed') {
+          setCredentialPending(true);
+          setError('Provider 已创建。DSH 未确认密钥保存，请重试。');
+          return;
+        }
+        props.onSaved(result.providerKey);
+      } else {
+        await api.createProvider({ name, baseUrl, protocols, models, ...apiKey,
+          ...(models.length === 0 ? {} : { modelDetails: models.map(id => ({ id, name: id })) }),
+          ...(form.codexCatalogPath.trim() === '' ? {} : { codexCatalogPath: form.codexCatalogPath.trim() }),
+        });
+        props.onSaved();
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStale(props.agent === 'dsh' && (cause as { status?: number } | null)?.status === 409);
+    } finally {
+      setSaving(false);
+    }
   };
-  return <div className="provider-create-form"><div className="form-grid"><label className="field"><span>Provider 名称</span><input className="text-input" data-testid="provider-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="例如：TokenRhythm" /></label><label className="field"><span>Base URL</span><input className="text-input" data-testid="provider-baseurl" value={form.baseUrl} onChange={(event) => setForm({ ...form, baseUrl: event.target.value })} placeholder="https://provider.example/v1" /></label><label className="field"><span>API Key（保存后不再显示）</span><input className="text-input" data-testid="provider-key" type="password" value={form.apiKey} onChange={(event) => setForm({ ...form, apiKey: event.target.value })} /></label>{agent === 'codex' ? <label className="field"><span>Codex 模型目录（可选）</span><input className="text-input" value={form.codexCatalogPath} onChange={(event) => setForm({ ...form, codexCatalogPath: event.target.value })} /></label> : <div />}</div><div className="initial-model-box"><strong>Model（可选）</strong><small>可先填模型 ID，创建后仍可在 Provider 下逐个编辑。</small><input className="text-input" data-testid="provider-models" value={form.models} onChange={(event) => setForm({ ...form, models: event.target.value })} placeholder="多个模型 ID 用逗号分隔" /></div><fieldset className="provider-protocols"><legend>协议</legend>{PROTOCOLS.map((protocol) => <label key={protocol.id} className="checkbox"><input type="checkbox" checked={form.protocols.includes(protocol.id)} onChange={() => toggle(protocol.id)} />{protocol.label}</label>)}</fieldset><div className="row-actions"><button type="button" className="btn primary" data-testid="provider-create" disabled={saving || form.name.trim() === '' || form.baseUrl.trim() === '' || form.protocols.length === 0} onClick={submit}>{saving ? '保存中…' : '创建 Provider'}</button><span className="muted" style={{ fontSize: 12 }}>Provider 建立后，Model 可以单独维护。</span></div>{error !== null ? <div className="error-card" role="alert">{error}</div> : null}</div>;
+  return <form className="provider-create-form" data-testid="provider-create-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
+    <div className="form-grid">
+      <label className="field"><span>Provider 名称</span><input className="text-input" data-testid="provider-name" value={form.name} disabled={profileDisabled} onChange={event => change('name', event.target.value)} placeholder="例如 TokenRhythm" required /></label>
+      <label className="field"><span>Base URL</span><input className="text-input" data-testid="provider-baseurl" type="url" value={form.baseUrl} disabled={profileDisabled} onChange={event => change('baseUrl', event.target.value)} placeholder="https://provider.example/v1" required /></label>
+      <label className="field"><span>模型 ID</span><input className="text-input" data-testid="provider-models" value={form.models} disabled={profileDisabled} onChange={event => change('models', event.target.value)} placeholder="多个模型 ID 用逗号分隔" required={props.agent === 'dsh'} /></label>
+      <label className="field"><span>API Key</span><input className="text-input" data-testid="provider-key" type="password" autoComplete="new-password" value={form.apiKey} disabled={saving} onChange={event => change('apiKey', event.target.value)} /></label>
+    </div>
+    <details className="provider-create-advanced">
+      <summary className="link-button">高级选项</summary>
+      <fieldset className="provider-protocols" disabled={profileDisabled}>
+        <legend>接口协议</legend>
+        {props.agent === 'dsh' ? <select className="text-input" aria-label="接口协议" value={dshProtocol} onChange={event => setDshProtocol(event.target.value as DshProviderSetup['api'])}>
+          <option value="openai-completions">OpenAI Chat Completions</option>
+          {PROTOCOLS.map(protocol => <option key={protocol.id} value={protocol.id}>{protocol.label}</option>)}
+        </select> : PROTOCOLS.map(protocol => <label key={protocol.id} className="checkbox"><input type="checkbox" checked={protocols.includes(protocol.id)} onChange={() => toggle(protocol.id)} />{protocol.label}</label>)}
+      </fieldset>
+      {props.agent === 'codex' ? <label className="field"><span>Codex 模型目录（可选）</span><input className="text-input" value={form.codexCatalogPath} disabled={profileDisabled} onChange={event => change('codexCatalogPath', event.target.value)} /></label> : null}
+    </details>
+    <div className="row-actions provider-create-actions">
+      <button type="submit" className="btn primary" data-testid="provider-create" disabled={saving || !ready}>{saving ? '保存中…' : credentialPending ? '重试保存密钥' : '创建 Provider'}</button>
+      {props.agent === 'dsh' && stale ? <button type="button" className="btn small" onClick={props.onReload}>刷新配置</button> : null}
+    </div>
+    {error === null ? null : <div className="error-card" role="alert">{error}</div>}
+  </form>;
 }
 
-function ProviderTree({ provider, agent, onSaved }: { provider: ProviderDto; agent: AgentKey; onSaved: () => void }): React.ReactElement {
+function ProviderTree({ provider, agent, onSaved }: { provider: ProviderDto; agent: Exclude<AgentKey, 'dsh'>; onSaved: () => void }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [editProvider, setEditProvider] = useState(false);
   const [modelDraft, setModelDraft] = useState<ModelDetail | null>(null);
@@ -144,7 +209,7 @@ function ProviderTree({ provider, agent, onSaved }: { provider: ProviderDto; age
   return <article className={'provider-tree ' + (open ? 'open' : '')} data-testid={'provider-' + provider.id}><button type="button" className="provider-tree-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}><Icon name={open ? 'chevronDown' : 'chevronRight'} size={15} /><span className="provider-tree-title"><strong>{provider.name}</strong><small>{endpoint(provider, agent)}</small></span><span className="provider-tree-meta">{provider.localChange?.status === 'changed' ? <span className="badge warn">本机配置已变化</span> : null}<span className="badge">{models.length} 个 Model</span><span className={'badge ' + (provider.hasKey ? '' : 'warn')}>{provider.hasKey ? 'Key ····' + (provider.keyHint ?? '') : '缺少 Key'}</span></span></button>{open ? <div className="provider-tree-body"><div className="provider-facts"><span>{sourceLabel(provider.source)}</span>{provider.protocols.map((protocol) => <span key={protocol} className="protocol-chip">{protocol}</span>)}{provider.note !== undefined ? <span className="provider-note">{provider.note}</span> : null}<span className="provider-facts-actions"><button type="button" className="btn small ghost" onClick={() => setEditProvider((value) => !value)}>{editProvider ? '收起编辑' : '编辑 Provider'}</button><button type="button" className="btn small ghost danger-text" onClick={removeProvider}>删除</button></span></div>{provider.localChange === undefined ? null : <div className="notice-card" data-testid="provider-local-change"><span>{provider.localChange.status === 'ignored' ? '已忽略本次本机配置变化' : '本机配置已变化'}。已有会话仍保留此 Provider；新会话默认使用当前本机配置，已保存选择优先。</span><div className="row-actions"><button type="button" className="btn small" disabled={saving} onClick={() => localChange('update')}>更新</button>{provider.localChange.status === 'ignored' ? null : <button type="button" className="btn small ghost" disabled={saving} onClick={() => localChange('ignore')}>忽略</button>}</div></div>}{editProvider ? <ProviderEditForm key={agent} provider={provider} agent={agent} saving={saving} onSave={saveProvider} /> : null}<div className="model-tree"><div className="model-tree-head"><div><strong>Model</strong><small>模型 ID、显示名称和能力属于这一层</small></div><button type="button" className="btn small" onClick={() => { setError(null); setModelDraft({ id: '', name: '' }); }}>添加 Model</button></div><div className="model-list">{models.length === 0 && modelDraft === null ? <div className="model-empty">这个 Provider 还没有模型。点击“添加 Model”。</div> : null}{models.map((model) => <ModelRow key={model.id} model={model} onEdit={() => { setError(null); setModelDraft(model); }} onDelete={() => removeModel(model.id)} />)}{modelDraft !== null ? <ModelForm draft={modelDraft} saving={saving} onChange={setModelDraft} onCancel={() => setModelDraft(null)} onSave={saveModel} /> : null}</div>{error !== null ? <div className="error-card" role="alert">{error}</div> : null}</div></div> : null}</article>;
 }
 
-function ProviderEditForm({ provider, agent, saving, onSave }: { provider: ProviderDto; agent: AgentKey; saving: boolean; onSave: (patch: ProviderEdit) => void }): React.ReactElement {
+function ProviderEditForm({ provider, agent, saving, onSave }: { provider: ProviderDto; agent: Exclude<AgentKey, 'dsh'>; saving: boolean; onSave: (patch: ProviderEdit) => void }): React.ReactElement {
   const [initial] = useState(() => ({ name: provider.name, url: endpoint(provider, agent), apiKey: '' }));
   const [draft, setDraft] = useState(initial);
   const protocol = providerProtocol(agent);
@@ -209,6 +274,7 @@ function formatCapacity(value: number): string {
 
 function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider, onReload, onSelectProvider }: { dsh: { connected: boolean; mode: string; url: string | null; version?: string } | null; dshLink: string; setDshLink: (value: string) => void; dshError: string | null; setDshError: (value: string | null) => void; provider: DshProviderView | null; onReload: () => void; onSelectProvider: (key: string | undefined) => void }): React.ReactElement {
   const [open, setOpen] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -274,8 +340,13 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
       {dsh?.url !== null && dsh?.url !== undefined ? <a className="btn" href={dsh.url} target="_blank" rel="noreferrer">打开 DSH 原版界面</a> : null}
     </section>
     {provider === null ? null : <>
-      <label className="field"><span>DSH Provider</span><select aria-label="DSH Provider" value={provider.providerKey} onChange={event => onSelectProvider(event.target.value === provider.defaultModel.provider ? undefined : event.target.value)}>{providerChoices.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      {provider.writable ? <DshCreateProvider view={provider} onSaved={key => { onSelectProvider(key); void refreshAppData(); }} /> : null}
+      <section className="panel provider-tree-panel" aria-label="DSH Provider 设置">
+        <div className="panel-head">
+          <label className="field"><span>DSH Provider</span><select aria-label="DSH Provider" value={provider.providerKey} onChange={event => onSelectProvider(event.target.value === provider.defaultModel.provider ? undefined : event.target.value)}>{providerChoices.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          {provider.writable ? <button type="button" className="btn small" onClick={() => { setShowCreate(!showCreate); if (showCreate) onReload(); }}>{showCreate ? '收起' : '新增 Provider'}</button> : null}
+        </div>
+        {provider.writable && showCreate ? <CreateProviderForm agent="dsh" view={provider} onReload={onReload} onSaved={key => { setShowCreate(false); onSelectProvider(key); void refreshAppData(); }} /> : null}
+      </section>
     </>}
     {provider !== null ? <section className={'panel provider-tree ' + (open ? 'open' : '')}>
       <button type="button" className="provider-tree-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}><Icon name={open ? 'chevronDown' : 'chevronRight'} size={15} /><span className="provider-tree-title"><strong>{String(provider.provider['displayName'] ?? provider.providerKey)}</strong><small>{String(provider.provider['baseURL'] ?? 'DSH 原生配置')}</small></span><span className={'badge ' + (provider.official ? '' : 'warn')}>{provider.official ? '官方 Provider' : '第三方 Provider'}</span></button>

@@ -34,6 +34,58 @@ it('a new Provider uses the explicit reference without changing other config, cr
   expect(host.calls.find(call => call.method === 'credentials/set')).toMatchObject({ args: { ref: 'DEDICATED_REVIEW_KEY', value: secret } });
 });
 
+it('setup admits a Chinese display name and keeps independent credentials for duplicate names', async () => {
+  const { host, view, read, send } = await setup();
+  const url = '/api/dsh/provider/setup';
+  const secret = 'fixture-setup-private-key';
+  const input = { targetId: view.target.id, expectedRevision: view.providerRevision, requestId: '16c6b24a-75ab-4fd5-a86f-df6de8d124c2', name: '自部署', models: ['one-model', 'another-model'], api: 'openai-responses', baseURL: 'https://new.example/v1', apiKey: secret };
+  const first = await send(url, input, 'POST');
+  expect(first.statusCode).toBe(200);
+  expect(first.body).not.toContain(secret);
+  const created = first.json<{ providerKey: string; credential: string }>();
+  expect(created.credential).toBe('saved');
+  const current = await read(created.providerKey);
+  const ref = String(current.provider['apiKeyEnv']);
+  expect(current.provider).toMatchObject({ displayName: '自部署', api: input.api, models: [{ id: 'one-model' }, { id: 'another-model' }] });
+  expect(current.defaultModel).toEqual(view.defaultModel);
+  expect(JSON.stringify(current)).not.toContain(secret);
+  expect(host.credentials.get(ref)).toBe(secret);
+  expect(host.calls.filter(call => call.method === 'settings/mutate').every(call => !JSON.stringify(call).includes(secret))).toBe(true);
+
+  const second = await send(url, { ...input, requestId: '8d628eb5-7a1c-4151-951e-b6222ef4cb30', expectedRevision: current.providerRevision, apiKey: 'second-fixture-secret' }, 'POST');
+  expect(second.statusCode).toBe(200);
+  const other = await read(second.json<{ providerKey: string }>().providerKey);
+  expect(other.providerKey).not.toBe(created.providerKey);
+  expect(other.provider['displayName']).toBe(current.provider['displayName']);
+  expect(host.credentials.get(String(other.provider['apiKeyEnv']))).toBe('second-fixture-secret');
+  expect(host.credentials.get(ref)).toBe(secret);
+});
+
+it('setup retries only the credential, refuses changes to the admitted profile and preserves a later key rotation', async () => {
+  const { host, view, read, send } = await setup();
+  const url = '/api/dsh/provider/setup';
+  const secret = 'fixture-retry-private-key';
+  const input = { targetId: view.target.id, expectedRevision: view.providerRevision, requestId: '16c6b24a-75ab-4fd5-a86f-df6de8d124c2', name: 'Retry Provider', models: ['model'], api: 'openai-completions', baseURL: 'https://retry.example/v1', apiKey: secret };
+  host.rejectCredentials(true);
+  const partial = await send(url, input, 'POST');
+  expect(partial.statusCode).toBe(200);
+  expect(partial.body).not.toContain(secret);
+  const { providerKey } = partial.json<{ providerKey: string }>();
+  expect(partial.json()).toEqual({ providerKey, credential: 'unconfirmed' });
+  const ref = String((await read(providerKey)).provider['apiKeyEnv']);
+  expect(host.credentials.has(ref)).toBe(false);
+
+  host.rejectCredentials(false);
+  expect((await send(url, { ...input, baseURL: 'https://replaced.example/v1' }, 'POST')).statusCode).toBe(409);
+  expect((await send(url, input, 'POST')).json()).toEqual({ providerKey, credential: 'saved' });
+  expect(host.credentials.get(ref)).toBe(secret);
+  host.credentials.set(ref, 'a-newer-fixture-key');
+  expect((await send(url, input, 'POST')).json()).toEqual({ providerKey, credential: 'saved' });
+  expect(host.credentials.get(ref)).toBe('a-newer-fixture-key');
+  expect(host.calls.filter(call => call.method === 'settings/mutate')).toHaveLength(1);
+  expect(host.calls.filter(call => call.method === 'credentials/set')).toHaveLength(2);
+});
+
 it('changing a reference is previewed and CAS-written; omitted refs stay unchanged', async () => {
   const { host, view, read, send } = await setup();
   const input = { targetId: view.target.id, expectedRevision: view.providerRevision, providerKey: 'target', model: 'b', apiKeyEnv: 'TARGET_NEW_KEY' };
