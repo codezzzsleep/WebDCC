@@ -29,7 +29,9 @@ Agent 在已保存的回复中输出 `artifact` JSON 代码块，点击标题即
 
 ## 让 Agent 了解能力
 
-在会话信息中打开“交付指南”。三种 Agent 均可使用该入口，把指南带入可编辑的会话草稿，或下载 `SKILL.md` 后按各 Agent 的原生技能机制安装。指南与发布包一起提供，不依赖外部模型，也不会偷偷改写原生提示词、工具或权限。
+当前需要先在实际运行 Agent 的环境中安装 `webdcc-artifacts` Skill，再通过其原生技能目录核对和加载。默认安装位置、远程 Host 注意事项和刷新步骤见 [README 安装说明](../README.md#使用-web-artifacts先安装-skill)。Skill 随发布包提供，WebDCC 服务端有这份文件不代表各 Agent 已经发现它。
+
+在会话信息中打开“交付指南”可下载 `SKILL.md`，也可把指南带入可编辑的会话草稿后由用户发送。Skill 和 MCP 通过原生扩展机制接入，保留官方系统提示词、原生工具、权限和运行流程。Session Manager 统一协调扩展及文件资源的设想见 [Discussion #501](https://github.com/codezzzsleep/WebDCC/discussions/501)，当前尚未实现统一自动安装。
 
 ## 验证范围
 

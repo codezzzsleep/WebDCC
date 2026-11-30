@@ -6,7 +6,7 @@ WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界�
 - Codex
 - Claude Code
 
-WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。它不追加系统提示词或工具声明，也不改写用户配置；原始交互和模型传输采用旁路记录，保留原生权限流程。完整边界和协议以 [SPEC.md](SPEC.md) 为准。
+WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。完整边界和协议以 [SPEC.md](SPEC.md) 为准。
 
 ## 当前状态
 
@@ -22,6 +22,24 @@ WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示�
 - [通用 Artifacts](docs/artifacts.md)：HTML、SVG、公式和流程图预览、交互表单、持久记录、导出与交付 Skill
 
 M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会明确标出已通过、失败和未实现项目。
+
+## 使用 Web Artifacts：先安装 Skill
+
+**要让 Agent 按 WebDCC 的约定交付文件和生成交互表单，当前需要先安装 [`webdcc-artifacts` Skill](packages/server/src/skills/webdcc-artifacts/SKILL.md)。** 它说明交付目录、文件链接、公式、SVG、Mermaid 和 Artifact JSON 的格式，以及交互记录的保存方式。页面渲染能力由 WebDCC 提供，Skill 负责让 Agent 了解如何使用。
+
+在已部署 Artifacts 功能的版本中，可从“会话信息 → 交付指南 → 下载 Skill”取得 `SKILL.md`，也可直接取用上面的仓库文件。将它放入**实际运行该 Agent 的账户和配置环境**：
+
+| Agent | 默认用户级安装位置 |
+|---|---|
+| Codex | `~/.codex/skills/webdcc-artifacts/SKILL.md`；自定义 `CODEX_HOME` 时使用其 `skills/` 目录 |
+| Claude Code | `~/.claude/skills/webdcc-artifacts/SKILL.md`；使用自定义配置目录时按该原生环境安装 |
+| DeepSeek Harness | `~/.dsh/skills/webdcc-artifacts/SKILL.md`；自定义 `DSH_HOME` 时使用其 `skills/` 目录，并确认原生 filesystem Skill provider 已启用 |
+
+路径属于运行 Agent 的机器或容器。远程 DSH attach 应在实际 DSH Host 环境中安装；把文件放到 WebDCC 服务端的发布目录不会自动让远程 Agent 发现它。也可按原生机制选择项目级目录或插件安装，明确作用域并保留已有同名 Skill。
+
+安装后用对应 Agent 的原生技能目录/选择入口核对 `webdcc-artifacts` 是否已发现，再按其原生方式刷新或重新打开会话。Codex 可从输入框附件菜单选择“添加原生技能”；Claude Code 和 DSH 使用各自的原生技能入口。原生目录发现了 Skill，不代表模型每次都已经读取或使用了它，必要时可显式调用。使用方法见 [Artifacts 文档](docs/artifacts.md)。
+
+当前尚未实现三种 Agent 的统一自动安装和生效管理。“带到对话”会把指南放进可编辑草稿，由用户发送。未来是否由 Session Manager 协调 Skills、MCP 和文件资源，见 [架构 Discussion #501](https://github.com/codezzzsleep/WebDCC/discussions/501)；该方案仍在讨论中，接入边界是原生扩展机制和完整原生能力。
 
 ## 原生 Android 客户端
 
