@@ -9,6 +9,7 @@ import { claudeStructuredOutputs, type ClaudeStructuredOutputView } from './clau
 import type { HotObservation } from './hot-recovery.js';
 import type { RecoveredCompletion } from './completed-recovery.js';
 import { isIncompleteClaudeOutput } from './claude-content.js';
+import { presentClaudeOperationalEvent } from './claude-operational-events.js';
 import { observeUsage, selectTurnUsage, type CodexUsageHistory } from './usage.js';
 
 /** A live item is the in-memory counterpart of an item.start event. */
@@ -237,7 +238,7 @@ export function reduceTurn(events: StoredEvent[], open: OpenItem[] = [], session
   const observationLost = completed === undefined && !live.some(item => item.observation === undefined)
     && (live.some(item => item.observation?.state === 'lost') || events.some(event => event.kind === 'notice'
       && ['command-uncertain', 'runtime-unobserved'].includes((event.data as EventData['notice']).nativeType ?? '')));
-  const steps = currentItems(events).filter((event) => !['user.message', 'turn.started', 'turn.completed', 'internal'].includes(event.kind) && claudeOutputOrigin(event) === undefined);
+  const steps = currentItems(events).map(presentClaudeOperationalEvent).filter((event) => !['user.message', 'turn.started', 'turn.completed', 'internal'].includes(event.kind) && claudeOutputOrigin(event) === undefined);
   const answer = completedData?.answerItemKeys
     ? completedData.answerItemKeys.flatMap((key) => {
         const event = events.find((candidate) => candidate.itemKey === key && candidate.kind === 'assistant.message');

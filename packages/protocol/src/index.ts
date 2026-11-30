@@ -31,6 +31,7 @@ export * from './claude-tasks.js';
 export * from './claude-content.js';
 export * from './claude-output.js';
 export * from './claude-configuration.js';
+export * from './claude-operational-events.js';
 export * from './capabilities.js';
 export * from './build.js';
 export * from './native-evidence.js';
