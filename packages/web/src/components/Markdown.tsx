@@ -8,6 +8,8 @@ import rehypeKatex from 'rehype-katex';
 import { workspaceFileUrl, isImageUrl, isPreviewFile, workspacePathFromUrl, imagePreviewUrl } from '../lib/workspace-url.js';
 import { ImagePreview } from './ImagePreview.js';
 import { MermaidDiagram } from './MermaidDiagram.js';
+import { SvgDiagram } from './SvgDiagram.js';
+import { remarkSvg } from '../lib/remark-svg.js';
 export const MarkdownWorkspace = createContext<string | undefined>(undefined);
 export const MarkdownSession = createContext<string | undefined>(undefined);
 const ArtifactEvent = createContext<number | undefined>(undefined);
@@ -17,7 +19,7 @@ type Highlighter = {
 };
 
 let highlighterPromise: Promise<Highlighter> | null = null;
-const remarkPlugins = [remarkGfm, remarkMath];
+const remarkPlugins = [remarkGfm, remarkMath, remarkSvg];
 
 function getHighlighter(): Promise<Highlighter> | null {
   if (highlighterPromise === null) {
@@ -99,7 +101,7 @@ const markdownComponents: Components = {
       const form = parseArtifactForm(code);
       if (form !== undefined) return <Link className="btn small artifact-link" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: `artifact:${seq}:${node.position.start.offset}` }}>{form.title}</Link>;
     }
-    return language === 'mermaid' ? <MermaidDiagram source={code} /> : <CodeBlock code={code} language={language} />;
+    return language === 'svg' ? <SvgDiagram source={code} /> : language === 'mermaid' ? <MermaidDiagram source={code} /> : <CodeBlock code={code} language={language} />;
   },
   code({ children }) {
     return <code className="inline-code">{children}</code>;

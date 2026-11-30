@@ -17,7 +17,7 @@ SVG and raster images have image previews. PDF opens in the browser's PDF viewer
 
 ## Mathematics and diagrams
 
-Use `$...$` for inline mathematics and `$$...$$` on separate lines for display mathematics. Use fenced `mermaid` blocks for flowcharts, sequence diagrams and other supported diagrams, or deliver a `.mmd` file. The UI preserves diagram source when rendering fails. Deliver SVG as a file and link it; raw inline HTML is not executed in messages.
+Use `$...$` for inline mathematics and `$$...$$` on separate lines for display mathematics. Use fenced `mermaid` blocks for flowcharts, sequence diagrams and other supported diagrams, or deliver a `.mmd` file. A complete `<svg>...</svg>` in a message, or a fenced `svg` block, displays as an isolated image with source available. SVG files can also be delivered and linked. Scripts and external resources do not run in SVG images; use an HTML artifact for interactive content. Invalid or incomplete SVG stays readable as source. Other raw HTML is not executed in messages.
 
 ## Interactive forms and records
 
