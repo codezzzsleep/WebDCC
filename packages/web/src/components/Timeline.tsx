@@ -675,8 +675,12 @@ function StepContent({
             label={nativeOperationDeclined(event) ? '改动已拒绝' : failedFileOperation(event) ? '编辑失败' : '编辑'}
             detail={detail}
             failed={failedFileOperation(event)}
-            {...(failedFileOperation(event) || first?.diffFileId === undefined ? {} : { onClick: () => onOpenDiff(first.diffFileId ?? '', first.path) })}
+            {...(failedFileOperation(event) ? {} : data.changes.length > 1 ? { onClick: toggle, open } : first?.diffFileId === undefined ? {} : { onClick: () => onOpenDiff(first.diffFileId ?? '', first.path) })}
           />
+          {open && data.changes.length > 1 ? <ul className="file-change-review-list">{data.changes.map((change, index) => <li key={`${change.path}:${index}`}>
+            <button type="button" className="link-button" disabled={!change.diffFileId} onClick={() => change.diffFileId && onOpenDiff(change.diffFileId, change.path)} title={change.path}>{change.path}</button>
+            <span className="muted">+{change.added} −{change.removed}{change.diffFileId ? '' : ' · 差异未保存'}</span>
+          </li>)}</ul> : null}
           {fileOperationError(event) === undefined ? null : <pre className="output">{fileOperationError(event)}</pre>}
         </div>
       );

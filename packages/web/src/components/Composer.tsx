@@ -7,6 +7,7 @@ import { api } from '../lib/api.js';
 import { useStoreVersion } from '../lib/hooks.js';
 import { store } from '../lib/store.js';
 import { useProviderSwitch } from '../lib/provider-switch.js';
+import { useComposerHeight } from '../lib/use-composer-height.js';
 import { AGENT_IDS, agentAvailable, agentText, isAccessModeSelectable, rememberAccessMode, rememberModel, rememberReasoning, modelGroups, type ModelChoice } from '../lib/agents.js';
 import { useAppData } from '../lib/appData.js';
 import { SessionTokenCount } from './SessionTokenCount.js';
@@ -154,6 +155,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     return () => { offDrafts(); offUploads(); offSync(); };
   }, [controls]);
   const draftSessionId = sessionId ?? `new:${workspaceId}`;
+  useComposerHeight(textareaRef, text, draftSessionId);
   const requestedWorkMode = controls.drafts.snapshot()?.contentParts.collaborationMode;
   const workModeLabel = requestedWorkMode === 'plan' ? '先做计划' : requestedWorkMode === 'default' ? '直接执行'
     : inputModes.observedMode === 'plan' ? '先做计划' : inputModes.observedMode === 'default' ? '直接执行' : '执行方式';
@@ -658,7 +660,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
           placeholder={`发消息给 ${agentText(agent).name}，/ 调用它的指令，@ 引用文件或会话`}
           value={text}
           disabled={viewingHistory || controls.drafts.loading() || controls.drafts.snapshot()?.sessionId !== draftSessionId}
-          rows={Math.min(10, Math.max(isSession ? 1 : 2, text.split('\n').length))}
+          rows={1}
           onChange={(event) => updateText(event.target.value)}
           onPaste={event => {
             const files = Array.from(event.clipboardData.files);
