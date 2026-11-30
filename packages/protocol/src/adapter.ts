@@ -1,6 +1,7 @@
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
 import type { TraceSink } from './trace.js';
+import type { CodexSubagentPreferences } from './subagent-models.js';
 import type { AccessModeOption, NativePermissionObservation } from './permissions.js';
 import type { RuntimeIdentity } from './runtime.js';
 import type { NativeFrameSink } from './native-events.js';
@@ -91,6 +92,8 @@ export interface CreateOpts {
   restoreNativeHistory?: boolean;
   /** Passive persisted task identities for reconnect; never sent to native prompts/tools. */
   restoreCodexSubagents?: CodexSubagentView[];
+  /** Optional official startup defaults and extra skill root. No prompt or tool replacement. */
+  codexSubagents?: CodexSubagentPreferences & { skillRoot?: string };
   /** Optional side-channel recorder; it never changes Agent input/output. */
   traceSink?: TraceSink;
   /** Observer-only endpoint override; keeps the native provider/auth identity. */
@@ -174,6 +177,7 @@ export interface AgentAdapter {
   probe(): Promise<ProbeResult>;
   /** A resolved Provider allows native discovery in the selected configuration. */
   listModels(providerId: string | null, provider?: ProviderRuntimeConfig | null): Promise<ModelOption[]>;
+  codexSubagentModels?(providerId: string | null, provider?: ProviderRuntimeConfig | null): Promise<{ version: string; models: ModelOption[] }>;
   accessModes(): AccessModeOption[];
   /** 运行时可用的访问模式（Codex 从 permissionProfile/list 读，MODE-codex-01） */
   listAccessModes?(): Promise<AccessModeOption[]>;

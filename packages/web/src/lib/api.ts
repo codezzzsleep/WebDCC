@@ -42,6 +42,8 @@ import type {
   NativeActionResponse,
   DshSubagentInputRequest,
   NativeActionReceipt,
+  CodexSubagentPreferences,
+  CodexSubagentSettings,
   InputContent,
   InputSkillCatalog,
   ModelOption,
@@ -97,6 +99,9 @@ export const api = {
   },
   nativeControls: (sessionId: string, catalog = false) => request<NativeControlSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/native${catalog ? '?catalog=1' : ''}`),
   refreshPermissions: (sessionId: string) => request<unknown>(`/api/sessions/${encodeURIComponent(sessionId)}/native/permissions/refresh`, { method: 'POST', body: '{}' }),
+  codexSubagentSettings: (sessionId: string) => request<CodexSubagentSettings>(`/api/sessions/${encodeURIComponent(sessionId)}/native/subagent-models`),
+  setCodexSubagentSettings: (sessionId: string, revision: string, preferences: CodexSubagentPreferences) => request<CodexSubagentSettings>(`/api/sessions/${encodeURIComponent(sessionId)}/native/subagent-models`, { method: 'PUT', body: JSON.stringify({ revision, preferences }) }),
+  readableContinuation: (sessionId: string, value: NativeActionRequest) => request<NativeActionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/native/readable-continuation`, { method: 'POST', body: JSON.stringify(value) }),
   inputSkills: (agent: string, workspaceId: string, sessionId?: string) => {
     const query = new URLSearchParams({ workspaceId, ...(sessionId === undefined ? {} : { sessionId }) });
     return request<InputSkillCatalog>(`/api/agents/${encodeURIComponent(agent)}/input-skills?${query}`);

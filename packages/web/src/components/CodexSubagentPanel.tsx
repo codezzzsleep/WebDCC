@@ -12,6 +12,7 @@ function Child({ sessionId, child, open, hidden, onSelect }: { sessionId: string
   return <details className="codex-child" data-testid="codex-child" data-child-id={child.childId} open={open} hidden={hidden}>
     <summary onClick={event => { event.preventDefault(); onSelect(); }}>
       <span className="agent-task-heading"><span className="agent-task-name" title={child.agentPath ?? child.childId}>{name}</span><span className={`agent-task-status ${child.nativeStatus}`}> · {status}</span><Icon name="chevronRight" size={14} /></span>
+      {child.model === undefined ? null : <span className="agent-task-model" title={child.model}>{child.model}</span>}
       {!open && preview && preview !== name ? <span className="agent-task-preview">{preview}</span> : null}
     </summary>
     {open ? <div className="codex-child-body">

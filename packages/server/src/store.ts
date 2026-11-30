@@ -20,8 +20,9 @@ import type {
   ConversationReset,
   QueueSnapshot,
   QueuedInput,
+  CodexSubagentPreferences,
 } from '@webdcc/protocol';
-import { initialPermissions, isClaudeQueryConfiguration, isDshQuestionAnswers, normalizeQuestionAnswer, ulid } from '@webdcc/protocol';
+import { initialPermissions, isClaudeQueryConfiguration, isCodexSubagentPreferences, isDshQuestionAnswers, normalizeQuestionAnswer, ulid } from '@webdcc/protocol';
 import type { Db } from './db.js';
 import { CommandJournal } from './command-journal.js';
 import { NativeHistoryStore } from './native-history.js';
@@ -322,6 +323,20 @@ export class Store {
     return row === undefined ? undefined : JSON.parse(row.value) as WatchdogSettings;
   }
 
+  codexSubagentPreferences(sessionId: string): CodexSubagentPreferences {
+    const row = this.db.prepare('SELECT value FROM app_settings WHERE key = ?').get(`codex-subagents:${sessionId}`) as { value: string } | undefined;
+    if (!row) return { catalogSkill: false };
+    const value: unknown = JSON.parse(row.value);
+    if (!isCodexSubagentPreferences(value)) throw new Error('已保存的子 Agent 设置无效，请重新选择');
+    return value;
+  }
+
+  saveCodexSubagentPreferences(sessionId: string, preferences: CodexSubagentPreferences): void {
+    if (!this.getSession(sessionId) || !isCodexSubagentPreferences(preferences)) throw new Error('子 Agent 设置或会话无效');
+    this.db.prepare('INSERT INTO app_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+      .run(`codex-subagents:${sessionId}`, JSON.stringify(preferences));
+  }
+
   saveWatchdogSettings(settings: WatchdogSettings): void {
     this.db.prepare("INSERT INTO app_settings (key, value) VALUES ('codex-watchdog', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(settings));
   }
@@ -457,6 +472,7 @@ export class Store {
   }
 
   deleteSession(id: string): void {
+    this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`codex-subagents:${id}`);
     this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`conversation:${id}`);
     this.db.prepare('DELETE FROM events WHERE session_id = ?').run(id);
     this.db.prepare('DELETE FROM feed WHERE session_id = ?').run(id);

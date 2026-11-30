@@ -11,6 +11,7 @@ import type { ThreadReadResponse } from './schema/v2/ThreadReadResponse.js';
 import type { ThreadTurnsListResponse } from './schema/v2/ThreadTurnsListResponse.js';
 import type { ModelListResponse } from './schema/v2/ModelListResponse.js';
 import type { ConfigReadResponse } from './schema/v2/ConfigReadResponse.js';
+import type { SkillsExtraRootsSetResponse } from './schema/v2/SkillsExtraRootsSetResponse.js';
 import type { ThreadSettingsUpdatedNotification } from './schema/v2/ThreadSettingsUpdatedNotification.js';
 import type { CollaborationMode } from './schema/CollaborationMode.js';
 import type { CollaborationModeListParams } from './schema-experimental/v2/CollaborationModeListParams.js';
@@ -38,6 +39,7 @@ interface Results extends NativeControlResults {
   'thread/turns/list': ThreadTurnsListResponse;
   'model/list': ModelListResponse;
   'config/read': ConfigReadResponse;
+  'skills/extraRoots/set': SkillsExtraRootsSetResponse;
   'collaborationMode/list': CollaborationModeListResponse;
 }
 
@@ -57,6 +59,7 @@ const responseRefs = {
   'thread/read': '#/definitions/v2/ThreadReadResponse', 'thread/turns/list': '#/definitions/v2/ThreadTurnsListResponse',
   'model/list': '#/definitions/v2/ModelListResponse',
   'config/read': '#/definitions/v2/ConfigReadResponse',
+  'skills/extraRoots/set': '#/definitions/v2/SkillsExtraRootsSetResponse',
   'collaborationMode/list': '#/definitions/v2/CollaborationModeListResponse',
 };
 const responseValidators = new Map<string, ValidateFunction>();

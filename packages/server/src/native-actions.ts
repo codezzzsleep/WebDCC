@@ -60,6 +60,20 @@ export class NativeActionStore {
     this.db.prepare('UPDATE native_actions SET runtime_key = ?, native_id = ? WHERE command_id = ?')
       .run(payloadHash(identity), nativeId, commandId);
   }
+
+  /** The readable continuation is a newly-created session. Publish its
+   * draft/notice and completed pointer in one transaction, so a lost response
+   * never exposes a completed receipt without its prepared draft. */
+  completeReadableContinuation<T>(commandId: string, sessionId: string, linkedId: string, publish: () => T): T {
+    return this.db.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM native_actions WHERE command_id = ? AND session_id = ?').get(commandId, sessionId) as Row | undefined;
+      if (row?.type !== 'readable-continuation' || row.state !== 'dispatching') throw error('接续操作的来源或状态已变化');
+      const result = publish();
+      this.db.prepare("UPDATE native_actions SET reference = ?, state = 'completed', error = NULL, updated_at = ? WHERE command_id = ?")
+        .run(JSON.stringify({ id: linkedId }), new Date().toISOString(), commandId);
+      return result;
+    })();
+  }
   /** Binding, provenance and durable receipt commit together. A lost response
    * is recovered by reading the receipt, never repeating the native fork. */
   recordProviderSwitch<T>(commandId: string, sessionId: string, identity: RuntimeIdentity, sourceNativeId: string, nativeId: string, publish: () => T): T {
