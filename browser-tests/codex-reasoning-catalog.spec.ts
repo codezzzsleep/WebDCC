@@ -87,7 +87,7 @@ it.each([false, true])('Codex never invents efforts when a native model is undec
     await page.goto(`${base}/s/${session.id}`); await page.getByTestId('reasoning-menu').click();
     await page.getByTestId('reasoning-catalog-note').waitFor();
     expect(await page.getByRole('menuitemradio').allTextContents()).toEqual([]);
-    expect(await page.getByTestId('reasoning-menu').textContent()).toBe('思考 待确认');
+    expect(await page.getByTestId('reasoning-menu').textContent()).toBe('思考 沿用原生');
   } finally { await browser?.close(); await ctx.close(); }
 }, 60_000);
 

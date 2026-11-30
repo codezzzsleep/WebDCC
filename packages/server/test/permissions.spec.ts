@@ -3,6 +3,44 @@ import { FakeAdapter } from '@webdcc/fake-adapter';
 import type { AdapterEvent, AgentAdapter, CreateOpts } from '@webdcc/protocol';
 import { createTestApp, seedWorkspaceAndSession } from './helpers.js';
 
+it.each(['codex', 'claude-code', 'dsh'] as const)('%s permission refresh is authenticated and neither sends input nor calls a policy setter', async agent => {
+  const ctx = await createTestApp();
+  const adapter: AgentAdapter = new FakeAdapter({ id: agent });
+  let callback!: (id: string, event: AdapterEvent) => void;
+  const subscribe = adapter.onEvent.bind(adapter); adapter.onEvent = cb => { subscribe(cb); callback = cb; };
+  let reads = 0; let sends = 0; let writes = 0;
+  adapter.refreshPermissions = async id => { reads++; callback(id, { type: 'permissions', observation: { effective: adapter.accessModes()[0]!.id, source: 'readback-fixture', scope: 'session' } }); };
+  adapter.send = async () => { sends++; }; adapter.setAccessMode = async () => { writes++; };
+  ctx.manager.registerAdapter(adapter);
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx, agent);
+    await ctx.manager.dispose(sessionId);
+    const url = `/api/sessions/${sessionId}/native/permissions/refresh`;
+    expect((await ctx.app.inject({ method: 'POST', url, payload: {} })).statusCode).toBe(401);
+    expect(reads).toBe(0);
+    const response = await ctx.app.inject({ method: 'POST', url, headers: { cookie: ctx.cookie }, payload: {} });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ phase: 'observed', source: 'readback-fixture' });
+    expect([reads, sends, writes]).toEqual([1, 0, 0]);
+    expect(ctx.store.journal.queue(sessionId)).toEqual([]);
+  } finally { await ctx.close(); }
+});
+
+it('Codex native thread/settings/updated synchronizes the accepted effort and its feed without creating a turn', async () => {
+  const ctx = await createTestApp(); const adapter = new FakeAdapter({ id: 'codex' });
+  let emit!: (id: string, event: AdapterEvent) => void;
+  const subscribe = adapter.onEvent.bind(adapter); adapter.onEvent = cb => { subscribe(cb); emit = cb; };
+  ctx.manager.registerAdapter(adapter);
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx, 'codex', 'medium');
+    emit(sessionId, { type: 'item.complete', itemKey: 'settings-high', kind: 'internal', scope: 'session',
+      data: { nativeType: 'thread/settings/updated' }, native: { threadSettings: { effort: 'high' } } });
+    expect(ctx.store.getSession(sessionId)?.reasoningEffort).toBe('high');
+    expect(ctx.store.feedSince(0, 1000).some(entry => entry.sessionId === sessionId && entry.patch.reasoningEffort === 'high')).toBe(true);
+    expect(ctx.store.journal.queue(sessionId)).toEqual([]);
+  } finally { await ctx.close(); }
+});
+
 it('NP-07 a new native session with no selection preserves its configured non-default permission mode', async () => {
   const ctx = await createTestApp();
   const adapter = new FakeAdapter({ id: 'codex' });

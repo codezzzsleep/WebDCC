@@ -8,6 +8,9 @@ import { useStoreVersion } from '../lib/hooks.js';
 import { store } from '../lib/store.js';
 import { useProviderSwitch } from '../lib/provider-switch.js';
 import { useComposerHeight } from '../lib/use-composer-height.js';
+import { useSessionSetting } from '../lib/use-session-setting.js';
+import { useMenuNavigation } from '../lib/use-menu-navigation.js';
+import { ModelSettingsMenu } from './ModelSettingsMenu.js';
 import { AGENT_IDS, agentAvailable, agentText, isAccessModeSelectable, rememberAccessMode, rememberModel, rememberReasoning, modelGroups, type ModelChoice } from '../lib/agents.js';
 import { useAppData } from '../lib/appData.js';
 import { SessionTokenCount } from './SessionTokenCount.js';
@@ -79,6 +82,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const agentMeta = meta?.agents[agent];
   const currentProviderId = mode.kind === 'session' ? (session?.providerId ?? null) : mode.choice.providerId;
   const providerSwitch = useProviderSwitch(sessionId);
+  const setting = useSessionSetting(sessionId);
 
   const [text, setText] = useState('');
   const [openedQuestionContext, setOpenedQuestionContext] = useState<string>();
@@ -124,16 +128,13 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const [slashStatus, setSlashStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable' | 'error'>('idle');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [freeModel, setFreeModel] = useState('');
-  const [sessionReasoning, setSessionReasoning] = useState<string>();
   const [dshReasoningObservation, setDshReasoningObservation] = useState<{ effort?: string; provider?: string; model?: string; confirmed: boolean }>({ confirmed: false });
-  const [reasoningBusy, setReasoningBusy] = useState(false);
-  const activeReasoningSession = useRef(sessionId); activeReasoningSession.current = sessionId;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useMenuNavigation(barRef, menu, setMenu);
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (bar === null || menu === null && !slashOpen && !mention.open) return;
@@ -195,7 +196,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     return () => { active = false; };
   }, [agent, sessionId, session?.model, session?.reasoningEffort, session?.updatedAt]);
   useEffect(() => {
-    setText(''); setError(null); setMenu(null); setReasoningBusy(false); setMention({ open: false, query: '', start: 0 });
+    setText(''); setError(null); setMenu(null); setMention({ open: false, query: '', start: 0 });
     void controls.drafts.open(draftSessionId).catch(cause => setError(String(cause)));
     void controls.uploads.restore(draftSessionId).catch(cause => setError(String(cause)));
   }, [draftSessionId, controls]);
@@ -216,10 +217,6 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
       return true;
     });
   }, [sessionId, controls]);
-
-  useEffect(() => {
-    if (session?.agent === 'codex' || session?.agent === 'claude-code') setSessionReasoning(session.reasoningEffort ?? (session.agent === 'claude-code' ? 'medium' : undefined));
-  }, [sessionId, session?.agent, session?.reasoningEffort]);
 
   useEffect(() => {
     if (!mention.open || workspaceId === '') return;
@@ -281,7 +278,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
       if (barRef.current !== null && !barRef.current.contains(event.target as Node)) setMenu(null);
     };
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setMenu(null);
+      if (event.key === 'Escape') closeMenu();
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -297,13 +294,14 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const stopError = sessionId === null ? undefined : store.interruptError(sessionId);
   const accessModes = agentMeta?.accessModes ?? [];
   const rootBlocked = meta?.runningAsRoot === true && agent === 'claude-code';
-  const accessModeId = mode.kind === 'session' ? session?.accessMode : mode.accessMode;
+  const accessModeId = mode.kind === 'session' ? (session?.permissions?.phase === 'failed' ? session.permissions.effective ?? session.accessMode : session?.accessMode) : mode.accessMode;
   const currentMode = accessModes.find((item) => item.id === accessModeId)
     ?? (mode.kind === 'new' ? accessModes.find(item => isAccessModeSelectable(agent, item, meta?.runningAsRoot)) : accessModes[0]);
   const permissions = mode.kind === 'session' ? session?.permissions : undefined;
   const effectiveMode = accessModes.find(item => item.id === permissions?.effective || item.id.replace(/^:/, '') === permissions?.effective?.replace(/^:/, ''));
-  const accessLabel = mode.kind === 'session' && session === undefined ? '正在读取权限' : permissions === undefined ? currentMode?.label ?? '沿用原生权限'
-    : `${effectiveMode?.label ?? permissions.effective ?? '实际权限待确认'}${permissions.phase === 'pending' ? ' · 待生效' : permissions.phase === 'failed' ? ' · 切换失败' : permissions.phase === 'unknown' ? ' · 待确认' : ''}`;
+  const accessLabel = mode.kind === 'session' && session === undefined ? '正在读取权限' : permissions?.phase === 'pending'
+    ? `${currentMode?.label ?? '沿用原生权限'} · 下轮生效`
+    : effectiveMode?.label ?? (permissions?.effective === 'custom' ? '自定义权限' : permissions?.effective) ?? currentMode?.label ?? '沿用原生权限';
 
   const providerOf = (id: string | null | undefined): ProviderDto | undefined => providers.find((provider) => provider.id === id);
   const currentModel = mode.kind === 'session' ? (session?.model ?? '') : mode.choice.model;
@@ -324,7 +322,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const uploadTasks = controls.uploads.list(draftSessionId);
   const uploading = selecting || referencing || attachmentParts.some(part => part.uploadTaskId !== undefined && ['queued', 'uploading', 'completing'].includes(controls.uploads.get(part.uploadTaskId)?.state ?? 'queued'));
   const updateBlocked = useRef(false);
-  updateBlocked.current = uploading || busy;
+  updateBlocked.current = uploading || busy || setting.busy || providerSwitch.blocked;
   useEffect(() => beforeAppUpdate(async () => {
     for (;;) {
       if (updateBlocked.current || controls.input.busy() || controls.drafts.loading()) throw new Error('附件或消息正在处理，请稍后更新');
@@ -340,15 +338,15 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     }
   }), [controls]);
   const currentReasoning = agent === 'dsh' && mode.kind === 'session'
-    ? dshReasoningObservation.confirmed ? dshReasoningObservation.effort! : session?.reasoningEffort === undefined ? '待确认' : `${session.reasoningEffort} · 待确认`
+    ? dshReasoningObservation.confirmed ? dshReasoningObservation.effort! : session?.reasoningEffort ?? '沿用原生'
     : (agent === 'dsh' || agent === 'codex') && mode.kind === 'new' ? mode.choice.reasoningEffort ?? `沿用原生${selectedModel?.defaultReasoningEffort === undefined ? '' : `（默认 ${selectedModel.defaultReasoningEffort}）`}`
-    : mode.kind === 'session' ? sessionReasoning ?? '待确认' : (mode.choice.reasoningEffort ?? 'medium');
+    : mode.kind === 'session' ? session?.reasoningEffort ?? '沿用原生' : (mode.choice.reasoningEffort ?? 'medium');
   const dshReasoningModel = mode.kind === 'session' && dshReasoningObservation.provider !== undefined && dshReasoningObservation.model !== undefined
     ? modelOptions.find(option => matchesDshRoute(option.id, dshReasoningObservation.provider!, dshReasoningObservation.model!)) : selectedModel;
   const reasoningEfforts: readonly string[] = agent === 'dsh' ? dshReasoningModel?.reasoningEfforts ?? [] : agent === 'claude-code' ? CLAUDE_REASONING_EFFORTS : selectedModel?.reasoningEfforts ?? [];
   const reasoningNote = agent !== 'codex' ? undefined : !catalogReady ? '正在读取当前模型目录'
     : reasoningEfforts.length === 0 ? '当前模型目录不可得或未声明可调整的思考等级'
-    : mode.kind === 'session' && sessionReasoning !== undefined && !reasoningEfforts.includes(sessionReasoning) ? '当前请求档位未在当前模型目录中声明，请核对原生实际值或重新选择' : undefined;
+    : mode.kind === 'session' && session?.reasoningEffort !== undefined && !reasoningEfforts.includes(session.reasoningEffort) ? '当前档位未在当前模型目录中声明，请重新选择' : undefined;
   const currentProvider = providerOf(currentProviderId);
   const providerLabel = currentProvider?.name ?? agentText(agent).nativeLabel;
 
@@ -422,7 +420,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   };
 
   const submit = async (intent: ComposerIntent = running ? 'queue' : 'send'): Promise<void> => {
-    if (busy || providerSwitch.blocked) return;
+    if (busy || providerSwitch.blocked || setting.busy) return;
     if (sessionId !== null && store.isViewingConversationHistory(sessionId)) { setError('正在查看此前对话，请先返回当前对话'); return; }
     setError(null); setBusy(true);
     const expectedTurnId = intent === 'steer' ? store.getTurns(sessionId ?? '').findLast(turn => ['starting', 'running', 'waiting'].includes(turn.state) && turn.pending === undefined)?.turnId : undefined;
@@ -530,35 +528,25 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   };
 
   const pickModel = (providerId: string | null, model: string): void => {
-    setMenu(null);
-    rememberModel(agent, providerId, model);
+    if (setting.busy || providerSwitch.blocked) return;
+    closeMenu();
     if (mode.kind === 'new') {
+      rememberModel(agent, providerId, model);
       const { reasoningEffort, ...choice } = mode.choice;
       const supportsPreviousEffort = agent !== 'dsh' && agent !== 'codex' || providerId === currentProviderId && modelOptions.find(option => option.id === model)?.reasoningEfforts?.includes(reasoningEffort ?? '') === true;
       mode.onChoice({ ...choice, providerId, model, ...(reasoningEffort === undefined || !supportsPreviousEffort ? {} : { reasoningEffort }) });
     } else if (sessionId !== null && model !== '') {
       if (providerId !== currentProviderId && providerId !== null) void providerSwitch.run(providerId, model);
-      else if (model !== session?.model) store.setModel(sessionId, model);
+      else if (model !== session?.model) void setting.change('切换模型', { op: 'set-model', model }).then(accepted => { if (accepted) rememberModel(agent, providerId, model); });
     }
   };
 
   const pickReasoning = (effort: string): void => {
-    if (agent === 'codex' && !reasoningEfforts.includes(effort)) return;
-    setMenu(null);
-    if (agent !== 'dsh') rememberReasoning(agent, effort);
-    if (mode.kind === 'new') mode.onChoice({ ...mode.choice, reasoningEffort: effort });
+    if (setting.busy || providerSwitch.blocked || !reasoningEfforts.includes(effort)) return;
+    closeMenu();
+    if (mode.kind === 'new') { rememberReasoning(agent, effort); mode.onChoice({ ...mode.choice, reasoningEffort: effort }); }
     else if (sessionId !== null) {
-      if (agent !== 'dsh') {
-        setSessionReasoning(effort);
-        store.setReasoningEffort(sessionId, effort);
-      } else {
-        if (reasoningBusy) return;
-        setReasoningBusy(true); setError(null);
-        void api.command({ op: 'set-reasoning-effort', clientCommandId: randomUuid(), sessionId, reasoningEffort: effort }).then(result => {
-          if (!result.ok) throw new Error(result.error ?? '原生未确认思考等级切换');
-        }).catch(cause => { if (activeReasoningSession.current === sessionId) setError(cause instanceof Error ? cause.message : String(cause)); })
-          .finally(() => { if (activeReasoningSession.current === sessionId) setReasoningBusy(false); });
-      }
+      void setting.change('切换思考强度', { op: 'set-reasoning-effort', reasoningEffort: effort }).then(accepted => { if (accepted) rememberReasoning(agent, effort); });
     }
   };
 
@@ -573,14 +561,14 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const sendIntent: ComposerIntent = running ? 'queue' : 'send';
   const blockedReason = parseSlashInput(text) ? controls.input.commandReason() : controls.input.reason(sendIntent);
   const viewingHistory = sessionId !== null && store.isViewingConversationHistory(sessionId);
-  const sendDisabled = busy || providerSwitch.blocked || blockedReason !== undefined || viewingHistory;
+  const sendDisabled = busy || providerSwitch.blocked || setting.busy || blockedReason !== undefined || viewingHistory;
   const blockingQuestions = sessionId === null || viewingHistory ? [] : latestQuestions(store.getConversationEvents(sessionId, false))
     .filter(event => (event.data as { isBlocking?: boolean }).isBlocking !== false && awaitsQuestionAnswer(event));
   const questionContext = JSON.stringify([sessionId, blockingQuestions.map(event => event.itemKey)]);
   const canCompactForQuestions = blockingQuestions.length > 0 && !controls.drafts.loading()
     && controls.drafts.snapshot()?.sessionId === draftSessionId && text === '' && attachmentParts.length === 0
     && uploadTasks.every(task => task.state === 'completed' || task.state === 'cancelled')
-    && !selecting && !referencing && !busy && error === null && stopError === undefined && slashRequest === undefined;
+    && !selecting && !referencing && !busy && !setting.busy && setting.error === undefined && error === null && stopError === undefined && slashRequest === undefined;
   const compactForQuestions = canCompactForQuestions && !composing && openedQuestionContext !== questionContext;
 
   useEffect(() => {
@@ -843,12 +831,21 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                 disabled={mode.kind === 'session' && session === undefined}
               >
                 <Icon name="shield" size={14} strokeWidth={1.9} />
+                <span className="permission-dot" data-phase={permissions?.phase ?? 'inherit'} aria-label={permissions?.phase === 'unknown' ? '上次确认值，可在菜单中回读' : permissions?.phase === 'failed' ? '切换失败，请重新选择' : permissions?.phase === 'observed' ? '已确认' : '下一条消息的设置'} />
                 <span className="pill-text" title={permissions?.error ?? (permissions?.phase === 'pending' ? `请求：${currentMode?.label ?? '沿用原生权限'}` : undefined)}>{accessLabel}</span>
                 <Icon name="chevronDown" size={12} strokeWidth={2} className="caret" />
               </button>
               {menu === 'mode' ? (
                 <div className="menu up left" role="menu" style={{ width: 300 }}>
-                  <div className="menu-group-title">{agentText(agent).name} 自己的访问模式</div>
+                  <div className="menu-group-title">下一条消息的权限</div>
+                  {isSession ? <div className="permission-readback" data-testid="permission-readback">
+                    <span>{permissions?.phase === 'observed' ? `已确认：${accessLabel}` : permissions?.effective ? `上次确认：${effectiveMode?.label ?? permissions.effective}` : '此连接尚未报告实际权限'}</span>
+                    {permissions?.phase === 'pending' ? <span>所选权限从下一条消息生效</span> : permissions?.phase === 'unknown' ? <span>连接后可重新读取</span> : null}
+                    {permissions?.phase === 'failed' ? <span role="alert">{permissions.error ?? '权限切换失败，请重新选择'}</span> : null}
+                    <button type="button" className="btn small ghost" disabled={setting.busy || providerSwitch.blocked} data-testid="refresh-permissions" onClick={() => {
+                      if (sessionId !== null) void setting.run('读取权限', async () => { await api.refreshPermissions(sessionId); });
+                    }}>{setting.busy ? '正在读取…' : '重新读取权限'}</button>
+                  </div> : null}
                   {accessModes.map((item) => {
                     // 以 root 运行时 Claude Code 不允许 bypassPermissions（MODE-claude-01）
                     const blocked = !isAccessModeSelectable(agent, item, rootBlocked);
@@ -859,14 +856,13 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                         role="menuitemradio"
                         aria-checked={item.id === currentMode?.id}
                         className="menu-item"
-                        disabled={blocked}
+                        disabled={blocked || setting.busy || providerSwitch.blocked}
                         title={item.reason ?? (blocked ? '以 root 运行时 Claude Code 不允许此模式' : undefined)}
                         data-testid={`access-mode-${item.id}`}
                         onClick={() => {
-                          setMenu(null);
+                          closeMenu();
                           if (mode.kind === 'session') {
-                            rememberAccessMode(agent, item.id);
-                            if (sessionId !== null) store.setAccessMode(sessionId, item.id);
+                            if (sessionId !== null) void setting.change('切换权限', { op: 'set-access-mode', accessMode: item.id }).then(accepted => { if (accepted) rememberAccessMode(agent, item.id); });
                           } else {
                             mode.onAccessMode(item.id);
                           }
@@ -913,106 +909,29 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
 
           <span className="grow" />
 
-          {/* Provider · 模型 */}
-          <span className="menu-anchor">
-            <button
-              type="button"
-              className="pill"
-              aria-haspopup="menu"
-              aria-expanded={menu === 'model'}
-              onClick={() => {
-                setFreeModel('');
-                setMenu(menu === 'model' ? null : 'model');
-              }}
-              data-testid="model-menu"
-              data-provider={currentProvider?.name ?? ''}
-              data-model={currentModel}
-              title={`${providerLabel}${currentModel === '' ? '' : ` · ${currentModel}`}`}
-            >
-              <span className="pill-text" data-testid="model-label">
-                {currentModel === '' ? '默认模型' : agent === 'dsh' ? modelOptions.find(model => model.id === currentModel)?.label ?? currentModel : currentModel}
-              </span>
-              <span className="pill-sub pill-text">{providerLabel}</span>
-              <Icon name="chevronDown" size={12} strokeWidth={2} className="caret" />
+          <span className="menu-anchor composer-model-settings">
+            <button type="button" className="pill model-trigger" aria-haspopup="menu" aria-expanded={menu === 'model'}
+              onClick={() => setMenu(menu === 'model' ? null : 'model')} data-testid="model-menu" data-provider={currentProvider?.name ?? ''} data-model={currentModel}
+              aria-busy={setting.busy || providerSwitch.blocked} title={`${providerLabel}${currentModel === '' ? '' : ` · ${currentModel}`}`}>
+              <span className="pill-text" data-testid="model-label">{currentModel === '' ? '默认模型' : modelOptions.find(option => option.id === currentModel)?.label ?? currentModel}</span>
+              <span className="pill-sub pill-text">{providerLabel}</span><Icon name="chevronDown" size={12} className="caret" />
             </button>
-            {menu === 'model' ? (
-              <div className="menu up right" role="menu" style={{ width: 340 }}>
-                {groups.map((group) => (
-                  <div key={group.key} role="group" aria-label={group.title}>
-                    <div className="menu-group-title">
-                      {group.title}
-                      {group.disabled ? <small>{group.reason}</small> : group.note === undefined ? null : <small>{group.note}</small>}
-                    </div>
-                    {!group.disabled && group.models.length === 0 && group.providerId !== null ? (
-                      <form
-                        className="menu-item"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          if (freeModel.trim() !== '') pickModel(group.providerId, freeModel.trim());
-                        }}
-                      >
-                        <input
-                          className="text-input"
-                          style={{ height: 30 }}
-                          placeholder="这个 Provider 没有模型列表，填模型名后回车"
-                          value={freeModel}
-                          onChange={(event) => setFreeModel(event.target.value)}
-                          data-testid="model-input"
-                          aria-label={`${group.title} 的模型名`}
-                        />
-                      </form>
-                    ) : null}
-                    {!group.disabled && group.models.length === 0 && group.providerId === null ? (
-                      <button type="button" className="menu-item" onClick={() => pickModel(null, '')} data-testid="model-option" data-provider-name="" data-model="">
-                        使用 {agentText(agent).name} 自己的默认模型
-                        {currentProviderId === null && currentModel === '' ? <Icon name="check" size={15} strokeWidth={2.2} className="check" /> : null}
-                      </button>
-                    ) : null}
-                    {group.models.map((model) => {
-                      const checked = group.providerId === currentProviderId && model === currentModel;
-                      return (
-                        <button
-                          key={`${group.key}:${model}`}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={checked}
-                          className="menu-item"
-                          disabled={group.disabled || providerSwitch.blocked || isSession && group.providerId !== currentProviderId && (running || busy || uploading)}
-                          onClick={() => pickModel(group.providerId, model)}
-                          data-testid="model-option"
-                          data-provider-name={group.providerId === null ? '' : group.title}
-                          data-model={model}
-                        >
-                          {model === '' ? '沿用本机默认模型' : agent === 'dsh' ? modelOptions.find(option => option.id === model)?.label ?? model : model}
-                          {checked ? <Icon name="check" size={15} strokeWidth={2.2} className="check" /> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
-                {isSession ? <div className="menu-note">{agent === 'dsh' ? '切换 DSH 原生路由，从下一轮生效。' : `空闲时可切换 Provider，历史与草稿保留。${agent === 'codex' ? 'Codex 会建立原生接续分支。' : ''}`}</div> : null}
-              </div>
-            ) : null}
+            <button type="button" className="pill reasoning-trigger" aria-haspopup="menu" aria-expanded={menu === 'reasoning'} onClick={() => setMenu(menu === 'reasoning' ? null : 'reasoning')} data-testid="reasoning-menu"
+              aria-busy={setting.busy} disabled={agent === 'dsh' && reasoningEfforts.length === 0} title={reasoningNote ?? '思考强度，从下一条消息生效'}>
+              <span className="pill-text">思考 {currentReasoning}</span><Icon name="chevronDown" size={12} className="caret" />
+            </button>
+            {menu === 'model' || menu === 'reasoning' ? <ModelSettingsMenu key={agent + ':' + currentProviderId} view={menu} onView={setMenu} agent={agent} groups={groups} options={modelOptions} providerId={currentProviderId} model={currentModel}
+              blocked={setting.busy || providerSwitch.blocked} crossProviderBlocked={isSession && (running || busy || uploading)} onPick={pickModel}>
+              <div className="menu-group-title">思考强度</div>
+              {reasoningNote === undefined ? null : <div className="menu-note" data-testid="reasoning-catalog-note">{reasoningNote}</div>}
+              {agent === 'codex' && selectedModel?.source === 'provider-config' ? <div className="menu-note">档位来自此 Provider 的配置声明，实际支持以原生结果为准。</div> : null}
+              {(agent === 'dsh' || agent === 'codex') && mode.kind === 'new' ? <button type="button" role="menuitemradio" aria-checked={mode.choice.reasoningEffort === undefined} className="menu-item" onClick={() => {
+                const { reasoningEffort: _effort, ...choice } = mode.choice; rememberReasoning(agent, undefined); mode.onChoice(choice); closeMenu();
+              }}>沿用原生</button> : null}
+              {reasoningEfforts.map(effort => <button key={effort} type="button" role="menuitemradio" aria-checked={effort === currentReasoning} className="menu-item" disabled={setting.busy || providerSwitch.blocked} onClick={() => pickReasoning(effort)}>{effort}{effort === currentReasoning ? <Icon name="check" size={15} className="check" /> : null}</button>)}
+              <div className="menu-note">从下一条消息生效</div>
+            </ModelSettingsMenu> : null}
           </span>
-
-          {agent === 'codex' || agent === 'claude-code' || agent === 'dsh' ? (
-            <span className="menu-anchor">
-              <button type="button" className="pill" aria-haspopup="menu" aria-expanded={menu === 'reasoning'} onClick={() => setMenu(menu === 'reasoning' ? null : 'reasoning')} data-testid="reasoning-menu"
-                disabled={reasoningBusy || agent === 'dsh' && reasoningEfforts.length === 0} title={agent === 'codex' ? reasoningNote ?? '档位来自当前模型目录；此处为请求值，原生实际值需核对' : agent === 'dsh' ? reasoningEfforts.length === 0 ? '此原生模型未声明可调整的思考等级' : '等级由当前 DSH Provider 和模型声明，已有会话以原生确认值显示' : '控制模型的思考强度'}>
-                <span className="pill-text">思考 {currentReasoning}</span><Icon name="chevronDown" size={12} strokeWidth={2} className="caret" />
-              </button>
-              {menu === 'reasoning' ? (
-                <div className="menu up right" role="menu" style={{ width: 220 }}>
-                  <div className="menu-group-title">{agentText(agent).name} 思考强度</div>
-                  {reasoningNote === undefined ? null : <div className="menu-note" data-testid="reasoning-catalog-note">{reasoningNote}</div>}
-                  {agent === 'codex' && selectedModel?.source === 'provider-config' ? <div className="menu-note">档位来自此 Provider 的配置声明，实际支持以原生结果为准。</div> : null}
-                  {(agent === 'dsh' || agent === 'codex') && mode.kind === 'new' ? <button type="button" role="menuitemradio" aria-checked={mode.choice.reasoningEffort === undefined} className="menu-item" onClick={() => { const { reasoningEffort: _effort, ...choice } = mode.choice; mode.onChoice(choice); setMenu(null); }}>沿用原生</button> : null}
-                  {reasoningEfforts.map((effort) => <button key={effort} type="button" role="menuitemradio" aria-checked={effort === currentReasoning} className="menu-item" onClick={() => pickReasoning(effort)}>{effort}{effort === currentReasoning ? <Icon name="check" size={15} strokeWidth={2.2} className="check" /> : null}</button>)}
-                </div>
-              ) : null}
-            </span>
-          ) : null}
-
 
           {running ? (
             <>
@@ -1027,7 +946,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
               >
                 <Icon name="arrowUp" size={17} strokeWidth={2.2} />
               </button>
-              {capabilitiesRef.current.intents.includes('steer') ? <button type="button" className="btn" onClick={() => void submit('steer')} disabled={viewingHistory || busy || controls.input.reason('steer') !== undefined} title={controls.input.reason('steer')} data-testid="steer-send-button">介入当前轮</button> : null}
+              {capabilitiesRef.current.intents.includes('steer') ? <button type="button" className="btn" onClick={() => void submit('steer')} disabled={viewingHistory || busy || setting.busy || providerSwitch.blocked || controls.input.reason('steer') !== undefined} title={controls.input.reason('steer')} data-testid="steer-send-button">介入当前轮</button> : null}
               <button type="button" className="send-btn stop-btn" onClick={() => sessionId !== null && store.interrupt(sessionId, stopTurnId)} aria-label={stopTitle} title={stopTitle} data-testid="stop-button">
                 <Icon name="stop" size={16} />
                 {agent === 'claude-code' ? <span>{perTaskStop === true ? '本轮' : perTaskStop === false ? '全部' : '停止'}</span> : null}
@@ -1132,6 +1051,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         </div>
       </div>
       {stopError === undefined ? null : <div className="composer-error" role="alert">{stopError}</div>}
+      {setting.busy || setting.error ? <div className={setting.error ? 'composer-error' : 'composer-setting-status'} role={setting.error ? 'alert' : 'status'} data-testid="session-setting-status">{setting.error ?? `${setting.label}…`}</div> : null}
       {providerSwitch.message === undefined ? null : <div className="menu-note" role="status" data-testid="provider-switch-status">
         {providerSwitch.message}{providerSwitch.blocked ? <button type="button" className="btn small ghost" onClick={() => void providerSwitch.query()}>查询切换结果</button> : null}
       </div>}

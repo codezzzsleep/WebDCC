@@ -194,6 +194,8 @@ export interface AgentAdapter {
   claimDshQuestionWait?(sessionId: string, questionId: string, signal: AbortSignal): Promise<DshQuestionWaitOpening | undefined>;
   timeoutDshQuestion?(sessionId: string, questionId: string, signal: AbortSignal, guard?: () => void): Promise<void>;
   setModel?(sessionId: string, model: string): Promise<void>;
+  /** Explicit permission readback; never sends input or changes policy. */
+  refreshPermissions?(sessionId: string): Promise<void>;
   /** Explicit idle provider transition. Codex returns a released official fork;
    * Claude replaces the idle query using its native resume and rollback path.
    * No prompt is submitted by this operation. */

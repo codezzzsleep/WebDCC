@@ -374,6 +374,10 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   private emit(sessionId: string, event: AdapterEvent): void {
+    if (event.type === 'permissions') {
+      const runtime = this.sessions.get(sessionId);
+      if (runtime) runtime.state.permissions = event.observation;
+    }
     const current = this.sessions.get(sessionId);
     if (current !== undefined && (event.type === 'item.start' || event.type === 'item.complete')) {
       const block = claudeBlockOrigin(event);
@@ -960,6 +964,14 @@ export class ClaudeAdapter implements AgentAdapter {
         taskStop: runtime.taskStopAffordance ? 'verified-public-sdk' : 'public-sdk-unverified',
         interruptAffectsBackground: runtime.taskStopAffordance ? 'foreground-only-open-input' : 'sdk-default-includes-background' },
     };
+  }
+  async refreshPermissions(sessionId: string): Promise<void> {
+    const runtime = this.require(sessionId);
+    await runtime.q.initializationResult();
+    if (this.sessions.get(sessionId) !== runtime || runtime.retiring || runtime.state.transport !== 'live') throw nativeError('Claude 连接已变化，请重新读取', 409);
+    const observation = runtime.state.permissions;
+    if (!observation || observation.effective === null) throw nativeError('此 Claude query 尚未报告实际权限，请等待原生状态后重试', 409);
+    this.emit(sessionId, { type: 'permissions', observation: { ...observation, source: 'current-query:last-native-permission' } });
   }
   nativeTerminalEnvironment(): Record<string, string | undefined> { return { ...process.env, ...this.options.env }; }
 

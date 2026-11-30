@@ -562,6 +562,7 @@ export function buildThreadStartParams(opts: CreateOpts): ThreadStartParams {
   return {
     cwd: opts.cwd,
     ...(opts.model === undefined ? {} : { model: opts.model }),
+    ...(opts.reasoningEffort === undefined ? {} : { config: { model_reasoning_effort: opts.reasoningEffort } }),
     ...accessParams(opts.accessMode),
   };
 }
@@ -1019,6 +1020,7 @@ export class CodexAdapter implements AgentAdapter {
       threadId: opts.nativeId,
       excludeTurns: true,
       ...(opts.model === undefined ? {} : { model: opts.model }),
+      ...(opts.reasoningEffort === undefined ? {} : { config: { model_reasoning_effort: opts.reasoningEffort } }),
       ...accessParams(opts.accessMode),
     });
     if (response.thread.id !== opts.nativeId) throw Object.assign(new Error('原生恢复返回了不同会话身份'), { code: 'uncertain' });
@@ -1182,6 +1184,10 @@ export class CodexAdapter implements AgentAdapter {
     runtime.permissions = codexPermissionObservation(response, 'thread/resume:policy-readback');
     this.observeMode(runtime, response);
     this.emit(sessionId, { type: 'permissions', observation: runtime.permissions });
+  }
+
+  async refreshPermissions(sessionId: string): Promise<void> {
+    await this.readPermissions(sessionId, this.require(sessionId));
   }
 
   async interrupt(sessionId: string): Promise<void> {

@@ -1714,6 +1714,16 @@ export class DshAdapter implements AgentAdapter {
     await this.selectModel(client, runtime, model);
   }
 
+  async refreshPermissions(sessionId: string): Promise<void> {
+    const runtime = this.require(sessionId);
+    await this.nativeState(sessionId);
+    if (this.sessions.get(sessionId) !== runtime) throw dshNativeError('DSH 连接已变化，请重新读取', 409);
+    const snapshot = runtime.projections;
+    const permission = snapshot?.values['permissions'] as { currentValue?: unknown } | undefined;
+    if (!snapshot || typeof permission?.currentValue !== 'string') throw dshNativeError('原生尚未报告当前权限，请重新读取', 409);
+    this.emit(sessionId, { type: 'permissions', observation: { effective: permission.currentValue, source: 'session/projections:permission-readback', scope: 'session', nativeSeq: snapshot.asOfSeq } });
+  }
+
   async setReasoningEffort(sessionId: string, effort: string): Promise<void> {
     const runtime = this.require(sessionId);
     const client = await this.ensureSidecar();
