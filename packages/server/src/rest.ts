@@ -713,6 +713,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/dsh/provider', request => nativeSettings.read((request.query as { providerKey?: string }).providerKey));
   app.post('/api/dsh/provider/create-preview', request => nativeSettings.previewCreateProvider(request.body));
   app.post('/api/dsh/provider', request => nativeSettings.createProvider(request.body));
+  app.post('/api/dsh/provider/setup', request => nativeSettings.setupProvider(request.body));
   app.patch('/api/dsh/provider/credential', request => nativeSettings.updateCredential(request.body));
   app.post('/api/dsh/provider/preview', request => nativeSettings.previewProvider(request.body));
   app.patch('/api/dsh/provider', request => nativeSettings.updateProvider(request.body));

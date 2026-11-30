@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DshProviderCreate, DshProviderUpdate, DshSettingsPreview, DshSettingsView } from '@webdcc/protocol';
+import type { DshProviderUpdate, DshSettingsPreview, DshSettingsView } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 
 export function DshProviderCredentials({ view, onReload }: { view: DshSettingsView; onReload: () => void }): React.ReactElement {
@@ -38,29 +38,4 @@ export function DshProviderCredentials({ view, onReload }: { view: DshSettingsVi
       <button type="button" className="btn" disabled={busy} onClick={() => { setKey(''); setConfirmKey(false); }}>取消密钥保存</button></div> : null}
     {status === '' ? null : <p role="status">{status}</p>}{error === '' ? null : <div role="alert" className="error-card">{error}</div>}
   </section>;
-}
-
-export function DshCreateProvider({ view, onSaved }: { view: DshSettingsView; onSaved: (providerKey: string) => void }): React.ReactElement {
-  const [draft, setDraft] = useState({ providerKey: '', model: '', baseURL: '', apiKeyEnv: '', api: 'openai-completions' as DshProviderCreate['api'] });
-  const [preview, setPreview] = useState<{ input: DshProviderCreate; view: DshSettingsPreview } | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const change = (field: keyof typeof draft, value: string) => { setDraft({ ...draft, [field]: value }); setPreview(null); };
-  const check = () => {
-    const input: DshProviderCreate = { ...draft, targetId: view.target.id, expectedRevision: view.providerRevision };
-    setBusy(true); setError('');
-    void api.previewCreateDshProvider(input).then(result => setPreview({ input, view: result })).catch(cause => setError(String(cause))).finally(() => setBusy(false));
-  };
-  const create = () => {
-    if (preview === null) return;
-    setBusy(true); setError('');
-    void api.createDshProvider(preview.input).then(result => onSaved(result.providerKey)).catch(cause => setError(String(cause))).finally(() => setBusy(false));
-  };
-  return <details className="panel panel-pad" data-testid="dsh-create-provider"><summary>新增 DSH Provider</summary>
-    <p>先创建 Provider 和独立凭据引用，再为该引用设置 API 密钥。</p>
-    <div className="form-grid">{(['providerKey', 'baseURL', 'model', 'apiKeyEnv'] as const).map(field => <label className="field" key={field}><span>{{ providerKey: 'Provider ID', baseURL: 'Base URL', model: '初始模型 ID', apiKeyEnv: '独立凭据引用' }[field]}</span><input className="text-input" value={draft[field]} disabled={busy} onChange={event => change(field, event.target.value)} /></label>)}
-      <label className="field"><span>接口类型</span><select value={draft.api} disabled={busy} onChange={event => change('api', event.target.value)}><option value="openai-completions">OpenAI Chat Completions</option><option value="openai-responses">OpenAI Responses</option><option value="anthropic-messages">Anthropic Messages</option></select></label></div>
-    <button type="button" className="btn" disabled={busy || Object.values(draft).some(value => value === '')} onClick={check}>查看新增配置</button>
-    {preview === null ? null : <div><p>目标 Host：{preview.view.target.url}</p><pre>{JSON.stringify(preview.view.changes, null, 2)}</pre><button type="button" className="btn primary" disabled={busy} onClick={create}>确认创建 Provider</button><button type="button" className="btn" disabled={busy} onClick={() => setPreview(null)}>取消创建</button></div>}
-    {error === '' ? null : <div className="error-card" role="alert">{error}</div>}
-  </details>;
 }

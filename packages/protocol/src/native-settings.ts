@@ -60,6 +60,22 @@ export interface DshProviderCreate extends DshProviderUpdate {
   apiKeyEnv: string;
 }
 
+export interface DshProviderSetup {
+  targetId: string;
+  expectedRevision: number;
+  requestId: string;
+  name: string;
+  baseURL: string;
+  api: DshProviderCreate['api'];
+  models: string[];
+  apiKey?: string;
+}
+
+export interface DshProviderSetupResult {
+  providerKey: string;
+  credential: 'not-requested' | 'saved' | 'unconfirmed';
+}
+
 export interface DshCredentialUpdate {
   targetId: string;
   expectedRevision: number;

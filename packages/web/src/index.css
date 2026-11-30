@@ -2012,10 +2012,9 @@ button.step-line:hover {
 .provider-tree-panel { overflow: visible; }
 .panel-subtitle { display: block; margin-top: 3px; color: var(--text-tertiary); font-size: 11px; font-weight: 400; }
 .provider-create-form { padding: 16px; border-bottom: 1px solid var(--border-l1); background: var(--bg-subtle); }
+.provider-create-advanced, .provider-create-actions { margin-top: 12px; }
 .provider-protocols { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; padding: 0; border: 0; }
 .provider-protocols legend { width: 100%; margin-bottom: 2px; color: var(--text-secondary); font-size: 13px; }
-.initial-model-box { display: flex; flex-direction: column; gap: 5px; margin-top: 14px; padding: 10px; border: 1px dashed var(--border-l2); border-radius: 8px; background: var(--bg); }
-.initial-model-box small { color: var(--text-tertiary); font-size: 11px; }
 .provider-tree-list { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
 .provider-tree { overflow: hidden; border: 1px solid var(--border-l1); border-radius: 11px; background: var(--bg); }
 .provider-tree.open { border-color: var(--border-l3); }
