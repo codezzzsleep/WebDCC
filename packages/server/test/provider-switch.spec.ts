@@ -3,13 +3,14 @@ import type { AgentId, CreateOpts, NativeActionRequest } from '@webdcc/protocol'
 import { createTestApp } from './helpers.js';
 import { nativeForkFixture } from './fixtures/native-fork-runtime.js';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { openDb } from '../src/db.js';
 import { InteractionRecorder } from '../src/interaction-recorder.js';
 
 async function setup(agent: AgentId = 'codex', dbPath?: string) {
   const ctx = await createTestApp({}, undefined, {}, { dbPath });
-  const workspace = ctx.store.createWorkspace('Provider transition', ctx.dataDir);
+  const workspace = ctx.store.createWorkspace('Provider transition', dbPath === undefined ? ctx.dataDir : dirname(dbPath));
   const fixture = nativeForkFixture(agent, workspace.path); ctx.manager.registerAdapter(fixture.adapter);
   const protocol = agent === 'codex' ? 'openai-responses' : 'anthropic-messages';
   const providers = [];
@@ -79,6 +80,40 @@ it.each(['completed', 'uncertain'])('retains the %s receipt and binding through 
   } finally { if (!closed) await ctx.close(); await rm(root, { recursive: true, force: true }); }
 });
 
+it.each(['native-outcome-unconfirmed', 'dispatcher-exited'])('recovers a legacy unbound switch with error %s on restart', async error => {
+  const root = await mkdtemp(join(tmpdir(), 'wdcc-provider-restart-'));
+  const dbPath = join(root, 'state.db');
+  const { ctx, source, switcher, request, url, headers, originalEvent } = await setup('codex', dbPath);
+  let closed = false;
+  try {
+    const response = await ctx.app.inject({ method: 'POST', url, headers, payload: { ...request, revision: 'stale' } });
+    expect(response.statusCode).toBe(409);
+    expect(switcher).not.toHaveBeenCalled();
+    await ctx.close(); closed = true;
+
+    const db = openDb(dbPath);
+    try {
+      const seeded = db.prepare("UPDATE native_actions SET state = 'uncertain', error = ? WHERE command_id = ? AND runtime_key IS NULL AND native_id IS NULL")
+        .run(error, request.commandId);
+      expect(seeded.changes).toBe(1);
+    } finally { db.close(); }
+
+    const restarted = await createTestApp({}, undefined, {}, { dbPath });
+    const fixture = nativeForkFixture('codex', root);
+    restarted.manager.registerAdapter(fixture.adapter);
+    try {
+      const receipt = await restarted.app.inject({ method: 'GET', url: `${url}/${request.commandId}`, headers: { cookie: restarted.cookie } });
+      expect(receipt.statusCode).toBe(200);
+      expect(receipt.json()).toMatchObject({ state: 'failed', error: 'recovered-before-dispatch' });
+      expect(restarted.store.allEvents(source.id)).toContainEqual(originalEvent);
+      expect(restarted.store.getDraft(source.id).text).toBe('unsent draft🐈');
+      await restarted.manager.send(source.id, { text: 'continue the original session' }, 'after-legacy-unlock');
+      expect(fixture.resumes.at(-1)).toMatchObject({ providerId: source.providerId, nativeId: source.nativeId });
+      expect(fixture.sends).toHaveLength(1);
+    } finally { await restarted.close(); }
+  } finally { if (!closed) await ctx.close(); await rm(root, { recursive: true, force: true }); }
+});
+
 it('rechecks a child input after async readiness when a Provider switch has just been claimed', async () => {
   const { ctx, source, fixture, request } = await setup();
   const sendChild = vi.fn(async () => undefined); fixture.adapter.sendSubagent = sendChild;
@@ -134,6 +169,37 @@ it.each(['queued', 'running', 'approval', 'stale-source', 'stale-revision', 'inc
     expect(response.statusCode).toBeGreaterThanOrEqual(400); expect(switcher).not.toHaveBeenCalled();
     expect(ctx.store.getSession(source.id)?.providerId).toBe(source.providerId); expect(ctx.store.getDraft(source.id).text).toBe('unsent draft🐈');
     expect(ctx.store.nativeActions.get(request.commandId, source.id)?.state).toBe('failed');
+  } finally { await ctx.close(); }
+});
+
+it.each([
+  { code: 'native-state-changed', statusCode: 409 },
+  { code: undefined, statusCode: 503 },
+])('settles a failed native preflight read ($statusCode) and allows a send and a new switch', async failure => {
+  const { ctx, source, providers, fixture, switcher, request, url, headers, originalEvent } = await setup();
+  try {
+    vi.spyOn(fixture.adapter, 'nativeState').mockImplementationOnce(async () => {
+      throw Object.assign(new Error('native state read failed'), failure);
+    });
+    const response = await ctx.app.inject({ method: 'POST', url, headers, payload: request });
+    expect(response.statusCode).toBe(failure.statusCode);
+    expect(switcher).not.toHaveBeenCalled();
+    const receipt = await ctx.app.inject({ method: 'GET', url: `${url}/${request.commandId}`, headers });
+    expect(receipt.json()).toMatchObject({ state: 'failed', error: 'rejected-before-dispatch' });
+    expect(ctx.store.getSession(source.id)).toMatchObject({ providerId: source.providerId, nativeId: source.nativeId });
+    expect(ctx.store.allEvents(source.id)).toContainEqual(originalEvent);
+    expect(ctx.store.getDraft(source.id).text).toBe('unsent draft🐈');
+
+    await ctx.manager.send(source.id, { text: 'continue before retrying' }, 'send-after-preflight');
+    expect(fixture.sends).toHaveLength(1);
+    await vi.waitFor(() => expect(ctx.manager.getRuntime(source.id)?.turnId).toBeNull(), { timeout: 5_000 });
+
+    const snapshot = await ctx.manager.nativeControls(source.id);
+    const retry = await ctx.app.inject({ method: 'POST', url, headers, payload: { ...request, commandId: 'retry-after-preflight', revision: snapshot.revision } });
+    expect(retry.statusCode).toBe(200);
+    expect(retry.json().receipt.state).toBe('completed');
+    expect(switcher).toHaveBeenCalledTimes(1);
+    expect(ctx.store.getSession(source.id)?.providerId).toBe(providers[1]!.id);
   } finally { await ctx.close(); }
 });
 
