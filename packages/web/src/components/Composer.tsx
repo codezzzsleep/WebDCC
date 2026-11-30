@@ -6,6 +6,7 @@ import { object as nativeObject, useClaudeTaskControls } from '../lib/claude-tas
 import { api } from '../lib/api.js';
 import { useStoreVersion } from '../lib/hooks.js';
 import { store } from '../lib/store.js';
+import { useProviderSwitch } from '../lib/provider-switch.js';
 import { AGENT_IDS, agentAvailable, agentText, isAccessModeSelectable, rememberAccessMode, rememberModel, rememberReasoning, modelGroups, type ModelChoice } from '../lib/agents.js';
 import { useAppData } from '../lib/appData.js';
 import { SessionTokenCount } from './SessionTokenCount.js';
@@ -76,6 +77,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     : perTaskStop === false ? '停止当前轮次和此会话的后台任务' : '停止当前轮次；后台任务影响范围待确认';
   const agentMeta = meta?.agents[agent];
   const currentProviderId = mode.kind === 'session' ? (session?.providerId ?? null) : mode.choice.providerId;
+  const providerSwitch = useProviderSwitch(sessionId);
 
   const [text, setText] = useState('');
   const [openedQuestionContext, setOpenedQuestionContext] = useState<string>();
@@ -351,10 +353,9 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const groups = useMemo(() => {
     const all = modelGroups(agent, agentMeta, providers);
     if (mode.kind === 'new') return all;
-    // 会话里 Provider 已经固定：只列这一组，模型以服务端给出的为准
     const own = all.find((group) => group.providerId === (session?.providerId ?? null));
-    const base = own ?? { key: 'own', providerId: session?.providerId ?? null, title: providerLabel, models: [], disabled: false };
-    return [{ ...base, models: sessionModels.length > 0 ? sessionModels : base.models }];
+    const groups = own ? all : [{ key: 'own', providerId: session?.providerId ?? null, title: providerLabel, models: [], disabled: false }, ...all];
+    return groups.map(group => group.providerId === (session?.providerId ?? null) && sessionModels.length > 0 ? { ...group, models: sessionModels } : group);
   }, [agent, agentMeta, providers, mode.kind, session?.providerId, sessionModels, providerLabel]);
 
   const conversations = useMemo(() => {
@@ -419,7 +420,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   };
 
   const submit = async (intent: ComposerIntent = running ? 'queue' : 'send'): Promise<void> => {
-    if (busy) return;
+    if (busy || providerSwitch.blocked) return;
     if (sessionId !== null && store.isViewingConversationHistory(sessionId)) { setError('正在查看此前对话，请先返回当前对话'); return; }
     setError(null); setBusy(true);
     const expectedTurnId = intent === 'steer' ? store.getTurns(sessionId ?? '').findLast(turn => ['starting', 'running', 'waiting'].includes(turn.state) && turn.pending === undefined)?.turnId : undefined;
@@ -533,8 +534,9 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
       const { reasoningEffort, ...choice } = mode.choice;
       const supportsPreviousEffort = agent !== 'dsh' && agent !== 'codex' || providerId === currentProviderId && modelOptions.find(option => option.id === model)?.reasoningEfforts?.includes(reasoningEffort ?? '') === true;
       mode.onChoice({ ...choice, providerId, model, ...(reasoningEffort === undefined || !supportsPreviousEffort ? {} : { reasoningEffort }) });
-    } else if (sessionId !== null && model !== '' && model !== session?.model) {
-      store.setModel(sessionId, model);
+    } else if (sessionId !== null && model !== '') {
+      if (providerId !== currentProviderId && providerId !== null) void providerSwitch.run(providerId, model);
+      else if (model !== session?.model) store.setModel(sessionId, model);
     }
   };
 
@@ -569,7 +571,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const sendIntent: ComposerIntent = running ? 'queue' : 'send';
   const blockedReason = parseSlashInput(text) ? controls.input.commandReason() : controls.input.reason(sendIntent);
   const viewingHistory = sessionId !== null && store.isViewingConversationHistory(sessionId);
-  const sendDisabled = busy || blockedReason !== undefined || viewingHistory;
+  const sendDisabled = busy || providerSwitch.blocked || blockedReason !== undefined || viewingHistory;
   const blockingQuestions = sessionId === null || viewingHistory ? [] : latestQuestions(store.getConversationEvents(sessionId, false))
     .filter(event => (event.data as { isBlocking?: boolean }).isBlocking !== false && awaitsQuestionAnswer(event));
   const questionContext = JSON.stringify([sessionId, blockingQuestions.map(event => event.itemKey)]);
@@ -926,7 +928,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
               title={`${providerLabel}${currentModel === '' ? '' : ` · ${currentModel}`}`}
             >
               <span className="pill-text" data-testid="model-label">
-                {currentModel === '' ? '默认模型' : currentModel}
+                {currentModel === '' ? '默认模型' : agent === 'dsh' ? modelOptions.find(model => model.id === currentModel)?.label ?? currentModel : currentModel}
               </span>
               <span className="pill-sub pill-text">{providerLabel}</span>
               <Icon name="chevronDown" size={12} strokeWidth={2} className="caret" />
@@ -973,20 +975,20 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                           role="menuitemradio"
                           aria-checked={checked}
                           className="menu-item"
-                          disabled={group.disabled}
+                          disabled={group.disabled || providerSwitch.blocked || isSession && group.providerId !== currentProviderId && (running || busy || uploading)}
                           onClick={() => pickModel(group.providerId, model)}
                           data-testid="model-option"
                           data-provider-name={group.providerId === null ? '' : group.title}
                           data-model={model}
                         >
-                          {model === '' ? '沿用本机默认模型' : model}
+                          {model === '' ? '沿用本机默认模型' : agent === 'dsh' ? modelOptions.find(option => option.id === model)?.label ?? model : model}
                           {checked ? <Icon name="check" size={15} strokeWidth={2.2} className="check" /> : null}
                         </button>
                       );
                     })}
                   </div>
                 ))}
-                {isSession ? <div className="menu-note">同一 Provider 内可随时换模型；换 Provider 要开接续会话。</div> : null}
+                {isSession ? <div className="menu-note">{agent === 'dsh' ? '切换 DSH 原生路由，从下一轮生效。' : `空闲时可切换 Provider，历史与草稿保留。${agent === 'codex' ? 'Codex 会建立原生接续分支。' : ''}`}</div> : null}
               </div>
             ) : null}
           </span>
@@ -1128,6 +1130,9 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         </div>
       </div>
       {stopError === undefined ? null : <div className="composer-error" role="alert">{stopError}</div>}
+      {providerSwitch.message === undefined ? null : <div className="menu-note" role="status" data-testid="provider-switch-status">
+        {providerSwitch.message}{providerSwitch.blocked ? <button type="button" className="btn small ghost" onClick={() => void providerSwitch.query()}>查询切换结果</button> : null}
+      </div>}
       {error !== null ? (
         <div className="composer-error" role="alert">
           {error}

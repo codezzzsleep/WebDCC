@@ -789,6 +789,34 @@ export class CodexAdapter implements AgentAdapter {
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] model set', sessionId, model);
   }
 
+  async switchProvider(sessionId: string, target: CreateOpts): Promise<{ nativeId: string; sourceNativeId: string; model: string; accessMode: string }> {
+    const source = this.require(sessionId);
+    const reject = (message: string): Error => Object.assign(new Error(message), { code: 'native-control-rejected', statusCode: 409 });
+    if (source.nativeVersion !== '0.172.0') throw reject('此 Codex 版本尚未验证跨 Provider 接续，请使用 0.172.0');
+    if (!target.provider || !target.model || resolve(target.cwd) !== resolve(source.cwd)) throw reject('目标 Provider、模型或工作目录无效');
+    if (source.turnId !== null || source.approvals.size > 0 || [...source.subagentTurns?.values() ?? []].some(turns => turns.size > 0)) throw reject('请等待当前轮次、审批和子任务结束后切换 Provider');
+    const spec = this.buildLaunchSpec(target);
+    const rpc = JsonRpcStdio.start({ command: spec.command ?? 'codex', nativeVersion: source.nativeVersion, args: spec.args,
+      cwd: target.cwd, env: { ...(this.options.env ?? process.env), ...spec.env },
+      onFrame: (dir, frame) => {
+        const observation = { i: ++source.frameSeq, t: 0, dir, ch: 'provider-switch:rpc', frame };
+        const receipt = target.nativeEvents?.record(observation);
+        traceFrame(this.options.traceSink ?? target.traceSink, observation);
+        return receipt?.accepted !== false;
+      } });
+    try {
+      await this.handshake(rpc, true);
+      if (this.sessions.get(sessionId) !== source || source.rpc.isClosed || source.turnId !== null) throw reject('来源连接或轮次已变化，未提交切换');
+      const fork = await nativeRequest(rpc, 'thread/fork', { threadId: source.nativeId, modelProvider: `wdcc_${target.provider.id}`, model: target.model, excludeTurns: true });
+      if (fork.thread.id === source.nativeId || resolve(fork.thread.cwd) !== resolve(source.cwd)
+        || fork.modelProvider !== `wdcc_${target.provider.id}` || fork.model !== target.model) throw Object.assign(new Error('原生接续的身份、目录或目标 Provider 未确认'), { code: 'uncertain' });
+      // Closing this entire temporary process releases its fork writer without
+      // changing native idle retention or the source app-server.
+      await rpc.kill();
+      return { sourceNativeId: source.nativeId, nativeId: fork.thread.id, model: fork.model, accessMode: 'inherit' };
+    } finally { await rpc.kill(); }
+  }
+
   async setReasoningEffort(sessionId: string, effort: string): Promise<void> {
     this.require(sessionId).reasoningEffort = effort;
   }

@@ -712,6 +712,28 @@ export class ClaudeAdapter implements AgentAdapter {
     await this.replaceIdleQuery(sessionId, { model });
   }
 
+  async switchProvider(sessionId: string, target: CreateOpts): Promise<{ nativeId: string; sourceNativeId: string; model: string }> {
+    const previous = this.require(sessionId);
+    if (!target.model || !previous.nativeId || target.cwd !== previous.launchOpts.cwd) throw nativeValidationError('Provider 切换的会话、目录或模型无效', 409);
+    const sourceNativeId = previous.nativeId;
+    // replaceIdleQuery preserves nativeOptions, closes the old query before
+    // resuming, and restores the previous launch on initialization failure.
+    try {
+      await this.replaceIdleQuery(sessionId, { providerId: target.providerId, provider: target.provider, model: target.model });
+    } catch (failure) {
+      const restored = this.sessions.get(sessionId);
+      if (restored && restored !== previous && !restored.retiring && restored.state.transport === 'live' && restored.nativeId === sourceNativeId
+        && restored.launchOpts.providerId === previous.launchOpts.providerId && restored.launchOpts.provider === previous.launchOpts.provider
+        && restored.launchOpts.model === previous.launchOpts.model) {
+        throw Object.assign(failure instanceof Error ? failure : new Error(String(failure)), { code: 'native-control-rejected-no-effect' });
+      }
+      throw failure;
+    }
+    const current = this.require(sessionId);
+    if (current.nativeId !== sourceNativeId) throw Object.assign(nativeError('Provider 切换返回了不同的 Claude 会话', 409), { code: 'uncertain' });
+    return { nativeId: sourceNativeId, sourceNativeId, model: target.model };
+  }
+
   private async replaceIdleQuery(sessionId: string, patch: Partial<CreateOpts>, nativePatch: Partial<ClaudeNativeOptions> = {}): Promise<void> {
     const previous = this.require(sessionId);
     if (previous.turnActive || previous.pending.size > 0 || [...previous.nativePending.values()].some(pending => pending.status === 'pending') || previous.backgroundTasks.size > 0) throw Object.assign(new Error('请等待当前 Claude 轮次、交互和后台任务结束后更改启动选项'), { statusCode: 409 });

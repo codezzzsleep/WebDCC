@@ -424,6 +424,7 @@ export class SessionManager {
   }
 
   async executeNativeControl(sessionId: string, request: NativeActionRequest): Promise<NativeActionResponse> {
+    if (request?.action?.type === 'provider-switch') return this.switchProvider(sessionId, request);
     this.requireSession(sessionId);
     return this.store.nativeActions.execute(sessionId, request, () => this.control(sessionId, async () => {
       if (!request.revision) throw this.nativeControlRejected('缺少已读取的原生状态版本', 400);
@@ -462,6 +463,82 @@ export class SessionManager {
       if (action.type === 'model' && typeof action['model'] === 'string') this.updateSessionAndFeed(sessionId, { model: action['model'] }, { model: action['model'] });
       if (action.type === 'effort' && typeof action['effort'] === 'string') this.updateSessionAndFeed(sessionId, { reasoningEffort: action['effort'] }, { reasoningEffort: action['effort'] });
       return result;
+    }));
+  }
+
+  /** Same Web conversation; native identity changes only when the official
+   * runtime requires it. The provider binding and receipt publish atomically. */
+  async switchProvider(sessionId: string, request: NativeActionRequest): Promise<NativeActionResponse> {
+    this.requireSession(sessionId);
+    return this.store.nativeActions.execute(sessionId, request, () => this.control(sessionId, async () => {
+      const source = this.requireSession(sessionId), action = request.action;
+      if (action.type !== 'provider-switch' || Object.keys(action).some(key => !['type', 'providerId', 'model', 'sourceNativeId'].includes(key))
+        || typeof action['providerId'] !== 'string' || !action['providerId'] || action['providerId'].length > 256
+        || typeof action['model'] !== 'string' || !action['model'].trim() || action['model'].length > 256
+        || action['sourceNativeId'] !== source.nativeId || source.archived || !request.revision) throw this.nativeControlRejected('Provider 切换参数或来源会话无效', 400);
+      if (source.agent === 'dsh') throw this.nativeControlRejected('DSH 请从原生模型目录切换路由', 400);
+      const provider = this.options.resolveProvider?.(action['providerId']);
+      const protocol = source.agent === 'codex' ? 'openai-responses' : 'anthropic-messages';
+      if (!provider || !provider.protocols.includes(protocol)) throw this.nativeControlRejected('目标 Provider 不存在或协议不兼容', 400);
+      if (provider.id === (source.providerId ?? null)) throw this.nativeControlRejected('Provider 未改变，请直接选择模型');
+      const snapshot = await this.nativeControls(sessionId);
+      if (snapshot.revision !== request.revision) throw this.nativeControlRejected('会话状态已变化，请重新选择 Provider');
+      const runtime = this.runtimes.get(sessionId)!;
+      const events = this.store.allEvents(sessionId);
+      const questions = new Map(events.filter(event => event.kind === 'question').map(event => [(event.data as EventData['question']).questionId, event.data as EventData['question']]));
+      if (runtime.turnId !== null || runtime.status === 'running' || runtime.status === 'waiting' || this.uncertainSessions.has(sessionId)
+        || this.pendingApprovalIds(sessionId).length > 0 || [...questions.values()].some(isBlockingQuestion)
+        || this.store.journal.queue(sessionId).length > 0 || (this.queuePreparations.get(sessionId) ?? 0) > 0
+        || currentClaudeTasks(events).some(task => !['completed', 'failed', 'stopped'].includes(task.status))
+        || currentCodexSubagents(events).some(child => !['completed', 'failed', 'errored', 'interrupted', 'shutdown', 'notFound'].includes(child.nativeStatus))) throw this.nativeControlRejected('请等待当前轮次、交互、后台任务和队列结束后切换 Provider');
+      if (!runtime.adapter.switchProvider || !source.nativeId) throw this.nativeControlRejected('当前原生版本尚未提供 Provider 切换');
+      const workspace = this.requireWorkspace(source.workspaceId);
+      const target: CreateOpts = { sessionId, cwd: workspace.path, providerId: provider.id, provider, model: action['model'],
+        ...(source.accessMode === undefined ? {} : { accessMode: source.accessMode }),
+        ...(source.reasoningEffort === undefined ? {} : { reasoningEffort: source.reasoningEffort }) };
+      const launch = source.agent === 'codex' ? await this.prepareLaunch(source, target) : target;
+      this.store.nativeEvents.addSecret(provider.apiKey);
+      this.store.nativeActions.bind(request.commandId, runtime.identity, source.nativeId);
+      const release = this.holdNativeActivity(sessionId);
+      let publication: ReturnType<Store['updateSessionAndFeed']> | undefined;
+      let notice: StoredEvent | undefined;
+      let mutated = false;
+      let committed = false;
+      try {
+        const result = await runtime.adapter.switchProvider(sessionId, launch);
+        mutated = source.agent === 'claude-code';
+        this.assertOwner(runtime);
+        if (result.sourceNativeId !== source.nativeId || !result.nativeId || result.model !== target.model
+          || source.agent === 'claude-code' && result.nativeId !== source.nativeId
+          || source.agent === 'codex' && result.nativeId === source.nativeId) throw new Error('原生 Provider 切换返回了不匹配的身份或模型');
+        const current = this.requireSession(sessionId);
+        if (current.nativeId !== source.nativeId || current.providerId !== source.providerId || current.model !== source.model
+          || this.requireWorkspace(source.workspaceId).path !== workspace.path || runtime.turnId !== null) throw new Error('切换期间来源会话或工作区已改变');
+        this.store.nativeActions.recordProviderSwitch(request.commandId, sessionId, runtime.identity, source.nativeId, result.nativeId, () => {
+          this.assertOwner(runtime);
+          if (this.store.listSessions(true).some(session => session.id !== sessionId && session.agent === source.agent && session.nativeId === result.nativeId)) throw new Error('目标原生会话已关联其他对话');
+          const patch = { providerId: provider.id, model: result.model, nativeId: result.nativeId,
+            ...(result.accessMode === undefined ? {} : { accessMode: result.accessMode }) };
+          publication = this.store.updateSessionAndFeed(sessionId, patch, patch);
+          const provenance = { commandId: request.commandId, sourceNativeId: source.nativeId, nativeId: result.nativeId,
+            sourceProviderId: source.providerId ?? null, providerId: provider.id, model: result.model };
+          this.store.appendEvent({ sessionId, turnId: null, itemKey: `provider-switch:${request.commandId}`, kind: 'internal', data: { nativeType: 'provider-switch', ...provenance } });
+          notice = this.store.appendEvent({ sessionId, turnId: null, itemKey: `provider-switch-notice:${request.commandId}`, kind: 'notice', data: {
+            level: 'info', nativeType: 'provider-switch', text: `已切换至 ${provider.name} · ${result.model}。${source.agent === 'codex' ? '已保留历史并建立原生接续分支，来源记录保留。' : '继续使用原生会话历史。'}下一条消息使用新连接；上游兼容性以实际回复为准。` } });
+        });
+        committed = true;
+        if (source.agent === 'codex') await this.dispose(sessionId);
+        if (publication) this.hooks.onFeed(sessionId, { providerId: provider.id, model: result.model, nativeId: result.nativeId, ...(result.accessMode === undefined ? {} : { accessMode: result.accessMode }) }, publication.feedSeq);
+        if (notice) this.hooks.onEvent(notice);
+        return { id: result.nativeId };
+      } catch (error) {
+        if (mutated && !committed && this.runtimes.get(sessionId) === runtime && !runtime.disposing && this.store.nativeOwners.current(sessionId, runtime.identity)) {
+          try { await runtime.adapter.switchProvider(sessionId, { ...target, providerId: source.providerId ?? null,
+            provider: this.options.resolveProvider?.(source.providerId ?? null) ?? null, model: source.model }); }
+          catch { await this.dispose(sessionId); }
+        }
+        throw error;
+      } finally { release(); }
     }));
   }
 
@@ -799,6 +876,7 @@ export class SessionManager {
 
   private async sendAccepted(sessionId: string, input: UserInput, clientCommandId?: string, automatic?: () => boolean): Promise<SendResult> {
     const session = this.requireSession(sessionId);
+    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先查询并核对原生连接，消息未发送');
     input = await this.prepareInput(sessionId, input);
     if (this.uncertainSessions.has(sessionId) || this.store.journal.queue(sessionId).some(row => row.state === 'uncertain')) throw Object.assign(new Error('上次原生执行结果待核对，禁止自动重发'), { statusCode: 409 });
     if (automatic === undefined) {
@@ -1367,6 +1445,7 @@ export class SessionManager {
   }
 
   private async applyModel(sessionId: string, model: string): Promise<void> {
+    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);

@@ -194,6 +194,10 @@ export interface AgentAdapter {
   claimDshQuestionWait?(sessionId: string, questionId: string, signal: AbortSignal): Promise<DshQuestionWaitOpening | undefined>;
   timeoutDshQuestion?(sessionId: string, questionId: string, signal: AbortSignal, guard?: () => void): Promise<void>;
   setModel?(sessionId: string, model: string): Promise<void>;
+  /** Explicit idle provider transition. Codex returns a released official fork;
+   * Claude replaces the idle query using its native resume and rollback path.
+   * No prompt is submitted by this operation. */
+  switchProvider?(sessionId: string, target: CreateOpts): Promise<{ nativeId: string; sourceNativeId: string; model: string; accessMode?: string }>;
   setReasoningEffort?(sessionId: string, effort: string): Promise<void>;
   /** 切换访问模式（F6）；Codex 在下一次 turn/start 生效，返回值是实际生效的模式 */
   setAccessMode?(sessionId: string, mode: string): Promise<{ accessMode: string } | void>;
