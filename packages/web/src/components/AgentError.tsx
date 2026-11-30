@@ -1,7 +1,8 @@
 import { Icon } from './Icon.js';
+import { EncryptedHistoryRecovery } from './EncryptedHistoryRecovery.js';
 
 /** Display only: the stored error remains the original native text. */
-export function AgentError({ message }: { message: string }): React.ReactElement {
+export function AgentError({ message, sessionId }: { message: string; sessionId?: string }): React.ReactElement {
   let fields: Record<string, unknown> | undefined;
   try {
     const parsed: unknown = JSON.parse(message);
@@ -18,6 +19,7 @@ export function AgentError({ message }: { message: string }): React.ReactElement
     <div className="error-card-body">
       <span>{title}</span>
       {encryptedHistory ? <p>可从模型菜单切回原 Provider 及原凭据后继续。原始记录保留，消息不会自动重发。</p> : null}
+      {encryptedHistory && sessionId ? <EncryptedHistoryRecovery sessionId={sessionId} /> : null}
       {detail ? <p>{detail}</p> : null}
       {fields === undefined && !encryptedHistory ? null : <details>
         <summary>查看原始错误</summary>

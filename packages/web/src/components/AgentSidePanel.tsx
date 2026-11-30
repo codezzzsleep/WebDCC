@@ -8,6 +8,7 @@ import { ClaudeTaskPanel } from './ClaudeTaskPanel.js';
 import { DshSubagentPanel } from './DshSubagentPanel.js';
 import { useModalFocus } from '../lib/modal-focus.js';
 import { SessionResources } from './SessionResources.js';
+import { SubagentModelSettings } from './SubagentModelSettings.js';
 
 export function hasSubagents(sessionId: string): boolean {
   const session = store.getSession(sessionId);
@@ -36,6 +37,7 @@ export function AgentSidePanel({ sessionId, open, onClose, onJump }: { sessionId
     <div className="agent-side-content">
       {open && session !== undefined ? <SessionResources key={`${sessionId}:${session.conversation?.resetSeq ?? 0}`} sessionId={sessionId} workspaceId={session.workspaceId} agent={session.agent} resetSeq={session.conversation?.resetSeq ?? 0} onJump={onJump} /> : null}
       <section className="session-resource-section" aria-label="子 Agent"><h3>子 Agent</h3>
+      {open && session?.agent === 'codex' ? <SubagentModelSettings key={sessionId} sessionId={sessionId} mainModel={session.model} /> : null}
       {session?.agent === 'codex' ? <CodexSubagentPanel key={sessionId} sessionId={sessionId} workspaceId={session.workspaceId} children={children} parentState={store.getTurns(sessionId).at(-1)?.state} /> : null}
       {session?.agent === 'claude-code' ? <ClaudeTaskPanel sessionId={sessionId} view={claudeView} /> : null}
       {session?.agent === 'dsh' ? <DshSubagentPanel key={`${sessionId}:${session.nativeId ?? ''}`} sessionId={sessionId} nativeId={session.nativeId} active={open} /> : null}

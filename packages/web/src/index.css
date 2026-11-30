@@ -1423,6 +1423,21 @@ button.step-line:hover {
 .permission-readback { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 10px 10px; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-l1); }
 .permission-readback [role="alert"] { color: var(--danger); overflow-wrap: anywhere; }
 .composer-setting-status { font-size: 12px; color: var(--text-secondary); padding: 4px 12px; }
+.subagent-model-settings { border: 1px solid var(--border-l1); border-radius: 10px; margin-bottom: 10px; padding: 9px 10px; font-size: 12px; }
+.subagent-model-settings > summary { cursor: pointer; }
+.subagent-model-settings > summary > span { display: block; margin-top: 4px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-model-form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.subagent-model-form label:not(.subagent-skill-toggle) { display: flex; flex-direction: column; gap: 5px; }
+.subagent-model-form select { width: 100%; min-width: 0; font-size: 12px; }
+.subagent-model-form p { margin: 0; line-height: 1.6; }
+.subagent-skill-toggle { display: flex; align-items: center; gap: 6px; }
+.subagent-model-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.agent-task-model { display: block; font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+.encrypted-history-recovery { margin-block: 8px; }
+.readable-continuation-form { display: flex; flex-direction: column; gap: 8px; padding-block: 8px; max-width: 420px; }
+.readable-continuation-form label { display: flex; flex-direction: column; gap: 4px; }
+.readable-continuation-form p { margin: 0; line-height: 1.6; }
+.readable-continuation-form input, .readable-continuation-form select { width: 100%; min-width: 0; }
 @media (max-width: 767px) {
   .composer-bar > .composer-model-settings { flex: 1 0 100%; max-width: none; }
   .composer-bar:has([data-testid="codex-input-mode"]) > .composer-model-settings { flex: 2 0 calc(66.666% - 4px); }

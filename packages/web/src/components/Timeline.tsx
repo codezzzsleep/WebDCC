@@ -795,7 +795,7 @@ function StepContent({
     }
     case 'error': {
       const data = event.data as EventData['error'];
-      return <AgentError message={data.message} />;
+      return <AgentError message={data.message} sessionId={event.sessionId} />;
     }
     case 'unknown': {
       const data = event.data as EventData['unknown'];

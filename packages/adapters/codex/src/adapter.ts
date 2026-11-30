@@ -715,6 +715,14 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async listModels(providerId: string | null = null, provider?: ProviderRuntimeConfig | null): Promise<ModelOption[]> {
+    return (await this.readModels(providerId, provider, false)).models;
+  }
+
+  async codexSubagentModels(providerId: string | null, provider?: ProviderRuntimeConfig | null) {
+    return this.readModels(providerId, provider, true);
+  }
+
+  private async readModels(providerId: string | null, provider: ProviderRuntimeConfig | null | undefined, subagents: boolean) {
     if ((provider?.id ?? null) !== providerId) throw new Error('模型目录的 Provider 身份与运行配置不一致');
     const version = await this.requireCompatibleVersion();
     const spec = this.buildLaunchSpec({ sessionId: 'model-catalog', cwd: process.cwd(), providerId, provider });
@@ -727,10 +735,10 @@ export class CodexAdapter implements AgentAdapter {
       const seen = new Set<string>();
       for (let page = 0; page < 5; page++) {
         const result = await nativeRequest(rpc, 'model/list', { limit: 100, ...(cursor === undefined ? {} : { cursor }), includeHidden: false });
-        for (const model of result.data) models.push({ id: model.model, label: model.displayName,
+        for (const model of result.data) if (!subagents || model.multiAgentVersion !== 'disabled') models.push({ id: model.model, label: model.displayName,
           reasoningEfforts: model.supportedReasoningEfforts.map(option => option.reasoningEffort), defaultReasoningEffort: model.defaultReasoningEffort,
           inputModalities: model.inputModalities, isDefault: model.isDefault, source: `codex:${version}:model/list` });
-        if (result.nextCursor === null) return models;
+        if (result.nextCursor === null) return { version, models };
         if (seen.has(result.nextCursor)) throw new Error('原生模型目录分页游标循环');
         cursor = result.nextCursor; seen.add(cursor);
       }
@@ -854,6 +862,8 @@ export class CodexAdapter implements AgentAdapter {
       if (provider.apiKey !== undefined) env['WDCC_PROVIDER_KEY'] = provider.apiKey;
     }
     if (opts.model !== undefined) args.push('-c', `model=${JSON.stringify(opts.model)}`);
+    if (opts.codexSubagents?.model !== undefined) args.push('-c', `agents.default_subagent_model=${JSON.stringify(opts.codexSubagents.model)}`);
+    if (opts.codexSubagents?.reasoningEffort !== undefined) args.push('-c', `agents.default_subagent_reasoning_effort=${JSON.stringify(opts.codexSubagents.reasoningEffort)}`);
     if (opts.recordingEndpoint?.codexProvider !== undefined) args.push('-c', `model_providers.${opts.recordingEndpoint.codexProvider}.base_url=${JSON.stringify(opts.recordingEndpoint.url)}`);
     return { command: this.options.command ?? 'codex', args, env };
   }
@@ -998,6 +1008,7 @@ export class CodexAdapter implements AgentAdapter {
     const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
     try {
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
+    if (opts.codexSubagents?.skillRoot) await nativeRequest(runtime.rpc, 'skills/extraRoots/set', { extraRoots: [opts.codexSubagents.skillRoot] });
     const response = await nativeRequest(runtime.rpc, 'thread/start', buildThreadStartParams(opts));
     runtime.nativeId = response.thread.id;
     runtime.cwd = response.thread.cwd;
@@ -1015,6 +1026,7 @@ export class CodexAdapter implements AgentAdapter {
     try {
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] resume process started');
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
+    if (opts.codexSubagents?.skillRoot) await nativeRequest(runtime.rpc, 'skills/extraRoots/set', { extraRoots: [opts.codexSubagents.skillRoot] });
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] initialize done, resuming');
     const response = await nativeRequest(runtime.rpc, 'thread/resume', {
       threadId: opts.nativeId,

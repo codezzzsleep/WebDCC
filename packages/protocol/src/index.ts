@@ -23,6 +23,7 @@ export * from './codex-collab.js';
 export * from './invariants.js';
 export * from './watchdog.js';
 export * from './subagents.js';
+export * from './subagent-models.js';
 export * from './dsh-subagents.js';
 export * from './dsh-questions.js';
 export * from './dsh-interactions.js';
