@@ -11,6 +11,7 @@ import { useComposerHeight } from '../lib/use-composer-height.js';
 import { useSessionSetting } from '../lib/use-session-setting.js';
 import { useMenuNavigation } from '../lib/use-menu-navigation.js';
 import { ModelSettingsMenu } from './ModelSettingsMenu.js';
+import { ReadableContinuationDialog } from './EncryptedHistoryRecovery.js';
 import { AGENT_IDS, agentAvailable, agentText, isAccessModeSelectable, rememberAccessMode, rememberModel, rememberReasoning, modelGroups, type ModelChoice } from '../lib/agents.js';
 import { useAppData } from '../lib/appData.js';
 import { SessionTokenCount } from './SessionTokenCount.js';
@@ -104,6 +105,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const replyRequest = useRef(0);
   const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
   const [menu, setMenu] = useState<MenuName>(null);
+  const [readableSessionId, setReadableSessionId] = useState<string>();
   const [sessionModels, setSessionModels] = useState<string[]>([]);
   const [skills, setSkills] = useState<{ skillId: string; name: string; description: string; enabled: boolean }[]>([]);
   const [skillStatus, setSkillStatus] = useState('');
@@ -196,7 +198,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     return () => { active = false; };
   }, [agent, sessionId, session?.model, session?.reasoningEffort, session?.updatedAt]);
   useEffect(() => {
-    setText(''); setError(null); setMenu(null); setMention({ open: false, query: '', start: 0 });
+    setText(''); setError(null); setMenu(null); setReadableSessionId(undefined); setMention({ open: false, query: '', start: 0 });
     void controls.drafts.open(draftSessionId).catch(cause => setError(String(cause)));
     void controls.uploads.restore(draftSessionId).catch(cause => setError(String(cause)));
   }, [draftSessionId, controls]);
@@ -921,7 +923,10 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
               <span className="pill-text">思考 {currentReasoning}</span><Icon name="chevronDown" size={12} className="caret" />
             </button>
             {menu === 'model' || menu === 'reasoning' ? <ModelSettingsMenu key={agent + ':' + currentProviderId} view={menu} onView={setMenu} agent={agent} groups={groups} options={modelOptions} providerId={currentProviderId} model={currentModel}
-              blocked={setting.busy || providerSwitch.blocked} crossProviderBlocked={isSession && (running || busy || uploading)} onPick={pickModel}>
+              blocked={setting.busy || providerSwitch.blocked} crossProviderBlocked={isSession && (running || busy || uploading)} onPick={pickModel}
+              onReadableContinuation={sessionId !== null && agent === 'codex' && session?.nativeId && !session.archived ? () => {
+                setMenu(null); setReadableSessionId(sessionId);
+              } : undefined}>
               <div className="menu-group-title">思考强度</div>
               {reasoningNote === undefined ? null : <div className="menu-note" data-testid="reasoning-catalog-note">{reasoningNote}</div>}
               {agent === 'codex' && selectedModel?.source === 'provider-config' ? <div className="menu-note">档位来自此 Provider 的配置声明，实际支持以原生结果为准。</div> : null}
@@ -1055,6 +1060,8 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
       {providerSwitch.message === undefined ? null : <div className="menu-note" role="status" data-testid="provider-switch-status">
         {providerSwitch.message}{providerSwitch.blocked ? <button type="button" className="btn small ghost" onClick={() => void providerSwitch.query()}>查询切换结果</button> : null}
       </div>}
+      {readableSessionId !== undefined && readableSessionId === sessionId ? <ReadableContinuationDialog key={readableSessionId} sessionId={readableSessionId}
+        blocked={running || busy || uploading || setting.busy || providerSwitch.blocked} onClose={() => setReadableSessionId(undefined)} /> : null}
       {error !== null ? (
         <div className="composer-error" role="alert">
           {error}
