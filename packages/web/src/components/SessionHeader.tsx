@@ -9,6 +9,7 @@ import { useModalFocus } from '../lib/modal-focus.js';
 import { NativeControls } from './NativeControls.js';
 import { api } from '../lib/api.js';
 import { codexDeepLink, sessionLink, sessionReferenceLinkText } from '../lib/session-reference.js';
+import { getSubagentViews } from '../lib/subagent-views.js';
 
 interface SessionHeaderProps {
   sessionId: string;
@@ -16,15 +17,19 @@ interface SessionHeaderProps {
   onOpenDockSession: (sessionId: string) => void;
   onOpenFiles: () => void;
   agentsOpen: boolean;
+  tasksOpen: boolean;
+  onToggleTasks: () => void;
   onToggleAgents: () => void;
   onOpenOutline: () => void;
   onOpenArtifacts: () => void;
 }
 
-export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onOpenFiles, agentsOpen, onToggleAgents, onOpenOutline, onOpenArtifacts }: SessionHeaderProps): React.ReactElement {
+export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onOpenFiles, agentsOpen, tasksOpen, onToggleTasks, onToggleAgents, onOpenOutline, onOpenArtifacts }: SessionHeaderProps): React.ReactElement {
   useStoreVersion();
   const { providers } = useAppData();
   const session = store.getSession(sessionId);
+  const subagents = getSubagentViews(sessionId);
+  const runningSubagents = subagents.codex.filter(child => child.nativeStatus === 'running').length + subagents.claude.tasks.filter(task => !task.ambient && task.status === 'running').length;
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
   const [nativeOpen, setNativeOpen] = useState(false);
@@ -305,6 +310,7 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
               </div>
             ) : null}
           </span>
+          <button type="button" className={`btn ghost agent-inspector-toggle ${tasksOpen ? 'active' : ''}`} aria-label="子 Agent" aria-expanded={tasksOpen} aria-controls="agent-inspector" onClick={onToggleTasks} title="子 Agent" data-testid="tasks-toggle"><Icon name="subagents" size={18} /><span className="label">子 Agent</span>{runningSubagents > 0 ? <span className="subagent-count">{runningSubagents}</span> : null}</button>
           <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="会话信息" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="会话信息" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">会话信息</span></button>
         </div>
       </div>

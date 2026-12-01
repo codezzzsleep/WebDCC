@@ -2,7 +2,7 @@ import { chromium, expect as browserExpect, type Browser } from '@playwright/tes
 import { expect, it } from 'vitest';
 import type { Adapter, AdapterEvent, CreateOpts } from '@webdcc/protocol';
 import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
-import { createSourceTestApp } from './helpers.js';
+import { createSourceTestApp, revealSessionInfo } from './helpers.js';
 
 it.each(['codex', 'dsh'])('%s actually submitted steer appears at the current execution position, retains pending status and survives cold refresh', async agent => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined; let admit: (() => void) | undefined;
@@ -70,13 +70,13 @@ it.each(['codex', 'claude-code', 'dsh'])('%s keeps the middle column readable fo
     const draft = 'A long unsent draft to verify the available writing space.\n'.repeat(20); await input.fill(draft);
     const main = await page.getByTestId('main-column').boundingBox(); const box = await input.boundingBox(); expect(box!.width).toBeLessThanOrEqual(780); expect(box!.width).toBeGreaterThan(Math.min(700, main!.width * 0.8));
     expect(Math.abs(box!.x + box!.width / 2 - main!.x - main!.width / 2)).toBeLessThanOrEqual(2);
-    await page.getByTestId('subagents-toggle').click(); const side = page.getByTestId('subagent-dock'); await browserExpect(side).toBeVisible();
+    await revealSessionInfo(page); const side = page.getByTestId('subagent-dock'); await browserExpect(side).toBeVisible();
     const narrower = await page.getByTestId('main-column').boundingBox(); expect((await input.boundingBox())!.width).toBeLessThanOrEqual(780); expect((await input.boundingBox())!.width).toBeGreaterThan(Math.min(700, narrower!.width * 0.8));
     expect((await side.boundingBox())!.x).toBeGreaterThanOrEqual(narrower!.x + narrower!.width);
     await page.getByRole('button', { name: '收起会话信息' }).click(); await browserExpect(input).toHaveValue(draft);
     await page.getByTestId('dock-toggle').click(); await page.getByRole('menuitem', { name: '工作区文件', exact: true }).click();
     await browserExpect(page.getByTestId('dock')).toBeVisible(); await browserExpect(side).toBeHidden();
-    await page.getByTestId('subagents-toggle').click(); await browserExpect(side).toBeVisible(); await browserExpect(page.getByTestId('dock')).toHaveCount(0);
+    await revealSessionInfo(page); await browserExpect(side).toBeVisible(); await browserExpect(page.getByTestId('dock')).toHaveCount(0);
     await page.getByRole('button', { name: '收起会话信息' }).click(); await browserExpect(input).toHaveValue(draft);
     await page.setViewportSize({ width: 390, height: 844 });
     const entry = page.getByTestId('subagents-toggle'); const before = await entry.boundingBox();

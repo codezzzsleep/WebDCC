@@ -1,7 +1,7 @@
 import { chromium, expect as browserExpect, type Browser } from '@playwright/test';
 import { expect, it } from 'vitest';
 import { join } from 'node:path';
-import { createSourceTestApp } from './helpers.js';
+import { createSourceTestApp, revealSessionInfo } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it.each([390, 840, 1440])('keeps every settings route, all three session interfaces and the main navigation usable at %spx', async width => {
@@ -26,9 +26,9 @@ it.each([390, 840, 1440])('keeps every settings route, all three session interfa
     for (const seed of seeds) {
       await page.goto(`${base}/s/${seed.sessionId}`); await browserExpect(page.getByRole('heading', { name: '已完成', exact: true })).toBeVisible();
       await page.getByTestId('composer-input').fill(`${seed.agent} 原始草稿`); await snapshot(`conversation-${seed.agent}`);
-      await page.getByTestId('open-outline').click(); await browserExpect(page.getByTestId('conversation-outline')).toContainText('1 条输入'); await snapshot(`outline-${seed.agent}`);
+      await page.getByTestId('open-outline').click(); await browserExpect(page.getByTestId('conversation-outline').locator('.outline-entry')).toHaveCount(1); await snapshot(`outline-${seed.agent}`);
       await page.getByRole('button', { name: '关闭对话目录', exact: true }).click();
-      await page.getByTestId('subagents-toggle').click(); await browserExpect(page.getByTestId('subagent-dock')).toBeVisible();
+      await revealSessionInfo(page); await browserExpect(page.getByTestId('subagent-dock')).toBeVisible();
       await snapshot(`information-${seed.agent}`); await page.getByRole('button', { name: '收起会话信息', exact: true }).click();
       await browserExpect(page.getByTestId('composer-input')).toHaveValue(`${seed.agent} 原始草稿`);
     }

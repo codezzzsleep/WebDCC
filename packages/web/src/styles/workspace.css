@@ -120,17 +120,10 @@
 .answer-copy-dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .conversation-outline.session-browser { flex: 0 0 72px; width: 72px; }
 .conversation-outline .browser-head { padding: 10px 5px; }
-.conversation-outline .browser-title { gap: 0; font-size: 0; margin-bottom: 8px; }
+.conversation-outline .browser-title { gap: 0; font-size: 0; margin: 0; }
 .conversation-outline .browser-title > svg, .conversation-outline .browser-title > strong { display: none; }
 .conversation-outline .browser-title::before { content: '目录'; font-size: 11px; }
 .conversation-outline .browser-title .icon-btn { width: 24px; height: 24px; }
-.conversation-outline .browser-search { padding: 0 5px; gap: 3px; }
-.conversation-outline .browser-search > svg { flex: none; width: 12px; }
-.conversation-outline .browser-search input { padding: 7px 0; font-size: 10px; }
-.conversation-outline .browser-search { position: relative; height: 30px; }
-.conversation-outline .browser-search input:focus { position: absolute; z-index: 75; right: 0; width: min(240px, calc(100vw - 100px)); padding: 8px 10px; border: 1px solid var(--brand); border-radius: 8px; background: var(--bg); }
-.conversation-outline .browser-meta { display: block; text-align: center; font-size: 9px; margin-top: 6px; }
-.conversation-outline .browser-meta > button { font-size: 9px; }
 .conversation-outline .browser-list { padding: 4px 5px 8px; }
 .conversation-outline .outline-entry { position: relative; height: 16px; min-height: 16px; padding: 0 3px; gap: 5px; align-items: center; border-radius: 4px; }
 .conversation-outline .outline-entry > svg { display: none; }
@@ -145,9 +138,10 @@
 .conversation-outline .browser-empty { padding: 12px 0; font-size: 10px; }
 .conversation-outline .browser-empty svg, .conversation-outline .browser-empty p { display: none; }
 .conversation-outline .browser-empty h3 { font-size: 10px; }
-.outline-prompt-preview { position: fixed; z-index: 70; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border-l2); border-radius: 10px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-pop); font-size: 12px; }
+.outline-prompt-preview { position: fixed; z-index: 70; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border-l2); border-radius: 9px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-pop); font-size: 12px; }
 .outline-prompt-heading { display: flex; align-items: center; gap: 8px; flex: none; font-size: 10px; }
 .outline-prompt-heading span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); }
+.outline-prompt-heading .icon-btn { width: 22px; height: 22px; }
 .outline-prompt-text { min-height: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 .outline-prompt-preview > button { flex: none; align-self: flex-start; font-size: 11px; }
 .session-page.has-browser.has-outline .session-columns > .main { display: flex; }

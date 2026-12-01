@@ -49,7 +49,7 @@ it('source UI preserves task/output identities and unknown lifecycle after its w
     expect(await row('background').textContent()).toContain('Retained child output');
     await page.locator(`a[href="/s/${other.id}"]`).click();
     await expect.poll(() => page.url()).toContain(`/s/${other.id}`);
-    await page.locator(`a[href="/s/${sessionId}"]`).click();
+    await page.locator(`a[href="/s/${sessionId}"]`).click(); await revealSubagents(page);
     await expect.poll(() => panel.textContent()).toContain('Retained child output');
     expect(await row('background').locator('.claude-task-status').textContent()).toBe('状态待确认');
     console.log('Claude task service recovery source proof', JSON.stringify({ scope: 'controlled SDK envelopes, actual own writer SIGKILL/SQLite/HTTP/WebSocket/Chromium',

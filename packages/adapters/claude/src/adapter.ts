@@ -1419,10 +1419,10 @@ export class ClaudeAdapter implements AgentAdapter {
                 : kind === 'file.change' ? { changes: buildFileChanges(name, rawInput), status: 'running' }
                 : { name, input: rawInput, status: 'running' };
           const itemKey = `${identity.itemKey}-tool`;
-          const nativeData = { ...data, claudeBlock: { ...identity.claudeBlock, queryId: runtime.instanceId },
+          const nativeData = { ...data, ...(kind === 'tool.call' ? { claudeToolUseId: toolId } : {}), claudeBlock: { ...identity.claudeBlock, queryId: runtime.instanceId },
             ...(identity.claudeActor === undefined ? {} : { claudeActor: identity.claudeActor }) };
           if (message.aborted === true) return [{ type: 'item.complete', itemKey, kind: 'tool.call',
-            data: { name, input: rawInput, status: 'unknown', incomplete: true, claudeBlock: nativeData.claudeBlock,
+            data: { name, input: rawInput, status: 'unknown', incomplete: true, claudeToolUseId: toolId, claudeBlock: nativeData.claudeBlock,
               ...(identity.claudeActor === undefined ? {} : { claudeActor: identity.claudeActor }) }, native: message }];
           const target = JSON.stringify([message.session_id, message.parent_tool_use_id ?? null, toolId]);
           runtime.toolItems.set(target, [...runtime.toolItems.get(target) ?? [], { itemKey, toolId, kind, data: nativeData, name, input: rawInput,
