@@ -48,6 +48,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { isAbsolute, resolve } from 'node:path';
 import { initialPermissions, isCodexSubagentPreferences, isBlockingQuestion, isInputContent, isValidEventData, nativeAccessMode, normalizeQuestionAnswer, observePermissions, publicInputContent, ulid, parseSlashInput, slashCommandFor, formatCodexAsyncReply, parseCodexAsyncReplies } from '@webdcc/protocol';
 import { createSubagentSkill } from './codex-subagent-skill.js';
+import { prepareArtifactExtension } from './platform-extensions.js';
 import { preparePortableReference } from './session-reference.js';
 import type { Store } from './store.js';
 import { findUserEcho, UserEchoMismatchError, resolveAnswer, currentClaudeTasks, currentCodexSubagents, currentClaudeConfiguration, isClaudeQueryConfiguration } from '@webdcc/protocol';
@@ -238,6 +239,13 @@ export class SessionManager {
   }
 
   private async prepareLaunch<T extends CreateOpts>(session: SessionDto, opts: T, recordModel = true): Promise<T> {
+    if (this.store.extensionSettings(`session:${session.id}`).effective[session.agent as 'codex' | 'claude-code' | 'dsh'] && ['codex', 'claude-code'].includes(session.agent)) {
+      const adapter = this.adapters.get(session.agent);
+      const probe = await adapter?.probe();
+      if (session.agent === 'codex' && probe?.version !== '0.172.0' || session.agent === 'claude-code' && probe?.compatible !== true) throw this.nativeControlRejected('当前原生版本未验证平台扩展，请关闭此会话扩展或使用已验证版本');
+      if (!this.options.watchdogDataDir) throw this.nativeControlRejected('未配置平台扩展存储目录');
+      opts = { ...opts, artifactExtension: await prepareArtifactExtension(this.options.watchdogDataDir) };
+    }
     if (session.agent === 'codex') opts = { ...opts, restoreCodexSubagents: currentCodexSubagents(this.store.allEvents(session.id)) };
     if (session.agent === 'codex' && (!opts.restoreNativeHistory || session.handoffKind === 'native-fork')) {
       const preferences = this.store.codexSubagentPreferences(session.id);

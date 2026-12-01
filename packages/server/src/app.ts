@@ -42,11 +42,11 @@ export interface BuiltApp {
   dispatcher: CommandDispatcher;
 }
 
-const UNAUTHORIZED_HTML = `<!doctype html><meta charset="utf-8"><title>WebDCC</title>
-<body style="font-family:system-ui;padding:48px;line-height:1.7">
-<h1>WebDCC</h1>
-<p>请用启动时打印的带 token 链接打开本页（终端里的 <code>dsh</code> 风格提示行）。</p>
-</body>`;
+const UNAUTHORIZED_HTML = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WebDCC</title>
+<style>:root{color-scheme:light dark;font-family:system-ui;color:#0f1115;background:#f9fafb}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;line-height:1.8}.access-card{width:min(100%,400px);padding:32px;border:1px solid #e4e7ed;border-radius:16px;background:#fff;overflow-wrap:anywhere}.brand{font-size:24px;letter-spacing:-.8px}h1{font-size:21px;margin:28px 0 12px}p{font-size:13px;color:#61666b}.access-note{padding:14px;background:#f5f7fa;border-radius:8px}@media(prefers-color-scheme:dark){:root{background:#151517;color:#f9fafb}.access-card{background:#1b1b1c;border-color:#353638}p{color:#cfd3d6}.access-note{background:#232324}}</style>
+<body><main class="access-card"><div class="brand">WebDCC</div><h1>需要有效的访问链接</h1>
+<p>请用启动时打印的带 token 链接打开本页（终端里的 <code>dsh</code> 风格提示行）。</p><p class="access-note">使用该实例提供的访问链接重新打开。</p>
+</main></body></html>`;
 
 /** 过渡期：合法但旧名字的 Cookie 换发按 Host 派生的新名字（F18） */
 function reissueIfLegacy(token: string, request: FastifyRequest, reply: FastifyReply, authority: string): void {

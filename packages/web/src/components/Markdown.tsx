@@ -10,6 +10,7 @@ import { ImagePreview } from './ImagePreview.js';
 import { MermaidDiagram } from './MermaidDiagram.js';
 import { SvgDiagram } from './SvgDiagram.js';
 import { remarkSvg } from '../lib/remark-svg.js';
+import { Icon } from './Icon.js';
 export const MarkdownWorkspace = createContext<string | undefined>(undefined);
 export const MarkdownSession = createContext<string | undefined>(undefined);
 const ArtifactEvent = createContext<number | undefined>(undefined);
@@ -20,6 +21,7 @@ type Highlighter = {
 
 let highlighterPromise: Promise<Highlighter> | null = null;
 const remarkPlugins = [remarkGfm, remarkMath, remarkSvg];
+const labelText = (children: ReactNode): string => Children.toArray(children).map(child => isValidElement<{ children?: ReactNode }>(child) ? labelText(child.props.children) : String(child)).join('');
 
 function getHighlighter(): Promise<Highlighter> | null {
   if (highlighterPromise === null) {
@@ -99,7 +101,7 @@ const markdownComponents: Components = {
     const code = String(child.props.children).replace(/\n$/, '');
     if (language === 'artifact' && sessionId !== undefined && seq !== undefined && node?.position?.start.offset !== undefined) {
       const form = parseArtifactForm(code);
-      if (form !== undefined) return <Link className="btn small artifact-link" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: `artifact:${seq}:${node.position.start.offset}` }}>{form.title}</Link>;
+      if (form !== undefined) return <Link className="artifact-delivery" aria-label={form.title} to="/s/$sid" params={{ sid: sessionId }} search={{ dock: `artifact:${seq}:${node.position.start.offset}` }}><Icon name="listChecks" size={24} /><span><strong>{form.title}</strong><small>交互表单</small></span><Icon name="chevronRight" size={16} /></Link>;
     }
     return language === 'svg' ? <SvgDiagram source={code} /> : language === 'mermaid' ? <MermaidDiagram source={code} /> : <CodeBlock code={code} language={language} />;
   },
@@ -109,11 +111,13 @@ const markdownComponents: Components = {
   a({ href, children }) {
     const workspaceId = useContext(MarkdownWorkspace);
     const sessionId = useContext(MarkdownSession);
+    const seq = useContext(ArtifactEvent);
     const path = workspacePathFromUrl(href, workspaceId);
+    const delivery = path !== undefined && /(?:^|\/)deliverables\//.test(path) && !/:\d+(?::\d+)?$/.test(path);
     return (
       <>
       {path !== undefined && sessionId !== undefined && isPreviewFile(path)
-        ? <Link to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files', path }}>{children}</Link>
+        ? <Link className={delivery ? 'artifact-delivery' : undefined} aria-label={delivery ? labelText(children) : undefined} to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files', path, ...(seq === undefined ? {} : { source: seq }) }}>{delivery ? <><Icon name={/\.html?$/i.test(path) ? 'fileCode' : 'fileText'} size={24} /><span><strong>{children}</strong><small>{path.split('/').at(-1)}</small></span><Icon name="chevronRight" size={16} /></> : children}</Link>
         : <a href={href} target="_blank" rel="noreferrer">{children}</a>}
       {href !== undefined && path !== undefined && isImageUrl(path) ? <ImagePreview src={imagePreviewUrl(href)} alt="工作区图片" /> : null}
       </>

@@ -34,6 +34,7 @@ export * from './claude-output.js';
 export * from './claude-configuration.js';
 export * from './claude-operational-events.js';
 export * from './artifact.js';
+export * from './session-browser.js';
 export * from './capabilities.js';
 export * from './build.js';
 export * from './native-evidence.js';

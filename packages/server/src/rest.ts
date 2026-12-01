@@ -394,6 +394,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return store.sessionResources((request.params as { id: string }).id);
   });
 
+  for (const kind of ['inputs', 'artifacts'] as const) app.get(`/api/sessions/:id/${kind}`, (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return store.browseSession((request.params as { id: string }).id, kind, request.query as { q?: string; cursor?: string; limit?: string });
+  });
+
   app.get('/api/artifact-skill', async (request, reply) => {
     const text = await readArtifactSkill();
     reply.header('cache-control', 'no-store');
@@ -401,6 +406,17 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
       return reply.header('content-disposition', 'attachment; filename="SKILL.md"').type('text/markdown; charset=utf-8').send(text);
     }
     return { text };
+  });
+
+  app.get('/api/extensions', (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return store.extensionSettings((request.query as { scope?: string }).scope);
+  });
+  app.put('/api/extensions', { bodyLimit: 4096 }, (request, reply) => {
+    const body = request.body as { scope?: unknown; revision?: unknown; preferences?: unknown } | null;
+    if (typeof body?.scope !== 'string' || typeof body.revision !== 'string') throw badRequest('需要扩展范围与版本');
+    reply.header('cache-control', 'no-store');
+    return store.saveExtensionSettings(body.scope, body.revision, body.preferences);
   });
 
   const artifactLocation = (params: unknown) => {

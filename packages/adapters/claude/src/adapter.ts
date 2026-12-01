@@ -502,6 +502,7 @@ export class ClaudeAdapter implements AgentAdapter {
         cwd: opts.cwd,
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         settingSources: ['user', 'project', 'local'],
+        ...(opts.artifactExtension === undefined ? {} : { plugins: [{ type: 'local', path: opts.artifactExtension.root }] }),
         includePartialMessages: true,
         perTaskStopAffordance: taskStopAffordance(nativeCli, PINNED_SDK_VERSION),
         ...(nativeCli === undefined ? {} : { pathToClaudeCodeExecutable: nativeCli }),

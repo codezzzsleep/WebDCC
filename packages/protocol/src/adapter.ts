@@ -96,6 +96,8 @@ export interface CreateOpts {
   restoreCodexSubagents?: CodexSubagentView[];
   /** Optional official startup defaults and extra skill root. No prompt or tool replacement. */
   codexSubagents?: CodexSubagentPreferences & { skillRoot?: string };
+  /** Explicit platform-owned native extension, loaded at official startup only. */
+  artifactExtension?: { root: string; fingerprint: string };
   /** Optional side-channel recorder; it never changes Agent input/output. */
   traceSink?: TraceSink;
   /** Observer-only endpoint override; keeps the native provider/auth identity. */

@@ -26,7 +26,7 @@ const skillPath = (path: string): boolean => /(?:^|\/)SKILL\.md$/i.test(path);
 /** An index of recorded references, never a filesystem scan or a native action.
  * Select metadata only: large command output, patches and reasoning stay on disk.
  */
-export function readSessionResources(db: Db, session: SessionDto, workspacePath: string): SessionResources {
+export function readSessionResources(db: Db, session: SessionDto, workspacePath: string, limit = 200): SessionResources {
   const resetSeq = session.conversation?.resetSeq ?? 0;
   const aliases = new Map<string, string>();
   const uploads = db.prepare('SELECT f.id, f.name FROM files f JOIN file_session_grants g ON g.file_id = f.id WHERE g.session_id = ?').all(session.id) as { id: string; name: string }[];
@@ -117,7 +117,7 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
   const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 } };
   for (const group of Object.keys(groups) as (keyof typeof groups)[]) {
     result.totals[group] = groups[group].size;
-    result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq).slice(0, 200);
+    result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq).slice(0, limit);
   }
   return result;
 }

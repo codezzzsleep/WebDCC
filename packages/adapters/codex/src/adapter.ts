@@ -1008,7 +1008,8 @@ export class CodexAdapter implements AgentAdapter {
     const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
     try {
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
-    if (opts.codexSubagents?.skillRoot) await nativeRequest(runtime.rpc, 'skills/extraRoots/set', { extraRoots: [opts.codexSubagents.skillRoot] });
+    const skillRoots = [opts.codexSubagents?.skillRoot, opts.artifactExtension === undefined ? undefined : resolve(opts.artifactExtension.root, 'skills')].filter((root): root is string => root !== undefined);
+    if (skillRoots.length) await nativeRequest(runtime.rpc, 'skills/extraRoots/set', { extraRoots: skillRoots });
     const response = await nativeRequest(runtime.rpc, 'thread/start', buildThreadStartParams(opts));
     runtime.nativeId = response.thread.id;
     runtime.cwd = response.thread.cwd;
@@ -1026,7 +1027,8 @@ export class CodexAdapter implements AgentAdapter {
     try {
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] resume process started');
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
-    if (opts.codexSubagents?.skillRoot) await nativeRequest(runtime.rpc, 'skills/extraRoots/set', { extraRoots: [opts.codexSubagents.skillRoot] });
+    const skillRoots = [opts.codexSubagents?.skillRoot, opts.artifactExtension === undefined ? undefined : resolve(opts.artifactExtension.root, 'skills')].filter((root): root is string => root !== undefined);
+    if (skillRoots.length) await nativeRequest(runtime.rpc, 'skills/extraRoots/set', { extraRoots: skillRoots });
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] initialize done, resuming');
     const response = await nativeRequest(runtime.rpc, 'thread/resume', {
       threadId: opts.nativeId,

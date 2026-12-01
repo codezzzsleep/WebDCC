@@ -45,6 +45,7 @@ export function ArtifactFormPanel({ sessionId, workspaceId, seq, offset, onHando
   const [reset, setReset] = useState(0);
   const [error, setError] = useState(recovery.error);
   const [status, setStatus] = useState('');
+  const [tab, setTab] = useState<'form' | 'records'>('form');
   useEffect(() => {
     let active = true;
     void api.artifact(sessionId, seq, offset).then(data => {
@@ -72,7 +73,7 @@ export function ArtifactFormPanel({ sessionId, workspaceId, seq, offset, onHando
     try {
       const saved = await api.submitArtifact(sessionId, seq, offset, request);
       setState(current => current === undefined ? current : { ...current, submissions: [saved, ...current.submissions.filter(item => item.id !== saved.id)] });
-      setValues({}); setReset(value => value + 1); setPending(undefined); persist({ values: {} }); setStatus('已保存');
+      setValues({}); setReset(value => value + 1); setPending(undefined); persist({ values: {} }); setStatus('已保存'); setTab('records');
     } catch (cause) {
       setError(errorText(cause));
       const code = (cause as { status?: number })?.status;
@@ -97,14 +98,14 @@ export function ArtifactFormPanel({ sessionId, workspaceId, seq, offset, onHando
     <MarkdownWorkspace.Provider value={workspaceId}>
       <h2>{form.title}</h2>
       {form.description === undefined ? null : <Markdown text={form.description} />}
-      <form key={reset} onSubmit={event => { event.preventDefault(); void submit(); }}>
+      <div className="artifact-panel-tabs" role="tablist" aria-label="表单与记录"><button type="button" role="tab" aria-selected={tab === 'form'} onClick={() => setTab('form')}>表单</button><button type="button" role="tab" aria-selected={tab === 'records'} onClick={() => setTab('records')}>提交记录{`（${submissions.length}${hasMore ? '+' : ''}）`}</button></div>
+      <form hidden={tab !== 'form'} key={reset} onSubmit={event => { event.preventDefault(); void submit(); }}>
         {form.fields.map(field => <Field key={field.id} field={field} value={values[field.id]} disabled={pending !== undefined} change={value => change(field.id, value)} />)}
-        <div className="row-actions"><button type="submit" className="btn primary" disabled={submitting}>{submitting ? '保存中…' : pending === undefined ? '提交' : '重试提交'}</button>
-          {status === '' ? null : <span role="status">{status}</span>}</div>
+        <div className="row-actions"><button type="submit" className="btn primary" disabled={submitting}>{submitting ? '保存中…' : pending === undefined ? '提交' : '重试提交'}</button></div>
       </form>
     </MarkdownWorkspace.Provider>
-    {submissions.length === 0 ? null : <section aria-label="提交记录">
-      <h3>提交记录</h3>
+    <section hidden={tab !== 'records'} aria-label="提交记录">
+      {submissions.length === 0 ? <p className="browser-empty">还没有提交记录</p> : null}
       {submissions.map(entry => {
         const summary = formatArtifactSubmission(form, entry);
         return <details key={entry.id} className="artifact-submission">
@@ -115,7 +116,8 @@ export function ArtifactFormPanel({ sessionId, workspaceId, seq, offset, onHando
         </details>;
       })}
       {hasMore ? <button type="button" className="btn small" disabled={loadingMore} onClick={() => void more(submissions.at(-1)!)}>加载更多</button> : null}
-    </section>}
+    </section>
+    {status === '' ? null : <span role="status">{status}</span>}
     {error === '' ? null : <p role="alert" className="status-failed">{error}</p>}
   </div>;
 }

@@ -50,7 +50,7 @@ export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?:
     try { const value = await api.eventEvidence(filter, Number(sequence)); if (request === detailRequest.current) { setWebEvent(value.event); setDetail(value.envelope ?? undefined); } }
     catch (failure) { if (request === detailRequest.current) setError(failure instanceof Error ? failure.message : String(failure)); }
   };
-  return <main className="main" style={{ padding: 24, overflow: 'auto' }}>
+  return <main className="main native-events-page"><div className="settings"><div className="settings-inner">
     <Link to="/settings/diagnostics" className="btn small ghost">返回诊断与排查</Link>
     <h1>原生记录</h1>
     <p>排查报错、执行状态或历史同步问题时，在这里查看 Harness 的后台请求和返回事件。敏感内容会被省略；缺少原始记录时会保留缺失状态。</p>
@@ -76,5 +76,5 @@ export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?:
       {detail.rawEnvelopeId === null ? detail.source === 'mapping' ? <p>没有关联的原始接口记录。</p> : null : <button className="btn" onClick={() => { void show(detail.rawEnvelopeId!); }}>查看原始接口记录</button>}
       <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(detail, null, 2)}</pre>
     </section>}
-  </main>;
+  </div></div></main>;
 }

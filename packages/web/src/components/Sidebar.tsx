@@ -80,6 +80,7 @@ export function Sidebar({
         <Link to="/settings/providers" className="icon-btn" aria-label="Agent 与 Provider" title="Agent 与 Provider">
           <Icon name="sliders" size={18} />
         </Link>
+        <Link to="/settings/watchdog" className="icon-btn" aria-label="Watchdog 看门狗" title="Watchdog 看门狗"><Icon name="shield" size={18} /></Link>
         <button type="button" className="icon-btn" onClick={toggleTheme} aria-label="切换亮暗色" title={theme === 'dark' ? '切换到亮色' : '切换到暗色'}>
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
         </button>

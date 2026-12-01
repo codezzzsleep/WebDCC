@@ -21,10 +21,12 @@ import type {
   QueueSnapshot,
   QueuedInput,
   CodexSubagentPreferences,
+  ExtensionPreferences,
+  ExtensionSettings,
 } from '@webdcc/protocol';
 import { initialPermissions, isClaudeQueryConfiguration, isCodexSubagentPreferences, isDshQuestionAnswers, normalizeQuestionAnswer, ulid } from '@webdcc/protocol';
 import type { Db } from './db.js';
-import { CommandJournal } from './command-journal.js';
+import { CommandJournal, payloadHash } from './command-journal.js';
 import { NativeHistoryStore } from './native-history.js';
 import { InteractionStore } from './interactions.js';
 import { NativeOwnerStore } from './native-owners.js';
@@ -39,6 +41,7 @@ import { NativeActionStore } from './native-actions.js';
 import { InputAdmissionStore } from './input-admission.js';
 import { readSessionUsage } from './session-usage.js';
 import { readSessionResources } from './session-resources.js';
+import { conversationInputs, sessionArtifacts, type BrowserQuery } from './session-browser.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 
 interface SessionRow {
@@ -773,6 +776,50 @@ export class Store {
       const workspace = this.getWorkspace(session.workspaceId);
       if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
       return readSessionResources(this.db, session, workspace.path);
+    })();
+  }
+
+  extensionSettings(scope = 'default'): ExtensionSettings {
+    if (typeof scope !== 'string' || scope.length > 512) throw Object.assign(new Error('扩展范围无效'), { statusCode: 400 });
+    const parse = (key: string): ExtensionPreferences => {
+      const row = this.db.prepare('SELECT value FROM app_settings WHERE key = ?').get(`extensions:${key}`) as { value: string } | undefined;
+      return row ? JSON.parse(row.value) as ExtensionPreferences : { codex: 'inherit', 'claude-code': 'inherit', dsh: 'inherit' };
+    };
+    const chain = ['default'];
+    if (scope.startsWith('workspace:')) {
+      if (!this.getWorkspace(scope.slice(10))) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+      chain.push(scope);
+    } else if (scope.startsWith('session:')) {
+      const session = this.getSession(scope.slice(8));
+      if (!session) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+      chain.push(`workspace:${session.workspaceId}`, scope);
+    } else if (scope !== 'default') throw Object.assign(new Error('扩展范围无效'), { statusCode: 400 });
+    const values = chain.map(parse);
+    const effective = { codex: false, 'claude-code': false, dsh: false };
+    for (const value of values) for (const agent of ['codex', 'claude-code', 'dsh'] as const) if (value[agent] !== 'inherit') effective[agent] = value[agent] === 'on';
+    return { scope, preferences: parse(scope), effective, revision: payloadHash(values) };
+  }
+
+  saveExtensionSettings(scope: string, revision: string, preferences: unknown): ExtensionSettings {
+    const input = preferences as Partial<ExtensionPreferences> | null;
+    if (!input || Object.keys(input).length !== 3 || !['codex', 'claude-code', 'dsh'].every(key => ['inherit', 'on', 'off'].includes(input[key as keyof ExtensionPreferences] ?? ''))) throw Object.assign(new Error('扩展选择无效'), { statusCode: 400 });
+    if (input.dsh === 'on') throw Object.assign(new Error('远端DSH扩展须在实际Host的原生设置安装'), { statusCode: 400 });
+    return this.db.transaction(() => {
+      if (this.extensionSettings(scope).revision !== revision) throw Object.assign(new Error('扩展设置已变化，请刷新后重试'), { statusCode: 409 });
+      this.db.prepare('INSERT INTO app_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+        .run(`extensions:${scope}`, JSON.stringify(input));
+      return this.extensionSettings(scope);
+    }).immediate();
+  }
+
+  browseSession(sessionId: string, kind: 'inputs' | 'artifacts', query: BrowserQuery) {
+    return this.db.transaction(() => {
+      const session = this.getSession(sessionId);
+      if (!session) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+      if (kind === 'inputs') return conversationInputs(this.db, session, query);
+      const workspace = this.getWorkspace(session.workspaceId);
+      if (!workspace) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+      return sessionArtifacts(this.db, session, workspace.path, query);
     })();
   }
 
