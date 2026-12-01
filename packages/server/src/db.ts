@@ -76,6 +76,30 @@ CREATE TABLE IF NOT EXISTS artifact_submissions (
   FOREIGN KEY (session_id, event_seq) REFERENCES events(session_id, seq) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS artifact_submissions_page ON artifact_submissions(session_id, event_seq, source_offset, submitted_at DESC, id DESC);
+-- Optional, rebuildable metadata cache. Its format version is independent of
+-- the source schema; deleting this cache never deletes conversation events.
+CREATE TABLE IF NOT EXISTS artifact_index_state (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL, through_seq INTEGER NOT NULL, workspace_path TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS artifact_observations (
+  session_id TEXT NOT NULL, seq INTEGER NOT NULL, turn_id TEXT NOT NULL, item_key TEXT NOT NULL,
+  is_final INTEGER NOT NULL,
+  PRIMARY KEY (session_id, seq),
+  FOREIGN KEY (session_id, seq) REFERENCES events(session_id, seq) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS artifact_observations_identity ON artifact_observations(session_id, turn_id, item_key, seq);
+CREATE TABLE IF NOT EXISTS artifact_entries (
+  session_id TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL,
+  name TEXT NOT NULL, path TEXT, source_offset INTEGER, search_text TEXT NOT NULL,
+  PRIMARY KEY (session_id, seq, id),
+  FOREIGN KEY (session_id, seq) REFERENCES artifact_observations(session_id, seq) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS artifact_final_keys (
+  session_id TEXT NOT NULL, seq INTEGER NOT NULL, turn_id TEXT NOT NULL, item_key TEXT NOT NULL,
+  PRIMARY KEY (session_id, turn_id, item_key, seq),
+  FOREIGN KEY (session_id, seq) REFERENCES events(session_id, seq) ON DELETE CASCADE
+);
 `;
 
 export function openDb(file: string): Db {

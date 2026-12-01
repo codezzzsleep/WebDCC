@@ -18,11 +18,10 @@ interface SessionHeaderProps {
   onOpenFiles: () => void;
   agentsOpen: boolean;
   onToggleAgents: () => void;
-  onOpenOutline: () => void;
   onOpenArtifacts: () => void;
 }
 
-export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onOpenFiles, agentsOpen, onToggleAgents, onOpenOutline, onOpenArtifacts }: SessionHeaderProps): React.ReactElement {
+export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onOpenFiles, agentsOpen, onToggleAgents, onOpenArtifacts }: SessionHeaderProps): React.ReactElement {
   useStoreVersion();
   const { providers } = useAppData();
   const session = store.getSession(sessionId);
@@ -172,7 +171,6 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
         <span className="spacer" />
         <div className="header-actions" ref={actionsRef}>
           <button type="button" className="btn ghost" aria-expanded={nativeOpen} onClick={() => setNativeOpen(value => !value)}>原生控制</button>
-          <button type="button" className="btn ghost" onClick={onOpenOutline} aria-label="对话目录" data-testid="open-outline"><Icon name="listChecks" /><span className="label">对话目录</span></button>
           <button type="button" className="btn ghost" onClick={onOpenArtifacts} aria-label="成果" data-testid="open-artifacts"><Icon name="fileText" /><span className="label">成果</span></button>
           {nativeOpen ? <div ref={nativeDialogRef} role="dialog" aria-modal="true" aria-label="原生控制台" className="native-control-dialog" style={{ position: 'fixed', inset: '5vh 5vw', zIndex: 100, background: 'var(--bg)', color: 'var(--text-primary)', overflowY: 'auto', border: '1px solid var(--border-l1)', borderRadius: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: 16 }}><strong>原生控制台</strong><button type="button" className="btn" onClick={() => setNativeOpen(false)}>关闭</button></div>

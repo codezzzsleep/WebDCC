@@ -32,8 +32,7 @@ import type {
   ArtifactFormState,
   ArtifactSubmission,
   ArtifactValues,
-  ConversationInput,
-  ConversationInputText,
+  ArtifactFileObservation,
   SessionArtifact,
   SessionBrowserPage,
   ExtensionSettings,
@@ -95,13 +94,13 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  inputText: (id: string, seq: number, signal?: AbortSignal) => request<ConversationInputText>(`/api/sessions/${encodeURIComponent(id)}/inputs/${seq}`, { signal }),
   filePreview: (id: string, signal?: AbortSignal) => request<FilePreview>(`/api/files/${encodeURIComponent(id)}/preview`, { signal }),
   previewUploadedHtml: (id: string, external = false) => request<{ url: string; expiresAt: number }>(`/api/files/${encodeURIComponent(id)}/html-preview`, { method: 'POST', body: JSON.stringify({ external }) }),
   extensions: (scope: string) => request<ExtensionSettings>(`/api/extensions?${new URLSearchParams({ scope })}`),
   saveExtensions: (scope: string, revision: string, preferences: ExtensionPreferences) => request<ExtensionSettings>('/api/extensions', { method: 'PUT', body: JSON.stringify({ scope, revision, preferences }) }),
-  sessionInputs: (sessionId: string, q = '', cursor?: string, signal?: AbortSignal) => request<SessionBrowserPage<ConversationInput>>(`/api/sessions/${encodeURIComponent(sessionId)}/inputs?${new URLSearchParams({ q, ...(cursor ? { cursor } : {}) })}`, { signal }),
   sessionArtifacts: (sessionId: string, q = '', cursor?: string, signal?: AbortSignal) => request<SessionBrowserPage<SessionArtifact>>(`/api/sessions/${encodeURIComponent(sessionId)}/artifacts?${new URLSearchParams({ q, ...(cursor ? { cursor } : {}) })}`, { signal }),
+  artifactFile: (id: string, seq: number, path: string, signal?: AbortSignal) => request<ArtifactFileObservation>(`/api/sessions/${encodeURIComponent(id)}/artifact-file?${new URLSearchParams({ seq: String(seq), path })}`, { signal }),
+  continueArtifactFile: (id: string, seq: number, path: string, version: string, signal?: AbortSignal) => request<{ text: string }>(`/api/sessions/${encodeURIComponent(id)}/artifact-file/continue`, { method: 'POST', body: JSON.stringify({ seq, path, version }), signal }),
   artifactSkill: () => request<{ text: string }>('/api/artifact-skill'),
   sessionResources: (sessionId: string) => request<SessionResources>(`/api/sessions/${encodeURIComponent(sessionId)}/resources`),
   artifact: (sessionId: string, seq: number, offset: number, before?: ArtifactSubmission) =>

@@ -43,7 +43,7 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
     return <li key={entry.id} className="session-resource" data-testid="session-resource" data-resource-source={entry.source}>
       <div className="session-resource-heading"><Icon name={entry.mime?.startsWith('image/') ? 'image' : 'fileText'} size={16} />
         {href === undefined || entry.status === 'deleted' ? <span className="session-resource-name">{entry.name}</span> : entry.fileId === undefined && entry.path !== undefined && isPreviewFile(entry.path)
-          ? <Link className="session-resource-name" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files', path: entry.path }} title={entry.path}>{entry.name}</Link>
+          ? <Link className="session-resource-name" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files', path: entry.path, ...(entry.source === 'reply-link' ? { source: entry.seq } : {}) }} title={entry.path}>{entry.name}</Link>
           : <a className="session-resource-name" href={href} target="_blank" rel="noreferrer" title={entry.path ?? entry.name} onClick={event => {
             if (entry.fileId === undefined || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault(); openFilePreview(entry.fileId);

@@ -1,7 +1,6 @@
-import { fromMarkdown } from 'mdast-util-from-markdown';
-import { parseArtifactForm, type ConversationInput, type SessionArtifact, type SessionBrowserPage, type SessionDto } from '@webdcc/protocol';
+import type { ConversationInput, SessionArtifact, SessionBrowserPage, SessionDto } from '@webdcc/protocol';
 import type { Db } from './db.js';
-import { readSessionResources } from './session-resources.js';
+import type { ArtifactIndex } from './artifact-index.js';
 
 export interface BrowserQuery { q?: string; cursor?: string; limit?: string }
 type Cursor = { sessionId: string; resetSeq: number; throughSeq: number; q: string; after: number; kind: string };
@@ -46,30 +45,9 @@ export function conversationInputs(db: Db, session: SessionDto, query: BrowserQu
     ...(rows.length <= limit ? {} : { next: Buffer.from(JSON.stringify({ ...cursor, after: entries.at(-1)!.ordinal })).toString('base64url') }) };
 }
 
-export function sessionArtifacts(db: Db, session: SessionDto, workspacePath: string, query: BrowserQuery): SessionBrowserPage<SessionArtifact> {
+export function sessionArtifacts(index: ArtifactIndex, session: SessionDto, query: BrowserQuery): SessionBrowserPage<SessionArtifact> {
   const { cursor, limit } = position(session, 'artifacts', query);
-  const snapshot = { ...session, lastSeq: cursor.throughSeq };
-  const files = readSessionResources(db, snapshot, workspacePath, Infinity).outputs;
-  const entries: SessionArtifact[] = files.map(file => ({ id: `file:${file.id}`, kind: 'file', name: file.name, path: file.path, seq: file.seq }));
-  const rows = db.prepare(`WITH observations AS (SELECT seq, data,
-      ROW_NUMBER() OVER (PARTITION BY turn_id, item_key ORDER BY seq DESC) AS latest FROM events
-      WHERE session_id = ? AND kind = 'assistant.message' AND seq > ? AND seq <= ?)
-    SELECT seq, json_extract(data, '$.text') AS text FROM observations WHERE latest = 1 ORDER BY seq`)
-    .iterate(session.id, cursor.resetSeq, cursor.throughSeq) as Iterable<{ seq: number; text: string | null }>;
-  for (const row of rows) {
-    if (!row.text?.includes('artifact')) continue;
-    const nodes = [...fromMarkdown(row.text).children];
-    for (let i = 0; i < nodes.length; i++) {
-      const node = nodes[i]!;
-      if ('children' in node) nodes.push(...node.children as typeof nodes);
-      if (node.type !== 'code' || node.lang !== 'artifact' || node.position?.start.offset === undefined) continue;
-      const form = parseArtifactForm(node.value);
-      if (form) entries.push({ id: `form:${row.seq}:${node.position.start.offset}`, kind: 'form', name: form.title, seq: row.seq, offset: node.position.start.offset });
-    }
-  }
-  const matches = entries.filter(entry => `${entry.name}\n${entry.path ?? ''}`.toLocaleLowerCase().includes(cursor.q.toLocaleLowerCase()))
-    .sort((a, b) => b.seq - a.seq || a.id.localeCompare(b.id));
-  return { sessionId: session.id, resetSeq: cursor.resetSeq, throughSeq: cursor.throughSeq, total: matches.length,
-    entries: matches.slice(cursor.after, cursor.after + limit),
-    ...(cursor.after + limit >= matches.length ? {} : { next: Buffer.from(JSON.stringify({ ...cursor, after: cursor.after + limit })).toString('base64url') }) };
+  const { total, entries } = index.page(session, cursor.throughSeq, cursor.q, cursor.after, limit);
+  return { sessionId: session.id, resetSeq: cursor.resetSeq, throughSeq: cursor.throughSeq, total, entries,
+    ...(cursor.after + limit >= total ? {} : { next: Buffer.from(JSON.stringify({ ...cursor, after: cursor.after + limit })).toString('base64url') }) };
 }

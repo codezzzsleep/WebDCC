@@ -16,7 +16,7 @@ WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示�
 - 三个 Agent 的独立会话、流式输出、审批、提问、任务/计划/目标面板
 - 会话 URL、右侧并排停靠、文件和 diff 查看、会话接续与原文交接
 - 用户消息和已保存的 Agent 回答可置顶，刷新后保留；顶部列表可定位原消息并返回阅读位置
-- 对话目录使用紧凑刻度，悬停或聚焦查看输入原文，搜索完整历史后可定位；回答复制支持普通 HTTP 页面并提供失败后的手动入口
+- 成果目录可搜索和分页、定位原交付消息；打开文件时核对当前读取状态，并可将带版本身份的修改上下文放入草稿。回答复制支持普通 HTTP 页面并提供失败后的手动入口
 - Provider 导入、模型选择、附件、离线缓存、WebSocket 续传和发件箱
 
 - DSH attach 模式：自动发现本机运行的 DSH 并复用同一个进程；自动发现失败时保留手动链接入口
@@ -60,7 +60,7 @@ M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会
 
 安装后用对应 Agent 的原生技能目录/选择入口核对 `webdcc-artifacts` 是否已发现，再按其原生方式刷新或重新打开会话。Codex 可从输入框附件菜单选择“添加原生技能”；Claude Code 和 DSH 使用各自的原生技能入口。原生目录发现了 Skill，不代表模型每次都已经读取或使用了它，必要时可显式调用。使用方法见 [Artifacts 文档](docs/artifacts.md)。
 
-当前尚未实现三种 Agent 的统一自动安装和生效管理。“带到对话”会把指南放进可编辑草稿，由用户发送。未来是否由 Session Manager 协调 Skills、MCP 和文件资源，见 [架构 Discussion #501](https://github.com/codezzzsleep/WebDCC/discussions/501)；该方案仍在讨论中，接入边界是原生扩展机制和完整原生能力。
+Session Manager 已按平台选择为 Codex/Claude 准备上述扩展。DSH 的远端安装及三个 Agent 的统一自动生效管理尚未提供。“带到对话”会把指南放进可编辑草稿，由用户发送。[架构 Discussion #501](https://github.com/codezzzsleep/WebDCC/discussions/501) 中更广的 Skills、MCP 和文件资源协调仍需分别落实，接入边界是原生扩展机制和完整原生能力。
 
 ## 原生 Android 客户端
 

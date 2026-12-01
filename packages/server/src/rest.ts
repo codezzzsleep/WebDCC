@@ -44,6 +44,7 @@ import { registerNativeControlRoutes } from './native-control-routes.js';
 import { prepareSessionReference, sessionReferenceIdentity } from './session-reference.js';
 import { SessionReferenceJobs } from './session-reference-jobs.js';
 import { readArtifactSkill } from './artifact-guide.js';
+import { registerArtifactFileRoutes } from './artifact-file-routes.js';
 
 export interface RouteDeps {
   store: Store;
@@ -401,6 +402,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     reply.header('cache-control', 'no-store');
     return store.browseSession((request.params as { id: string }).id, kind, request.query as { q?: string; cursor?: string; limit?: string });
   });
+  registerArtifactFileRoutes(app, store, workspaceFiles);
 
   app.get('/api/artifact-skill', async (request, reply) => {
     const text = await readArtifactSkill();
