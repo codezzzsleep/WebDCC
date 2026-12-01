@@ -41,8 +41,11 @@ it('DSH native retries are readable in Chromium through HTTP/WS, cancellation, e
     const wait = (sessionId: string, retry: number, maxRetries = 5) => feed(sessionId, 'llm/retry', { turn: 1, step: 1, retryId: 'series', provider: 'coarena', mode: 'normal', policyKey: 'normal', retry, maxRetries, delayMs: 1000, failure: limited });
     const begin = (sessionId: string, retry: number) => feed(sessionId, 'llm/retry-started', { turn: 1, step: 1, retryId: 'series', retry });
     const openCompleted = async (page: Page) => {
+      // Completion collapses notices. Wait for that rendered state before opening it.
+      await browserExpect(page.locator('.turn-summary')).toBeVisible();
       await expect.poll(() => page.locator('.turn-running').count(), { timeout: 5000 }).toBe(0);
-      if (await page.getByTestId('notice-card').count() === 0) await page.locator('.turn-summary').click();
+      await page.locator('.turn-summary').click();
+      await browserExpect(page.getByTestId('notice-card')).toBeVisible();
     };
 
     const success = await start();
