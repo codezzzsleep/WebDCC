@@ -65,7 +65,7 @@ export function ServerMetricsStatus({ collapsed = false, onExpand }: { collapsed
           <span className={`server-metric ${tone(metrics.memory.usedPercent)}`}><b>内存</b> {metrics.memory.usedPercent.toFixed(1)}%</span>
         </span>
         <span className="server-metrics-summary-row">
-          <span className="server-metric"><b>网络</b> ↓ {rate(metrics.network.rxBytesPerSec)} ↑ {rate(metrics.network.txBytesPerSec)}</span>
+          <span className="server-metric server-metric-network"><b>网络</b><span>↓ {rate(metrics.network.rxBytesPerSec)}</span><span>↑ {rate(metrics.network.txBytesPerSec)}</span></span>
           <span className={`server-metric ${tone(metrics.disk.usedPercent)}`}><b>磁盘</b> {metrics.disk.usedPercent.toFixed(1)}%</span>
         </span>
       </button>
