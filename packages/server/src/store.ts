@@ -42,6 +42,7 @@ import { InputAdmissionStore } from './input-admission.js';
 import { readSessionUsage } from './session-usage.js';
 import { readSessionResources } from './session-resources.js';
 import { conversationInputs, sessionArtifacts, type BrowserQuery } from './session-browser.js';
+import { readMessagePins, setMessagePin } from './message-pins.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 
 interface SessionRow {
@@ -479,6 +480,7 @@ export class Store {
   }
 
   deleteSession(id: string): void {
+    this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`message-pins:${id}`);
     this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`codex-subagents:${id}`);
     this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`conversation:${id}`);
     this.db.prepare('DELETE FROM events WHERE session_id = ?').run(id);
@@ -778,6 +780,9 @@ export class Store {
       return readSessionResources(this.db, session, workspace.path);
     })();
   }
+
+  messagePins(sessionId: string) { return readMessagePins(this.db, sessionId); }
+  setMessagePin(sessionId: string, seq: number, pinned: boolean) { return setMessagePin(this.db, sessionId, seq, pinned); }
 
   extensionSettings(scope = 'default'): ExtensionSettings {
     if (typeof scope !== 'string' || scope.length > 512) throw Object.assign(new Error('扩展范围无效'), { statusCode: 400 });

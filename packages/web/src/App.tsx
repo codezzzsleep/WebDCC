@@ -10,6 +10,7 @@ import { Sidebar } from './components/Sidebar.js';
 import { RelayBar, SessionHeader } from './components/SessionHeader.js';
 import { Timeline, type TimelineNavigation, type ReadingPosition } from './components/Timeline.js';
 import { SessionBrowser } from './components/SessionBrowser.js';
+import { MessagePinsProvider, PinnedMessages } from './components/MessagePins.js';
 import { Composer } from './components/Composer.js';
 import { AgentSidePanel } from './components/AgentSidePanel.js';
 import { onDshSubagentOpen } from './lib/dsh-subagent-navigation.js';
@@ -384,9 +385,14 @@ function SessionPage(): React.ReactElement {
       </ErrorBoundary>
       <div className="session-columns">
         <main className="main" data-testid="main-column">
+          <MessagePinsProvider key={mainId} sessionId={mainId} onLocate={seq => {
+            if (located === undefined && timeline.current) reading.current = { sessionId: mainId, position: timeline.current.position() };
+            return locate(seq);
+          }}>
           <ErrorBoundary label="main-column">
             <RelayBar sessionId={mainId} onOpen={(id) => openSession(id)} onCompare={(id) => openSession(mainId, id)} />
             {session?.agent === 'codex' ? <WatchdogBar sessionId={mainId} /> : null}
+            <PinnedMessages />
             {located === undefined ? null : <div className="reading-location" role="status"><Icon name="target" size={14} /><span>已定位原消息</span><button type="button" className="link-button" onClick={() => {
               const previous = reading.current; setLocated(undefined); setJump(undefined);
               window.history.replaceState(null, '', `${location.pathname}${location.search}`);
@@ -400,6 +406,7 @@ function SessionPage(): React.ReactElement {
               <Composer workspaceId={session?.workspaceId ?? ''} mode={{ kind: 'session', sessionId: mainId, onContinueIn: (agent) => void continueIn(agent) }} />
             </div>
           </ErrorBoundary>
+          </MessagePinsProvider>
         </main>
         <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null && !browser} onClose={() => showAgents(false)} onJump={seq => {
           showAgents(false);
