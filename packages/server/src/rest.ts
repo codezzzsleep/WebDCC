@@ -42,6 +42,7 @@ import { workspaceAsset, sendWorkspaceAsset } from './workspace-assets.js';
 import { createWorkspaceEntry } from './workspace-create.js';
 import { registerNativeControlRoutes } from './native-control-routes.js';
 import { prepareSessionReference, sessionReferenceIdentity } from './session-reference.js';
+import { SessionReferenceJobs } from './session-reference-jobs.js';
 import { readArtifactSkill } from './artifact-guide.js';
 
 export interface RouteDeps {
@@ -101,6 +102,8 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   };
   registerNativeControlRoutes(app, manager, store);
   const metrics = new SystemMetricsReader(deps.dataDir);
+  const referenceJobs = new SessionReferenceJobs(store);
+  app.addHook('onClose', () => referenceJobs.close());
   const workspaceFiles = new WorkspaceFiles(deps.recordFileOperation);
   app.get('/api/sessions/:id/trace', async (request, reply) => {
     const { id } = request.params as { id: string };
@@ -461,6 +464,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.post('/api/sessions/:id/reference', async (request, reply) => {
     reply.header('cache-control', 'no-store');
     return prepareSessionReference(store, (request.params as { id: string }).id);
+  });
+  app.post('/api/sessions/:id/reference/link', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    const link = await referenceJobs.prepare((request.params as { id: string }).id);
+    reply.raw.once('finish', () => referenceJobs.start(link.id));
+    return link;
   });
 
   app.get('/api/agents/codex/input-modes', async request => {

@@ -8,7 +8,7 @@ import { Icon } from './Icon.js';
 import { useModalFocus } from '../lib/modal-focus.js';
 import { NativeControls } from './NativeControls.js';
 import { api } from '../lib/api.js';
-import { codexDeepLink, sessionLink, sessionReferenceText } from '../lib/session-reference.js';
+import { codexDeepLink, sessionLink, sessionReferenceLinkText } from '../lib/session-reference.js';
 
 interface SessionHeaderProps {
   sessionId: string;
@@ -55,7 +55,7 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
     setCopying(true); setCopyNotice(undefined); setManualCopy(undefined);
     const value = (async () => {
       if (kind === 'web') return sessionLink(location.origin, sourceId);
-      if (kind === 'reference') return sessionReferenceText(location.origin, await api.prepareSessionReference(sourceId));
+      if (kind === 'reference') return sessionReferenceLinkText(location.origin, await api.copySessionReference(sourceId));
       const source = await api.sessionReferenceIdentity(sourceId);
       if (!source.nativeId) throw new Error('原生会话尚未建立，暂时没有 Session ID');
       if (kind === 'deep' && source.agent !== 'codex') throw new Error('此会话没有 Codex Deep Link');
@@ -77,7 +77,7 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
       }
       if (current()) {
         setMenu(null);
-        setCopyNotice({ text: kind === 'reference' ? '会话引用已复制，记录已保存在工作区' : kind === 'native' ? '原生 Session ID 已复制' : kind === 'deep' ? 'Deep Link 已复制' : '会话链接已复制' });
+        setCopyNotice({ text: kind === 'reference' ? '会话引用已复制，记录在后台准备' : kind === 'native' ? '原生 Session ID 已复制' : kind === 'deep' ? 'Deep Link 已复制' : '会话链接已复制' });
       }
     } catch (cause) {
       let preparationError: unknown;
@@ -298,9 +298,9 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
                   <Icon name="link" />复制 Deep Link
                 </button> : null}
                 <button type="button" role="menuitem" className="menu-item" disabled={copying} data-testid="copy-session-reference"
-                  title="在当前会话的工作区保存可读记录快照，复制身份、链接和文件路径，供其他 Agent 查阅"
+                  title="复制身份、链接和可读取的上下文索引，完整记录在后台准备"
                   onClick={() => void copy('reference')}>
-                  <Icon name="copy" /><span className="menu-item-body">{copying ? '正在准备复制…' : '复制会话引用'}<span className="menu-item-sub">保存记录到工作区，附上可读取路径</span></span>
+                  <Icon name="copy" /><span className="menu-item-body">{copying ? '正在准备复制…' : '复制会话引用'}<span className="menu-item-sub">复制链接与读取入口，记录后台准备</span></span>
                 </button>
               </div>
             ) : null}
