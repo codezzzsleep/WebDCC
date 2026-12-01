@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
     val choices = s.currentReasoningChoices()
     val providers = s.providers.filter { it.supports(agent) && (newTask || it.id == providerId) }
     val native = s.agents.find { it.id == agent }?.models.orEmpty()
-    val busy = "model" in s.busyActions || "effort:${s.sessionId}" in s.busyActions || s.creating
+    val busy = (!newTask && s.settingsPending()) || s.creating
     var query by rememberSaveable { mutableStateOf("") }
     var custom by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }

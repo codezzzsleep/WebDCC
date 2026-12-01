@@ -15,7 +15,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class ApiError(message: String, val code: String = "", val uncertain: Boolean = false) : IOException(message)
+class ApiError(message: String, val code: String = "", val uncertain: Boolean = code == "uncertain") : IOException(message)
 
 class MobileApi(val address: String, val cookie: String) {
     val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).writeTimeout(45, TimeUnit.SECONDS)
@@ -33,7 +33,7 @@ class MobileApi(val address: String, val cookie: String) {
                 if (!response.isSuccessful) {
                     if (response.code == 401 || response.code == 403) throw ApiError("登录已过期，请用新的完整 token 链接重新绑定。", "auth")
                     val detail = runCatching { JSONObject(body).str("error") }.getOrDefault("")
-                    throw ApiError(detail.ifBlank { "服务返回 HTTP ${response.code}，请稍后重试。" }, "http-${response.code}")
+                    throw ApiError(detail.ifBlank { "服务返回 HTTP ${response.code}，请稍后重试。" }, "http-${response.code}", method != "GET" && response.code >= 500)
                 }
                 if (body.isBlank()) JSONObject() else runCatching { com.webdcc.todo.TodoCodec.guardJson(body); JSONTokener(body).nextValue() }.getOrElse { throw ApiError("服务返回的内容无法识别，请确认是 WebDCC 地址。", "format", method != "GET") }
             }
@@ -42,9 +42,13 @@ class MobileApi(val address: String, val cookie: String) {
         }
     }
     suspend fun command(command: JSONObject): JSONObject {
-        val result = json("/api/commands", "POST", obj("command" to command)) as JSONObject
+        val result = json("/api/commands", "POST", obj("command" to command)) as? JSONObject
+            ?: throw ApiError("服务未返回可确认的命令结果，请保留原请求编号后核对。", "format", true)
+        if (result.opt("ok") !is Boolean) throw ApiError("服务未返回可确认的命令结果，请保留原请求编号后核对。", "format", true)
         if (!result.optBoolean("ok")) throw ApiError(result.str("error", "操作失败，请重试。"), result.str("code"))
-        return result.optJSONObject("value") ?: JSONObject()
+        val value = result.optJSONObject("value") ?: JSONObject()
+        if (value.str("state") in setOf("received", "dispatching", "uncertain")) throw ApiError("原命令仍待确认，请保留原请求编号。", "uncertain")
+        return value
     }
     suspend fun events(session: String, before: Long? = null, after: Long? = null, initialLimit: Int = 100): MobileEventPage {
         var limit = initialLimit.coerceIn(1, 500)

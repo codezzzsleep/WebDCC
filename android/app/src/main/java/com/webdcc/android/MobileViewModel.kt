@@ -270,6 +270,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
             projects = saved.items("projects").map { Project.parse(it) },
             tasks = saved.items("tasks").map { Task(it.str("id"), sessionMetadata(it.getJSONObject("raw")), it.optLong("feedSeq")) }.associateBy { it.id },
             threads = threads, drafts = drafts, pending = saved.items("pending").map { PendingMessage.parse(it) }.map { p -> if (p.status == "sending") p.copy(status = "pending") else p },
+            settingChanges = readSettingChanges(saved.optJSONArray("settingChanges")),
             reviewNotes = saved.items("reviewNotes").map { ReviewNote.parse(it) },
             conversationOrders = ConversationOrder.readMap(saved.optJSONObject("conversationOrders")),
             projectId = saved.str("projectId"), notice = local.readNotice, selection = if (selection == null) Selection() else Selection(selection.str("agent", "codex"), selection.str("providerId").ifBlank { null }, selection.str("model"), selection.str("mode", "workspace"), selection.str("effort"), selection.optBoolean("explicitModel"))
@@ -299,6 +300,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
                 "projects" to JSONArray(s.projects.map { obj("id" to it.id, "name" to it.name, "path" to it.path, "archived" to it.archived, "sessionCount" to it.sessionCount) }),
                 "tasks" to JSONArray(s.tasks.values.map { obj("id" to it.id, "raw" to it.raw, "feedSeq" to it.feedSeq) }),
                 "drafts" to draftJson, "pending" to JSONArray(s.pending.map { it.json() }), "creation" to create,
+                "settingChanges" to settingChangesJson(s.settingChanges),
                 "selection" to obj("agent" to s.selection.agent, "providerId" to s.selection.providerId, "model" to s.selection.model, "mode" to s.selection.mode, "effort" to s.selection.effort, "explicitModel" to s.selection.explicitModel),
                 "threads" to cachedThreads(s.threads, s.sessionId))
             data
@@ -591,11 +593,15 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(route = "chat", sessionId = id, projectId = task?.workspaceId ?: it.projectId, viewer = null, actionError = "", chatReturnRoute = returnRoute) }
         viewModelScope.launch { loadThread(id) }
     }
-    private suspend fun loadThread(id: String, force: Boolean = false, older: Boolean = false) {
-        val active = api ?: return
-        if (id.isBlank() || !loads.add(id)) return
+    private suspend fun loadThread(id: String, force: Boolean = false, older: Boolean = false, requireFresh: Boolean = false) {
+        val active = api ?: if (requireFresh) throw ApiError("连接尚未恢复，设置结果仍待核对。", "uncertain") else return
+        if (id.isBlank() || !loads.add(id)) {
+            if (requireFresh) throw ApiError("会话设置仍在读取，请稍后核对。", "uncertain")
+            return
+        }
         val generation = epoch
         val before = if (older) _state.value.threads[id]?.events?.minOfOrNull { it.seq } else null
+        val feedBeforeRead = _state.value.tasks[id]?.feedSeq
         updateThread(id) { it.copy(loading = true, error = "") }
         try {
             val detail = if (!older) active.json("/api/sessions/${enc(id)}") as JSONObject else null
@@ -612,7 +618,8 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
                 // REST detail must never overwrite newer feed changes.
                 val existing = s.tasks[id]
                 val base = sessionMetadata(detail)
-                val merged = if (existing == null) Task(id, base) else Task(id, base, existing.feedSeq).patch(existing.raw, existing.feedSeq)
+                val merged = if (existing == null) Task(id, base) else if (requireFresh && existing.feedSeq == feedBeforeRead) Task(id, base, existing.feedSeq)
+                    else Task(id, base, existing.feedSeq).patch(existing.raw, existing.feedSeq)
                 s.copy(tasks = s.tasks + (id to merged), projectId = if (s.route == "chat" && s.sessionId == id) merged.workspaceId.ifBlank { s.projectId } else s.projectId,
                     pending = s.pending.filterNot { p -> p.sessionId == id && events.any { it.kind == "user.message" && (it.data.str("clientCommandId") == p.id || (p.turnId.isNotBlank() && it.turnId == p.turnId)) } })
             }
@@ -624,6 +631,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
             save()
         } catch (e: Exception) {
             if (generation == epoch) { updateThread(id) { it.copy(loading = false, error = e.message ?: "对话加载失败") }; if (e is ApiError && e.code == "auth") failure(e) }
+            if (requireFresh) throw e
         } finally { loads.remove(id) }
     }
     fun loadOlder() { val id = _state.value.sessionId; viewModelScope.launch { loadThread(id, older = true) } }
@@ -807,6 +815,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun selectModel(provider: String?, model: String) {
         val s = _state.value
+        if (!s.configuresSelection && s.settingsPending()) { _state.update { it.copy(actionError = "请先核对上一次设置结果，输入仍保留。") }; return }
         if (s.configuresSelection) {
             val effort = preservedEffort(s.reasoningFor(s.selection.agent, provider, model), s.selection.effort, effortPreferences[s.selection.agent].orEmpty())
             _state.update { it.copy(selection = it.selection.copy(providerId = provider, model = model, effort = effort, explicitModel = true)) }; save()
@@ -826,11 +835,13 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun selectMode(mode: String) {
         val s = _state.value
+        if (!s.configuresSelection && s.settingsPending()) { _state.update { it.copy(actionError = "请先核对上一次设置结果，输入仍保留。") }; return }
         if (s.configuresSelection) { _state.update { it.copy(selection = it.selection.copy(mode = mode)) }; save() }
         else perform("mode", obj("op" to "set-access-mode", "sessionId" to s.sessionId, "accessMode" to mode))
     }
     fun selectEffort(effort: String) {
         val s = _state.value
+        if (!s.configuresSelection && s.settingsPending()) { _state.update { it.copy(actionError = "请先核对上一次设置结果，输入仍保留。") }; return }
         if (effort !in s.currentReasoningChoices().values) { _state.update { it.copy(actionError = "这个模型没有提供该思考等级，请重新选择。") }; return }
         val agent = if (s.configuresSelection) s.selection.agent else s.task?.agent.orEmpty()
         if (s.configuresSelection) { effortPreferences[agent] = effort; _state.update { it.copy(selection = it.selection.copy(effort = effort)) }; save() }
@@ -871,7 +882,8 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun send() {
         val s = _state.value
-        if (s.creating || s.uploading || (s.draft.text.isBlank() && s.draft.attachments.none { it.isImage })) return
+        if (s.route != "new" && s.settingsPending()) { _state.update { it.copy(actionError = "模型、思考或权限设置仍待确认，输入已保留。") }; return }
+        if (!s.canSendInput()) return
         if (s.route == "new") createAndSend(s) else enqueue(s.sessionId, s.draft, s.draftKey)
     }
     private fun createAndSend(s: AppState) {
@@ -927,7 +939,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
     private fun flushPending() { viewModelScope.launch { sends.withLock {
         while (_state.value.connection == "online") {
-            val p = _state.value.pending.firstOrNull { it.status == "pending" } ?: break
+            val p = _state.value.pending.firstOrNull { it.status == "pending" && !_state.value.settingsPending(it.sessionId) } ?: break
             val active = api ?: break
             val generation = epoch
             _state.update { s -> s.copy(pending = s.pending.map { if (it.id == p.id) it.copy(status = "sending", error = "") else it }) }; save(true)
@@ -947,7 +959,9 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
         }
     } } }
     fun retryMessage(id: String) {
-        _state.update { s -> s.copy(pending = s.pending.map { if (it.id == id) it.copy(id = if (it.uncertain) it.id else commandId(), status = "pending", error = "") else it }) }
+        val message = _state.value.pending.find { it.id == id } ?: return
+        if (_state.value.settingsPending(message.sessionId)) { _state.update { it.copy(actionError = "请先核对设置结果，再重试这条消息。") }; return }
+        _state.update { s -> s.copy(pending = s.pending.map { if (it.id == id) it.forRetry(::commandId) else it }) }
         save(true); flushPending()
     }
     fun cancelPending(id: String) { _state.update { s -> s.copy(pending = s.pending.filterNot { it.id == id && it.status == "pending" }) }; save(true) }
@@ -972,32 +986,74 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun approve(event: Event, optionId: String) { perform("approval:${event.data.str("approvalId")}", obj("op" to "approve", "sessionId" to event.sessionId, "approvalId" to event.data.str("approvalId"), "optionId" to optionId)) }
     fun answer(event: Event, selected: List<String>, custom: String) { perform("question:${event.data.str("questionId")}", obj("op" to "answer", "sessionId" to event.sessionId, "questionId" to event.data.str("questionId"), "answer" to obj("selected" to JSONArray(selected), "custom" to custom))) }
-    private fun perform(key: String, cmd: JSONObject, onSuccess: () -> Unit = {}) {
+    private fun perform(requestKey: String, cmd: JSONObject, originalCommand: JSONObject? = null, onSuccess: () -> Unit = {}) {
+        val setting = isSettingChange(cmd)
+        val key = if (setting) "setting:${cmd.str("sessionId")}:${cmd.str("op")}" else requestKey
         if (key in _state.value.busyActions) return
         val active = api ?: return
         val signature = cmd.toString()
         val previous = actionCommands[key]
-        val command = if (previous?.str("signature") == signature) previous.getJSONObject("command") else cmd.copyJson().put("clientCommandId", commandId()).also { actionCommands[key] = obj("signature" to signature, "command" to it) }
-        _state.update { it.copy(busyActions = it.busyActions + key, actionError = "") }
+        val command = originalCommand?.copyJson() ?: if (previous?.str("signature") == signature) previous.getJSONObject("command") else cmd.copyJson().put("clientCommandId", commandId()).also { actionCommands[key] = obj("signature" to signature, "command" to it) }
+        val id = command.str("clientCommandId")
+        _state.update { it.copy(busyActions = it.busyActions + key, actionError = "", settingChanges = if (setting) it.settingChanges + (id to command.copyJson()) else it.settingChanges) }
+        if (setting) save(true)
         val generation = epoch
         viewModelScope.launch {
             try {
+                if (setting) persistBeforeSending()
                 active.command(command)
                 if (generation != epoch) return@launch
+                if (setting) {
+                    loadThread(cmd.str("sessionId"), force = true, requireFresh = true)
+                    if (generation != epoch) return@launch
+                    _state.update { it.copy(settingChanges = it.settingChanges - id) }
+                }
                 onSuccess()
                 actionCommands.remove(key)
                 _state.update { it.copy(notice = when { key.startsWith("stop:") -> "已请求停止"; key.startsWith("approval:") -> "已提交审批选择"; key.startsWith("question:") -> "已发送回答"; else -> "已更新" }) }
-                if (cmd.str("sessionId").isNotBlank()) loadThread(cmd.str("sessionId"), force = true)
+                if (!setting && cmd.str("sessionId").isNotBlank()) loadThread(cmd.str("sessionId"), force = true)
                 refreshAll()
             } catch (e: Exception) {
                 if (generation == epoch) {
                     if (e is ApiError && e.code == "already-resolved") { _state.update { it.copy(notice = "这条请求已在其他端处理") }; loadThread(cmd.str("sessionId"), force = true) }
                     else _state.update { it.copy(actionError = e.message ?: "操作失败，请重试。") }
                     if (e is ApiError && e.code == "auth") failure(e)
-                    if (e is ApiError && !e.uncertain) actionCommands.remove(key)
+                    if (e is ApiError && !e.uncertain) {
+                        actionCommands.remove(key)
+                        if (setting) {
+                            val reread = runCatching { loadThread(cmd.str("sessionId"), force = true, requireFresh = true) }.isSuccess
+                            if (reread && generation == epoch) _state.update { it.copy(settingChanges = it.settingChanges - id) }
+                        }
+                    }
                 }
-            } finally { if (generation == epoch) _state.update { it.copy(busyActions = it.busyActions - key) } }
+            } finally { if (generation == epoch) { _state.update { it.copy(busyActions = it.busyActions - key) }; if (setting) { save(true); flushPending() } } }
         }
+    }
+    fun confirmSettings() {
+        val active = api ?: return
+        val session = _state.value.sessionId
+        val commands = _state.value.settingChanges.values.filter { it.str("sessionId") == session }.map { it.copyJson() }
+        val key = "setting-check:$session"
+        if (key in _state.value.busyActions) return
+        val generation = epoch
+        _state.update { it.copy(busyActions = it.busyActions + key) }
+        viewModelScope.launch {
+            try {
+                for (command in commands) {
+                    val receipt = active.json("/api/commands/${enc(command.str("clientCommandId"))}") as? JSONObject ?: throw ApiError("设置回执无法识别。", "uncertain")
+                    if (!confirmedSettingReceipt(command, receipt)) throw ApiError("设置结果仍待确认，原请求编号和输入已保留。", "uncertain")
+                    loadThread(session, force = true, requireFresh = true)
+                    if (generation != epoch) return@launch
+                    _state.update { it.copy(settingChanges = it.settingChanges - command.str("clientCommandId")) }
+                }
+                if (generation == epoch) _state.update { it.copy(notice = "已核对设置，请确认当前模型与权限后发送。", actionError = "") }
+            } catch (e: Exception) { if (generation == epoch) _state.update { it.copy(actionError = e.message ?: "设置结果待确认，输入已保留。") } }
+            finally { if (generation == epoch) { _state.update { it.copy(busyActions = it.busyActions - key) }; save(true); flushPending() } }
+        }
+    }
+    fun retrySettings() {
+        val session = _state.value.sessionId
+        _state.value.settingChanges.values.filter { it.str("sessionId") == session }.toList().forEach { command -> perform("setting-retry", command, originalCommand = command) }
     }
     fun rename(title: String) { val id = _state.value.sessionId; if (title.isNotBlank()) perform("rename", obj("op" to "rename", "sessionId" to id, "title" to title.trim())) }
     fun togglePin() { val s = _state.value; perform("pin", obj("op" to "pin", "sessionId" to s.sessionId, "pinned" to !(s.task?.pinned ?: false))) }

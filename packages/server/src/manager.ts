@@ -50,6 +50,7 @@ import { initialPermissions, isCodexSubagentPreferences, isBlockingQuestion, isI
 import { createSubagentSkill } from './codex-subagent-skill.js';
 import { prepareArtifactExtension } from './platform-extensions.js';
 import { preparePortableReference } from './session-reference.js';
+import { isCompatible } from './providers.js';
 import type { Store } from './store.js';
 import { findUserEcho, UserEchoMismatchError, resolveAnswer, currentClaudeTasks, currentCodexSubagents, currentClaudeConfiguration, isClaudeQueryConfiguration } from '@webdcc/protocol';
 import { TurnTracker, type TurnAssignment } from './turn-tracker.js';
@@ -820,6 +821,13 @@ export class SessionManager {
     const workspace = this.store.getWorkspace(input.workspaceId);
     if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
     if (workspace.archived === true) throw Object.assign(new Error('工作区已归档，请先恢复后再新建会话'), { statusCode: 409 });
+    if (input.providerId != null) {
+      const selected = this.store.getProvider(input.providerId);
+      if (selected === undefined) throw this.nativeControlRejected('Provider 不存在', 404);
+      if (!isCompatible(input.agent, selected.protocols)) throw this.nativeControlRejected(`Provider 不支持 ${input.agent} 所需协议`, 400);
+    }
+    const provider = this.options.resolveProvider?.(input.providerId ?? null) ?? null;
+    if (input.providerId != null && this.options.resolveProvider !== undefined && provider === null) throw this.nativeControlRejected('Provider 配置无法读取', 400);
 
     const session = this.store.createSession({
       workspaceId: input.workspaceId,
@@ -833,7 +841,6 @@ export class SessionManager {
       ...(input.handoffKind === undefined ? {} : { handoffKind: input.handoffKind }),
     });
 
-    const provider = this.options.resolveProvider?.(input.providerId ?? null) ?? null;
     const opening = this.ensureRuntime(session, adapter, workspace.path, '');
     let created: { nativeId: string } | undefined;
     try {
