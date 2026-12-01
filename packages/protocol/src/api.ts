@@ -151,6 +151,14 @@ export interface FileDto {
   createdAt: string;
 }
 
+export interface FilePreview {
+  file: FileDto;
+  kind: 'image' | 'pdf' | 'html' | 'markdown' | 'mermaid' | 'text' | 'unsupported';
+  content?: string;
+  truncated: boolean;
+  reason?: string;
+}
+
 export interface UploadInitResponse {
   uploadId: string;
   chunkSize: number;

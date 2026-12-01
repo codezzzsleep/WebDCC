@@ -5,6 +5,7 @@ import { store } from '../lib/store.js';
 import { Icon } from './Icon.js';
 import { Link } from '@tanstack/react-router';
 import { isPreviewFile } from '../lib/workspace-url.js';
+import { openFilePreview } from '../lib/file-preview.js';
 
 function evidence(entry: SessionResource): string {
   if (entry.source === 'reply-link') return '已交付';
@@ -43,7 +44,10 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
       <div className="session-resource-heading"><Icon name={entry.mime?.startsWith('image/') ? 'image' : 'fileText'} size={16} />
         {href === undefined || entry.status === 'deleted' ? <span className="session-resource-name">{entry.name}</span> : entry.fileId === undefined && entry.path !== undefined && isPreviewFile(entry.path)
           ? <Link className="session-resource-name" to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files', path: entry.path }} title={entry.path}>{entry.name}</Link>
-          : <a className="session-resource-name" href={href} target="_blank" rel="noreferrer" title={entry.path ?? entry.name}>{entry.name}</a>}
+          : <a className="session-resource-name" href={href} target="_blank" rel="noreferrer" title={entry.path ?? entry.name} onClick={event => {
+            if (entry.fileId === undefined || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault(); openFilePreview(entry.fileId);
+          }}>{entry.name}</a>}
       </div>
       <button type="button" className="icon-btn session-resource-more" aria-label={`详情：${entry.name}`} aria-expanded={details === entry.id} onClick={() => setDetails(value => value === entry.id ? null : entry.id)}><Icon name="more" size={14} /></button>
       {details === entry.id ? <div className="session-resource-detail"><span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span>

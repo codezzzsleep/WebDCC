@@ -57,6 +57,9 @@ function runtime(prefix: string): string {
     }
     const set = Element.prototype.setAttribute;
     Element.prototype.setAttribute = function(name,value) { return set.call(this,name,/^(src|href|poster)$/i.test(name) ? remap(String(value)) : value); };
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) parent.postMessage({type:'webdcc-preview-escape'}, '*');
+    });
     window.addEventListener('error', event => {
       const resource = event.target?.src || event.target?.href || event.filename || '';
       let name = ''; let external = ''; try { const url = new URL(resource,location.href); name = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) : ''; if (url.origin !== location.origin) external = url.hostname; } catch {}

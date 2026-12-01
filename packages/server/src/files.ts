@@ -99,7 +99,7 @@ export class FileStore {
     return directory;
   }
 
-  private async verifiedObject(file: FileDto, collect: boolean): Promise<{ path: string; buffer?: Buffer; imageMime?: string }> {
+  private async verifiedObject(file: FileDto, collect: boolean, limit = MAX_FILE_SIZE): Promise<{ path: string; buffer?: Buffer; imageMime?: string }> {
     if (!/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_FILE_SIZE
       || typeof file.mime !== 'string' || !/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(file.mime)) throw invalidUpload('存储附件元数据无效', 409);
     const source = await openCasObject(this.objectsDir, file.sha256);
@@ -109,12 +109,12 @@ export class FileStore {
       const info = await handle.stat();
       if (!info.isFile()) throw invalidUpload('附件 CAS 对象不是普通文件', 409);
       if (info.size !== file.size) throw corruptObject('附件文件大小与已存记录不一致');
-      const hash = createHash('sha256'); const chunks: Buffer[] = []; let bytes = 0; let prefix = Buffer.alloc(0);
+      const hash = createHash('sha256'); const chunks: Buffer[] = []; let bytes = 0, collected = 0; let prefix = Buffer.alloc(0);
       for await (const value of createReadStream(path, { fd: handle.fd, autoClose: false })) {
         const chunk = value as Buffer; bytes += chunk.length;
         if (bytes > file.size) throw corruptObject('附件在校验时改变大小');
         hash.update(chunk); if (prefix.length < 16) prefix = Buffer.concat([prefix, chunk.subarray(0, 16 - prefix.length)]);
-        if (collect) chunks.push(chunk);
+        if (collect && collected < limit) { const part = chunk.subarray(0, limit - collected); chunks.push(part); collected += part.length; }
       }
       if (bytes !== file.size || hash.digest('hex') !== file.sha256) throw corruptObject('附件内容 hash 与已存记录不一致');
       await source.check();
@@ -123,7 +123,7 @@ export class FileStore {
         : ['GIF87a', 'GIF89a'].includes(prefix.subarray(0, 6).toString('ascii')) ? 'image/gif'
         : prefix.subarray(0, 4).toString('ascii') === 'RIFF' && prefix.subarray(8, 12).toString('ascii') === 'WEBP' ? 'image/webp' : undefined;
       verified = true;
-      return { path, ...(collect ? { buffer: Buffer.concat(chunks, bytes) } : {}), ...(imageMime === undefined ? {} : { imageMime }) };
+      return { path, ...(collect ? { buffer: Buffer.concat(chunks, collected) } : {}), ...(imageMime === undefined ? {} : { imageMime }) };
     } finally { if (verified) await source.finish(); else await source.close(); }
   }
 
@@ -169,10 +169,16 @@ export class FileStore {
   }
 
   async readAll(id: string): Promise<{ file: FileDto; buffer: Buffer } | undefined> {
+    return this.readPrefix(id, MAX_FILE_SIZE);
+  }
+
+  /** Verify the complete original CAS object while retaining only a bounded prefix. */
+  async readPrefix(id: string, limit: number): Promise<{ file: FileDto; buffer: Buffer } | undefined> {
+    if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_FILE_SIZE) throw invalidUpload('文件读取上限无效');
     const file = this.store.getFile(id);
     if (file === undefined) return undefined;
     let verified: Awaited<ReturnType<FileStore['verifiedObject']>>;
-    try { verified = await this.verifiedObject(file, true); }
+    try { verified = await this.verifiedObject(file, true, limit); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw invalidUpload('附件 CAS 文件缺失', 404); throw error; }
     return { file, buffer: verified.buffer! };
   }
