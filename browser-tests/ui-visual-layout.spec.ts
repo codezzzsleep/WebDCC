@@ -76,6 +76,14 @@ it('keeps real two-way network labels and all server metrics readable through va
     await browserExpect(metrics).toBeVisible();
     rx = tx = 0; await browserExpect(metrics).toContainText('0 B/s', { timeout: 6000 });
     expect(await textLayoutIssues(metrics)).toEqual([]);
+    await page.setViewportSize({ width: 1440, height: 960 }); await page.reload();
+    await browserExpect(metrics).toBeVisible(); rx = tx = 999.9 * 1024 ** 2;
+    await browserExpect(metrics).toContainText('999.9 MB/s', { timeout: 6000 });
+    await metrics.locator('.server-metrics-summary').evaluate(element => { element.style.fontSize = '14px'; });
+    expect(await textLayoutIssues(metrics)).toEqual([]);
+    await page.evaluate(() => { document.documentElement.style.zoom = '1.25'; });
+    expect(await textLayoutIssues(metrics)).toEqual([]);
+    await screenshot(page, 'metrics-larger-text-zoom');
   } finally { await browser?.close(); await ctx.close(); }
 }, 45_000);
 

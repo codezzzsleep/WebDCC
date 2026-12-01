@@ -132,8 +132,7 @@ a {
 .server-metrics-summary-row { flex-wrap: wrap; gap: 2px 12px; line-height: 1.55; }
 .server-metrics-summary-row .server-metric:first-child { min-width: 0; flex: 1 1 auto; }
 .server-metrics-summary-row .server-metric:last-child { flex: 0 0 auto; }
-.server-metrics-summary-row .server-metric-network { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 0 4px; }
-.server-metric-network b { margin-right: 0; }
+.server-metrics-summary-row .server-metric-network:first-child { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 0 4px; }
 .server-metrics-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--success); }
 .server-metrics-dot.warning { background: var(--warning); }
 .server-metrics-dot.danger { background: var(--danger); }
