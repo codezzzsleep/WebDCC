@@ -48,7 +48,7 @@ it('interrupted main/child content and unexecuted tool input retain partial labe
       await expect.poll(() => target.locator('[data-task-id="child"]').textContent()).toContain('子思考原文未完成');
       expect(await target.locator('[data-task-id="child"]').textContent()).toContain('未完成');
       expect(await target.locator('.turn-body .spin, .turn-body .shimmer').count()).toBe(0);
-      await target.getByRole('button', { name: '收起子 Agent', exact: true }).click();
+      await target.getByRole('button', { name: '收起会话信息', exact: true }).click();
     };
     await verify(page); const keys = ctx.store.allEvents(session.id).map(event => event.itemKey);
     await page.reload(); await expect.poll(() => through()).toBe(ctx.store.lastSeq(session.id)); await verify(page);

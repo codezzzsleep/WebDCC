@@ -19,7 +19,9 @@ export function sessionRows(list: SessionMeta[]): SessionTreeRow[] {
   const children = new Map<string, SessionMeta[]>();
   const roots: SessionMeta[] = [];
   for (const session of list) {
-    const parentId = displayParent(session);
+    // A pin targets this conversation, including a manual continuation. Keep
+    // its native/source parent identity intact while lifting its display row.
+    const parentId = session.pinned === true ? undefined : displayParent(session);
     if (parentId === undefined) roots.push(session);
     else {
       const siblings = children.get(parentId) ?? [];

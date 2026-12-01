@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import type { AgentAdapter } from '@webdcc/protocol';
 import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
-import { createSourceTestApp } from './helpers.js';
+import { createSourceTestApp, revealSubagents } from './helpers.js';
 
 it('lets users choose independent child defaults and optional skills in the compact inspector', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
@@ -15,14 +15,14 @@ it('lets users choose independent child defaults and optional skills in the comp
     const session = await ctx.manager.createSession({ workspaceId: w.id, agent: 'codex', model: 'parent' });
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } }); await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice(10), url: base }]);
-    await page.goto(`${base}/s/${session.id}`); await page.getByTestId('subagents-toggle').click();
+    await page.goto(`${base}/s/${session.id}`); await revealSubagents(page);
     await page.getByTestId('subagent-model-settings').locator('summary').click();
     await expect.poll(() => page.getByLabel('默认子 Agent 模型').isEnabled()).toBe(true);
     await page.getByLabel('默认子 Agent 模型').selectOption('child'); await page.getByLabel('子 Agent 思考强度').selectOption('high');
     await page.getByLabel('提供可用模型 Skill').check(); await page.getByTestId('subagent-model-settings').getByRole('button', { name: '保存', exact: true }).click();
     await expect.poll(() => page.getByTestId('subagent-model-notice').textContent()).toContain('已保存');
     expect(ctx.store.getSession(session.id)?.model).toBe('parent');
-    await page.reload(); if (!await page.getByTestId('subagent-dock').isVisible()) await page.getByTestId('subagents-toggle').click(); await page.getByTestId('subagent-model-settings').locator('summary').click();
+    await page.reload(); await revealSubagents(page); await page.getByTestId('subagent-model-settings').locator('summary').click();
     await expect.poll(() => page.getByLabel('默认子 Agent 模型').inputValue()).toBe('child');
     expect(await page.getByLabel('提供可用模型 Skill').isChecked()).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

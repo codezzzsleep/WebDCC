@@ -2,7 +2,7 @@ import { chromium, expect as browserExpect, type Browser } from '@playwright/tes
 import { expect, it } from 'vitest';
 import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
-import { createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { createSourceTestApp, observeSessionSnapshots, revealSubagents } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it.each(['codex', 'claude-code', 'dsh'])('%s cached long execution shows history loading instead of a false running state', async agent => {
@@ -73,7 +73,7 @@ it.each([1365, 390])('many Codex children and long child results preserve the co
     const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`);
-    await page.getByTestId('tasks-toggle').click();
+    await revealSubagents(page);
     const panel = page.getByTestId('codex-subagents-panel'); await panel.waitFor();
     const child = panel.locator('details[data-child-id]').first();
     if (await child.count()) await child.locator(':scope > summary').click();
@@ -99,10 +99,10 @@ it.each([1365, 390])('many Codex children and long child results preserve the co
     await browserExpect(panel.getByRole('heading', { name: 'Child result', exact: true })).toBeVisible();
     await panel.getByText('FINAL CHILD MARKER', { exact: true }).scrollIntoViewIfNeeded();
     await browserExpect(panel.getByText('FINAL CHILD MARKER', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '收起子 Agent' }).click();
+    await page.getByRole('button', { name: '收起会话信息' }).click();
     await page.locator('textarea').fill('Continue the parent task');
     expect(await page.locator('textarea').inputValue()).toBe('Continue the parent task');
-    await page.getByTestId('tasks-toggle').click();
+    await revealSubagents(page);
     await browserExpect(panel.getByTestId('codex-child-result').first()).toBeVisible();
     await panel.getByRole('button', { name: '全部任务', exact: true }).click();
     const lastChild = panel.getByTestId('codex-child').last();
