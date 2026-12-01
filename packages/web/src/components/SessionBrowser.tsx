@@ -28,7 +28,16 @@ export function SessionBrowser({ sessionId, kind, onClose, onLocate, onLatest }:
     }, query === '' ? 0 : 200);
     return () => { generation.current++; clearTimeout(timer); controller.abort(); };
   }, [sessionId, kind, query, revision]);
-  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => {
+    const trigger = document.querySelector<HTMLElement>(kind === 'inputs' ? '[data-testid="open-outline"]' : '[data-testid="open-artifacts"]');
+    const field = input.current;
+    input.current?.focus();
+    return () => {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body || document.activeElement === field) trigger?.focus({ preventScroll: true });
+      });
+    };
+  }, [kind]);
   const more = async (): Promise<void> => {
     if (loading || !page?.next) return;
     const run = generation.current; setLoading(true); setError('');

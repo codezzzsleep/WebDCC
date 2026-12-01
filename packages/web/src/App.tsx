@@ -260,7 +260,7 @@ function SessionPage(): React.ReactElement {
   useEffect(() => { locateGeneration.current++; setLocated(undefined); reading.current = undefined; }, [mainId]);
   const browser = search.dock === 'outline' ? 'inputs' : search.dock === 'artifacts' ? 'artifacts' : undefined;
   const openBrowser = (kind: 'outline' | 'artifacts'): void => {
-    if (timeline.current) reading.current = { sessionId: mainId, position: timeline.current.position() };
+    if (!browser && !dock && timeline.current) reading.current = { sessionId: mainId, position: timeline.current.position() };
     showAgents(false);
     void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: kind } });
   };
@@ -375,8 +375,8 @@ function SessionPage(): React.ReactElement {
           sessionId={mainId}
           dockSessionId={dockSessionId ?? null}
           onOpenDockSession={(id) => openSession(mainId, id)}
-          agentsOpen={agentsOpen && dock === null}
-          onToggleAgents={() => { if (dock !== null) openSession(mainId); showAgents(!agentsOpen || dock !== null); }}
+          agentsOpen={agentsOpen && dock === null && !browser}
+          onToggleAgents={() => { if (dock !== null || browser) openSession(mainId); showAgents(!agentsOpen || dock !== null || browser !== undefined); }}
           onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
           onOpenOutline={() => openBrowser('outline')}
           onOpenArtifacts={() => openBrowser('artifacts')}
