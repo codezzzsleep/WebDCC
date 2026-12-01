@@ -1,0 +1,114 @@
+{
+  "base": "0270f87cabc60a87e5dc71c2041f794f503dbb8d",
+  "scope": "Controlled saved Codex data / official Claude adapter replay into current HTTP/SQLite/WebSocket/Chromium. No live native/provider validation.",
+  "measurements": [
+    {
+      "agent": "codex",
+      "width": 1440,
+      "stage": "overview",
+      "panel": {
+        "x": 1064,
+        "y": 78,
+        "width": 360,
+        "height": 637.5
+      },
+      "taskRegion": {
+        "x": 1085,
+        "y": 434,
+        "width": 318,
+        "height": 244.5
+      }
+    },
+    {
+      "agent": "codex",
+      "width": 1440,
+      "panel": {
+        "x": 1064,
+        "y": 78,
+        "width": 360,
+        "height": 786
+      }
+    },
+    {
+      "agent": "claude-code",
+      "width": 1440,
+      "stage": "overview",
+      "panel": {
+        "x": 1064,
+        "y": 78,
+        "width": 360,
+        "height": 786
+      },
+      "taskRegion": {
+        "x": 1085,
+        "y": 364,
+        "width": 318,
+        "height": 1397.5
+      }
+    },
+    {
+      "agent": "claude-code",
+      "width": 1440,
+      "panel": {
+        "x": 1064,
+        "y": 78,
+        "width": 360,
+        "height": 786
+      }
+    },
+    {
+      "agent": "codex",
+      "width": 390,
+      "stage": "overview",
+      "panel": {
+        "x": 12,
+        "y": 60,
+        "width": 366,
+        "height": 637.5
+      },
+      "taskRegion": {
+        "x": 33,
+        "y": 416,
+        "width": 324,
+        "height": 244.5
+      }
+    },
+    {
+      "agent": "codex",
+      "width": 390,
+      "panel": {
+        "x": 12,
+        "y": 60,
+        "width": 366,
+        "height": 828
+      }
+    },
+    {
+      "agent": "claude-code",
+      "width": 390,
+      "stage": "overview",
+      "panel": {
+        "x": 12,
+        "y": 60,
+        "width": 366,
+        "height": 828
+      },
+      "taskRegion": {
+        "x": 33,
+        "y": 346,
+        "width": 324,
+        "height": 1397.5
+      }
+    },
+    {
+      "agent": "claude-code",
+      "width": 390,
+      "panel": {
+        "x": 12,
+        "y": 60,
+        "width": 366,
+        "height": 828
+      }
+    }
+  ]
+}

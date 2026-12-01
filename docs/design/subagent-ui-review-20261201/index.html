@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WebDCC 子 Agent · 设计评审</title>
+<style id="webdcc-tokens">/*
+ * WebDCC 设计变量
+ *
+ * 取自 DeepSeek Harness（https://github.com/deepseek-ai/deepseek-harness，MIT License，
+ * Copyright (c) 2026 DeepSeek）运行中的网页客户端里的 dsw 设计变量：
+ * 配色（static / alias）、字体栈、圆角、动效。WebDCC 只复用视觉设计，不复用其运行时代码。
+ * 品牌字体 Montserrat 随 DSH 的 dsh-client-ui-theme 分发，许可见 public/fonts/Montserrat-OFL.txt。
+ */
+
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/montserrat-medium.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+
+  /* 字体 */
+  --font-text: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-code: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, 'Liberation Mono', Menlo, Courier, 'PingFang SC',
+    'Microsoft YaHei', monospace;
+  --font-brand: 'Montserrat', var(--font-text);
+
+  /* 圆角（dsw-radius-*） */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-panel: 28px;
+
+  /* 动效（ds-transition-*、ds-ease-in-out） */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 0.1s;
+  --dur: 0.2s;
+  --dur-slow: 0.3s;
+
+  /* 中性色（neutral-bluish） */
+  --bg: #ffffff;
+  --bg-sidebar: #f9fafb;
+  --bg-subtle: #f5f7fa;
+  --bg-muted: #f1f3f5;
+  --bg-strong: #ebeef2;
+  --bg-overlay: #e9ecf2;
+  --bg-mask: rgba(0, 0, 0, 0.24);
+
+  --hover: rgba(38, 49, 72, 0.06);
+  --active: rgba(38, 49, 72, 0.1);
+  --hover-accent: rgba(38, 49, 72, 0.14);
+
+  --border-l1: rgba(0, 0, 0, 0.04);
+  --border-l2: rgba(0, 0, 0, 0.1);
+  --border-l3: rgba(0, 0, 0, 0.12);
+  --border-l4: rgba(0, 0, 0, 0.16);
+
+  --text: #0f1115;
+  --text-2: #43454a;
+  --text-secondary: #61666b;
+  /* DSH 的 tertiary 是 #81858c；小字号对比度不够，这里加深到 #6b7076 */
+  --text-tertiary: #6b7076;
+  --text-disabled: #adb2b8;
+  --text-inverted: #ffffff;
+
+  /* 品牌色（deepseek-*） */
+  --brand: #4176e6;
+  --brand-strong: #4868b2;
+  --brand-soft: #edf3fe;
+  --brand-soft-2: #e4edfd;
+  --brand-muted: #b7c8fe;
+  --link: #4176e6;
+
+  /* 主按钮：DSH 的 brand-primary 是近黑色 */
+  --primary: #0f1115;
+  --primary-text: #ffffff;
+
+  /* 状态 */
+  --success: #2f9e44;
+  --success-soft: #ebf7ee;
+  --danger: #e03131;
+  --danger-soft: rgba(236, 19, 19, 0.05);
+  --warning: #b45309;
+  --warning-soft: #fff7ed;
+
+  --diff-add: #2f9e44;
+  --diff-del: #e03131;
+
+  --user-bubble: #edf3fe;
+  --shadow-pop: 0 12px 32px rgba(15, 17, 21, 0.14);
+  --shadow-composer: 0 4px 18px rgba(15, 17, 21, 0.06);
+  --shadow-card: 0 2px 10px rgba(15, 17, 21, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #151517;
+    --bg-sidebar: #1b1b1c;
+    --bg-subtle: #232324;
+    --bg-muted: #2c2c2e;
+    --bg-strong: #353638;
+    --bg-overlay: #353638;
+    --bg-mask: rgba(0, 0, 0, 0.5);
+
+    --hover: rgba(255, 255, 255, 0.08);
+    --active: rgba(255, 255, 255, 0.14);
+    --hover-accent: rgba(255, 255, 255, 0.24);
+
+    --border-l1: rgba(255, 255, 255, 0.06);
+    --border-l2: rgba(255, 255, 255, 0.12);
+    --border-l3: rgba(255, 255, 255, 0.16);
+    --border-l4: rgba(255, 255, 255, 0.2);
+
+    --text: #f9fafb;
+    --text-2: #e1e5ee;
+    --text-secondary: #cfd3d6;
+    --text-tertiary: #979da6;
+    --text-disabled: #61666b;
+    --text-inverted: #0f1115;
+
+    --brand: #5686fe;
+    --brand-strong: #7aaaff;
+    --brand-soft: #283142;
+    --brand-soft-2: #34415b;
+    --brand-muted: #34415b;
+    --link: #7aaaff;
+
+    --primary: #f9fafb;
+    --primary-text: #0f1115;
+
+    --success: #51cf66;
+    --success-soft: rgba(81, 207, 102, 0.12);
+    --danger: #ff6b6b;
+    --danger-soft: rgba(242, 90, 90, 0.15);
+    --warning: #f59f00;
+    --warning-soft: rgba(245, 159, 0, 0.12);
+
+    --diff-add: #51cf66;
+    --diff-del: #ff6b6b;
+
+    --user-bubble: #283142;
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --shadow-composer: 0 4px 18px rgba(0, 0, 0, 0.35);
+    --shadow-card: none;
+  }
+}
+
+/* 手动暗色模式：不依赖系统偏好 */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #151517;
+  --bg-sidebar: #1b1b1c;
+  --bg-subtle: #232324;
+  --bg-muted: #2c2c2e;
+  --bg-strong: #353638;
+  --bg-overlay: #353638;
+  --bg-mask: rgba(0, 0, 0, 0.5);
+  --hover: rgba(255, 255, 255, 0.08);
+  --active: rgba(255, 255, 255, 0.14);
+  --hover-accent: rgba(255, 255, 255, 0.24);
+  --border-l1: rgba(255, 255, 255, 0.06);
+  --border-l2: rgba(255, 255, 255, 0.12);
+  --border-l3: rgba(255, 255, 255, 0.16);
+  --border-l4: rgba(255, 255, 255, 0.2);
+  --text: #f9fafb;
+  --text-2: #e1e5ee;
+  --text-secondary: #cfd3d6;
+  --text-tertiary: #979da6;
+  --text-disabled: #61666b;
+  --text-inverted: #0f1115;
+  --brand: #5686fe;
+  --brand-strong: #7aaaff;
+  --brand-soft: #283142;
+  --brand-soft-2: #34415b;
+  --brand-muted: #34415b;
+  --link: #7aaaff;
+  --primary: #f9fafb;
+  --primary-text: #0f1115;
+  --success: #51cf66;
+  --success-soft: rgba(81, 207, 102, 0.12);
+  --danger: #ff6b6b;
+  --danger-soft: rgba(242, 90, 90, 0.15);
+  --warning: #f59f00;
+  --warning-soft: rgba(245, 159, 0, 0.12);
+  --diff-add: #51cf66;
+  --diff-del: #ff6b6b;
+  --user-bubble: #283142;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-composer: 0 4px 18px rgba(0, 0, 0, 0.35);
+  --shadow-card: none;
+}
+</style>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:var(--font-text);color:var(--text);background:var(--bg);font-size:13px}button,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:2px solid var(--brand);outline-offset:2px}button{border:0;background:none;border-radius:8px}a{color:var(--brand)}[hidden]{display:none!important}.demo{height:38px;background:var(--bg-subtle);border-bottom:1px solid var(--border-l2);display:flex;align-items:center;padding:0 16px;gap:12px;font-size:11px;color:var(--text-secondary)}.demo strong{color:var(--text)}.demo select{border:1px solid var(--border-l2);border-radius:6px;background:var(--bg);padding:3px 6px;font-size:11px}.demo a{margin-left:auto;white-space:nowrap}.shell{display:flex;height:calc(100dvh - 38px);min-height:0}.sidebar{width:232px;flex:none;background:var(--bg-sidebar);border-right:1px solid var(--border-l1);padding:22px 14px;display:flex;flex-direction:column;gap:14px}.logo{font-size:24px;font-weight:600;letter-spacing:-1px;margin:0 0 10px}.server{border:1px solid var(--border-l2);border-radius:10px;padding:10px;font-size:10px;background:var(--bg);line-height:1.9}.server strong:before{content:'';display:inline-block;width:6px;height:6px;background:var(--success);border-radius:50%;margin-right:6px}.server .values{display:flex;justify-content:space-between;gap:6px}.new{padding:12px;border:1px solid var(--border-l2);background:var(--bg);width:100%}.nav{padding:10px;text-align:left}.workspace{margin-top:20px;color:var(--text-tertiary);font-size:11px;padding:0 6px}.file-group{color:var(--brand);padding:14px 6px 0}.session{font-size:12px;padding:10px 9px;background:var(--active);border-radius:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.sidebar-foot{margin-top:auto;font-size:11px;color:var(--text-secondary);line-height:2.2}.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--success);margin-right:7px}.workspace-main{display:flex;flex:1;min-width:0;flex-direction:column;position:relative}.topbar{height:66px;border-bottom:1px solid var(--border-l1);display:flex;align-items:center;gap:10px;padding:0 28px;flex:none}.page-title{font-size:14px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.agent-tag{background:var(--primary);color:var(--primary-text);border-radius:6px;padding:4px;font-size:11px}.harness{color:var(--text-secondary);font-size:11px}.top-actions{margin-left:auto;display:flex;gap:14px;align-items:center;white-space:nowrap;color:var(--text-secondary);font-size:12px}.top-actions button{padding:8px 5px}.top-actions button[aria-pressed=true]{background:var(--active);color:var(--text)}.hamburger{display:none}.columns{display:flex;flex:1;min-height:0;position:relative}.conversation{flex:1;min-width:0;display:flex;flex-direction:column}.timeline{flex:1;min-height:0;overflow:auto;padding:30px 32px 20px}.inner{max-width:780px;margin:auto}.user{margin-left:auto;max-width:90%;border-radius:20px;background:var(--user-bubble);padding:14px 18px;line-height:1.8;width:fit-content}.user-meta{text-align:right;font-size:10px;color:var(--text-tertiary);padding:9px}.turn-title{font-size:12px;color:var(--text-tertiary);margin:22px 0}.body-copy{line-height:1.8;font-size:14px}.activity{margin:18px 0 24px}.activity-caption{color:var(--text-secondary);font-size:12px;margin-bottom:10px;display:flex;align-items:center;gap:8px}.pulse{width:6px;height:6px;background:var(--brand);border-radius:50%;display:inline-block}.agent-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.agent-link{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border-l2);background:var(--bg);padding:7px 11px;border-radius:18px;font-size:12px;max-width:100%}.agent-link:hover{background:var(--hover)}.state-dot{width:6px;height:6px;background:var(--text-tertiary);border-radius:50%;flex:none}.state-dot.running{background:var(--brand)}.state-dot.completed{background:var(--success)}.state-dot.failed{background:var(--danger)}.all-agents{color:var(--text-tertiary);font-size:11px;padding:8px 0}.answer-footer{display:flex;gap:18px;font-size:11px;color:var(--text-tertiary);margin:18px 0}.composer-wrap{padding:8px 32px 22px}.composer{max-width:780px;margin:auto;border:1px solid var(--border-l2);border-radius:22px;box-shadow:var(--shadow-composer);padding:14px 16px}.composer textarea{border:0;resize:none;width:100%;background:none;outline:none;min-height:32px}.composer-tools{display:flex;align-items:center;gap:12px;color:var(--text-secondary);font-size:11px}.send{margin-left:auto;width:34px;height:34px;border-radius:50%;background:var(--brand);color:var(--text-inverted);font-size:19px}.draft-state{text-align:center;color:var(--text-tertiary);font-size:10px;margin-top:10px}.inspector{position:absolute;right:16px;top:12px;width:360px;max-height:calc(100% - 28px);border:1px solid var(--border-l2);border-radius:16px;box-shadow:var(--shadow-card);background:var(--bg);display:flex;flex-direction:column;z-index:10}.columns:has(.inspector:not([hidden])) .conversation{margin-right:392px}.panel-head{display:flex;align-items:center;padding:15px 18px;gap:10px;flex:none;border-bottom:1px solid var(--border-l1)}.panel-head h2{font-size:14px;margin:0;flex:1}.icon-btn{width:28px;height:28px;flex:none;font-size:19px;color:var(--text-secondary)}.panel-scroll{min-height:0;overflow:auto;padding:14px 18px 18px}.section-title{font-size:11px;font-weight:400;color:var(--text-tertiary);margin:8px 0 6px}.task-row{width:100%;padding:12px 0;text-align:left;display:flex;gap:10px;border-radius:0;border-bottom:1px solid var(--border-l1);align-items:flex-start}.task-row:last-child{border-bottom:0}.task-symbol{width:26px;height:26px;flex:none;border-radius:7px;background:var(--bg-subtle);display:grid;place-items:center;font-size:11px}.task-row-main{flex:1;min-width:0}.task-row-title{display:flex;align-items:center;gap:8px;line-height:1.5;font-weight:500;font-size:13px}.task-row-title time{margin-left:auto;font-size:10px;color:var(--text-tertiary);font-weight:400}.task-preview{margin-top:5px;color:var(--text-secondary);font-size:11px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.status{font-size:10px;color:var(--text-tertiary);margin-top:4px}.status.running{color:var(--brand)}.status.failed{color:var(--danger)}.panel-note{font-size:11px;color:var(--text-secondary);line-height:1.7;padding:10px 0;margin:6px 0 0}.detail-back{color:var(--text-secondary);font-size:11px;padding:0 0 14px;display:block}.detail-title{font-size:16px;font-weight:600;margin:4px 0 6px}.detail-meta{font-size:11px;color:var(--text-tertiary);line-height:1.9}.tabs{display:flex;border-bottom:1px solid var(--border-l2);gap:18px;margin:18px 0 0}.tabs button{padding:9px 0;border-radius:0;font-size:12px;color:var(--text-tertiary);border-bottom:2px solid transparent}.tabs button.active{border-bottom-color:var(--text);color:var(--text)}.detail-body{padding:18px 0 8px;font-size:13px;line-height:1.9}.detail-body h3{font-size:15px;margin:0 0 12px}.detail-body h4{margin:16px 0 5px;font-size:13px}.detail-body p{margin:0 0 12px}.detail-body ul{padding-left:20px}.detail-body table{border-collapse:collapse;width:100%;font-size:11px}.detail-body td,.detail-body th{border-bottom:1px solid var(--border-l2);padding:8px;text-align:left}.detail-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;font-family:var(--font-code);background:var(--bg-subtle);border-radius:8px;padding:12px}.process-row{border-left:1px solid var(--border-l3);padding:0 0 16px 15px;font-size:12px}.process-row small{display:block;color:var(--text-tertiary);margin-bottom:4px}.process-row:last-child{padding-bottom:0}.process-row code{font-family:var(--font-code);font-size:11px}.result-fail{padding:12px;border-radius:8px;background:var(--danger-soft);color:var(--danger);font-size:12px;margin-bottom:14px}.result-unknown{padding:12px;border-radius:8px;background:var(--warning-soft);color:var(--warning);font-size:12px;margin-bottom:14px}.review-bar{border-top:1px solid var(--border-l1);padding-top:16px;margin-top:12px;display:flex;gap:12px;font-size:11px}.muted{color:var(--text-tertiary)}.info-list{line-height:2.8;font-size:12px}.info-list details{border-bottom:1px solid var(--border-l2)}
+@media(max-width:1100px){.columns:has(.inspector:not([hidden])) .conversation{margin-right:0}.inspector{box-shadow:var(--shadow-pop)}.top-actions{gap:6px}.top-actions .secondary{display:none}.harness{display:none}}
+@media(max-width:767px){.demo{height:60px;padding:7px 12px;gap:7px;flex-wrap:wrap;font-size:10px}.demo a{display:none}.shell{height:calc(100dvh - 60px)}.sidebar{display:none}.topbar{height:58px;padding:0 12px;gap:8px}.hamburger{display:inline}.page-title{font-size:12px;max-width:160px}.agent-tag{display:none}.top-actions button{font-size:11px}.top-actions button[aria-label="原生控制"],.top-actions button[aria-label="对话目录"],.top-actions button[aria-label="成果"]{display:none}.timeline{padding:24px 20px 16px}.user{max-width:100%;font-size:13px}.composer-wrap{padding:8px 12px 14px}.composer{padding:12px}.composer-tools{gap:10px;font-size:10px}.composer-tools .model{margin-left:auto}.inspector{width:calc(100% - 24px);right:12px;top:12px;max-height:calc(100% - 24px);box-shadow:var(--shadow-pop)}.panel-scroll{padding:12px 16px 16px}.activity-caption{font-size:11px}.body-copy{font-size:13px}}
+</style>
+<div class="demo"><strong>设计稿 · 未实现</strong><label>Harness <select id="agent"><option value="codex">Codex</option><option value="claude-code">Claude Code</option></select></label><label>状态 <select id="scenario"><option value="mixed">运行 / 完成 / 待确认</option><option value="done">全部完成</option><option value="failed">包含失败</option><option value="empty">尚无子任务</option></select></label><button id="theme">切换深浅色</button><a href="README.md">评审说明与来源 ↗</a></div>
+<div class="shell">
+<aside class="sidebar"><div class="logo">WebDCC</div><div class="server"><strong>服务器</strong><span style="float:right">查看详情⌄</span><div class="values"><span>CPU　18.2%</span><span>内存　20.4%</span></div><div>网络　12.4 KB/s ↑　4.2 KB/s ↓</div><div>磁盘　66.4%</div></div><button class="new">＋ 新会话</button><div class="nav">☷　Agent 与 Provider</div><div class="nav">☷　Watchdog 看门狗</div><div class="workspace">工作区</div><div class="file-group">▱　测试工作区</div><div class="session">CX　检查文件预览与长对话体验</div><div class="sidebar-foot"><div><span class="dot"></span>DeepSeek Harness　未连接</div><div><span class="dot"></span>Codex</div><div><span class="dot"></span>Claude Code</div></div></aside>
+<section class="workspace-main"><header class="topbar"><span class="hamburger">☰</span><span class="page-title">检查文件预览与长对话体验</span><span class="agent-tag" id="mark">CX</span><span class="harness" id="harness">Codex</span><div class="top-actions"><button aria-label="原生控制">原生控制</button><button aria-label="对话目录">☷</button><button aria-label="成果">▱</button><button class="secondary">◫ 并排</button><button id="task-toggle" aria-pressed="false">子 Agent <span id="active-count">· 2</span></button><button id="info-toggle" aria-pressed="false">会话信息</button></div></header>
+<div class="columns"><main class="conversation"><div class="timeline"><div class="inner"><div class="user">请检查文件预览、长对话定位和复制回答。把可独立核查的部分交给子 Agent，保留各自的结果。</div><div class="user-meta">10:59　置顶</div><div class="turn-title">已完成 ⌄</div><div class="body-copy">我会把这三部分分别核查，最后汇总它们的结果。</div><section class="activity" id="activity"><div class="activity-caption"><span class="pulse"></span><span id="activity-label">3 个子 Agent · 1 运行中 · 1 已完成 · 1 状态待确认</span></div><div class="agent-links" id="agent-links"></div><button class="all-agents" id="all-agents">查看全部子 Agent ›</button></section><div class="body-copy">三项核查已建立对应的任务记录。完整结果按来源保留，可分别查看。</div><div class="answer-footer">▢　带到…　10:59</div></div></div><div class="composer-wrap"><div class="composer"><textarea aria-label="主对话草稿">保留这份草稿，稍后继续。</textarea><div class="composer-tools"><span>＋</span><span id="composer-agent">CX　Codex</span><span>♧ 沿用原生权限</span><span class="model">默认模型⌄</span><button class="send" aria-label="示例发送，不连接服务">↑</button></div></div><div class="draft-state">草稿已同步</div></div></main>
+<aside class="inspector" id="task-panel" hidden><header class="panel-head"><h2 id="panel-title">子 Agent</h2><button class="icon-btn" id="close-panel" aria-label="关闭子 Agent">×</button></header><div class="panel-scroll" id="panel-scroll"><div id="overview"></div><div id="detail" hidden></div></div></aside>
+<aside class="inspector" id="info-panel" hidden><header class="panel-head"><h2>会话信息</h2><button class="icon-btn" id="close-info" aria-label="关闭会话信息">×</button></header><div class="panel-scroll info-list"><details><summary>输出文件</summary>尚无文件交付</details><details><summary>输入文件</summary>尚无输入文件</details><details><summary>Memory</summary>尚无记忆记录</details><details><summary>Skills</summary>尚无技能记录</details><details><summary>子 Agent 模型设置</summary>沿用原生设置</details><button id="info-task" style="padding:12px 0;color:var(--brand)">查看子 Agent ›</button></div></aside>
+</div></section></div>
+<script>
+const $=id=>document.getElementById(id), names=['核查附件预览','核查长对话定位','复查复制失败'];
+const summaries=['已确认文件预览与原件下载可以分开，正在检查手机关闭后的焦点。','历史索引和分页路径已核对，最早一条输入仍能按序号定位。','需要保留 HTTP 页面复制回退，并核对实际剪贴板内容。'];
+const params=new URLSearchParams(location.search);$('agent').value=params.get('agent')||'codex';$('scenario').value=params.get('state')||'mixed';if(params.get('theme')==='dark')document.documentElement.dataset.theme='dark';
+let selected=null,tab='result';const statusText={running:'运行中',completed:'已完成',unknown:'状态待确认',failed:'失败'};
+const isClaude=()=>$('agent').value==='claude-code';
+function tasks(){const s=$('scenario').value;if(s==='empty')return[];return names.map((name,i)=>({i,name,status:s==='done'?'completed':s==='failed'&&i===2?'failed':isClaude()&&s==='mixed'&&i===2?'running':['running','completed','unknown'][i],summary:s==='failed'&&i===2?'复制回退未通过，需要主 Agent 继续处理。':summaries[i]}));}
+function row(t){return `<button class="task-row" data-task="${t.i}"><span class="task-symbol">${isClaude()?'CC':'CX'}</span><span class="task-row-main"><span class="task-row-title">${t.name}<time>${t.status==='completed'?'2m':''}</time></span><span class="task-preview">${t.summary}</span><span class="status ${t.status}">${statusText[t.status]}</span></span><span class="muted">›</span></button>`;}
+function render(){const list=tasks(),active=list.filter(t=>t.status==='running').length;const a=isClaude()?'Claude Code':'Codex';$('harness').textContent=a;$('mark').textContent=isClaude()?'CC':'CX';$('composer-agent').textContent=`${isClaude()?'CC':'CX'}　${a}`;$('active-count').textContent=active?'· '+active:'';$('activity').hidden=!list.length;
+$('activity-label').textContent=`${list.length} 个子 Agent · ${list.filter(t=>t.status==='running').length} 运行中 · ${list.filter(t=>t.status==='completed').length} 已完成${list.some(t=>t.status==='unknown')?' · 1 状态待确认':''}${list.some(t=>t.status==='failed')?' · 1 失败':''}`;
+$('agent-links').innerHTML=list.map(t=>`<button class="agent-link" data-task="${t.i}"><span class="state-dot ${t.status}"></span>${t.name} <span class="muted">›</span></button>`).join('');
+const groups=[['进行中',list.filter(t=>t.status==='running')],['待确认',list.filter(t=>t.status==='unknown')],['失败',list.filter(t=>t.status==='failed')],['已完成',list.filter(t=>t.status==='completed')]];
+$('overview').innerHTML=list.length?groups.map(([label,ts])=>ts.length?`<h3 class="section-title">${label} · ${ts.length}</h3>${ts.map(row).join('')}`:'').join(''):'<p class="panel-note">此会话尚无子 Agent。</p>';
+$('overview').hidden=selected!==null;$('detail').hidden=selected===null;if(selected!==null)renderDetail();
+document.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>openTask(Number(b.dataset.task)));}
+function openPanel(){ $('task-panel').hidden=false;$('info-panel').hidden=true;$('task-toggle').setAttribute('aria-pressed','true');$('info-toggle').setAttribute('aria-pressed','false');}
+function openTask(i){selected=i;tab='result';openPanel();render();$('panel-scroll').scrollTop=0;}
+function renderDetail(){const t=tasks().find(t=>t.i===selected);if(!t){selected=null;render();return;}
+$('detail').innerHTML=`<button class="detail-back" id="back">‹ 全部子 Agent</button><div class="detail-title">${t.name}</div><div class="detail-meta"><span class="status ${t.status}">${statusText[t.status]}</span> · ${isClaude()?'Claude Code · 任务 run-1':'Codex · gpt-6.1-sol'}</div><nav class="tabs"><button data-tab="result" class="${tab==='result'?'active':''}">结果</button><button data-tab="process" class="${tab==='process'?'active':''}">过程</button><button data-tab="source" class="${tab==='source'?'active':''}">原生记录</button></nav><div class="detail-body">${tab==='result'?result(t):tab==='process'?process(t):source(t)}</div>`;
+$('back').onclick=()=>{selected=null;render();$('panel-scroll').scrollTop=0;};document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;renderDetail();});}
+function result(t){return `${t.status==='failed'?'<div class="result-fail">这项任务失败。已保存的输出仍可阅读，主 Agent 尚未确认修复。</div>':t.status==='unknown'?'<div class="result-unknown">原生状态待确认。下面是已保存的输出，不代表任务已经完成。</div>':t.status==='running'?'<p class="muted">正在执行 · 已保存的阶段输出</p>':''}<h3>${t.name}</h3><p>${t.summary}</p><h4>核查结果</h4><ul><li>原始内容与来源身份保留。</li><li>草稿和阅读位置没有被替换。</li><li>完成、失败和未确认的结果分别记录。</li></ul><table><tr><th>核查项</th><th>结果</th></tr><tr><td>原始内容</td><td>已保留</td></tr><tr><td>草稿与位置</td><td>已保留</td></tr></table><h4>后续</h4><p>完整结果与具体证据保留在此，便于主 Agent 汇总和用户复查。</p><div class="review-bar"><button onclick="document.querySelector('[data-tab=source]').click()">查看原文</button><span class="muted">${isClaude()?'按实际 task / run 归属':'按原生线程归属'}</span></div>`;}
+function process(t){return `<p class="muted">只显示该任务的已保存过程</p><div class="process-row"><small>10:57 · 原始任务</small>检查${t.name.replace('核查','').replace('复查','')}，返回具体发现和证据。</div><div class="process-row"><small>10:58 · 工具</small><code>读取相关源文件</code><p>保留原始工具输出和状态。</p></div><div class="process-row"><small>10:59 · ${statusText[t.status]}</small>${t.summary}</div><details><summary>思考与详细工具记录</summary><pre>示例记录；实现时只展示当前身份与本次运行真实关联的记录。</pre></details>`;}
+function source(t){return `<details open><summary>结果原文</summary><pre>## ${t.name}\n\n${t.summary}\n\n完整结果与具体证据保留在此，便于主 Agent 汇总和用户复查。</pre></details><details><summary>原生身份与回执</summary><pre>${isClaude()?`task_id: task-${t.i}\nrun_id: run-1\nparent_tool_use_id: tool-${t.i}`:`childId: native-child-${t.i}\nparentThreadId: parent-native\n原生状态: ${t.status}`}</pre></details><details><summary>先前运行 / 原生观测</summary><p>只在对应 Agent 实际提供这些记录时显示；不从正文推断运行成功。</p></details>`;}
+function close(){ $('task-panel').hidden=true;$('task-toggle').setAttribute('aria-pressed','false');$('task-toggle').focus();}
+$('task-toggle').onclick=()=>{if(!$('task-panel').hidden)close();else{selected=null;openPanel();render();}};$('all-agents').onclick=()=>{selected=null;openPanel();render();};$('close-panel').onclick=close;
+$('info-toggle').onclick=()=>{const show=$('info-panel').hidden;$('info-panel').hidden=!show;$('info-toggle').setAttribute('aria-pressed',show);$('task-panel').hidden=true;$('task-toggle').setAttribute('aria-pressed','false');};$('close-info').onclick=()=>{$('info-panel').hidden=true;$('info-toggle').setAttribute('aria-pressed','false');};$('info-task').onclick=()=>{selected=null;openPanel();render();};$('agent').onchange=$('scenario').onchange=()=>{selected=null;render();};$('theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';};document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('info-panel').hidden=true;}});render();if(params.get('panel')==='list')openPanel();if(params.has('task'))openTask(Number(params.get('task')));
+</script></html>
