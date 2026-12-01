@@ -102,6 +102,20 @@
 .harness-chip .agent-mark[title='Codex'], .session-item .agent-mark[title='Codex'] { color: var(--primary-text); background: var(--primary); }
 .artifact-tile > button { display: flex; align-items: center; gap: 6px; padding: 0 16px 14px; font-size: 11px; }
 .reading-location { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 9px 18px; flex-wrap: wrap; font-size: 11px; color: var(--brand); border-bottom: 1px solid var(--border-l1); }
+.pinned-messages { position: relative; flex: none; width: calc(100% - 40px); max-width: 780px; margin: 0 auto; font-size: 12px; z-index: 25; }
+.pinned-message-bar { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-l1); }
+.pinned-count { display: flex; align-items: center; gap: 5px; flex: none; color: var(--text-secondary); }
+.pinned-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--text-secondary); }
+.pinned-message-list { position: absolute; top: 100%; left: 0; width: 100%; max-height: min(340px, 45dvh); overflow-y: auto; background: var(--bg); border: 1px solid var(--border-l2); border-radius: 10px; box-shadow: var(--shadow-pop); padding: 6px; }
+.pinned-message-entry { display: flex; gap: 8px; padding: 5px; align-items: flex-start; border-bottom: 1px solid var(--border-l1); }
+.pinned-message-entry:last-child { border-bottom: 0; }
+.pinned-message-jump { min-width: 0; flex: 1; background: none; border: 0; text-align: left; color: var(--text); padding: 6px; display: grid; gap: 5px; }
+.pinned-message-jump > span { overflow-wrap: anywhere; white-space: pre-wrap; }
+.pinned-message-jump small { color: var(--text-tertiary); }
+.message-pin-button.btn { height: 26px; padding: 2px 6px; gap: 4px; font-size: 11px; color: var(--text-tertiary); }
+.message-pin-button.is-pinned { color: var(--brand); }
+.assistant > .message-pin-button { margin-top: 6px; align-self: flex-start; }
+.pin-error { margin: 6px 0; color: var(--danger); font-size: 11px; overflow-wrap: anywhere; }
 .settings-workspace { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .workspace-topbar { min-height: 66px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 28px; border-bottom: 1px solid var(--border-l1); font-size: 15px; }
 .settings-navigation { display: flex; gap: 24px; margin: 26px max(28px, calc((100% - 930px) / 2)) 0; padding: 0 0 16px; border-bottom: 1px solid var(--border-l2); font-size: 12px; flex: none; overflow-x: auto; white-space: nowrap; }

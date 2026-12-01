@@ -461,6 +461,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     reply.header('cache-control', 'no-store');
     return sessionReferenceIdentity(store, (request.params as { id: string }).id);
   });
+  app.get('/api/sessions/:id/pins', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return store.messagePins((request.params as { id: string }).id);
+  });
+  for (const method of ['PUT', 'DELETE'] as const) app.route({ method, url: '/api/sessions/:id/pins/:seq', handler: async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    const { id, seq } = request.params as { id: string; seq: string };
+    return store.setMessagePin(id, Number(seq), method === 'PUT');
+  } });
   app.post('/api/sessions/:id/reference', async (request, reply) => {
     reply.header('cache-control', 'no-store');
     return prepareSessionReference(store, (request.params as { id: string }).id);
