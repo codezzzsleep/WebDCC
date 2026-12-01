@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from '@tanstack/react-router';
 import type { ConversationInput, SessionArtifact, SessionBrowserPage } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
@@ -13,9 +14,32 @@ export function SessionBrowser({ sessionId, kind, onClose, onLocate, onLatest }:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [locating, setLocating] = useState<number>();
+  const [hover, setHover] = useState<{ entry: ConversationInput; top: number; left: number }>();
+  const [original, setOriginal] = useState<{ seq: number; text?: string; error?: string }>();
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showPrompt = (entry: ConversationInput, element: HTMLElement): void => {
+    clearTimeout(hideTimer.current);
+    const box = element.getBoundingClientRect(); setHover({ entry, top: box.top, left: box.left });
+  };
+  const hidePrompt = (): void => { hideTimer.current = setTimeout(() => setHover(undefined), 180); };
   const generation = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   const title = kind === 'inputs' ? '对话目录' : '成果';
+  useEffect(() => { setHover(undefined); }, [sessionId, kind, query, revision]);
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
+  useEffect(() => {
+    if (!hover?.entry.truncated) return;
+    const controller = new AbortController(), seq = hover.entry.seq;
+    const timer = setTimeout(() => {
+      setOriginal({ seq });
+      void api.inputText(sessionId, seq, controller.signal).then(result => {
+        if (controller.signal.aborted) return;
+        if (result.sessionId !== sessionId || result.seq !== seq) throw new Error('原文来源不匹配');
+        setOriginal({ seq, text: result.text });
+      }).catch(cause => { if (!controller.signal.aborted) setOriginal({ seq, error: cause instanceof Error ? cause.message : String(cause) }); });
+    }, 120);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [sessionId, hover?.entry.seq, hover?.entry.truncated]);
   useEffect(() => {
     const controller = new AbortController();
     const run = ++generation.current;
@@ -52,16 +76,22 @@ export function SessionBrowser({ sessionId, kind, onClose, onLocate, onLatest }:
     try { await onLocate(seq); } catch (cause) { if (run === generation.current) setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { if (run === generation.current) setLocating(undefined); }
   };
-  return <aside className={`session-browser ${kind === 'inputs' ? 'conversation-outline' : 'artifact-catalog'}`} aria-label={title} data-testid={kind === 'inputs' ? 'conversation-outline' : 'artifact-catalog'} onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
+  const prompt = hover === undefined ? undefined : !hover.entry.truncated ? hover.entry.text : original?.seq === hover.entry.seq ? original.text : undefined;
+  const bubbleWidth = Math.min(440, window.innerWidth - 100), bubbleHeight = Math.min(440, window.innerHeight - 32);
+  return <><aside className={`session-browser ${kind === 'inputs' ? 'conversation-outline' : 'artifact-catalog'}`} aria-label={title} data-testid={kind === 'inputs' ? 'conversation-outline' : 'artifact-catalog'} onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
     <div className="browser-head"><div className="browser-title"><Icon name={kind === 'inputs' ? 'listChecks' : 'fileText'} /><strong>{title}</strong><span className="spacer" />
       <button className="icon-btn" type="button" aria-label={`关闭${title}`} onClick={onClose}><Icon name="x" /></button></div>
-      <label className="browser-search"><Icon name="search" size={16} /><input ref={input} value={query} maxLength={200} placeholder={kind === 'inputs' ? '搜索你的输入' : '搜索成果名称或路径'} aria-label={kind === 'inputs' ? '搜索你的输入' : '搜索成果'} onChange={event => setQuery(event.target.value)} /></label>
+      <label className="browser-search" title={kind === 'inputs' ? '搜索你的输入' : undefined}><Icon name="search" size={16} /><input ref={input} value={query} maxLength={200} placeholder={kind === 'inputs' ? '' : '搜索成果名称或路径'} aria-label={kind === 'inputs' ? '搜索你的输入' : '搜索成果'} onChange={event => setQuery(event.target.value)} /></label>
       <div className="browser-meta"><span>{page ? `${page.total} ${kind === 'inputs' ? '条输入' : '项成果'}` : '正在读取…'}</span><button type="button" className="link-button" onClick={() => setRevision(value => value + 1)}>刷新</button></div>
     </div>
-    <div className="browser-list" tabIndex={0}>
+    <div className="browser-list" tabIndex={0} onScroll={() => setHover(undefined)}>
       {error ? <div className="error-card" role="alert">{error}<button type="button" className="btn small" onClick={() => setRevision(value => value + 1)}>重试</button></div> : null}
       {!loading && page?.total === 0 ? <div className="browser-empty"><Icon name={kind === 'inputs' ? 'listChecks' : 'fileText'} size={30} /><h3>{query ? '没有找到匹配内容' : kind === 'inputs' ? '还没有输入记录' : '还没有交付成果'}</h3><p>{kind === 'inputs' ? '目录来自本次对话保存的用户输入。' : 'Agent 明确交付的文件与表单会显示在这里。'}</p>{kind === 'artifacts' ? <Link to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'artifact-guide' }} className="btn small">查看交付指南</Link> : null}</div> : null}
-      {page?.entries.map(entry => 'ordinal' in entry ? <button type="button" className="outline-entry" key={entry.seq} disabled={locating !== undefined} onClick={() => void locate(entry.seq)}>
+      {page?.entries.map(entry => 'ordinal' in entry ? <button type="button" className="outline-entry" key={entry.seq} disabled={locating !== undefined} aria-label={`第 ${entry.ordinal} 条输入：${entry.text.slice(0, 120) || '附件输入'}`} aria-describedby={hover?.entry.seq === entry.seq ? 'outline-prompt-preview' : undefined}
+        onPointerEnter={event => showPrompt(entry, event.currentTarget)} onPointerLeave={hidePrompt} onFocus={event => showPrompt(entry, event.currentTarget)} onBlur={hidePrompt} onClick={event => {
+          if (window.matchMedia('(hover: none)').matches) showPrompt(entry, event.currentTarget);
+          else void locate(entry.seq);
+        }}>
         <span className="outline-number">{String(entry.ordinal).padStart(2, '0')}</span><span className="outline-entry-text">{entry.text || (entry.attachments ? '附件输入' : '空文本输入')}{entry.truncated ? '…' : ''}<small>{entry.attachments ? `${entry.attachments} 个附件 · ` : ''}{entry.intent === 'steer' ? '补充输入 · ' : ''}{new Date(entry.at).toLocaleString()}{locating === entry.seq ? ' · 正在定位…' : ''}</small></span><Icon name="chevronRight" size={14} />
       </button> : <article className="artifact-tile" key={entry.id}>
         <Link to="/s/$sid" params={{ sid: sessionId }} search={entry.kind === 'file' ? { dock: 'files', path: entry.path, source: entry.seq } : { dock: `artifact:${entry.seq}:${entry.offset}` }} className="artifact-open"><span className="artifact-cover"><Icon name={entry.kind === 'form' ? 'listChecks' : /\.html?$/i.test(entry.path ?? '') ? 'fileCode' : 'fileText'} size={30} /></span><strong>{entry.name}</strong><small>{entry.kind === 'form' ? '交互表单' : entry.path}</small></Link>
@@ -70,5 +100,11 @@ export function SessionBrowser({ sessionId, kind, onClose, onLocate, onLatest }:
       {loading ? <p role="status" className="browser-loading">正在读取…</p> : page?.next ? <button type="button" className="btn browser-more" onClick={() => void more()}>加载更多</button> : null}
     </div>
     <div className="browser-foot">{kind === 'inputs' ? <button type="button" className="btn small" onClick={onLatest}><Icon name="arrowUp" size={14} />回到最新</button> : <Link to="/s/$sid" params={{ sid: sessionId }} search={{ dock: 'files' }} className="btn small"><Icon name="folder" size={14} />工作区文件</Link>}<span>{kind === 'inputs' ? '选择输入，定位原消息' : '文件与表单保留各自的来源'}</span></div>
-  </aside>;
+  </aside>{hover && kind === 'inputs' ? createPortal(<div id="outline-prompt-preview" className="outline-prompt-preview" role="tooltip" onPointerEnter={() => clearTimeout(hideTimer.current)} onPointerLeave={hidePrompt}
+    onFocusCapture={() => clearTimeout(hideTimer.current)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hidePrompt(); }} onKeyDown={event => { if (event.key === 'Escape') setHover(undefined); }}
+    style={{ width: bubbleWidth, maxHeight: bubbleHeight, left: Math.max(8, hover.left - bubbleWidth - 10), top: Math.max(8, Math.min(hover.top - 30, window.innerHeight - bubbleHeight - 16)) }}>
+    <div className="outline-prompt-heading"><strong>第 {hover.entry.ordinal} 条输入</strong><span>{new Date(hover.entry.at).toLocaleString()}</span><button type="button" className="icon-btn" aria-label="关闭原文气泡" onClick={() => setHover(undefined)}><Icon name="x" size={14} /></button></div>
+    <div className="outline-prompt-text" tabIndex={0}>{prompt === undefined ? original?.seq === hover.entry.seq && original.error ? <span role="alert">原文读取失败：{original.error}</span> : <span role="status">正在读取原文…</span> : prompt || (hover.entry.attachments ? '附件输入' : '空文本输入')}</div>
+    <button type="button" className="link-button" onClick={() => { setHover(undefined); void locate(hover.entry.seq); }}>定位原消息</button>
+  </div>, document.body) : null}</>;
 }

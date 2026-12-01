@@ -33,6 +33,7 @@ import type {
   ArtifactSubmission,
   ArtifactValues,
   ConversationInput,
+  ConversationInputText,
   SessionArtifact,
   SessionBrowserPage,
   ExtensionSettings,
@@ -94,6 +95,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  inputText: (id: string, seq: number, signal?: AbortSignal) => request<ConversationInputText>(`/api/sessions/${encodeURIComponent(id)}/inputs/${seq}`, { signal }),
   filePreview: (id: string, signal?: AbortSignal) => request<FilePreview>(`/api/files/${encodeURIComponent(id)}/preview`, { signal }),
   previewUploadedHtml: (id: string, external = false) => request<{ url: string; expiresAt: number }>(`/api/files/${encodeURIComponent(id)}/html-preview`, { method: 'POST', body: JSON.stringify({ external }) }),
   extensions: (scope: string) => request<ExtensionSettings>(`/api/extensions?${new URLSearchParams({ scope })}`),

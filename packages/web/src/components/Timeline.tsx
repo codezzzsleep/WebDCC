@@ -28,6 +28,7 @@ import { CompletedRecoveryNotice, RecoveredCompletionCard } from './RecoveredCom
 import { acceptQuestionAnswer, acceptSecretQuestionAnswer, clearQuestionDraft, markSecretQuestionEdited, questionDraftKey, questionDraftVersion, questionHasUnsavedChanges, readQuestionDraft, saveQuestionDraft, subscribeQuestionDrafts } from '../lib/question-drafts.js';
 import { awaitsQuestionAnswer, focusQuestion, latestQuestions, needsQuestionAnswer } from '../lib/question-navigation.js';
 import { MessagePinButton } from './MessagePins.js';
+import { CopyAnswerButton } from './CopyAnswerButton.js';
 
 function useTurns(sessionId: string): ProtocolTurnView[] {
   useStoreVersion();
@@ -437,9 +438,7 @@ function TurnView({
           <div className="turn-footer">
             {!compact && finalText !== '' ? (
               <>
-                <button type="button" className="btn ghost" aria-label="复制回答" title="复制回答" onClick={() => void navigator.clipboard?.writeText(finalText)}>
-                  <Icon name="copy" size={15} />
-                </button>
+                <CopyAnswerButton text={finalText} />
                 <button type="button" className="btn ghost" onClick={() => onHandoff(finalText)} title="把这条回答带到另一个会话">
                   <Icon name="forward" size={15} />
                   带到…

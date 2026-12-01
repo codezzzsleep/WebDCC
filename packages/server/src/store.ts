@@ -828,6 +828,14 @@ export class Store {
     })();
   }
 
+  inputText(sessionId: string, seq: number) {
+    if (!Number.isSafeInteger(seq) || seq < 1) throw Object.assign(new Error('输入序号无效'), { statusCode: 400 });
+    if (!this.getSession(sessionId)) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+    const row = this.db.prepare("SELECT COALESCE(json_extract(data, '$.text'), '') AS text FROM events WHERE session_id = ? AND seq = ? AND kind = 'user.message'").get(sessionId, seq) as { text: string } | undefined;
+    if (!row) throw Object.assign(new Error('用户输入不存在'), { statusCode: 404 });
+    return { sessionId, seq, text: row.text };
+  }
+
   artifactState(sessionId: string, seq: number, offset: number, before?: { at: string; id: string }) {
     const location = { sessionId, seq, offset };
     return { form: artifactForm(this.db, location), submissions: artifactSubmissions(this.db, location, before) };
