@@ -38,6 +38,8 @@ it.each(['codex', 'claude-code', 'dsh'].flatMap(agent => [1440, 390].map(width =
     const bounds = await menu.boundingBox(); expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
     await page.keyboard.press('ArrowDown'); await browserExpect(menu.getByRole('menuitem', { name: '归档会话', exact: true })).toBeFocused();
     await page.keyboard.press('Escape'); await browserExpect(row.getByRole('button', { name: '管理会话 接续会话', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter'); await browserExpect(menu).toBeVisible(); await page.keyboard.press('Tab');
+    await browserExpect(menu).toHaveCount(0); expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
     await row.getByRole('button', { name: '管理会话 接续会话', exact: true }).click();
     await menu.getByRole('menuitem', { name: '置顶会话', exact: true }).click();
     await expect.poll(() => ctx.store.getSession(child.id)?.pinned).toBe(true);

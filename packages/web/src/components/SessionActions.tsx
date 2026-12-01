@@ -42,7 +42,7 @@ export function SessionRowMenu({ session }: { session: SessionMeta }): React.Rea
     {position ? createPortal(<div ref={menu} id={`session-menu-${session.id}`} className="menu session-row-actions" role="menu" aria-label={`会话操作 ${session.title ?? '新会话'}`}
       style={{ left: position.left, top: position.top }} onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
-        if (event.key === 'Tab') setPosition(undefined);
+        if (event.key === 'Tab') close();
         if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
           event.preventDefault();
           const items = [...menu.current!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
