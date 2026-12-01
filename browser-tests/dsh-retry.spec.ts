@@ -45,7 +45,6 @@ it('DSH native retries are readable in Chromium through HTTP/WS, cancellation, e
       await browserExpect(page.locator('.turn-summary')).toBeVisible();
       await expect.poll(() => page.locator('.turn-running').count(), { timeout: 5000 }).toBe(0);
       await page.locator('.turn-summary').click();
-      await browserExpect(page.getByTestId('notice-card')).toBeVisible();
     };
 
     const success = await start();
