@@ -44,7 +44,7 @@ it.each([1365, 390])('opens complete session information on demand, downloads re
     await browserExpect(panel.getByTestId('session-resources-memory')).toContainText('读取失败');
     await panel.getByTestId('session-resources-skills').locator('summary').first().click();
     await browserExpect(panel.getByTestId('session-resources-skills')).toContainText('example');
-    await browserExpect(panel.getByRole('button', { name: '子 Agent', exact: true })).toBeVisible();
+    await browserExpect(panel.getByRole('tab', { name: '子 Agent', exact: true })).toBeVisible();
     expect(fileBodies).toEqual([]); expect(catalogs).toEqual([]);
     const downloadPromise = page.waitForEvent('download');
     await panel.getByTestId('session-resources-outputs').getByRole('link', { name: 'result.txt', exact: true }).click();
@@ -113,8 +113,8 @@ it.each([1365, 390])('expands long file lists in the information reading flow an
     await browserExpect(group.locator('.session-resource')).toHaveCount(30);
     const list = await group.locator('.session-resource-list').evaluate(element => ({ client: element.clientHeight, scroll: element.scrollHeight, overflow: getComputedStyle(element).overflowY }));
     expect(list.overflow).toBe('visible'); expect(list.client).toBeGreaterThan(200); expect(list.scroll).toBeLessThanOrEqual(list.client + 1);
-    await panel.getByRole('button', { name: '子 Agent', exact: true }).scrollIntoViewIfNeeded();
-    await browserExpect(panel.getByRole('button', { name: '子 Agent', exact: true })).toBeInViewport();
+    await group.locator('.session-resource').last().scrollIntoViewIfNeeded();
+    await browserExpect(panel.getByRole('tab', { name: '子 Agent', exact: true })).toBeInViewport();
     expect(await panel.locator('.agent-side-content:not([hidden])').evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await group.locator('.session-resource-more').first().click();

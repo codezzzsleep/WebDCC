@@ -83,7 +83,7 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     await browserExpect(page.getByTestId('codex-child').nth(1)).toBeVisible();
     await page.getByTestId('codex-child').nth(1).locator(':scope > summary').click();
     await browserExpect(page.getByTestId('codex-child-result')).toHaveAttribute('data-child-id', 'original-child-1');
-    await page.getByRole('button', { name: '收起子 Agent', exact: true }).click();
+    await page.getByRole('button', { name: '收起会话信息', exact: true }).click();
     await browserExpect(page.getByTestId('subagent-dock')).toBeHidden(); await browserExpect(page.locator('textarea')).toHaveValue('继续检查这份结果，保留当前草稿。');
     await page.reload(); await browserExpect(page.getByTestId('subagent-dock')).toBeHidden();
     await page.evaluate(id => sessionStorage.setItem(`wdcc:agent-panel:${id}`, 'open'), session.id);

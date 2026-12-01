@@ -12,6 +12,7 @@ import { Icon, Spinner } from './Icon.js';
 import { ServerMetricsStatus } from './ServerMetricsBar.js';
 import { sessionRows } from '../lib/sessionRows.js';
 import { WorkspaceActions } from './WorkspaceActions.js';
+import { SessionRowMenu } from './SessionActions.js';
 
 interface SidebarProps {
   currentSessionId: string | null;
@@ -216,21 +217,7 @@ export function Sidebar({
             <div className="sidebar-section-title" style={{ paddingLeft: 10 }}>
               <span>已归档</span>
             </div>
-            {archived.map((session) => (
-              <Link
-                key={session.id}
-                to="/s/$sid"
-                params={{ sid: session.id }}
-                search={{}}
-                className="session-row archived"
-                data-testid="archived-row"
-                onClick={() => onNavigate?.()}
-              >
-                <AgentMark agent={session.agent} />
-                <span className="session-title">{session.title ?? '新会话'}</span>
-                {(store.unread.get(session.id) ?? 0) > 0 ? <span className="unread-count" aria-label={`${store.unread.get(session.id)} 条未读提醒`}>{store.unread.get(session.id)}</span> : null}
-              </Link>
-            ))}
+            {archived.map((session) => <SessionRow key={session.id} session={session} depth={0} active={session.id === currentSessionId} inDock={session.id === dockSessionId} onNavigate={onNavigate} />)}
           </div>
         ) : null}
       </div>
@@ -274,13 +261,14 @@ function SessionRow({
 }): React.ReactElement {
   const info = agentText(session.agent);
   return (
+    <div className="session-list-entry" data-session-id={session.id}>
     <Link
       to="/s/$sid"
       params={{ sid: session.id }}
       search={{}}
-      className={`session-row ${active ? 'active' : ''} ${inDock ? 'in-dock' : ''}`}
+      className={`session-row ${active ? 'active' : ''} ${inDock ? 'in-dock' : ''} ${session.archived ? 'archived' : ''}`}
       style={{ paddingLeft: 10 + Math.min(depth, 3) * 14 }}
-      data-testid="session-row"
+      data-testid={session.archived ? 'archived-row' : 'session-row'}
       data-agent={session.agent}
       data-depth={depth}
       title={`${info.name} · ${session.title ?? '新会话'}`}
@@ -290,7 +278,7 @@ function SessionRow({
       <AgentMark agent={session.agent} />
       <span className="session-title">{session.title ?? '新会话'}</span>
       {(store.unread.get(session.id) ?? 0) > 0 ? <span className="unread-count" aria-label={`${store.unread.get(session.id)} 条未读提醒`}>{store.unread.get(session.id)}</span> : null}
-      {session.pinned === true ? <Icon name="pin" size={13} strokeWidth={2} className="pinned" label="置顶" /> : null}
+      {session.pinned === true ? <Icon name="pin" size={13} strokeWidth={2} className="pinned" label="已置顶会话" /> : null}
       <span className={`session-status status-${session.status}`}>
         {session.status === 'running' ? (
           <Spinner size={13} label="运行中" />
@@ -305,5 +293,7 @@ function SessionRow({
         )}
       </span>
     </Link>
+    <SessionRowMenu session={session} />
+    </div>
   );
 }

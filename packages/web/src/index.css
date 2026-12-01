@@ -538,6 +538,13 @@ textarea.text-input {
   font-size: 14px;
   min-width: 0;
 }
+.session-list-entry { display: flex; align-items: center; min-width: 0; border-radius: 10px; }
+.session-list-entry:hover { background: var(--hover); }
+.session-list-entry:has(.session-row.active) { background: var(--active); }
+.session-list-entry .session-row { flex: 1; padding-right: 4px; }
+.session-list-entry .session-row:hover, .session-list-entry .session-row.active { background: transparent; }
+.session-row-more.icon-btn { width: 28px; height: 32px; flex: 0 0 28px; margin-right: 2px; color: var(--text-tertiary); }
+.session-row-actions.menu { position: fixed; width: 184px; min-width: 184px; z-index: 120; }
 .session-row:hover {
   background: var(--hover);
 }
@@ -2397,8 +2404,9 @@ pre.code-block {
 }
 
 .agent-side-content[hidden], .subagent-reader-page[hidden], .claude-task-node[hidden], .subagent-unassigned[hidden] { display: none; }
-.session-subagent-link { display: flex; align-items: center; gap: 8px; width: 100%; padding: 14px 0; border: 0; border-top: 1px solid var(--border-l2); background: transparent; color: var(--text); font-size: 12px; text-align: left; }
-.session-subagent-link span { flex: 1; }
+.session-info-tabs { display: flex; gap: 16px; margin: 0 20px 12px; border-bottom: 1px solid var(--border-l2); flex: none; }
+.session-info-tabs > button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; color: var(--text-secondary); background: transparent; font-size: 12px; cursor: pointer; }
+.session-info-tabs > button[aria-selected='true'] { color: var(--text); border-bottom-color: var(--brand); }
 .subagent-reader .agent-side-content { padding-inline: 18px; }
 .subagent-group { min-width: 0; }
 .subagent-group > h3 { display: flex; gap: 6px; margin: 18px 0 4px; font-size: 11px; font-weight: 500; color: var(--text-tertiary); }

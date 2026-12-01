@@ -63,7 +63,7 @@ it('an old parent tool record and navigation request cannot open controls in a d
     await page.evaluate(target => window.dispatchEvent(new CustomEvent('wdcc:dsh-child-open', { detail: target })),
       { sessionId: session.id, parentSessionId: native.parentId, childSessionId: 'reviewer' });
     expect(await page.getByTestId('subagent-dock').getAttribute('data-mode')).toBe('info');
-    expect(await page.getByTestId('tasks-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(await page.getByTestId('tasks-toggle').getAttribute('aria-selected')).toBe('false');
     expect(await page.getByTestId('dsh-child').count()).toBe(0);
     expect(await page.getByTestId('dsh-child-composer').count()).toBe(0);
     expect(native.calls.filter(call => /prompt|interrupt|activate/.test(call.method))).toEqual([]); expect(ctx.manager.getRuntime(session.id)).toBeUndefined();

@@ -39,12 +39,14 @@ export async function createSourceTestApp(options: { dbPath?: string; adapterOpt
 /** Follow the user-visible entry when child work lives in the right column. */
 export async function revealSubagents(page: Page): Promise<void> {
   const side = page.getByTestId('subagent-dock');
-  if (!await side.isVisible() || await side.getAttribute('data-mode') !== 'tasks') await page.getByTestId('tasks-toggle').click();
+  if (!await side.isVisible()) await page.getByTestId('subagents-toggle').click();
+  if (await side.getAttribute('data-mode') !== 'tasks') await side.getByRole('tab', { name: /^子 Agent/ }).click();
 }
 
 export async function revealSessionInfo(page: Page): Promise<void> {
   const side = page.getByTestId('subagent-dock');
-  if (!await side.isVisible() || await side.getAttribute('data-mode') !== 'info') await page.getByTestId('subagents-toggle').click();
+  if (!await side.isVisible()) await page.getByTestId('subagents-toggle').click();
+  if (await side.getAttribute('data-mode') !== 'info') await side.getByRole('tab', { name: '文件与资源', exact: true }).click();
 }
 
 export async function revealClaudeTask(page: Page, taskId: string, tab: '结果' | '过程' | '原生记录' = '结果'): Promise<void> {

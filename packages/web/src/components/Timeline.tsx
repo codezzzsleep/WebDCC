@@ -27,7 +27,6 @@ import { isIncompleteClaudeOutput, orderClaudeBlocks, presentClaudeOperationalEv
 import { CompletedRecoveryNotice, RecoveredCompletionCard } from './RecoveredCompletion.js';
 import { acceptQuestionAnswer, acceptSecretQuestionAnswer, clearQuestionDraft, markSecretQuestionEdited, questionDraftKey, questionDraftVersion, questionHasUnsavedChanges, readQuestionDraft, saveQuestionDraft, subscribeQuestionDrafts } from '../lib/question-drafts.js';
 import { awaitsQuestionAnswer, focusQuestion, latestQuestions, needsQuestionAnswer } from '../lib/question-navigation.js';
-import { MessagePinButton } from './MessagePins.js';
 import { CopyAnswerButton } from './CopyAnswerButton.js';
 import { SubagentActivity } from './SubagentActivity.js';
 import { getSubagentViews } from '../lib/subagent-views.js';
@@ -377,7 +376,6 @@ function TurnView({
             {turn.pending?.status === 'queued' && turn.pending.error !== undefined ? <button type="button" className="btn" onClick={() => void api.retryQueuedInput(sessionId, turn.pending!.clientCommandId).then(() => store.refreshQueue(sessionId)).catch(error => setCancelError(String(error)))}>重新核对附件并发送</button> : null}
             {turn.pending?.status === 'uncertain' || turn.commandState === 'uncertain' ? <Link to="/settings/native-events" search={{ sessionId }} className="btn">核对原生执行</Link> : null}
             <span>{new Date(user.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
-            {turn.pending === undefined ? <MessagePinButton event={store.getEvents(sessionId).find(event => event.seq === turn.userSeq)} /> : null}
             {store.canRecoverFailedInput(turn.pending?.clientCommandId ?? user.commandId) ? <button type="button" className="btn" onClick={() => {
               try { store.recoverFailedInput(sessionId, turn.pending?.clientCommandId ?? user.commandId ?? ''); setCancelError(''); } catch (error) { setCancelError(String(error)); }
             }}>放回输入框</button> : null}
@@ -501,7 +499,7 @@ function AdditionalInput({ sessionId, input, highlight }: {
     id={input.seq === undefined ? undefined : `e-${input.seq}`} data-event-seq={input.seq} tabIndex={-1}>
     <div className="user-meta"><span>介入当前轮 · 本轮补充消息</span><span>{input.status === undefined ? store.inputDeliveryLabel(sessionId, input.commandId ?? input.clientCommandId) : outboxLabel(input.status)}</span>
       <span>{new Date(input.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
-      <MessagePinButton event={store.getEvents(sessionId).find(event => event.seq === input.seq)} /></div>
+      </div>
     <div className="user-bubble"><Markdown text={displayCodexAsyncReply(input.text)} /><InputAttachments contentParts={input.contentParts} images={input.images} /></div>
     {input.seq === undefined ? null : <a className="link-button input-continuation" href={`#e-${input.seq}`} onClick={event => {
       event.preventDefault(); const element = document.getElementById(`e-${input.seq}`); element?.scrollIntoView({ block: 'start' }); element?.focus({ preventScroll: true });
@@ -682,7 +680,6 @@ function StepContent({
         <div className={`${className} assistant`} data-testid="assistant-message" data-raw-text={data.text}>
           <Markdown text={data.text} eventSeq={event.seq} />
           {claudeIncomplete ? <small className="muted" role="status" data-testid="claude-incomplete-output">原生输出未完成</small> : null}
-          <MessagePinButton event={event} />
         </div>
       );
     }

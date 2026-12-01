@@ -32,4 +32,12 @@ describe('手动转交层级和 Watchdog 同级接续', () => {
     const child = { ...session('child', 'parent', 'manual'), updatedAt: '2026-11-14T00:00:00Z' };
     expect(sessionRows([session('other'), parent, child, pinned]).map(row => row.session.id)).toEqual(['pinned', 'parent', 'child', 'other']);
   });
+
+  it('置顶接续会话只提升其显示位置，取消后恢复原树，原身份不变', () => {
+    const root = session('parent'), child = session('child', 'parent', 'manual'), leaf = session('leaf', 'child', 'manual');
+    const pinned = { ...child, pinned: true };
+    expect(sessionRows([root, pinned, leaf]).map(row => [row.session.id, row.depth])).toEqual([['child', 0], ['leaf', 1], ['parent', 0]]);
+    expect(pinned.parentId).toBe('parent');
+    expect(sessionRows([root, { ...pinned, pinned: false }, leaf]).map(row => [row.session.id, row.depth])).toEqual([['parent', 0], ['child', 1], ['leaf', 2]]);
+  });
 });

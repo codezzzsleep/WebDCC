@@ -65,7 +65,7 @@ it.each([{ agent: 'codex', width: 1440 }, { agent: 'codex', width: 390 }, { agen
       await area.evaluate(el => { el.scrollTop = 0; });
       await browserExpect(side.getByRole('heading', { name: '核查结果', exact: true })).toBeInViewport();
       if (evidence) await page.screenshot({ path: join(evidence, `${agent}-${width}-detail.png`) });
-      await side.getByRole('button', { name: '收起子 Agent', exact: true }).click(); await browserExpect(draft).toHaveValue('保留这份未发送草稿。');
+      await side.getByRole('button', { name: '收起会话信息', exact: true }).click(); await browserExpect(draft).toHaveValue('保留这份未发送草稿。');
       await revealSessionInfo(page); await browserExpect(side).toHaveAttribute('data-mode', 'info');
       for (const group of ['inputs', 'outputs', 'memory', 'skills']) await browserExpect(page.getByTestId(`session-resources-${group}`)).toBeVisible();
       await revealSubagents(page); await browserExpect(side.getByRole('heading', { name: '核查结果', exact: true })).toBeVisible();
