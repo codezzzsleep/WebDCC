@@ -179,6 +179,7 @@ data class AppState(
     val projectId: String = "", val sessionId: String = "", val selection: Selection = Selection(), val threads: Map<String, ThreadData> = emptyMap(),
     val drafts: Map<String, Draft> = emptyMap(), val pending: List<PendingMessage> = emptyList(), val creating: Boolean = false, val uploading: Boolean = false, val uploadProgress: String = "",
     val busyActions: Set<String> = emptySet(), val actionError: String = "", val notice: String = "", val viewer: Viewer? = null, val refresh: Boolean = false,
+    val settingChanges: Map<String, JSONObject> = emptyMap(),
     val archiveFilter: Boolean = false, val launchText: String = "", val viewerTrail: List<Viewer> = emptyList(), val scrollRequests: Map<String, Long> = emptyMap(), val dshSettings: JSONObject? = null,
     val reviewNotes: List<ReviewNote> = emptyList(),
     val conversationOrders: Map<String, ConversationOrder> = emptyMap(),

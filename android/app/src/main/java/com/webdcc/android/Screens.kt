@@ -224,6 +224,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     Column(Modifier.fillMaxWidth().background(Paper).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 9.dp)) {
+        if (!newTask && s.settingsPending()) {
+            val applying = s.busyActions.any { it.startsWith("setting:${s.sessionId}:") || it == "setting-check:${s.sessionId}" }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (applying) "正在确认设置，输入已保留…" else "设置结果待确认，已暂停发送", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                if (!applying) {
+                    TextButton(onClick = vm::confirmSettings, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("核对结果", fontSize = 11.sp) }
+                    TextButton(onClick = vm::retrySettings, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("重试原设置", fontSize = 11.sp) }
+                }
+            }
+        }
         if (s.uploading) Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(9.dp)); Text(s.uploadProgress, color = Muted, fontSize = 12.sp) }
         if (s.draft.attachments.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             s.draft.attachments.forEach { a -> InputChip(selected = false, onClick = { preview = a }, label = { Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp), fontSize = 12.sp) }, leadingIcon = { Glyph(if (a.isImage) Icons.Outlined.Image else Icons.AutoMirrored.Outlined.InsertDriveFile, null, Muted, 16) }, trailingIcon = { IconButton(onClick = { vm.removeAttachment(a.fileId) }, modifier = Modifier.size(25.dp)) { Glyph(Icons.Outlined.Close, "移除附件 ${a.name}", Muted, 14) } }) }
@@ -244,9 +254,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                         Glyph(Icons.Outlined.ExpandMore, null, Muted, 14)
                     }
                     Spacer(Modifier.width(6.dp))
-                    ComposerPermissionButton(permissions, enabled = !s.creating && "mode" !in s.busyActions) { sheet("permissions") }
+                    ComposerPermissionButton(permissions, enabled = !s.creating && (newTask || !s.settingsPending())) { sheet("permissions") }
                     Spacer(Modifier.width(16.dp))
-                    val canSend = (s.draft.text.isNotBlank() || s.draft.attachments.any { it.isImage }) && !s.uploading && !s.creating
+                    val canSend = s.canSendInput()
                     if (!newTask && s.live && !canSend) RoundButton(Icons.Outlined.Stop, "停止当前任务", vm::stop, enabled = "stop:${s.sessionId}" !in s.busyActions, filled = true)
                     else if (s.creating) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(23.dp), strokeWidth = 2.dp) }
                     else RoundButton(if (s.live) Icons.Outlined.PlaylistAdd else Icons.Outlined.ArrowUpward, if (s.live) "排队发送" else "发送任务", { vm.send(); focusManager.clearFocus(); keyboard?.hide() }, enabled = canSend, filled = true)
