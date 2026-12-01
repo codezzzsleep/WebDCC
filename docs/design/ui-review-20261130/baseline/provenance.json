@@ -1,0 +1,22 @@
+{
+  "scope": "Controlled Chromium screenshots from PR #498; not live provider or deployment acceptance",
+  "source": "https://github.com/codezzzsleep/WebDCC/pull/498",
+  "files": [
+    {
+      "path": "baseline/artifact-desktop.png",
+      "sha256": "f65bcd6ea94fbc8c6ad88ca97faae9fc415a7549e758704decaa0d903399e7ff"
+    },
+    {
+      "path": "baseline/artifact-mobile.png",
+      "sha256": "cac0f180033fcc38c071357ab50b34c6e595aad33c00a9a361ef70400298f7a8"
+    },
+    {
+      "path": "baseline/html-desktop.png",
+      "sha256": "53ea30c87fb2e28d9eb1f63615a53a34d55f2de4a78d19767a6f448820d4473d"
+    },
+    {
+      "path": "baseline/html-mobile.png",
+      "sha256": "46d0c84e053b276fb66013cb831a98b77eab22db6adc6ed799db9fd6785d8128"
+    }
+  ]
+}

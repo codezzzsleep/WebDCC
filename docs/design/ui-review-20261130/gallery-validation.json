@@ -1,0 +1,12 @@
+{
+  "scope": "Static review gallery and corrected server/navigation mockups only",
+  "pages": 53,
+  "searchMatches": 5,
+  "mobileToggle": true,
+  "expandAll": true,
+  "zoom": true,
+  "telemetryExpanded": true,
+  "topNavigation": true,
+  "tabletStatus": true,
+  "errors": []
+}

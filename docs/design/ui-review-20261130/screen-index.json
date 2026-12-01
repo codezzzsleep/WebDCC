@@ -1,0 +1,532 @@
+[
+  {
+    "id": "new",
+    "number": "01",
+    "title": "新会话",
+    "group": "基础页面",
+    "status": "existing",
+    "route": "/",
+    "source": "pages/NewSession.tsx",
+    "note": "选择工作区与 Agent，保留三种 Harness 的原生模式。"
+  },
+  {
+    "id": "chat",
+    "number": "02",
+    "title": "会话 · 阅读",
+    "group": "对话与定位",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "App.tsx; components/Timeline.tsx; components/Composer.tsx",
+    "note": "对话正文与输入区对齐，保持有限阅读宽度。"
+  },
+  {
+    "id": "running",
+    "number": "03",
+    "title": "会话 · 执行中",
+    "group": "对话与定位",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/Timeline.tsx; components/TaskPanel.tsx",
+    "note": "工具执行折叠成过程，介入和排队入口保留。"
+  },
+  {
+    "id": "outline",
+    "number": "04",
+    "title": "对话目录",
+    "group": "对话与定位",
+    "status": "proposal",
+    "route": "/s/$sid",
+    "source": "App.tsx; components/Timeline.tsx",
+    "note": "按用户输入生成可收起目录；点击定位并高亮原消息。"
+  },
+  {
+    "id": "search",
+    "number": "05",
+    "title": "目录搜索与定位",
+    "group": "对话与定位",
+    "status": "proposal",
+    "route": "/s/$sid",
+    "source": "components/Timeline.tsx",
+    "note": "搜索用户提问、显示匹配上下文；返回原阅读位置。"
+  },
+  {
+    "id": "artifacts",
+    "number": "06",
+    "title": "Artifact · 成果目录",
+    "group": "成果与文件",
+    "status": "proposal",
+    "route": "/s/$sid?dock=files",
+    "source": "components/Dock.tsx; components/SessionResources.tsx",
+    "note": "统一文件成果和声明式表单入口，保留来源消息。"
+  },
+  {
+    "id": "preview",
+    "number": "07",
+    "title": "Artifact · HTML 页面",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=files&path=deliverables/result.html",
+    "source": "components/HtmlPreview.tsx; components/FileEditor.tsx",
+    "note": "成果获得主要展示空间；页面、源码、下载与联网状态集中在顶部。"
+  },
+  {
+    "id": "form",
+    "number": "08",
+    "title": "Artifact · 表单",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=artifact:seq:offset",
+    "source": "components/ArtifactFormPanel.tsx",
+    "note": "表单与记录切页展示，保留原有提交与草稿恢复语义。"
+  },
+  {
+    "id": "records",
+    "number": "09",
+    "title": "Artifact · 提交记录",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=artifact:seq:offset",
+    "source": "components/ArtifactFormPanel.tsx",
+    "note": "查看、加载更多、导出，主动带入草稿后再发送。"
+  },
+  {
+    "id": "files",
+    "number": "10",
+    "title": "工作区文件",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=files",
+    "source": "components/Dock.tsx",
+    "note": "路径、目录操作、文件类型和预览入口保持可见。"
+  },
+  {
+    "id": "editor",
+    "number": "11",
+    "title": "文件源码与编辑冲突",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=files&path=deliverables/result.html",
+    "source": "components/FileEditor.tsx",
+    "note": "源码仅在编辑器内部滚动，文件冲突就地处理。"
+  },
+  {
+    "id": "svg",
+    "number": "12",
+    "title": "SVG 与图片预览",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=files",
+    "source": "components/SvgDiagram.tsx; components/ImagePreview.tsx",
+    "note": "静态 SVG 图形与源码均可查看，原件下载保留字节。"
+  },
+  {
+    "id": "markdown",
+    "number": "13",
+    "title": "公式、Markdown 与 Mermaid",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/Markdown.tsx; components/MermaidDiagram.tsx",
+    "note": "图形、公式与段落共享正文流，渲染失败可见源码。"
+  },
+  {
+    "id": "pdf",
+    "number": "14",
+    "title": "PDF 预览",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=files",
+    "source": "components/FileEditor.tsx",
+    "note": "预览载体保持边界，平台不支持查看器时提供下载。"
+  },
+  {
+    "id": "diff",
+    "number": "15",
+    "title": "代码改动审阅",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid?dock=diff:fileId",
+    "source": "components/DiffPreview.tsx",
+    "note": "文件名与增删统计固定，长代码可横向滚动。"
+  },
+  {
+    "id": "resources",
+    "number": "16",
+    "title": "会话信息 · 文件来源",
+    "group": "会话信息",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/SessionResources.tsx; components/AgentSidePanel.tsx",
+    "note": "输入、交付、Memory 与 Skills 记录不混淆。"
+  },
+  {
+    "id": "codex",
+    "number": "17",
+    "title": "Codex · 子 Agent",
+    "group": "会话信息",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/CodexSubagentPanel.tsx; components/CodexChildCommand.tsx",
+    "note": "保留 Codex 原生任务身份、状态、历史和命令入口。"
+  },
+  {
+    "id": "claude",
+    "number": "18",
+    "title": "Claude Code · 后台任务",
+    "group": "会话信息",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/ClaudeTaskPanel.tsx; components/ClaudeTaskStop.tsx",
+    "note": "保留 Claude 的任务输出与停止能力，不改成其他 Agent 的语义。"
+  },
+  {
+    "id": "dsh",
+    "number": "19",
+    "title": "DSH · 子会话",
+    "group": "会话信息",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/DshSubagentPanel.tsx; components/DshChildComposer.tsx",
+    "note": "保留活动输出、子会话输入和停止回执。"
+  },
+  {
+    "id": "compare",
+    "number": "20",
+    "title": "并排会话与交接",
+    "group": "会话信息",
+    "status": "existing",
+    "route": "/s/$sid+$other",
+    "source": "components/Dock.tsx; components/HandoffDialog.tsx",
+    "note": "只读对照，移到主栏后才能发消息。"
+  },
+  {
+    "id": "providers",
+    "number": "21",
+    "title": "Agent 与 Provider",
+    "group": "设置与诊断",
+    "status": "existing",
+    "route": "/settings/providers",
+    "source": "pages/Providers.tsx",
+    "note": "三种 Agent 共用四字段新增入口，原生协议和 Host 差异仍可见。"
+  },
+  {
+    "id": "watchdog",
+    "number": "22",
+    "title": "Watchdog 看门狗",
+    "group": "设置与诊断",
+    "status": "existing",
+    "route": "/settings/watchdog",
+    "source": "pages/Watchdog.tsx",
+    "note": "Codex 专属自动恢复保持默认关闭，保留上限、退避和记录。"
+  },
+  {
+    "id": "diagnostics",
+    "number": "23",
+    "title": "诊断与排查",
+    "group": "设置与诊断",
+    "status": "existing",
+    "route": "/settings/diagnostics",
+    "source": "pages/Diagnostics.tsx",
+    "note": "后台记录和功能清单集中到诊断页。"
+  },
+  {
+    "id": "capabilities",
+    "number": "24",
+    "title": "原生能力清单",
+    "group": "设置与诊断",
+    "status": "existing",
+    "route": "/settings/capabilities",
+    "source": "pages/Capabilities.tsx",
+    "note": "搜索、版本与实际证据状态一起查看，未核验仍显示未核验。"
+  },
+  {
+    "id": "native-events",
+    "number": "25",
+    "title": "原生记录",
+    "group": "设置与诊断",
+    "status": "existing",
+    "route": "/settings/native-events",
+    "source": "pages/NativeEvents.tsx; components/NativeRecovery.tsx",
+    "note": "筛选会话、定位序号、读取原始接口证据和恢复归属。"
+  },
+  {
+    "id": "workspace",
+    "number": "26",
+    "title": "添加工作区与目录选择",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "global overlay",
+    "source": "App.tsx:AddWorkspaceDialog",
+    "note": "路径未读取时不可确认，创建目录和错误可就地处理。"
+  },
+  {
+    "id": "archive",
+    "number": "27",
+    "title": "工作区归档与恢复",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "sidebar overlay",
+    "source": "components/WorkspaceActions.tsx; components/Sidebar.tsx",
+    "note": "归档、恢复和空关联移除均保留。"
+  },
+  {
+    "id": "organize",
+    "number": "28",
+    "title": "会话管理与导出",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/SessionHeader.tsx; components/Sidebar.tsx",
+    "note": "重命名、置顶、归档、复制引用和导出继续可达。"
+  },
+  {
+    "id": "model",
+    "number": "29",
+    "title": "模型与 Provider 选择",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/ModelSettingsMenu.tsx",
+    "note": "按 Provider 分组，搜索与当前选择清楚可见。"
+  },
+  {
+    "id": "reasoning",
+    "number": "30",
+    "title": "思考强度",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/ModelSettingsMenu.tsx",
+    "note": "选项按当前 Agent 与模型能力展示，不强制统一档位。"
+  },
+  {
+    "id": "permissions",
+    "number": "31",
+    "title": "权限模式",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/Composer.tsx",
+    "note": "界面整理，实际权限仍由原生 Harness 决定。"
+  },
+  {
+    "id": "approval",
+    "number": "32",
+    "title": "原生权限请求",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/TaskPanel.tsx",
+    "note": "完整命令、原生选项和待确认状态就地展示。"
+  },
+  {
+    "id": "question",
+    "number": "33",
+    "title": "原生提问与分组回答",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/TaskPanel.tsx; components/ElicitationForm.tsx",
+    "note": "分组进度、多行补充、修改待提交和回答回看保持完整。"
+  },
+  {
+    "id": "handoff",
+    "number": "34",
+    "title": "带到其他会话或 Agent",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/HandoffDialog.tsx",
+    "note": "当前会话固定靠前，保留既有草稿且不自动发送。"
+  },
+  {
+    "id": "upload",
+    "number": "35",
+    "title": "附件与上传恢复",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/new; /s/$sid",
+    "source": "components/Composer.tsx; components/InputAttachments.tsx",
+    "note": "展示实际上传、重试、取消和待发送状态。"
+  },
+  {
+    "id": "references",
+    "number": "36",
+    "title": "指令、文件与 Skill 选择",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/SlashControl.tsx; components/Composer.tsx",
+    "note": "斜杠、引用与原生技能选择保持不同资源身份。"
+  },
+  {
+    "id": "native-control",
+    "number": "37",
+    "title": "原生控制台",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/NativeControls.tsx",
+    "note": "按实际能力列出动作，保留原生状态和回执。"
+  },
+  {
+    "id": "terminal",
+    "number": "38",
+    "title": "原生 CLI 与终端",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/NativeSurface.tsx; components/NativeTerminal.tsx",
+    "note": "只整理 WebDCC 容器；原生终端内容和权限不重写。"
+  },
+  {
+    "id": "dsh-host",
+    "number": "39",
+    "title": "DSH Host 与凭据",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/settings/providers",
+    "source": "pages/Providers.tsx; components/DshCredentials.tsx",
+    "note": "区分 WebDCC 服务和远端 Host，保留创建/保存分步失败。"
+  },
+  {
+    "id": "provider-create",
+    "number": "40",
+    "title": "新增或编辑 Provider",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/settings/providers",
+    "source": "pages/Providers.tsx",
+    "note": "名称、地址、模型、密钥为主要字段，高级协议可展开。"
+  },
+  {
+    "id": "model-edit",
+    "number": "41",
+    "title": "模型能力编辑",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/settings/providers",
+    "source": "pages/Providers.tsx",
+    "note": "模型 ID、显示名和思考档位单独编辑，DSH 专属容量设置分别保留。"
+  },
+  {
+    "id": "guide",
+    "number": "42",
+    "title": "Artifact 交付指南",
+    "group": "扩展与文件约定",
+    "status": "existing",
+    "route": "/s/$sid?dock=artifact-guide",
+    "source": "components/ArtifactGuide.tsx; server/src/skills/webdcc-artifacts/SKILL.md",
+    "note": "说明实际目录与格式，下载或带入草稿，不假设已安装。"
+  },
+  {
+    "id": "extensions",
+    "number": "43",
+    "title": "扩展选择、安装计划与状态",
+    "group": "扩展与文件约定",
+    "status": "proposal",
+    "route": "proposed settings view",
+    "source": "Discussion #501",
+    "note": "仅供讨论：通用与专项扩展按 Agent 选择，范围和生效证据分别展示。"
+  },
+  {
+    "id": "subagent-model",
+    "number": "44",
+    "title": "Codex 子模型偏好",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/SubagentModelSettings.tsx",
+    "note": "显示原生支持和生效条件，保留主模型继承。"
+  },
+  {
+    "id": "provider-switch",
+    "number": "45",
+    "title": "跨 Provider 接续确认",
+    "group": "菜单与弹层",
+    "status": "existing",
+    "route": "/s/$sid overlay",
+    "source": "components/Composer.tsx; components/EncryptedHistoryRecovery.tsx",
+    "note": "保留原生历史与可读历史两条路径，呈现缓存与工具身份影响。"
+  },
+  {
+    "id": "recovery",
+    "number": "46",
+    "title": "中断与历史恢复",
+    "group": "状态与异常",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/OlderHistoryRecovery.tsx; components/RecoveredCompletion.tsx; components/AgentError.tsx",
+    "note": "保持失败证据，状态先到而正文未齐时不冒充已完成。"
+  },
+  {
+    "id": "artifact-states",
+    "number": "47",
+    "title": "成果 · 空、加载、失败",
+    "group": "状态与异常",
+    "status": "proposal",
+    "route": "/s/$sid proposed catalog",
+    "source": "components/Dock.tsx; components/FileEditor.tsx",
+    "note": "每种状态有下一步，链接已交付不等于文件存在。"
+  },
+  {
+    "id": "offline",
+    "number": "48",
+    "title": "离线、队列与重新连接",
+    "group": "状态与异常",
+    "status": "existing",
+    "route": "global; /s/$sid",
+    "source": "App.tsx:ConnectionBar; components/Composer.tsx; components/AppUpdate.tsx",
+    "note": "连接、已排队、上传和更新状态分别表达。"
+  },
+  {
+    "id": "code",
+    "number": "49",
+    "title": "长代码与工具输出",
+    "group": "状态与异常",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/Markdown.tsx; components/Timeline.tsx",
+    "note": "默认正文纵向流，代码保留必要的横向滚动和展开入口。"
+  },
+  {
+    "id": "media",
+    "number": "50",
+    "title": "图片与音频附件",
+    "group": "成果与文件",
+    "status": "existing",
+    "route": "/s/$sid",
+    "source": "components/InputAttachments.tsx; components/ImagePreview.tsx",
+    "note": "图片、SVG、音频与下载信息保留，不把附件误记成交付。"
+  },
+  {
+    "id": "login",
+    "number": "51",
+    "title": "访问受限",
+    "group": "基础页面",
+    "status": "existing",
+    "route": "/?token=…",
+    "source": "server/src/app.ts:UNAUTHORIZED_HTML; server/src/auth.ts",
+    "note": "未认证状态保留带 token 链接的进入方式，不新增登录接口。"
+  },
+  {
+    "id": "mobile-nav",
+    "number": "52",
+    "title": "侧栏、搜索与主题",
+    "group": "基础页面",
+    "status": "existing",
+    "route": "global drawer",
+    "source": "components/Sidebar.tsx; lib/theme.ts",
+    "note": "手机使用抽屉，平板收成窄栏，主题沿用现有变量。"
+  },
+  {
+    "id": "server-status",
+    "number": "53",
+    "title": "服务器状态与详情",
+    "group": "基础页面",
+    "status": "existing",
+    "route": "global sidebar",
+    "source": "components/ServerMetricsBar.tsx; components/Sidebar.tsx",
+    "note": "品牌下方保留 CPU、内存、网络与磁盘，详情可展开；平板保留状态入口。"
+  }
+]
