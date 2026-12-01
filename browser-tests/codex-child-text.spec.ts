@@ -54,10 +54,12 @@ it('the source child panel restores live partial and interrupted text, authorita
       await expect.poll(() => through()).toBeDefined();
       for (const [childId, text, incomplete] of [['child-a', first, firstIncomplete], ['child-b', beta, true]] as const) {
         await revealCodexChild(page, childId);
-        await expect.poll(() => result(childId).locator('pre').textContent()).toBe(text);
+        await panel.getByRole('tab', { name: '结果', exact: true }).click();
         expect(await result(childId).getAttribute('data-native-turn-id')).toBe(childId + '-turn');
         expect(await result(childId).getAttribute('data-native-item-id')).toBe('shared:original:item');
         expect(await result(childId).getByRole('status').count()).toBe(incomplete ? 1 : 0);
+        await panel.getByRole('tab', { name: '原生记录', exact: true }).click();
+        await expect.poll(() => panel.getByTestId('codex-child-result-source').textContent()).toBe(text);
       }
       expect(await panel.locator('b').count()).toBe(0);
     };
@@ -71,8 +73,8 @@ it('the source child panel restores live partial and interrupted text, authorita
     feed('turn/completed', { threadId: 'child-a', turn: { id: 'child-a-turn', status: 'completed' } });
     delta('child-a', 'old after completion'); delta('child-b', 'old after interrupt');
     await verify('Authoritative Alpha final\n', false);
-    await expect.poll(() => panel.textContent()).toContain('child-a · 已完成');
-    await expect.poll(() => panel.textContent()).toContain('child-b · 已中断');
+    await expect.poll(() => panel.locator('[data-testid="codex-child"][data-child-id="child-a"] .agent-task-status').textContent()).toBe('已完成');
+    await expect.poll(() => panel.locator('[data-testid="codex-child"][data-child-id="child-b"] .agent-task-status').textContent()).toBe('已中断');
     await page.reload(); await expect.poll(() => through() === ctx.store.lastSeq(session.id)).toBe(true); await verify('Authoritative Alpha final\n', false);
     const children = currentCodexSubagents(ctx.store.allEvents(session.id));
     expect(children.map(child => [child.childId, child.results.length, child.results[0]?.text, child.results[0]?.incomplete])).toEqual([
@@ -128,12 +130,14 @@ it('a last-known completed child retains identical late text chunks as separate 
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(base + '/s/' + session.id);
     await revealSubagents(page); const panel = page.getByTestId('codex-subagents-panel');
-    await expect.poll(() => panel.textContent()).toContain('late-child · 已完成');
+    await expect.poll(() => panel.locator('.agent-task-status').textContent()).toBe('已完成');
     await revealCodexChild(page, 'late-child');
     const result = page.getByTestId('codex-child-result');
-    await expect.poll(() => result.locator('pre').textContent()).toBe('same🐈 same🐈 ');
     expect(await result.getByRole('status').textContent()).toBe('正文未完成');
+    await panel.getByRole('tab', { name: '原生记录', exact: true }).click();
+    await expect.poll(() => panel.getByTestId('codex-child-result-source').textContent()).toBe('same🐈 same🐈 ');
     await page.reload(); await revealCodexChild(page, 'late-child');
-    await expect.poll(() => result.locator('pre').textContent()).toBe('same🐈 same🐈 ');
+    await panel.getByRole('tab', { name: '原生记录', exact: true }).click();
+    await expect.poll(() => panel.getByTestId('codex-child-result-source').textContent()).toBe('same🐈 same🐈 ');
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);
