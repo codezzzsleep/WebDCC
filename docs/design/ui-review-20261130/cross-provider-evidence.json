@@ -1,0 +1,308 @@
+{
+  "scope": "Documentation and fixed-source research only; no live provider, target-platform, or upstream test-execution acceptance.",
+  "asOf": "2026-12-01",
+  "webdccBase": "07d3f995c7e18bf62f8e2887602ebdabd1746bbf",
+  "versions": {
+    "codex": "0.172.0",
+    "claudeSDK": "0.3.322",
+    "claudeCLI": "2.1.322",
+    "dsh": "0.2.2-rc.1"
+  },
+  "sources": [
+    {
+      "product": "codex",
+      "path": "codex-rs/core/src/agent/child_config.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/agent/child_config.rs",
+      "ref": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+      "bytes": 14570,
+      "sha256": "612b150bd71d89843ade364d9375a657af938cfb877896d9f1aed35e80a57eaf",
+      "retrievedAt": "2026-12-01T00:45:37.471132+00:00"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/core/src/agent/role.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/agent/role.rs",
+      "ref": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+      "bytes": 17072,
+      "sha256": "28e7293c0b760baa534a45830593e00c64faa09d7f3a4bfadf73e66b123b5a79",
+      "retrievedAt": "2026-12-01T00:45:37.470655+00:00"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/core/src/agent/role_tests.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/agent/role_tests.rs",
+      "ref": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+      "bytes": 26403,
+      "sha256": "f8287228daabfd26d5dc27c8f3c53ab039bcbb4c2596fe662433c20a5c752cc9",
+      "retrievedAt": "2026-12-01T00:45:37.494320+00:00"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs",
+      "ref": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+      "bytes": 8702,
+      "sha256": "440d1558ccd53dcf49ae08979a35cb44db5e8c55a7068b5cb00ac5add20a4504",
+      "retrievedAt": "2026-12-01T00:45:37.465697+00:00"
+    },
+    {
+      "product": "codex",
+      "path": "codex-rs/core/src/tools/handlers/multi_agents_spec.rs",
+      "url": "https://raw.githubusercontent.com/openai/codex/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/tools/handlers/multi_agents_spec.rs",
+      "ref": "3d86e43b075adeba2193ec5c22ac92f55afd82e6",
+      "bytes": 37769,
+      "sha256": "e24132911b9da01e84691dd8e3ae1179f8b9a53b6653adc703dee2250abc9d0b",
+      "retrievedAt": "2026-12-01T00:45:37.473653+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "docs/subsystems/subagent.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/docs/subsystems/subagent.md",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 34115,
+      "sha256": "46de931db6aef4227ebe978d6183d4fc8c7d4d41c1a2cc712fe484bffd554fe8",
+      "retrievedAt": "2026-12-01T00:45:37.508614+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/README.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/README.md",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 19586,
+      "sha256": "80b4aa19e6f3d203ab50c9fad37eacd8f0531aeeefb4a5e2330504e9310e24f5",
+      "retrievedAt": "2026-12-01T00:45:37.692293+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/src/model-selection.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/src/model-selection.ts",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 8763,
+      "sha256": "65bc7d2ae2aa47a6182f9896e88d25d8e77d46c1cd9531f79ba3cb57c5f0072b",
+      "retrievedAt": "2026-12-01T00:45:37.692908+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/src/model-selection-settings.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/src/model-selection-settings.ts",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 3795,
+      "sha256": "0b775b181bcfec875db56e40024195586d1501ac8c5d53f5ea590d7bbaf0bf95",
+      "retrievedAt": "2026-12-01T00:45:37.688750+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/src/model-selection-state.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/src/model-selection-state.ts",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 2561,
+      "sha256": "ab1da61f252ba1ae3a43b086ce932389e115139f1a6236eae443e8ed363f3cd6",
+      "retrievedAt": "2026-12-01T00:45:37.731478+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/src/list-models.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/src/list-models.ts",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 5963,
+      "sha256": "e0a11f4a71057881489a4dc119f143860f9eeba3801b6e0605b2e8663b42cb68",
+      "retrievedAt": "2026-12-01T00:45:37.704387+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/subagent-spawn-in-process/src/index.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/subagent-spawn-in-process/src/index.ts",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 2175,
+      "sha256": "6bb457b871c8a8a3c638affff51665cba08eaf4f3c9e9738d6137d951b8c4ec0",
+      "retrievedAt": "2026-12-01T00:45:37.730527+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/subagent-fork-in-process/src/index.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/subagent-fork-in-process/src/index.ts",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 3584,
+      "sha256": "1bc4ff5ff22c20937b6224ffe208a3c37b18c2b741ed77330c27432ce23cf30e",
+      "retrievedAt": "2026-12-01T00:45:37.939494+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/subagent-claude-code/README.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/subagent-claude-code/README.md",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 14143,
+      "sha256": "031945973c6f5793e089f1beb7189289f812882eeb6e938447ffa8fd7e134d20",
+      "retrievedAt": "2026-12-01T00:45:37.920665+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/subagent-codex/README.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/subagent-codex/README.md",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 14372,
+      "sha256": "4eeacfc32baafbc28b6487e95249dab954228a88932c496c156f316192ad7fd6",
+      "retrievedAt": "2026-12-01T00:45:37.920103+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/subagent-dsh-sdk/README.md",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/subagent-dsh-sdk/README.md",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 13711,
+      "sha256": "dc71141608f7c259e25c4dfac95e5cd2376764540bab4e148f7b4f3f10f06006",
+      "retrievedAt": "2026-12-01T00:45:37.918166+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/src/index.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/src/index.ts",
+      "finalUrl": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/src/index.ts",
+      "contentType": "text/plain; charset=utf-8",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 18515,
+      "sha256": "2590fe35be4f39bd7654e61f6d459522b806a08fafedc84b0a954f1e40e6795a",
+      "retrievedAt": "2026-12-01T00:54:51.660692+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/tests/model-selection.spec.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/tests/model-selection.spec.ts",
+      "finalUrl": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/tests/model-selection.spec.ts",
+      "contentType": "text/plain; charset=utf-8",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 26606,
+      "sha256": "f67a24c1e136921d95f32c6a77ef8623a17d27f5294da6d18d412b77698b5cbe",
+      "retrievedAt": "2026-12-01T00:54:51.674848+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/subagent/tool-subagent/tests/model-selection-settings.spec.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/tests/model-selection-settings.spec.ts",
+      "finalUrl": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/subagent/tool-subagent/tests/model-selection-settings.spec.ts",
+      "contentType": "text/plain; charset=utf-8",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 21066,
+      "sha256": "c61ac0a85943d6e08bfb32b13fb9794093d97c1195152f1aba0ce7a3098d9e78",
+      "retrievedAt": "2026-12-01T00:54:51.618018+00:00"
+    },
+    {
+      "product": "dsh",
+      "path": "packages/api/settings-controller/src/index.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/api/settings-controller/src/index.ts",
+      "finalUrl": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db/packages/api/settings-controller/src/index.ts",
+      "contentType": "text/plain; charset=utf-8",
+      "ref": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+      "bytes": 11130,
+      "sha256": "73d05b8340fbcc93a814a19aaecb53b81a777b0af08f10271f4ff6dd415d3a53",
+      "retrievedAt": "2026-12-01T00:54:51.618795+00:00"
+    },
+    {
+      "product": "claude-docs",
+      "path": "llm-gateway",
+      "url": "https://code.claude.com/docs/en/llm-gateway",
+      "finalUrl": "https://code.claude.com/docs/en/llm-gateway",
+      "contentType": "text/markdown; charset=utf-8",
+      "ref": "current docs 2026-12-01",
+      "bytes": 8091,
+      "sha256": "18085351a5aa7a2e4327a11d0d95bb0aaea53e3feee9a6fe019c694c50619ce7",
+      "retrievedAt": "2026-12-01T00:54:51.934258+00:00"
+    },
+    {
+      "product": "claude-sdk",
+      "path": "sdk.d.ts",
+      "url": "https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk/v/0.3.322",
+      "ref": "0.3.322",
+      "bytes": 586750,
+      "sha256": "c228b60931a217ea96e222ef41f47a0a83bee0a394d1735e3eb668e3f8838b2f",
+      "retrievedAt": "2026-12-01T00:59:19.213661+00:00",
+      "relevantLines": [
+        38,
+        58,
+        1603,
+        1729,
+        1743
+      ]
+    },
+    {
+      "product": "codex-docs",
+      "path": "subagents.md (relevant excerpts)",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/subagents.md",
+      "ref": "current manual retrieved 2026-12-01",
+      "bytes": 1007,
+      "sha256": "f84015e0943e9368cf0fe4d904878df222031259c49b3a32ce54ef7c4a3b489a",
+      "scope": "Excerpt hashed; full cached manual has other pages."
+    },
+    {
+      "product": "dsh-upgrade-guide",
+      "path": "v0.2.2-rc.3/subagent-model-selection-live-setting/guide.zh.md",
+      "ref": "prior 2026-11-24 source capture; content hash revalidated 2026-12-01",
+      "bytes": 2094,
+      "sha256": "d1f609cbf8b9b17149d96f19a763641b89261989f77d4b174be32340068a247c",
+      "scope": "Known version difference; no rc.3 runtime acceptance."
+    },
+    {
+      "product": "claude-docs",
+      "path": "agent-sdk/subagents",
+      "ref": "current docs capture 2026-11-30; hash revalidated 2026-12-01",
+      "url": "https://platform.claude.com/docs/en/agent-sdk/subagents.md",
+      "resolvedUrl": "https://code.claude.com/docs/en/agent-sdk/subagents",
+      "contentType": "text/markdown; charset=utf-8",
+      "bytes": 42600,
+      "sha256": "39e8862dc192aa0a70a5153f84efe78010ae959a3f6f12a1f7b2c5982f0aaaed",
+      "retrievedAt": "2026-11-30T23:23:06.310007+00:00"
+    },
+    {
+      "product": "dsh-rc3",
+      "path": "packages/subagent/tool-subagent/src/model-selection-settings.ts",
+      "url": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/38a6a5c965aa99ab525161efb7cc5cf1fe62fced/packages/subagent/tool-subagent/src/model-selection-settings.ts",
+      "ref": "38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
+      "bytes": 3795,
+      "sha256": "0b775b181bcfec875db56e40024195586d1501ac8c5d53f5ea590d7bbaf0bf95",
+      "retrievedAt": "2026-12-01T01:03:02.107784+00:00"
+    }
+  ],
+  "webdccSources": [
+    {
+      "path": "packages/server/src/manager.ts",
+      "sha256": "a2665c08868e30d85ffeb101033c62ced5a862da0546debb39dcf6c60b6061eb",
+      "url": "https://github.com/codezzzsleep/WebDCC/blob/07d3f995c7e18bf62f8e2887602ebdabd1746bbf/packages/server/src/manager.ts"
+    },
+    {
+      "path": "packages/server/src/codex-subagent-skill.ts",
+      "sha256": "d23292dd5507320de84e5287ef85bd55b298ed282ba1cd20c02a8b65e58496e6",
+      "url": "https://github.com/codezzzsleep/WebDCC/blob/07d3f995c7e18bf62f8e2887602ebdabd1746bbf/packages/server/src/codex-subagent-skill.ts"
+    },
+    {
+      "path": "packages/adapters/claude/src/adapter.ts",
+      "sha256": "1339f245e90a3b016d62ab2963a969305d181b1cef7a07dffb48fc71dc968dc4",
+      "url": "https://github.com/codezzzsleep/WebDCC/blob/07d3f995c7e18bf62f8e2887602ebdabd1746bbf/packages/adapters/claude/src/adapter.ts"
+    },
+    {
+      "path": "packages/adapters/dsh/src/adapter.ts",
+      "sha256": "bd1817f2efed8160b4729d55a7409e218b70df3fd4c40597329a2496c7eb2cb5",
+      "url": "https://github.com/codezzzsleep/WebDCC/blob/07d3f995c7e18bf62f8e2887602ebdabd1746bbf/packages/adapters/dsh/src/adapter.ts"
+    },
+    {
+      "path": "packages/adapters/dsh/src/native.ts",
+      "sha256": "53979e524bf71cf4bb09c23c9b6cd01e98333a243c623aff4d58c34720d5176d",
+      "url": "https://github.com/codezzzsleep/WebDCC/blob/07d3f995c7e18bf62f8e2887602ebdabd1746bbf/packages/adapters/dsh/src/native.ts"
+    },
+    {
+      "path": "fixtures/dsh/host-api-catalog.json",
+      "sha256": "7657ac04ba463fa9a64b9a1cdbbb3b6ce8c93afad6ea074c66097f6963ea3384",
+      "url": "https://github.com/codezzzsleep/WebDCC/blob/07d3f995c7e18bf62f8e2887602ebdabd1746bbf/fixtures/dsh/host-api-catalog.json"
+    }
+  ],
+  "newModelRequests": 0,
+  "nativeConfigurationWrites": 0,
+  "versionDiscrepancies": [
+    {
+      "claim": "A prior captured upgrade note labelled rc.3 describes live settings at each call.",
+      "fixedSourceObservation": "rc.3 tag38a6a5c model-selection-settings.ts is byte-identical to rc.1 and records policy at Session creation.",
+      "noteSha256": "d1f609cbf8b9b17149d96f19a763641b89261989f77d4b174be32340068a247c",
+      "fixedSourceSha256": "0b775b181bcfec875db56e40024195586d1501ac8c5d53f5ea590d7bbaf0bf95",
+      "acceptedConclusion": "Use exact target source and observed capability; no rc.3+ live-update claim."
+    }
+  ]
+}

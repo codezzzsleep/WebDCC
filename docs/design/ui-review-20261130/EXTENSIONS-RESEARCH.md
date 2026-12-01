@@ -70,6 +70,8 @@ SDK `skills?: string[] | 'all'` 支持主会话可调用名单，省略时保留
 
 模型分级是另一项原生配置职责。主会话、家族别名和子 Agent 默认不能简化为一个模型列表，也不应靠 Skill 文字替代真实路由。新增 [Claude 模型分级调研](CLAUDE-MODEL-ROUTING.md)核对了 Opus / Sonnet / Haiku、显式继承、原生强制选项和 `opusplan`，没有修改实际配置。
 
+进一步的[跨 Provider 子 Agent 调研](CROSS-PROVIDER-SUBAGENTS.md)区分三种 Harness：DSH 已有需要显式授权的原生子路由，Codex 子 Agent 继承父 Provider，所核对 Claude SDK 没有逐子 Agent 的端点/密钥字段。统一管理不能把这些差异隐藏成同一种原生能力。
+
 依据：[SDK Skill 文档](https://code.claude.com/docs/en/agent-sdk/skills.md)、[Skill 设置](https://code.claude.com/docs/en/skills.md)、[SDK MCP 文档](https://code.claude.com/docs/en/agent-sdk/mcp.md)，以及固定 npm 包 [`@anthropic-ai/claude-agent-sdk@0.3.322`](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk/v/0.3.322) 的 `sdk.d.ts`。
 
 ### DSH

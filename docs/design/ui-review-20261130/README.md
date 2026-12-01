@@ -8,6 +8,7 @@
 - **[逐页图片索引](SCREEN-MAP.md)**：GitHub 上直接点击对应桌面/手机 PNG，53 组均可审核。
 - **[原生扩展与文件调研](EXTENSIONS-RESEARCH.md)**：选择启用、三 Harness 实际接入点、Session Manager 拆分、上传与交付路径及远端限制。
 - **[Claude 分级模型调研](CLAUDE-MODEL-ROUTING.md)**：Opus / Sonnet / Haiku 映射、子 Agent 默认与强制选择、`opusplan`、当前固定版本限制及成本核对方法。
+- **[跨 Provider 子 Agent 调研](CROSS-PROVIDER-SUBAGENTS.md)**：DSH 已有的原生路由、Codex/Claude 的接口边界、网关与独立会话 MCP 方案，以及 Session Manager 的职责。
 - **[待确认事项](DECISIONS.md)**：Artifact 的定义、已有能力、缺口、建议范围及实现边界。
 - **[Artifact 前后对照](boards/form-desktop.html)**、[手机对照](boards/form-mobile.html)：使用真实基线与独立设计稿，明确比较的是布局提案。
 - **[静态演示](mockups.html?screen=preview)**：演示 HTML 图表交互；[对话目录](mockups.html?screen=outline)可在六条示例输入中搜索并滚动定位。其他操作显示“尚未接入真实操作”。
