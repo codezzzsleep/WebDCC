@@ -115,3 +115,37 @@ it('missing native identity is explicit and a delayed copy cannot copy another s
     expect(await page.locator('.session-copy-notice').count()).toBe(0);
   } finally { release(); await browser?.close(); await ctx.close(); }
 });
+
+it('copies Deep Link and a readable context index for a saved conversation larger than16MiB without exporting in the clipboard request', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx, 'codex');
+    const nativeId = '019ba535-dac6-7de5-a658-d837bedda232'; ctx.store.updateSession(sessionId, { nativeId });
+    ctx.store.appendEvent({ sessionId, turnId: 'early', itemKey: 'question', kind: 'user.message', data: { text: 'LARGE-HISTORY-EARLY' } });
+    for (let i = 0; i < 18; i++) ctx.store.appendEvent({ sessionId, turnId: 'early', itemKey: `large-${i}`, kind: 'command', data: {
+      command: `saved command ${i}`, status: 'completed', outputTail: 'x'.repeat(1024 * 1024), exitCode: 0,
+    } });
+    ctx.store.appendEvent({ sessionId, turnId: 'early', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed' } });
+    for (let i = 0; i < 220; i++) ctx.store.appendEvent({ sessionId, turnId: 'latest', itemKey: `recent-${i}`, kind: 'command', data: { command: `recent ${i}`, status: 'completed', exitCode: 0 } });
+    ctx.store.appendEvent({ sessionId, turnId: 'latest', itemKey: 'answer', kind: 'assistant.message', data: { text: 'LARGE-HISTORY-LATEST', phase: 'final' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'latest', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed' } });
+    const throughSeq = ctx.store.getSession(sessionId)!.lastSeq;
+    const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] }); const page = await context.newPage();
+    await context.addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    const legacyExports: string[] = []; page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith(`/${sessionId}/reference`)) legacyExports.push(request.url()); });
+    await page.goto(`${base}/s/${sessionId}`); await expect.poll(() => page.getByTestId('composer-input').isEnabled()).toBe(true);
+    await page.getByTestId('composer-input').fill('Keep unsent draft');
+    expect(await clickCopy(page, '复制 Deep Link')).toBe(`codex://threads/${nativeId}`);
+    const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/${sessionId}/reference/link`));
+    const copied = await clickCopy(page, '复制会话引用'); const result = await response;
+    expect(result.status()).toBe(200); expect((await result.body()).length).toBeLessThan(2048); expect(legacyExports).toEqual([]);
+    const link = await result.json() as SessionReferenceLink; expect(copied).toContain(link.indexPath); expect(copied.length).toBeLessThan(2048);
+    await expect.poll(async () => JSON.parse(await readFile(link.indexPath, 'utf8')).status, { timeout: 15_000 }).toBe('ready');
+    const index = JSON.parse(await readFile(link.indexPath, 'utf8'));
+    expect(index.record.bytes).toBeGreaterThan(16 * 1024 * 1024); expect(index.throughSeq).toBe(throughSeq);
+    const text = await readFile(index.record.absolutePath, 'utf8'); expect(text).toContain('LARGE-HISTORY-EARLY'); expect(text).toContain('LARGE-HISTORY-LATEST');
+    expect(await page.getByTestId('composer-input').inputValue()).toBe('Keep unsent draft');
+    expect(ctx.store.getSession(sessionId)!.lastSeq).toBe(throughSeq);
+  } finally { await browser?.close(); await ctx.close(); }
+}, 40_000);
