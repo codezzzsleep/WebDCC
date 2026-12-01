@@ -372,7 +372,7 @@ function SessionPage(): React.ReactElement {
   };
 
   return (
-    <div className={`session-page ${browser ? 'has-browser' : ''} ${dock ? 'has-dock' : ''}`}>
+    <div className={`session-page ${browser ? 'has-browser' : ''} ${browser === 'inputs' ? 'has-outline' : ''} ${dock ? 'has-dock' : ''}`}>
       <ErrorBoundary label="session-header">
         <SessionHeader
           sessionId={mainId}

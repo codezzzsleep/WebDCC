@@ -438,6 +438,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return store.submitArtifact(...artifactLocation(request.params), request.body);
   });
 
+  app.get('/api/sessions/:id/inputs/:seq', async (request, reply) => {
+    const { id, seq } = request.params as { id: string; seq: string };
+    reply.header('cache-control', 'no-store');
+    return store.inputText(id, Number(seq));
+  });
   app.get('/api/sessions/:id/turn-inputs', async (request, reply) => {
     const { id } = request.params as { id: string };
     const { turnId } = request.query as { turnId?: string };

@@ -7,6 +7,7 @@ export interface ConversationInput {
   attachments: number;
   intent?: string;
 }
+export interface ConversationInputText { sessionId: string; seq: number; text: string }
 export interface SessionBrowserPage<T> {
   sessionId: string;
   resetSeq: number;
