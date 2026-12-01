@@ -2,7 +2,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import type { SessionReferenceResponse } from '../packages/protocol/src/index.js';
+import type { SessionReferenceLink } from '../packages/protocol/src/index.js';
 import { createSourceTestApp } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
@@ -35,13 +35,16 @@ it.each(['codex', 'claude-code', 'dsh'])('%s copies actual native identity and a
       expect(await clickCopy(page, '复制原生 Session ID')).toBe(nativeId);
       if (agent === 'codex') expect(await clickCopy(page, '复制 Deep Link')).toBe(`codex://threads/${nativeId}`);
       else { await page.getByTestId('session-more').click(); expect(await page.getByRole('menuitem', { name: '复制 Deep Link', exact: true }).count()).toBe(0); await page.getByTestId('session-more').click(); }
-      const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/sessions/${sessionId}/reference`));
+      const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/sessions/${sessionId}/reference/link`));
       const text = await clickCopy(page, '复制会话引用');
-      const reference = await (await response).json() as SessionReferenceResponse;
+      const reference = await (await response).json() as SessionReferenceLink;
       expect(text).toContain(`原生 Session ID：${nativeId}`); expect(text).toContain(`会话链接：${base}/s/${sessionId}`);
-      expect(text).toContain(`记录文件：${JSON.stringify(reference.absolutePath)}`); expect(text).toContain(reference.sha256);
+      expect(text).toContain(`上下文索引文件：${JSON.stringify(reference.indexPath)}`);
+      await expect.poll(async () => JSON.parse(await readFile(reference.indexPath, 'utf8')).status).toBe('ready');
+      const index = JSON.parse(await readFile(reference.indexPath, 'utf8'));
+      expect(index.throughSeq).toBe(reference.throughSeq);
       expect(text).not.toContain('not-a-real-token'); expect(text).not.toContain('dock=files');
-      const file = await readFile(reference.absolutePath, 'utf8');
+      const file = await readFile(index.record.absolutePath, 'utf8');
       expect(file).toContain('EARLY-HISTORY-MARKER'); expect(file).toContain('LATEST-HISTORY-MARKER');
       const evidence = process.env['WDCC_SESSION_REFERENCE_EVIDENCE_DIR'];
       if (evidence) { await page.getByTestId('session-more').click(); await page.screenshot({ path: join(evidence, `${agent}-${width}-copy-menu.png`), fullPage: true }); await page.getByTestId('session-more').click(); }
@@ -64,11 +67,11 @@ it('clipboard rejection exposes selectable reference and preparation failure nev
     await page.evaluate(() => { navigator.clipboard.write = async () => { throw new DOMException('fixture denied', 'NotAllowedError'); }; });
     await page.getByTestId('session-more').click(); await page.getByRole('menuitem', { name: /复制会话引用/ }).click();
     const dialog = page.getByRole('dialog', { name: '手动复制会话信息' }); await dialog.waitFor();
-    expect(await dialog.getByRole('textbox').inputValue()).toContain('记录文件：');
+    expect(await dialog.getByRole('textbox').inputValue()).toContain('上下文索引文件：');
     expect(await page.locator('.session-copy-notice').innerText()).toContain('复制未完成');
     await dialog.getByRole('button', { name: '关闭', exact: true }).click();
     await expect.poll(() => page.getByTestId('session-more').evaluate(el => document.activeElement === el)).toBe(true);
-    await page.route(`**/api/sessions/${sessionId}/reference`, route => route.request().method() === 'POST'
+    await page.route(`**/api/sessions/${sessionId}/reference/link`, route => route.request().method() === 'POST'
       ? route.fulfill({ status: 503, json: { error: 'fixture reference preparation unavailable' } }) : route.continue());
     await page.getByTestId('session-more').click(); await page.getByRole('menuitem', { name: /复制会话引用/ }).click();
     await expect.poll(() => page.locator('.session-copy-notice').innerText()).toContain('fixture reference preparation unavailable');
@@ -76,7 +79,7 @@ it('clipboard rejection exposes selectable reference and preparation failure nev
     expect(await page.getByTestId('composer-input').inputValue()).toBe('原草稿');
     await page.unrouteAll({ behavior: 'wait' });
     await page.getByTestId('copy-session-reference').click(); await dialog.waitFor();
-    expect(await dialog.getByRole('textbox').inputValue()).toContain('记录文件：');
+    expect(await dialog.getByRole('textbox').inputValue()).toContain('上下文索引文件：');
     expect(await dialog.getByRole('textbox').evaluate(el => { const t = el as HTMLTextAreaElement; return t.selectionStart === 0 && t.selectionEnd === t.value.length; })).toBe(true);
     await page.keyboard.press('Escape'); await dialog.waitFor({state:'hidden'});
     expect(await page.getByTestId('session-more').evaluate(el => document.activeElement === el)).toBe(true);
@@ -99,12 +102,12 @@ it('missing native identity is explicit and a delayed copy cannot copy another s
     expect(await page.getByRole('menuitem', { name: '复制 Deep Link', exact: true }).isDisabled()).toBe(true);
     ctx.store.updateSession(sessionId, { nativeId: '019ba535-dac6-7de5-a658-d837bedda232' });
     await page.getByTestId('session-more').click();
-    await page.route(`**/api/sessions/${sessionId}/reference`, async route => {
+    await page.route(`**/api/sessions/${sessionId}/reference/link`, async route => {
       if (route.request().method() !== 'POST') return route.continue();
       const response = await route.fetch(); await gate; await route.fulfill({ response });
     });
     await page.evaluate(() => navigator.clipboard.writeText('prior-clipboard-retained'));
-    const accepted = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith(`/${sessionId}/reference`));
+    const accepted = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith(`/${sessionId}/reference/link`));
     await page.getByTestId('session-more').click(); await page.getByTestId('copy-session-reference').click(); await accepted;
     await page.locator(`[data-testid="session-row"][href="/s/${other.id}"]`).click(); await page.waitForURL(`**/s/${other.id}`);
     release(); await page.waitForTimeout(150);

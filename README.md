@@ -28,6 +28,12 @@ M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会
 
 <a id="使用-web-artifacts先安装-skill"></a>
 
+## 复制会话上下文
+
+会话菜单的“复制 Deep Link”和“复制原生 Session ID”只读取会话身份。“复制会话引用”会立即提供身份、链接和工作区中的小型 JSON 索引，完整已保存记录在响应后按页写入，复制不等待全文导出，也不受原先 16 MiB 引用上限阻断。
+
+其他 Agent 先用原生文件工具读取索引：`preparing` 时稍后重读，`ready` 时按 `record.absolutePath` 分段读取记录并核对其中的 SHA-256、字节数和事件数，`failed` 时保留错误并重新准备。索引绑定复制时的保存序号，后续消息不会混入；仅包含 WebDCC 已保存且经脱敏的记录。它需要接收 Agent 能访问来源工作区，原生 Harness 和权限保持原样。
+
 ## 使用 Web Artifacts：启用或安装 Skill
 
 **要让 Agent 按 WebDCC 的约定交付文件和生成交互表单，请在“设置 → 扩展与交付”中启用平台提供的 [`webdcc-artifacts` Skill](packages/server/src/skills/webdcc-artifacts/SKILL.md)，或按下表手工安装。** 它说明交付目录、文件链接、公式、SVG、Mermaid 和 Artifact JSON 的格式，以及交互记录的保存方式。页面渲染能力由 WebDCC 提供，Skill 负责让 Agent 了解如何使用。

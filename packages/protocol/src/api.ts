@@ -52,6 +52,13 @@ export interface SessionReferenceResponse extends SessionReferenceIdentity {
   eventCount: number;
 }
 
+/** Small readable index; preparing the transcript never blocks copying it. */
+export interface SessionReferenceLink extends SessionReferenceIdentity {
+  id: string;
+  indexPath: string;
+  throughSeq: number;
+}
+
 export interface SessionDto {
   id: string;
   workspaceId: string;
