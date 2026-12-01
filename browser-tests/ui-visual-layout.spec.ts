@@ -87,7 +87,7 @@ it('keeps real two-way network labels and all server metrics readable through va
   } finally { await browser?.close(); await ctx.close(); }
 }, 45_000);
 
-it('places Watchdog status and settings across the main column with long recovery text and narrow panes', async () => {
+it('groups Watchdog status with its settings on the centred reading column through long recovery text and narrow panes', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const { sessionId } = await seedWorkspaceAndSession(ctx, 'codex');
@@ -110,10 +110,13 @@ it('places Watchdog status and settings across the main column with long recover
         const boxes = await bar.evaluate(element => {
           const main = element.closest('main')!.getBoundingClientRect(), own = element.getBoundingClientRect();
           const actions = element.querySelector('.row-actions')!.getBoundingClientRect();
-          return { mainRight: main.right, barRight: own.right, mainWidth: main.width, barWidth: own.width, actionRight: actions.right };
+          const status = element.querySelector(':scope > span')!.getBoundingClientRect();
+          return { mainCenter: main.left + main.width / 2, barCenter: own.left + own.width / 2, mainWidth: main.width, barWidth: own.width, actionGap: actions.left - status.right };
         });
-        expect(Math.abs(boxes.barWidth - boxes.mainWidth), `${width}px ${dock} status width`).toBeLessThanOrEqual(1);
-        expect(Math.abs(boxes.mainRight - boxes.actionRight - 20), `${width}px ${dock} right action inset`).toBeLessThanOrEqual(1);
+        expect(Math.abs(boxes.barCenter - boxes.mainCenter), `${width}px ${dock} status centre`).toBeLessThanOrEqual(1);
+        expect(boxes.barWidth).toBeLessThanOrEqual(780); expect(boxes.barWidth).toBeGreaterThanOrEqual(Math.min(780, boxes.mainWidth - 64));
+        expect(boxes.actionGap, `${width}px ${dock} grouped settings`).toBeGreaterThanOrEqual(8);
+        expect(boxes.actionGap, `${width}px ${dock} grouped settings`).toBeLessThanOrEqual(12);
         expect(await textLayoutIssues(bar)).toEqual([]);
       }
     }

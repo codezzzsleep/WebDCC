@@ -35,9 +35,9 @@
 .composer { border-radius: 22px; border-color: var(--border-l2); box-shadow: var(--shadow-composer); }
 .composer textarea { font-size: 14px; }
 .relay-bar { max-width: 780px; }
-.watchdog-bar { width: 100%; max-width: none; flex-shrink: 0; }
-.watchdog-bar > span { flex: 1 1 0; min-width: 0; }
-.watchdog-bar > .row-actions { flex: 0 0 auto; margin-left: auto; }
+.watchdog-bar { width: calc(100% - 64px); max-width: 780px; margin: 0 auto; padding-inline: 0; flex-shrink: 0; }
+.watchdog-bar > span { flex: 0 1 auto; min-width: 0; }
+.watchdog-bar > .row-actions { flex: 0 0 auto; }
 .timeline .code-block { max-height: none; overflow-x: auto; }
 .timeline .subagent-task-body { max-height: none; overflow: visible; }
 .dock { flex-basis: 48%; max-width: none; }
@@ -151,6 +151,7 @@
 :where(.timeline, .workspace-list, .browser-list, .settings, .artifact-panel, .files-view, .agent-side-panel-body, .modal, .model-settings-list, .code-block, .settings-navigation) { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 :where(.timeline, .workspace-list, .browser-list, .settings, .artifact-panel, .files-view, .agent-side-panel-body, .modal, .model-settings-list, .code-block, .settings-navigation):is(:hover, :focus-within) { scrollbar-color: var(--border-l4) transparent; }
 @container main-pane (max-width: 600px) {
+  .watchdog-bar { width: calc(100% - 48px); }
   .composer-controls .permission-control, .composer-controls .composer-delivery-mode { max-width: 100%; }
   .timeline { padding-inline: 24px; }
   .composer-area { padding-inline: 22px; }
@@ -185,6 +186,7 @@
   .artifact-tile { display: flex; flex-direction: column; }
   .artifact-cover { height: 100px; }
   .timeline { padding: 23px 20px 10px; }
+  .watchdog-bar { width: calc(100% - 40px); }
   .turn { padding-bottom: 30px; gap: 16px; }
   .user-bubble { padding: 11px 14px; max-width: 95%; font-size: 14px; }
   .composer-area { padding: 8px 12px 14px; }
