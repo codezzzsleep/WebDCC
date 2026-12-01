@@ -11,11 +11,17 @@ fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else 
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 fun JSONObject.copyJson(): JSONObject = JSONObject(toString())
 fun commandId(): String = "android-" + UUID.randomUUID().toString()
-
-data class Project(val id: String, val name: String, val path: String) {
-    companion object { fun parse(o: JSONObject) = Project(o.str("id"), o.str("name"), o.str("path")) }
+/** Session details include live/recovered output; task-list caches contain metadata only. */
+fun sessionMetadata(detail: JSONObject): JSONObject = JSONObject().also { target ->
+    val bodies = setOf("snapshot", "recovery", "completed", "completedRecovery", "events", "items", "hot")
+    detail.keys().forEach { key -> if (key !in bodies) target.put(key, detail.get(key)) }
 }
-data class Task(val id: String, val raw: JSONObject, val feedSeq: Long = 0) {
+
+data class Project(val id: String, val name: String, val path: String, val archived: Boolean = false, val sessionCount: Int? = null) {
+    val displayName get() = name + if (archived) " · 已归档" else ""
+    companion object { fun parse(o: JSONObject) = Project(o.str("id"), o.str("name"), o.str("path"), o.optBoolean("archived"), if (!o.isNull("sessionCount")) o.optInt("sessionCount") else null) }
+}
+data class Task(val id: String, val raw: JSONObject, val feedSeq: Long = 0, private val fieldSequences: Map<String, Long> = emptyMap()) {
     val workspaceId get() = raw.str("workspaceId")
     val title get() = raw.str("title").ifBlank { "新任务" }
     val agent get() = raw.str("agent", "codex")
@@ -29,10 +35,22 @@ data class Task(val id: String, val raw: JSONObject, val feedSeq: Long = 0) {
     val archived get() = raw.optBoolean("archived")
     val updatedAt get() = raw.str("updatedAt", raw.str("createdAt"))
     fun patch(patch: JSONObject, seq: Long): Task {
-        if (seq < feedSeq) return this
         val next = raw.copyJson()
-        patch.keys().forEach { next.put(it, patch.get(it)) }
-        return copy(raw = next, feedSeq = seq)
+        val revisions = raw.keys().asSequence().associateWith { fieldSequences[it] ?: feedSeq }.toMutableMap()
+        patch.keys().forEach { key -> if (seq >= (revisions[key] ?: -1L)) { next.put(key, patch.get(key)); revisions[key] = seq } }
+        return copy(raw = next, feedSeq = maxOf(feedSeq, seq), fieldSequences = revisions)
+    }
+    /** Repair incomplete old cache entries without replacing fields already updated by live feed. */
+    fun fillMissing(detail: JSONObject): Task {
+        val next = sessionMetadata(raw)
+        val revisions = next.keys().asSequence().associateWith { fieldSequences[it] ?: feedSeq }.toMutableMap()
+        val metadata = sessionMetadata(detail)
+        metadata.keys().forEach { key ->
+            if (!next.has(key) || key in setOf("title", "workspaceId") && next.str(key).isBlank()) {
+                next.put(key, metadata.get(key)); revisions[key] = feedSeq
+            }
+        }
+        return copy(raw = next, fieldSequences = revisions)
     }
 }
 data class AgentInfo(val id: String, val raw: JSONObject) {
@@ -48,6 +66,15 @@ data class Provider(val id: String, val raw: JSONObject) {
     val source get() = raw.str("source")
     val protocols get() = raw.optJSONArray("protocols").strings()
     val note get() = raw.str("note")
+    private fun nativeSource(agent: String) = when (agent) { "codex" -> "codex-config"; "claude-code" -> "claude-settings"; else -> "" }
+    fun nativeDefaultFor(agent: String): String {
+        val scoped = raw.optJSONObject("nativeDefaults")
+        if (scoped?.has(agent) == true) return scoped.str(agent)
+        return raw.str("nativeDefaultModel").takeIf { source == nativeSource(agent) }.orEmpty()
+    }
+    fun isNativeDefaultFor(agent: String) = raw.optJSONObject("nativeDefaults")?.has(agent) == true ||
+        (raw.optBoolean("nativeDefault") && source == nativeSource(agent))
+    fun modelsFor(agent: String) = (models + listOf(nativeDefaultFor(agent)).filter { it.isNotBlank() }).distinct()
     fun supports(agent: String) = when (agent) {
         "codex" -> "openai-responses" in protocols
         "claude-code" -> "anthropic-messages" in protocols
@@ -145,19 +172,35 @@ fun pendingRequests(thread: ThreadData): List<Event> {
 }
 fun agentLabel(id: String) = when (id) { "codex" -> "Codex"; "claude-code" -> "Claude Code"; "dsh" -> "DSH"; else -> id }
 fun modeLabel(mode: String) = when (mode.removePrefix(":")) { "workspace", "workspace-write" -> "编辑项目 · 需要时询问"; "default" -> "标准权限 · 需要时询问"; "read-only", "plan" -> "只读 / 规划"; "workspace-auto" -> "编辑项目 · 自动审核"; "danger-full-access", "bypassPermissions" -> "完全访问"; else -> mode.ifBlank { "默认权限" } }
-data class Viewer(val title: String, val content: String = "", val loading: Boolean = false, val error: String = "", val path: String = "", val changes: List<FileChange> = emptyList(), val selected: Int = 0, val diffMode: Boolean = false, val returnRoute: String = "chat")
+data class Viewer(val title: String, val content: String = "", val loading: Boolean = false, val error: String = "", val path: String = "", val changes: List<FileChange> = emptyList(), val selected: Int = 0, val diffMode: Boolean = false, val returnRoute: String = "chat", val reviewScope: String = "")
 data class AppState(
-    val route: String = "connect", val address: String = "", val connection: String = "connecting", val connectionError: String = "", val binding: Boolean = false,
+    val route: String = "connect", val address: String = "", val connection: String = "connecting", val connectionError: String = "", val binding: Boolean = false, val switchingServer: Boolean = false,
     val projects: List<Project> = emptyList(), val tasks: Map<String, Task> = emptyMap(), val agents: List<AgentInfo> = emptyList(), val providers: List<Provider> = emptyList(), val root: Boolean = false,
     val projectId: String = "", val sessionId: String = "", val selection: Selection = Selection(), val threads: Map<String, ThreadData> = emptyMap(),
     val drafts: Map<String, Draft> = emptyMap(), val pending: List<PendingMessage> = emptyList(), val creating: Boolean = false, val uploading: Boolean = false, val uploadProgress: String = "",
     val busyActions: Set<String> = emptySet(), val actionError: String = "", val notice: String = "", val viewer: Viewer? = null, val refresh: Boolean = false,
-    val archiveFilter: Boolean = false, val launchText: String = "", val viewerTrail: List<Viewer> = emptyList(), val scrollRequests: Map<String, Long> = emptyMap(), val dshSettings: JSONObject? = null
+    val archiveFilter: Boolean = false, val launchText: String = "", val viewerTrail: List<Viewer> = emptyList(), val scrollRequests: Map<String, Long> = emptyMap(), val dshSettings: JSONObject? = null,
+    val reviewNotes: List<ReviewNote> = emptyList(),
+    val conversationOrders: Map<String, ConversationOrder> = emptyMap(),
+    val modelCatalogs: Map<String, List<JSONObject>> = emptyMap(),
+    val todoOpenDraftId: String? = null,
+    val todoVisiblePlanId: String? = null,
+    val todoVisiblePlanningSessionId: String? = null,
+    val chatReturnRoute: String = "home"
 ) {
+    val configuresSelection get() = route in setOf("new", "todo")
+    val visibleSessionId get() = when (route) {
+        "chat", "viewer" -> sessionId
+        "todo" -> if (todoVisiblePlanId != null) todoVisiblePlanningSessionId.orEmpty() else ""
+        else -> ""
+    }
     val project get() = projects.find { it.id == projectId }
     val task get() = tasks[sessionId]
     val thread get() = threads[sessionId] ?: ThreadData()
     val draftKey get() = if (route == "new") "new:$projectId" else "session:$sessionId"
     val draft get() = drafts[draftKey] ?: Draft()
     val live get() = task?.status in setOf("running", "waiting") || reduceTurns(thread).lastOrNull()?.state in setOf("running", "waiting", "starting")
+    val conversationScope get() = ConversationOrder.scope(projectId, archiveFilter)
+    val conversationOrder get() = conversationOrders[conversationScope] ?: ConversationOrder()
+    val projectTasks get() = tasks.values.filter { it.archived == archiveFilter && (projectId.isBlank() || it.workspaceId == projectId) }
 }

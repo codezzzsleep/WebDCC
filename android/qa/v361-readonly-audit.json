@@ -1,0 +1,709 @@
+{
+  "auth_count": 6,
+  "auth_attempts": 13,
+  "cookie_generation": 2,
+  "requests": [
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "old-server.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/QA_OTHER_SESSION/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/workspaces"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/providers"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/meta"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/events"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/feed"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/sessions/mobile-preset-fixture-session/draft"
+    },
+    {
+      "method": "GET",
+      "host": "webdcc.example.test",
+      "path": "/api/ws"
+    }
+  ],
+  "ws_ops": [
+    "subscribe",
+    "hello",
+    "hello",
+    "hello",
+    "unsubscribe",
+    "subscribe",
+    "hello",
+    "subscribe",
+    "hello",
+    "hello",
+    "hello",
+    "subscribe",
+    "hello",
+    "hello",
+    "subscribe",
+    "subscribe",
+    "hello",
+    "hello",
+    "hello"
+  ],
+  "writes": []
+}

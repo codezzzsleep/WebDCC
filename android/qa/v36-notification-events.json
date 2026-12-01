@@ -1,0 +1,39 @@
+{
+  "connected": true,
+  "active": [],
+  "history": [
+    {
+      "id": 7301,
+      "postTime": 1795108026105,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1795108028341,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:153c3161b5616eaed72db54c:QA_OTHER_SESSION",
+      "postTime": 1795108039433,
+      "channel": "task_events_v1",
+      "title": "另一个窗口",
+      "text": "任务已完成，点此查看结果",
+      "eventSeq": 4
+    },
+    {
+      "id": 7301,
+      "postTime": 1795108039810,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    }
+  ]
+}

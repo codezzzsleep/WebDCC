@@ -58,6 +58,35 @@ class ProtocolBehaviorTest {
         assertEquals("新名称", task.title)
         assertEquals("waiting", task.status)
     }
+    @Test fun independentFeedFieldsSurviveOutOfOrderDecoding() {
+        val task = Task("s", obj("title" to "原名称", "status" to "idle"), 11)
+            .patch(obj("status" to "running"), 13)
+            .patch(obj("title" to "新名称"), 12)
+        assertEquals("新名称", task.title); assertEquals("running", task.status); assertEquals(13L, task.feedSeq)
+    }
+    @Test fun aLaterCursorCannotDiscardMissingCreationAndTitleFields() {
+        val task = Task("s", obj("id" to "s"))
+            .patch(obj("queueRevision" to 14), 14)
+            .patch(obj("status" to "running"), 13)
+            .patch(obj("title" to "真实名称"), 10)
+            .patch(obj("workspaceId" to "project-a", "status" to "idle"), 9)
+        assertEquals("真实名称", task.title); assertEquals("project-a", task.workspaceId); assertEquals("running", task.status)
+    }
+    @Test fun oldCacheMetadataRepairNeverReplacesCurrentFields() {
+        val repaired = Task("s", obj("id" to "s", "status" to "running"), 14)
+            .fillMissing(obj("title" to "真实名称", "workspaceId" to "project-a", "status" to "idle"))
+            .fillMissing(obj("title" to "过期名称", "status" to "completed"))
+        assertEquals("真实名称", repaired.title); assertEquals("project-a", repaired.workspaceId); assertEquals("running", repaired.status)
+    }
+    @Test fun taskMetadataNeverRetainsLiveOrRecoveredConversationBodies() {
+        val body = "x".repeat(1024 * 1024)
+        val old = obj("id" to "s", "status" to "running", "snapshot" to JSONArray(listOf(body)))
+        val detail = obj("title" to "真实名称", "workspaceId" to "project-a", "recovery" to body, "completed" to body, "completedRecovery" to body)
+        val repaired = Task("s", old, 14).fillMissing(detail)
+        assertEquals("真实名称", repaired.title); assertEquals("running", repaired.status)
+        assertFalse(repaired.raw.has("snapshot")); assertFalse(repaired.raw.has("recovery")); assertFalse(repaired.raw.has("completed")); assertFalse(repaired.raw.has("completedRecovery"))
+        assertTrue(sessionMetadata(old).toString().length < 100); assertTrue(repaired.raw.toString().length < 200)
+    }
     @Test fun fullTerminalLineKeepsEntireEncodedTokenAndDropsItFromSavedAddress() {
         val link = LaunchLink.fromText("dsh → http://192.168.1.8:3000/?token=a%2Bb%3D%3D")
         assertEquals("http://192.168.1.8:3000/?token=a%2Bb%3D%3D", link.launchUrl())

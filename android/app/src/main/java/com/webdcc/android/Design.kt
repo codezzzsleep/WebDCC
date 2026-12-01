@@ -72,7 +72,7 @@ private fun Context.activity(): Activity? = when (this) { is Activity -> this; i
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
+                isAppearanceLightNavigationBars = !dark && Build.VERSION.SDK_INT >= 27
             }
             @Suppress("DEPRECATION")
             run { window.statusBarColor = android.graphics.Color.TRANSPARENT; window.navigationBarColor = if (Build.VERSION.SDK_INT < 27) LightPalette.ink.toArgb() else android.graphics.Color.TRANSPARENT }

@@ -1,0 +1,12 @@
+[
+  "final release binds through the native connection form and system notification listener is ready",
+  "background completion posts exactly one real system notification; tapping it opens the matching task result",
+  "foreground monitoring automatically ends after all tasks finish",
+  "background failure uses a failure notification and its tap opens the correct task",
+  "viewing the active task suppresses its result alert without a delayed alert after leaving",
+  "approval and question each post one real notification; their taps open the native request sheets and both responses resume the task",
+  "ordinary background process death restarts the sticky monitor and restores its cursor without reposting the pending approval",
+  "an externally interrupted waiting task removes its old approval notification without a false completion alert",
+  "notification navigation closes an already-open settings sheet and opens the matching task at its latest result",
+  "turning off task notifications stops monitoring and suppresses background alerts; re-enabling does not replay the completed task"
+]

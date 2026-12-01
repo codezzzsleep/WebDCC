@@ -54,11 +54,12 @@ private fun org.json.JSONObject.effortDeclaration(): List<String>? {
     return null
 }
 fun AppState.reasoningFor(agent: String, providerId: String?, model: String): ReasoningChoices {
-    val native = agents.find { it.id == agent }?.models?.find { it.str("id") == model }
+    val scoped = modelCatalogs[modelCatalogKey(agent, providerId)]?.find { it.str("id") == model }
+    val native = scoped ?: if (providerId == null) agents.find { it.id == agent }?.models?.find { it.str("id") == model } else null
     val detail = providers.find { it.id == providerId }?.raw?.items("modelDetails")?.find { it.str("id") == model }
     var declared = detail?.effortDeclaration() ?: native?.effortDeclaration()
-    var modelDefault = detail?.str("defaultReasoningEffort", detail.str("defaultReasoning"))
-        ?: native?.str("defaultReasoningEffort", native.str("defaultReasoning")).orEmpty()
+    var modelDefault = detail?.str("defaultReasoningEffort", detail.str("defaultReasoning")).orEmpty()
+        .ifBlank { native?.str("defaultReasoningEffort", native.str("defaultReasoning")).orEmpty() }
     if (agent == "dsh" && declared == null) {
         val config = dshSettings
         val provider = config?.optJSONObject("provider")
@@ -68,7 +69,7 @@ fun AppState.reasoningFor(agent: String, providerId: String?, model: String): Re
             else dshModel?.effortDeclaration() ?: provider?.effortDeclaration()
         modelDefault = dshModel?.str("reasoning").orEmpty().ifBlank { config?.str("defaultReasoning").orEmpty() }
     }
-    return reasoningChoices(agent, declared, modelDefault)
+    return reasoningChoices(agent, declared ?: if (providerId != null) emptyList() else null, modelDefault)
 }
-fun AppState.currentReasoningChoices(): ReasoningChoices = if (route == "new") reasoningFor(selection.agent, selection.providerId, selection.model)
+fun AppState.currentReasoningChoices(): ReasoningChoices = if (configuresSelection) reasoningFor(selection.agent, selection.providerId, selection.model)
     else task?.let { reasoningFor(it.agent, it.providerId.ifBlank { null }, it.model) } ?: reasoningChoices("")

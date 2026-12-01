@@ -3,7 +3,8 @@ build/
 app/build/
 local.properties
 *.hprof
-
 .kotlin/
+__pycache__/
+*.pyc
 signing/*.keystore
 signing/*.jks

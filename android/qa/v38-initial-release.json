@@ -1,0 +1,22 @@
+{
+  "version": "3.8.0",
+  "versionCode": 12,
+  "bytes": 1914601,
+  "sha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e",
+  "certificateSha256": "6ac6e6a53c075a716d73f0d8bd3e46204defbeb6dcc6981f422c5e5ab39d27e2",
+  "tests": {
+    "app": {
+      "tests": 61,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "todo-core": {
+      "tests": 51,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "nativeAcceptance": "pending"
+}

@@ -1,0 +1,244 @@
+{
+  "connected": true,
+  "active": [],
+  "history": [
+    {
+      "id": 7301,
+      "postTime": 1794749517613,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749518546,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M7FPGJW9T2W6YZJ7YJBGNH28",
+      "postTime": 1794749530532,
+      "channel": "task_events_v1",
+      "title": "通知验收 · 完成",
+      "text": "任务已完成，点此查看结果",
+      "eventSeq": 4
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749530745,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749562307,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749562751,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M7FPHZ204FWHEG7XMWAJRW6E",
+      "postTime": 1794749574092,
+      "channel": "task_events_v1",
+      "title": "通知验收 · 失败",
+      "text": "任务执行失败，点此查看原因",
+      "eventSeq": 3
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749574274,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749597024,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749597928,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749608559,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749644988,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749645458,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M7FPMFMYFT7882CATH8SCM8X",
+      "postTime": 1794749802858,
+      "channel": "task_events_v1",
+      "title": "通知验收 · 审批与提问",
+      "text": "需要你批准后才能继续，点此处理",
+      "eventSeq": 5
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M7FPMFMYFT7882CATH8SCM8X",
+      "postTime": 1794749841108,
+      "channel": "task_events_v1",
+      "title": "通知验收 · 审批与提问",
+      "text": "需要你回答后才能继续，点此处理",
+      "eventSeq": 6
+    },
+    {
+      "id": 7301,
+      "postTime": 1794749940881,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750014410,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750014861,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M7FPZRHXX1HG9P7MWMM65BV5",
+      "postTime": 1794750030971,
+      "channel": "task_events_v1",
+      "title": "通知验收 · 恢复去重",
+      "text": "需要你批准后才能继续，点此处理",
+      "eventSeq": 5
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750036036,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750036866,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750037948,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750115405,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750142827,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750144272,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:01M7FQ3NVVMSMKFQG6EVP9Z7JT",
+      "postTime": 1794750167929,
+      "channel": "task_events_v1",
+      "title": "通知验收 · 点击返回",
+      "text": "任务已完成，点此查看结果",
+      "eventSeq": 4
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750168104,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750205589,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "0 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7301,
+      "postTime": 1794750206322,
+      "channel": "task_monitor_v1",
+      "title": "后台任务提醒已开启",
+      "text": "1 个任务执行中或等待处理 · 点此返回",
+      "eventSeq": -1
+    }
+  ]
+}

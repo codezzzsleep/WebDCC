@@ -1,0 +1,25 @@
+{
+  "startup_implementation_build": {
+    "version": "3.6.0",
+    "versionCode": 9,
+    "private_preset": true,
+    "default_dark": true,
+    "server_origin": "http://webdcc.example.test",
+    "default_session": "mobile-preset-fixture-session",
+    "bytes": 1783497,
+    "sha256": "d3f70bd73ccf6c4e60422fedba695557736a4d64ed94f24f3e00409dc399f2c6"
+  },
+  "startup_checkpoints": 10,
+  "delivery_change": "Only the appearance-sheet description is corrected to match the new dark startup default; no behavior changes.",
+  "delivery_build": {
+    "version": "3.6.0",
+    "versionCode": 9,
+    "private_preset": true,
+    "default_dark": true,
+    "server_origin": "http://webdcc.example.test",
+    "default_session": "mobile-preset-fixture-session",
+    "bytes": 1783497,
+    "sha256": "2544982f81ab5a50d84fde71c0584924417d1c24c113a5497b8aebd86f96a4ce"
+  },
+  "delivery_checkpoints": 3
+}

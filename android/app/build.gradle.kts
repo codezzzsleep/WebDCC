@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// This is a generic build. Never read private-build files or embed connection credentials.
 android {
     namespace = "com.webdcc.android"
     compileSdk = 35
@@ -10,8 +11,12 @@ android {
         applicationId = "com.webdcc.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "3.1.0"
+        versionCode = 13
+        versionName = "3.9.0"
+        buildConfigField("boolean", "DEFAULT_DARK", "true")
+        buildConfigField("String", "DEFAULT_LAUNCH_URL", "\"\"")
+        buildConfigField("String", "DEFAULT_SESSION_ID", "\"\"")
+        buildConfigField("String", "DEFAULT_PRESET_ID", "\"\"")
     }
     signingConfigs {
         create("localDevelopment") {
@@ -38,6 +43,7 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 dependencies {
+    implementation(project(":todo-android"))
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")

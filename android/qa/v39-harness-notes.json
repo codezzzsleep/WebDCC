@@ -1,0 +1,54 @@
+{
+  "apkChangedDuringNativeRun": false,
+  "harnessCorrections": [
+    {
+      "issue": "Upstream omits archived=false in workspace DTOs",
+      "correction": "Accept absent archived as false; repeated the native archive/restore check successfully"
+    },
+    {
+      "issue": "Merged Compose new-task button exposes its accessibility description rather than a text node",
+      "correction": "Locate 新任务 by description; repeat isolation and following checks"
+    },
+    {
+      "issue": "Android15 emulator could not create userdata: 7176.59 MB available, 7372.80 MB required",
+      "correction": "Removed rebuildable Gradle transform cache; retry in a fresh emulator state; no APK had been installed in the failed attempt"
+    },
+    {
+      "issue": "Manual conversation order intentionally keeps a new task below existing rows",
+      "correction": "Use the native running filter and unique notification title; reuse existing fixture task rather than creating duplicates"
+    },
+    {
+      "issue": "Selecting the current server intentionally retains the current Todo page",
+      "correction": "Acceptance helper explicitly returns Home when it needs a Home-only control"
+    },
+    {
+      "issue": "Android15 notification listener startup timeout before production APK installation",
+      "correction": "Independent listener callbacks use an atomic file, native listener grant and a longer readiness wait"
+    },
+    {
+      "issue": "Warm Android15 boot temporarily stopped answering one ADB getprop call",
+      "correction": "Keep the overall boot deadline and treat a timed-out readiness read as pending"
+    },
+    {
+      "issue": "Stock Android15 swipe keyguard and Quickstep launcher startup ANR blocked the connection form",
+      "correction": "Dismiss the credential-free emulator keyguard and handle only observed System UI / Quickstep Wait dialogs; never suppress a WebDCC ANR"
+    },
+    {
+      "issue": "Android15 permission buttons use uppercase and a typographic apostrophe",
+      "correction": "Match the actually observed button text after case/apostrophe normalization"
+    },
+    {
+      "issue": "The first foreground-notification query preceded its real listener callback",
+      "correction": "Wait for the real 7401 notification before releasing the controlled response; actual service and notification were inspected"
+    },
+    {
+      "issue": "Restarted API26 AVD retained an unheld PID lock from a previous PID namespace",
+      "correction": "Confirmed original runner exit and that both flock and fcntl locks were free, then removed only those stale lock files"
+    }
+  ],
+  "actualAppFixes": [
+    "Parallel WebSocket JSON decoding could drop independent title fields; ordered bounded queue and field revisions repair it",
+    "Session detail title repair must not retain live/recovered bodies in task metadata; final extraction and native large-response regression cover it"
+  ],
+  "scopeNote": "No candidate APK was overwritten during a native run; C3 was built separately and promoted only after C2 Android15 tests exited."
+}

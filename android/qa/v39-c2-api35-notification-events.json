@@ -1,0 +1,32 @@
+{
+  "connected": true,
+  "active": [],
+  "history": [
+    {
+      "id": 7401,
+      "postTime": 1795929979130,
+      "channel": "task_monitor_v1",
+      "title": "待办正在整理",
+      "text": "正在等待自定义模型回复 · 点此返回",
+      "eventSeq": -1
+    },
+    {
+      "id": 7302,
+      "tag": "task:14cba6de211f515b9f9cd46b:direct-d5943496-101a-4507-98e1-e7434d8d8639",
+      "postTime": 1795930109666,
+      "channel": "task_events_v1",
+      "title": "待办 · qa-delayed",
+      "text": "待办已整理好，点此确认保存",
+      "eventSeq": 1795929966531
+    },
+    {
+      "id": 2147483647,
+      "tag": "ranker_group",
+      "postTime": 1795930111215,
+      "channel": "task_events_v1",
+      "title": "",
+      "text": "",
+      "eventSeq": -1
+    }
+  ]
+}

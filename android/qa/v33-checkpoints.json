@@ -1,0 +1,20 @@
+[
+  "model and reasoning use one sheet with model-specific levels; text permission button has space before send",
+  "chosen model and strength reach the server; mobile diff wraps by default without horizontal scrolling",
+  "deleted-line and file-level notes can be collected across files without leaving review",
+  "deleted files show old-line coordinates and disable opening a nonexistent source file",
+  "searchable file list selects long paths and returns to the chosen diff",
+  "source-file inspection returns to the same diff with collected notes intact",
+  "notes and reading preferences survive cold restart and the review follows dark appearance",
+  "saved review notes can be edited and deleted before being put into the conversation",
+  "320 dp width with 130 percent font retains review navigation and editor actions above the keyboard",
+  "expanded notes summary keeps its action visible and batches notes with the existing draft without sending",
+  "transferred review notes are cleared to prevent duplicate staging",
+  "existing session updates model and strength through the server and resets unsupported strength for the next model",
+  "marked line reopens its saved note; cancel and unchanged save both preserve saved text without duplicates",
+  "final note editor keeps the line anchor and all actions visible with the keyboard at 320 dp and 130 percent font",
+  "code search counts and navigates matches; closing it restores review actions",
+  "permission and approval panels open independently while waiting; composer stop keeps the 3.1 position with at least 16 dp spacing",
+  "the restored composer stop interrupts the server task exactly once",
+  "final release APK retains saved connection and review, opens the unified model selector and renders both themes with visible Android 8 navigation keys"
+]

@@ -1,0 +1,60 @@
+[
+  {
+    "name": "versionCode 11 to 12 retains encrypted binding, explicit light theme, exact conversation order and Todo draft through a 9 MiB legacy history cache",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e",
+    "cacheBytes": 9439806
+  },
+  {
+    "name": "fresh generic dark startup and full native link binding",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "OpenAI native configuration sends one isolated correctly authenticated request with reasoning, no WebDCC commands, and saved checklist completion survives cold launch",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "Anthropic native configuration sends Messages headers, version, model and thinking budget; ignores reasoning blocks and validates the Todo text",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "HTTP 401 remains visible with original input after cold launch, API key is redacted and Continue never repeats the POST",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "custom model secret is stored in encrypted Android files rather than plaintext settings",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "actual Android direct-model completion alert opens matching draft, is posted once and foreground service stops",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "Android process death preserves uncertain direct request, alerts the original draft and never silently replays the model POST",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "existing WebDCC planning remains functional against pinned latest upstream and uses one read-only planning conversation",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  },
+  {
+    "name": "native Stop sends the observed expectedTurnId and timestamp and stops only the active controlled turn",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e",
+    "sessionId": "01M8HM2ZRN7MY87KZ91BSG9SBP",
+    "expectedTurnId": "01M8HM2ZSA9K6BYFZKE1KR1FP3"
+  },
+  {
+    "name": "no observed production AndroidRuntime fatal exception and both task services have shut down",
+    "passed": true,
+    "candidateSha256": "ecb3fc36c080ff3c2ec61505d640a9e40bfb99eeb27c32feacf3ed59f185833e"
+  }
+]

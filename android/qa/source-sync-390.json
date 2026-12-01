@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-29",
+  "release": "https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1",
+  "version": "3.9.0",
+  "versionCode": 13,
+  "sourceArchiveSha256": "c6dfdc61eddc3c167d2090e3720f323d3253c347c2ed98aba9d12012426e6b18",
+  "publishedAPK": {
+    "name": "WebDCC-3.9.0.apk",
+    "bytes": 1930985,
+    "sha256": "66a05636ae0634f21f5a2f2099280bc9a2df4df11dc10aef58781d0edd5d07bb",
+    "certificateSha256": "6ac6e6a53c075a716d73f0d8bd3e46204defbeb6dcc6981f422c5e5ab39d27e2"
+  },
+  "rebuiltAPK": {
+    "bytes": 1930985,
+    "sha256": "7610cf41c5420ec28ce61de91cb3c31fd6b49dbe5bcd308c89b7e90e2bf786d6",
+    "certificateSha256": "6ac6e6a53c075a716d73f0d8bd3e46204defbeb6dcc6981f422c5e5ab39d27e2"
+  },
+  "apkComparison": {
+    "entries": 113,
+    "sameDecompressedEntryBytes": true,
+    "sameZipMetadata": true,
+    "sameWholeAPKHash": false
+  },
+  "source": {
+    "applicationBuildAndTestFilesCompared": 75,
+    "changedApplicationFiles": []
+  },
+  "build": {
+    "java": "Corretto17.0.21.1",
+    "gradle": "8.11.1",
+    "androidPlatform": 35,
+    "androidBuildTools": "35.0.0",
+    "tasks": [
+      ":app:assembleRelease",
+      ":app:testReleaseUnitTest",
+      ":todo-core:test"
+    ],
+    "passed": true
+  },
+  "unitTests": {
+    "app": {
+      "tests": 78,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "todo-core": {
+      "tests": 53,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "verificationScope": "Source import, fresh signed release build and131 existing JVM unit tests. No emulator/device/native Agent or paid model validation rerun; archived acceptance retains original version/hash limits.",
+  "releaseModified": false
+}
