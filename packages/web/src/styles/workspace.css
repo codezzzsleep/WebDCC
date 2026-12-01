@@ -36,7 +36,7 @@
 .composer textarea { font-size: 14px; }
 .relay-bar { max-width: 780px; }
 .watchdog-bar { width: calc(100% - 64px); max-width: 780px; margin: 0 auto; padding-inline: 0; flex-shrink: 0; }
-.watchdog-bar > span { flex: 0 1 auto; min-width: 0; }
+.watchdog-bar > span { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 28px); }
 .watchdog-bar > .row-actions { flex: 0 0 auto; }
 .timeline .code-block { max-height: none; overflow-x: auto; }
 .timeline .subagent-task-body { max-height: none; overflow: visible; }
