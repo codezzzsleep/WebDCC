@@ -69,6 +69,11 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [stickToBottom, setStickToBottom] = useState(true);
   const [unlocatedSeq, setUnlocatedSeq] = useState<number>();
+  const editingQuestion = (): boolean => {
+    const active = document.activeElement;
+    return active instanceof HTMLElement && scrollRef.current?.contains(active) === true
+      && active.closest('[data-testid="question-card"]') !== null;
+  };
 
   useEffect(() => { setExpanded({}); setStickToBottom(true); }, [sessionId, conversation?.uuid, history]);
 
@@ -143,16 +148,16 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   };
 
   useEffect(() => {
-    if (stickToBottom && !locating.current && turns.length > 0) {
+    if (stickToBottom && !locating.current && !editingQuestion() && turns.length > 0) {
       virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
     }
   }, [turns.length, hotCount, stickToBottom, virtualizer]);
 
   useEffect(() => {
-    if (!stickToBottom || locating.current || newestInput === undefined) return;
+    if (!stickToBottom || locating.current || editingQuestion() || newestInput === undefined) return;
     const frame = requestAnimationFrame(() => {
       const element = scrollRef.current;
-      if (element !== null) element.scrollTop = element.scrollHeight;
+      if (element !== null && !editingQuestion()) element.scrollTop = element.scrollHeight;
     });
     return () => cancelAnimationFrame(frame);
   }, [newestInput, stickToBottom]);
@@ -161,7 +166,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     const element = scrollRef.current;
     if (element === null) return;
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
-    if (!locating.current) setStickToBottom(distance < 80);
+    if (!locating.current) setStickToBottom(!editingQuestion() && distance < 80);
     if (element.scrollTop < 40 && store.getOlderHistoryState(sessionId).phase !== 'error') void store.loadOlder(sessionId);
   };
 
@@ -188,7 +193,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       <span>{pendingQuestions.length} 个问题待回答</span>
       <button type="button" className="btn" onClick={() => goToQuestion(pendingQuestions[0]!)}>去回答</button>
     </div> : null}
-    <div className="timeline" ref={scrollRef} onScroll={onScroll} data-testid="timeline">
+    <div className="timeline" ref={scrollRef} onScroll={onScroll} onFocusCapture={() => { if (editingQuestion()) setStickToBottom(false); }} data-testid="timeline">
       {targetEvent !== undefined && (!targetHasRow || unlocatedSeq === highlightSeq) ? <div className="timeline-inner trajectory-event-detail highlight" tabIndex={-1} data-testid="trajectory-event-detail">
         <p>事件 {targetEvent.seq} · {targetEvent.kind}：{targetHasRow ? '尚未在对话中定位到此记录' : '此记录没有独立的对话卡片'}，原始内容如下。</p>
         <pre>{JSON.stringify(targetEvent.data, null, 2)}</pre>
@@ -1017,7 +1022,10 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
   const submitting = submission !== undefined && ['pending', 'sent', 'queued', 'uncertain'].includes(submission.status);
   const wait = useDshQuestionWait(event.sessionId, data.questionId, identity, data.status !== 'answered' && data.status !== 'skipped', synchronized && !submitting && store.connectionState === 'online');
   const collapsed = wait?.hidden ?? hidden;
-  const busy = !synchronized || submitting || checkingGroup || identity?.timed === true && identity.phase === 'open' && wait?.card.snapshot().channel !== 'waterfall';
+  // Draft edits do not execute anything. Keep their DOM focus/IME state while
+  // new events await durable cache writes; submitting still requires sync.
+  const editingDisabled = submitting || checkingGroup || identity?.timed === true && identity.phase === 'open' && wait?.card.snapshot().channel !== 'waterfall';
+  const busy = !synchronized || editingDisabled;
   const edit = (nextSelected: string[], nextText: string): void => {
     edited.current = true;
     setSelected(nextSelected); setText(nextText); wait?.card.engage();
@@ -1134,7 +1142,7 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
             <input
               type={data.multiSelect === true ? 'checkbox' : 'radio'}
               name={data.questionId}
-              disabled={busy}
+              disabled={editingDisabled}
               checked={selected.includes(option.id)}
               onChange={() => edit(data.multiSelect === true ? selected.includes(option.id) ? selected.filter(id => id !== option.id) : [...selected, option.id] : [option.id], text)}
             />
@@ -1146,8 +1154,8 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
         ))}
       </div>
       {data.allowsFreeText !== false ? (
-        !data.isSecret ? <label className="question-custom-label">{data.options?.length ? '补充说明（可选）' : '你的回答'}<textarea className="text-input" rows={3} disabled={busy} placeholder={data.options?.length ? '也可以直接写出你的要求，支持多行' : '输入回答，Enter 换行'} aria-label="其他回答" value={text} onChange={event_ => edit(selected, event_.target.value)} /></label>
-          : <input className="text-input" type={data.isSecret ? 'password' : 'text'} autoComplete={data.isSecret ? 'off' : undefined} spellCheck={data.isSecret ? false : undefined} disabled={busy} placeholder={data.isSecret ? '输入敏感回答' : '其他（可选）'} aria-label="其他回答" value={text} onChange={(event_) => edit(selected, event_.target.value)} />
+        !data.isSecret ? <label className="question-custom-label">{data.options?.length ? '补充说明（可选）' : '你的回答'}<textarea className="text-input" rows={3} disabled={editingDisabled} placeholder={data.options?.length ? '也可以直接写出你的要求，支持多行' : '输入回答，Enter 换行'} aria-label="其他回答" value={text} onChange={event_ => edit(selected, event_.target.value)} /></label>
+          : <input className="text-input" type={data.isSecret ? 'password' : 'text'} autoComplete={data.isSecret ? 'off' : undefined} spellCheck={data.isSecret ? false : undefined} disabled={editingDisabled} placeholder={data.isSecret ? '输入敏感回答' : '其他（可选）'} aria-label="其他回答" value={text} onChange={(event_) => edit(selected, event_.target.value)} />
       ) : null}
       {data.isSecret ? <p>敏感回答只在本页面保留，刷新后需要重新输入。</p> : null}
       {synchronized ? unsaved ? <p role="status" data-testid="question-unsaved">本题有未保存的修改，请更新答案后再提交整组。</p> : <InteractionStatus submission={submission} /> : <InteractionSyncStatus sessionId={event.sessionId} kind="answer" id={data.questionId} />}
