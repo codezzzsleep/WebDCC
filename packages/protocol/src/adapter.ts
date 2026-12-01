@@ -70,6 +70,8 @@ export interface ProviderRuntimeConfig {
   /** 只在启动子进程/构造 SDK 环境时使用，绝不落库明文或返回给前端 */
   apiKey?: string;
   codexCatalogPath?: string;
+  /** Passed only as ANTHROPIC_DEFAULT_SONNET_MODEL to Claude's native runtime. */
+  claudeSonnetModel?: string;
 }
 
 export interface CreateOpts {

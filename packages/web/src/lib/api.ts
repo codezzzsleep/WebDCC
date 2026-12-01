@@ -222,6 +222,7 @@ export const api = {
     modelDetails?: ProviderDto['modelDetails'];
     apiKey?: string;
     codexCatalogPath?: string;
+    claudeSonnetModel?: string;
   }) => request<ProviderDto>('/api/providers', { method: 'POST', body: JSON.stringify(input) }),
   updateProvider: (id: string, patch: Record<string, unknown>) =>
     request<ProviderDto>(`/api/providers/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),

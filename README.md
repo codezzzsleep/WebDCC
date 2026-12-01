@@ -16,10 +16,13 @@ WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示�
 - 三个 Agent 的独立会话、流式输出、审批、提问、任务/计划/目标面板
 - 会话 URL、右侧并排停靠、文件和 diff 查看、会话接续与原文交接
 - Provider 导入、模型选择、附件、离线缓存、WebSocket 续传和发件箱
+
 - DSH attach 模式：自动发现本机运行的 DSH 并复用同一个进程；自动发现失败时保留手动链接入口
 - SQLite 事件存储、文件存储和 token → HttpOnly Cookie 认证
 - Web 文本文件编辑、版本冲突保护、工作区图片预览和原始交互轨迹下载
 - [通用 Artifacts](docs/artifacts.md)：HTML、SVG、公式和流程图预览、交互表单、持久记录、导出与交付 Skill
+
+Claude Provider 的高级选项及编辑表单可填写可选的 **Sonnet 模型 ID**。使用该 Provider 实际支持的 ID；原生选择 `sonnet` 时会采用此映射。它通过 `ANTHROPIC_DEFAULT_SONNET_MODEL` 生效，不指定或强制子 Agent 使用 Sonnet，也不改变主会话所选模型。留空沿用原生配置，保存后在下一次原生运行启动时生效，已有连接不会自动重启。
 
 M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会明确标出已通过、失败和未实现项目。
 

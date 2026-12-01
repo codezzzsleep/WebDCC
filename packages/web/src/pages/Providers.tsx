@@ -16,7 +16,7 @@ const PROTOCOLS = [
 ] as const;
 
 type ModelDetail = { id: string; name: string; reasoningEfforts?: string[] };
-type ProviderEdit = { name?: string; endpoint?: { protocol: keyof ProviderEndpointMap; url: string }; apiKey?: string };
+type ProviderEdit = { name?: string; endpoint?: { protocol: keyof ProviderEndpointMap; url: string }; apiKey?: string; claudeSonnetModel?: string | null };
 const REASONING_OPTIONS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 type DshProviderView = DshSettingsView;
 
@@ -103,7 +103,7 @@ type CreateProviderFormProps =
   | { agent: 'dsh'; view: DshSettingsView; onSaved: (providerKey: string) => void; onReload: () => void };
 
 function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement {
-  const [form, setForm] = useState({ name: '', baseUrl: '', models: '', apiKey: '', codexCatalogPath: '' });
+  const [form, setForm] = useState({ name: '', baseUrl: '', models: '', apiKey: '', codexCatalogPath: '', claudeSonnetModel: '' });
   const [protocols, setProtocols] = useState<(keyof ProviderEndpointMap)[]>(() => props.agent === 'dsh' ? [] : [providerProtocol(props.agent)]);
   const [dshProtocol, setDshProtocol] = useState<DshProviderSetup['api']>('openai-completions');
   const [requestId] = useState(() => props.agent === 'dsh' ? randomUuid() : '');
@@ -139,6 +139,7 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
         await api.createProvider({ name, baseUrl, protocols, models, ...apiKey,
           ...(models.length === 0 ? {} : { modelDetails: models.map(id => ({ id, name: id })) }),
           ...(form.codexCatalogPath.trim() === '' ? {} : { codexCatalogPath: form.codexCatalogPath.trim() }),
+          ...(props.agent !== 'claude-code' || form.claudeSonnetModel.trim() === '' ? {} : { claudeSonnetModel: form.claudeSonnetModel.trim() }),
         });
         props.onSaved();
       }
@@ -166,6 +167,7 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
         </select> : PROTOCOLS.map(protocol => <label key={protocol.id} className="checkbox"><input type="checkbox" checked={protocols.includes(protocol.id)} onChange={() => toggle(protocol.id)} />{protocol.label}</label>)}
       </fieldset>
       {props.agent === 'codex' ? <label className="field"><span>Codex 模型目录（可选）</span><input className="text-input" value={form.codexCatalogPath} disabled={profileDisabled} onChange={event => change('codexCatalogPath', event.target.value)} /></label> : null}
+      {props.agent === 'claude-code' ? <SonnetModelField value={form.claudeSonnetModel} disabled={profileDisabled} onChange={value => change('claudeSonnetModel', value)} /> : null}
     </details>
     <div className="row-actions provider-create-actions">
       <button type="submit" className="btn primary" data-testid="provider-create" disabled={saving || !ready}>{saving ? '保存中…' : credentialPending ? '重试保存密钥' : '创建 Provider'}</button>
@@ -209,8 +211,13 @@ function ProviderTree({ provider, agent, onSaved }: { provider: ProviderDto; age
   return <article className={'provider-tree ' + (open ? 'open' : '')} data-testid={'provider-' + provider.id}><button type="button" className="provider-tree-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}><Icon name={open ? 'chevronDown' : 'chevronRight'} size={15} /><span className="provider-tree-title"><strong>{provider.name}</strong><small>{endpoint(provider, agent)}</small></span><span className="provider-tree-meta">{provider.localChange?.status === 'changed' ? <span className="badge warn">本机配置已变化</span> : null}<span className="badge">{models.length} 个 Model</span><span className={'badge ' + (provider.hasKey ? '' : 'warn')}>{provider.hasKey ? 'Key ····' + (provider.keyHint ?? '') : '缺少 Key'}</span></span></button>{open ? <div className="provider-tree-body"><div className="provider-facts"><span>{sourceLabel(provider.source)}</span>{provider.protocols.map((protocol) => <span key={protocol} className="protocol-chip">{protocol}</span>)}{provider.note !== undefined ? <span className="provider-note">{provider.note}</span> : null}<span className="provider-facts-actions"><button type="button" className="btn small ghost" onClick={() => setEditProvider((value) => !value)}>{editProvider ? '收起编辑' : '编辑 Provider'}</button><button type="button" className="btn small ghost danger-text" onClick={removeProvider}>删除</button></span></div>{provider.localChange === undefined ? null : <div className="notice-card" data-testid="provider-local-change"><span>{provider.localChange.status === 'ignored' ? '已忽略本次本机配置变化' : '本机配置已变化'}。已有会话仍保留此 Provider；新会话默认使用当前本机配置，已保存选择优先。</span><div className="row-actions"><button type="button" className="btn small" disabled={saving} onClick={() => localChange('update')}>更新</button>{provider.localChange.status === 'ignored' ? null : <button type="button" className="btn small ghost" disabled={saving} onClick={() => localChange('ignore')}>忽略</button>}</div></div>}{editProvider ? <ProviderEditForm key={agent} provider={provider} agent={agent} saving={saving} onSave={saveProvider} /> : null}<div className="model-tree"><div className="model-tree-head"><div><strong>Model</strong><small>模型 ID、显示名称和能力属于这一层</small></div><button type="button" className="btn small" onClick={() => { setError(null); setModelDraft({ id: '', name: '' }); }}>添加 Model</button></div><div className="model-list">{models.length === 0 && modelDraft === null ? <div className="model-empty">这个 Provider 还没有模型。点击“添加 Model”。</div> : null}{models.map((model) => <ModelRow key={model.id} model={model} onEdit={() => { setError(null); setModelDraft(model); }} onDelete={() => removeModel(model.id)} />)}{modelDraft !== null ? <ModelForm draft={modelDraft} saving={saving} onChange={setModelDraft} onCancel={() => setModelDraft(null)} onSave={saveModel} /> : null}</div>{error !== null ? <div className="error-card" role="alert">{error}</div> : null}</div></div> : null}</article>;
 }
 
+function SonnetModelField({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (value: string) => void }): React.ReactElement {
+  return <label className="field"><span>Sonnet 模型 ID（可选）</span><input className="text-input" value={value} disabled={disabled} maxLength={256} placeholder="填写此 Provider 支持的 Sonnet 模型 ID" onChange={event => onChange(event.target.value)} />
+    <small className="muted">原生选择 Sonnet 时使用此 ID，子 Agent 仍按官方规则选模。留空沿用原生配置；下次启动原生会话时生效。</small></label>;
+}
+
 function ProviderEditForm({ provider, agent, saving, onSave }: { provider: ProviderDto; agent: Exclude<AgentKey, 'dsh'>; saving: boolean; onSave: (patch: ProviderEdit) => void }): React.ReactElement {
-  const [initial] = useState(() => ({ name: provider.name, url: endpoint(provider, agent), apiKey: '' }));
+  const [initial] = useState(() => ({ name: provider.name, url: endpoint(provider, agent), apiKey: '', claudeSonnetModel: provider.claudeSonnetModel ?? '' }));
   const [draft, setDraft] = useState(initial);
   const protocol = providerProtocol(agent);
   const protocolLabel = PROTOCOLS.find((item) => item.id === protocol)?.label;
@@ -222,6 +229,7 @@ function ProviderEditForm({ provider, agent, saving, onSave }: { provider: Provi
       ...(name === initial.name.trim() ? {} : { name }),
       ...(url === initial.url.trim() ? {} : { endpoint: { protocol, url } }),
       ...(draft.apiKey === '' ? {} : { apiKey: draft.apiKey }),
+      ...(agent !== 'claude-code' || draft.claudeSonnetModel.trim() === initial.claudeSonnetModel ? {} : { claudeSonnetModel: draft.claudeSonnetModel.trim() || null }),
     });
   };
   return <div className="provider-edit-form">
@@ -229,6 +237,7 @@ function ProviderEditForm({ provider, agent, saving, onSave }: { provider: Provi
       <label className="field"><span>Provider 名称</span><input className="text-input" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
       <label className="field"><span>{protocolLabel} Base URL</span><input className="text-input" value={draft.url} onChange={(event) => setDraft({ ...draft, url: event.target.value })} /></label>
       <label className="field"><span>替换 API Key（留空不修改）</span><input className="text-input" type="password" value={draft.apiKey} placeholder={provider.hasKey ? '已配置' : '未配置'} onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })} /></label>
+      {agent === 'claude-code' ? <SonnetModelField value={draft.claudeSonnetModel} disabled={saving} onChange={value => setDraft({ ...draft, claudeSonnetModel: value })} /> : null}
     </div>
     <div className="row-actions"><button type="button" className="btn primary" disabled={saving} onClick={submit}>保存 Provider</button></div>
   </div>;

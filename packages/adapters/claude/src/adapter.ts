@@ -492,6 +492,7 @@ export class ClaudeAdapter implements AgentAdapter {
       providerEnv['ANTHROPIC_AUTH_TOKEN'] = provider.apiKey ?? '';
       providerEnv['ANTHROPIC_API_KEY'] = '';
       if (opts.model !== undefined) providerEnv['ANTHROPIC_MODEL'] = opts.model;
+      if (provider.claudeSonnetModel !== undefined) providerEnv['ANTHROPIC_DEFAULT_SONNET_MODEL'] = provider.claudeSonnetModel;
     }
     if (opts.recordingEndpoint !== undefined) providerEnv['ANTHROPIC_BASE_URL'] = opts.recordingEndpoint.url;
     const nativeCli = resolveNativeCli();
