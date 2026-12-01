@@ -12,7 +12,8 @@ it('real SIGKILL after file staging and before SQL commit retains the original a
   const child = fork(join(import.meta.dirname, 'fixtures/provider-key-crash.ts'), [directory], { execArgv: ['--import', 'tsx'], stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
   let db: Db | undefined;
   try {
-    await expect.poll(async () => { try { return JSON.parse(await readFile(join(directory, 'staged.json'), 'utf8')) as { providerId: string }; } catch { return undefined; } }).toMatchObject({ providerId: expect.any(String) });
+    // A real tsx child can need more than the default 1s to reach staging under load.
+    await expect.poll(async () => { try { return JSON.parse(await readFile(join(directory, 'staged.json'), 'utf8')) as { providerId: string }; } catch { return undefined; } }, { timeout: 10_000 }).toMatchObject({ providerId: expect.any(String) });
     const { providerId } = JSON.parse(await readFile(join(directory, 'staged.json'), 'utf8')) as { providerId: string };
     const exit = once(child, 'exit'); child.kill('SIGKILL'); expect((await exit)[1]).toBe('SIGKILL');
     db = openDb(join(directory, 'source.sqlite')); const registry = new ProviderRegistry(new Store(db), directory);
