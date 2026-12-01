@@ -68,9 +68,10 @@ it.each(['codex', 'claude-code', 'dsh'])('%s keeps the middle column readable fo
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${session.id}`); const input = page.getByTestId('main-column').locator('textarea');
     const draft = 'A long unsent draft to verify the available writing space.\n'.repeat(20); await input.fill(draft);
-    const main = await page.getByTestId('main-column').boundingBox(); const box = await input.boundingBox(); expect(box!.width).toBeLessThanOrEqual(960); expect(box!.width).toBeGreaterThan(Math.min(900, main!.width * 0.85));
+    const main = await page.getByTestId('main-column').boundingBox(); const box = await input.boundingBox(); expect(box!.width).toBeLessThanOrEqual(780); expect(box!.width).toBeGreaterThan(Math.min(700, main!.width * 0.8));
+    expect(Math.abs(box!.x + box!.width / 2 - main!.x - main!.width / 2)).toBeLessThan(2);
     await page.getByTestId('subagents-toggle').click(); const side = page.getByTestId('subagent-dock'); await browserExpect(side).toBeVisible();
-    const narrower = await page.getByTestId('main-column').boundingBox(); expect((await input.boundingBox())!.width).toBeLessThanOrEqual(960); expect((await input.boundingBox())!.width).toBeGreaterThan(Math.min(900, narrower!.width * 0.8));
+    const narrower = await page.getByTestId('main-column').boundingBox(); expect((await input.boundingBox())!.width).toBeLessThanOrEqual(780); expect((await input.boundingBox())!.width).toBeGreaterThan(Math.min(700, narrower!.width * 0.8));
     expect((await side.boundingBox())!.x).toBeGreaterThanOrEqual(narrower!.x + narrower!.width);
     await page.getByRole('button', { name: '收起会话信息' }).click(); await browserExpect(input).toHaveValue(draft);
     await page.getByTestId('dock-toggle').click(); await page.getByRole('menuitem', { name: '工作区文件', exact: true }).click();

@@ -203,6 +203,11 @@
   .reading-location { font-size: 10px; gap: 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .session-browser *, .dock * { scroll-behavior: auto; } }
+@media (max-height: 600px) {
+  .sidebar { overflow-y: auto; overscroll-behavior-y: contain; }
+  .sidebar > * { flex-shrink: 0; }
+  .sidebar .workspace-list { flex: none; overflow: visible; }
+}
 @media (forced-colors: active) {
   :where(.timeline, .workspace-list, .browser-list, .settings, .artifact-panel, .files-view, .modal, .code-block) { scrollbar-color: auto; }
   .artifact-tile, .outline-entry, .browser-search { border: 1px solid CanvasText; }
