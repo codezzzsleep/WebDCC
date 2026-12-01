@@ -30,10 +30,9 @@ it.each([390, 1024, 1440])('uses the approved layout, complete input directory, 
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`); await page.getByTestId('composer-input').fill('保留我的草稿');
     await page.getByTestId('open-outline').click();
-    const outline = page.getByTestId('conversation-outline'); await browserExpect(outline).toContainText('110 条输入');
-    await outline.getByRole('textbox', { name: '搜索你的输入' }).fill('目录找到最早原文');
-    await browserExpect(outline).toContainText('1 条输入');
+    const outline = page.getByTestId('conversation-outline'); await browserExpect(outline.locator('.outline-entry').first()).toBeVisible(); await browserExpect(outline.locator('input')).toHaveCount(0);
     await outline.getByRole('button', { name: /目录找到最早原文/ }).click();
+    if (await page.getByRole('tooltip').isVisible()) await page.getByRole('tooltip').getByRole('button', { name: '定位原消息', exact: true }).click();
     await browserExpect(page.locator(`[data-event-seq="${firstSeq}"].highlight`)).toBeVisible();
     await browserExpect(page.getByTestId('composer-input')).toHaveValue('保留我的草稿');
     await page.getByRole('button', { name: '返回原位置', exact: true }).click();

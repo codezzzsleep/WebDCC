@@ -2,7 +2,7 @@ import { chromium, expect as browserExpect, type Browser } from '@playwright/tes
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { createSourceTestApp } from './helpers.js';
+import { createSourceTestApp, revealSessionInfo } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it.each([{ agent: 'codex', width: 1280 }, { agent: 'claude-code', width: 390 }, { agent: 'dsh', width: 390 }])('previews saved $agent input files without downloading or changing the draft at $width', async ({ agent, width }) => {
@@ -61,7 +61,7 @@ it.each([{ agent: 'codex', width: 1280 }, { agent: 'claude-code', width: 390 }, 
     await dialog.getByRole('button', { name: '关闭文件预览' }).click();
     await attachments.getByRole('link', { name: 'archive.zip', exact: true }).click(); await browserExpect(dialog).toContainText('暂不支持页内预览');
     await dialog.getByRole('button', { name: '关闭文件预览' }).click();
-    await page.getByTestId('subagents-toggle').click();
+    await revealSessionInfo(page);
     await page.getByTestId('session-resources-inputs').getByRole('link', { name: '说明.md', exact: true }).click();
     await browserExpect(dialog.locator('h1')).toHaveText('输入说明'); await dialog.getByRole('button', { name: '关闭文件预览' }).click();
     expect(downloads).toEqual(['说明.md']); expect(ctx.store.allEvents(sessionId)).toEqual(before); expect(errors).toEqual([]);

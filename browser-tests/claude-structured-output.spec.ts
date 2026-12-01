@@ -95,7 +95,7 @@ it('source schema/result/clear/plain flow restores exact outputs across refresh,
       const output = target.getByTestId('claude-structured-output');
       await expect.poll(() => output.getByTestId('structured-output-value').textContent()).toBe(JSON.stringify(value, null, 2));
       expect(await output.count()).toBe(1); expect(await output.getAttribute('data-item-key')).toBe(key);
-      await expect.poll(() => target.getByTestId('assistant-message').allTextContents()).toContain('{"plain":"still plain text"}');
+      await expect.poll(() => target.getByTestId('assistant-message').evaluateAll(elements => elements.map(el => el.getAttribute('data-raw-text')))).toContain('{"plain":"still plain text"}');
     };
     await page.reload(); await expect.poll(() => through()).toBe(ctx.store.lastSeq(session.id)); await verify(page);
     const previous = generation; for (const socket of ctx.app.websocketServer.clients) socket.terminate();

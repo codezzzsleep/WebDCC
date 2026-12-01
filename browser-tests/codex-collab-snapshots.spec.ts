@@ -46,16 +46,17 @@ it('the source child panel persists both native collab observations and refreshe
     await page.goto(base + '/s/' + session.id);
     await revealSubagents(page); const panel = page.getByTestId('codex-subagents-panel');
     await expect.poll(() => through()).toBeDefined();
-    await expect.poll(() => panel.textContent()).toContain('child-a · 运行中');
+    await expect.poll(() => panel.textContent()).toContain('child-a运行中');
     const first = '39916800\r\n<b>原生正文 🐈</b>\n';
     const second = 'tool timeout\n原生失败原因 😺\n';
     call('wait:string:id', 'wait', { 'child-a': { status: 'completed', message: first },
       'child-b': { status: 'errored', message: second } }, 'completed');
     const verify = async () => {
-      await expect.poll(() => panel.textContent()).toContain('child-a · 已完成');
-      await expect.poll(() => panel.textContent()).toContain('child-b · 失败');
+      await expect.poll(() => panel.textContent()).toContain('child-a已完成');
+      await expect.poll(() => panel.textContent()).toContain('child-b失败');
       for (const [childId, message] of [['child-a', first], ['child-b', second]]) {
         await revealCodexChild(page, childId!);
+        await panel.getByRole('tab', { name: '原生记录', exact: true }).click();
         const observation = panel.getByTestId('codex-collab-observation').filter({ has: page.locator('[data-testid="codex-collab-message"]') })
           .and(page.locator('[data-native-call-id="wait:string:id"][data-child-id="' + childId + '"]'));
         await observation.locator(':scope > summary').click();

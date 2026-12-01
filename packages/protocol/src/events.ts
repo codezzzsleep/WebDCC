@@ -148,6 +148,8 @@ export interface EventData {
   /** A cumulative diff emitted by an Agent for the current turn. */
   'turn.diff': { changes: FileChangeEntry[]; status?: 'running' | 'completed' | 'failed' };
   'tool.call': { name: string; label?: string; input: unknown; output?: unknown; status: 'running' | 'completed' | 'failed' | 'stopped' | 'paused' | 'pending' | 'unknown'; claudeActor?: ClaudeOutputOrigin; claudeBlock?: ClaudeBlockOrigin;
+    /** Original SDK tool-use identity for read-only parent/child navigation. */
+    claudeToolUseId?: string;
     incomplete?: boolean;
     /** The observed native item notification phase, independent of business success. */
     codexItemPhase?: 'started' | 'completed' };

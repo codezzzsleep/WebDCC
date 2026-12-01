@@ -16,7 +16,7 @@ it.each([390, 1440])('switches directory/artifacts to information and restores h
       await page.getByTestId('subagents-toggle').click();
       await browserExpect(page.getByTestId('subagent-dock')).toBeVisible(); await browserExpect(page.getByTestId(panel)).toHaveCount(0);
       await page.getByRole('button', { name: '收起会话信息', exact: true }).click();
-      await page.getByTestId(trigger).click(); await page.getByTestId(panel).getByRole('textbox').press('Escape');
+      await page.getByTestId(trigger).click(); await page.getByTestId(panel).getByRole('button', { name: `关闭${title}`, exact: true }).focus(); await page.keyboard.press('Escape');
       await browserExpect(page.getByTestId(panel)).toHaveCount(0); await browserExpect(page.getByTestId(trigger)).toBeFocused();
       await browserExpect(page.getByTestId('composer-input')).toHaveValue('始终保留原始草稿');
       expect(await page.getByTestId(trigger).getAttribute('aria-label')).toBe(title);

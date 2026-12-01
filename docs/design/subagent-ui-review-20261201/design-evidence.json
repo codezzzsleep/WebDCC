@@ -1,0 +1,242 @@
+{
+  "passed": true,
+  "sourceOnly": "Design mockup only, not runtime/native integration.",
+  "results": [
+    {
+      "width": 1440,
+      "agent": "codex",
+      "geometry": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "noDocumentOverflow": true,
+        "panel": {
+          "x": 1064,
+          "y": 116,
+          "width": 360,
+          "height": 323.5625,
+          "right": 1424,
+          "bottom": 439.5625
+        },
+        "draft": "保留这份草稿，稍后继续。"
+      },
+      "errors": [],
+      "scope": "Interactive design-only HTML; no runtime/native/provider integration."
+    },
+    {
+      "width": 1440,
+      "agent": "claude-code",
+      "geometry": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "noDocumentOverflow": true,
+        "panel": {
+          "x": 1064,
+          "y": 116,
+          "width": 360,
+          "height": 323.5625,
+          "right": 1424,
+          "bottom": 439.5625
+        },
+        "draft": "保留这份草稿，稍后继续。"
+      },
+      "errors": [],
+      "scope": "Interactive design-only HTML; no runtime/native/provider integration."
+    },
+    {
+      "width": 390,
+      "agent": "codex",
+      "geometry": {
+        "viewport": {
+          "width": 390,
+          "height": 900
+        },
+        "noDocumentOverflow": true,
+        "panel": {
+          "x": 12,
+          "y": 130,
+          "width": 366,
+          "height": 319.5625,
+          "right": 378,
+          "bottom": 449.5625
+        },
+        "draft": "保留这份草稿，稍后继续。"
+      },
+      "errors": [],
+      "scope": "Interactive design-only HTML; no runtime/native/provider integration."
+    },
+    {
+      "width": 390,
+      "agent": "claude-code",
+      "geometry": {
+        "viewport": {
+          "width": 390,
+          "height": 900
+        },
+        "noDocumentOverflow": true,
+        "panel": {
+          "x": 12,
+          "y": 130,
+          "width": 366,
+          "height": 319.5625,
+          "right": 378,
+          "bottom": 449.5625
+        },
+        "draft": "保留这份草稿，稍后继续。"
+      },
+      "errors": [],
+      "scope": "Interactive design-only HTML; no runtime/native/provider integration."
+    }
+  ],
+  "baseline": {
+    "commit": "0270f87cabc60a87e5dc71c2041f794f503dbb8d",
+    "scope": "Actual current source with controlled Codex records and official Claude adapter replay; no provider calls."
+  },
+  "official": {
+    "url": "https://learn.chatgpt.com/docs/agent-configuration/subagents?surface=app#managing-subagents",
+    "scope": "Official Desktop-labelled documentation illustrations; no binary/app build identity.",
+    "retrieved": "2026-12-01",
+    "htmlSha256": "9b0d611ed88a836ceefb02b8a5b6095fba518c62deaed991bcbe83437a8e3fd7"
+  },
+  "images": [
+    {
+      "path": "images/after-claude-code-1440-closed.png",
+      "sha256": "06215db759f03a69accb9341fa39b20e6a864c8e1ef79a0a88c5aac20b8bd407"
+    },
+    {
+      "path": "images/after-claude-code-1440-dark.png",
+      "sha256": "6082d5fb08e2b38a79fbb5e0985d56892efe6ead290faacf4004bcf197334a3e"
+    },
+    {
+      "path": "images/after-claude-code-1440-detail.png",
+      "sha256": "a91b1e5cc3de3043aafba5f673c9ff53f00c0999eb973168b995d38e87f55339"
+    },
+    {
+      "path": "images/after-claude-code-1440-failed.png",
+      "sha256": "0a75dcfc4488bd41cb77538bbf5d85e6054d013b2931b60cc8e291888b0557a2"
+    },
+    {
+      "path": "images/after-claude-code-1440-overview.png",
+      "sha256": "116d0c0975c93e049579637e984ceb9c886ec019192de2d237b1511b1876e961"
+    },
+    {
+      "path": "images/after-claude-code-390-closed.png",
+      "sha256": "9d048f4ab5703b395442429f2b347e7058be19bb3eadf013506ec803373e4da1"
+    },
+    {
+      "path": "images/after-claude-code-390-dark.png",
+      "sha256": "15f80505c75d71f118f8d0d2ca9d7e8de7bb9e2b0b9021b5c4e22ebd7e2f89be"
+    },
+    {
+      "path": "images/after-claude-code-390-detail.png",
+      "sha256": "b44565773fdcfbaf816abbddcb536530ddecfda113b34f4bb59686f156115867"
+    },
+    {
+      "path": "images/after-claude-code-390-failed.png",
+      "sha256": "b920cec25896766762665fe5c7b72fad13e04584fadd5a9c77253824100661e1"
+    },
+    {
+      "path": "images/after-claude-code-390-overview.png",
+      "sha256": "74523ecd3ea272042132e569582814d361c17df49fc48b26d4485758519ddbd7"
+    },
+    {
+      "path": "images/after-codex-1440-closed.png",
+      "sha256": "29755e4bcc068ce09f894378ff0e2151c915bcad42558568c2ba5ea324df94a2"
+    },
+    {
+      "path": "images/after-codex-1440-dark.png",
+      "sha256": "104e948fa9f295ec1d9eed3ae3e9c2f2587e86bd6e44e112363da6b77acd1552"
+    },
+    {
+      "path": "images/after-codex-1440-detail.png",
+      "sha256": "4322f78742caae61b965aa90d8c4899a85b1fd80d57ee7b5ec56a1097a8e2b33"
+    },
+    {
+      "path": "images/after-codex-1440-failed.png",
+      "sha256": "60a149d7754fa32a326ea512d6956eac327f53fdfc4880f5d9e9c4a0347f1203"
+    },
+    {
+      "path": "images/after-codex-1440-overview.png",
+      "sha256": "443dbdef8b9a8cd6fc262229ea634e1b523c93f4e84d8d3a0e1b4999c23a7a0b"
+    },
+    {
+      "path": "images/after-codex-390-closed.png",
+      "sha256": "99645849c738e059be2418f76f12fee1690223f676166a7f507554498de92df7"
+    },
+    {
+      "path": "images/after-codex-390-dark.png",
+      "sha256": "f695d34549cf8b80226d33f849a1dd58ce7ed368b89ffd7f7be1bed521e396dc"
+    },
+    {
+      "path": "images/after-codex-390-detail.png",
+      "sha256": "c426ffa972fd83955239483aff7518ace5effc2b4c1f69a06e4c865479cff5ba"
+    },
+    {
+      "path": "images/after-codex-390-failed.png",
+      "sha256": "da96fd9d244f38a09efebf9620cad6816261cbc0fa4336f89179178937f30f06"
+    },
+    {
+      "path": "images/after-codex-390-overview.png",
+      "sha256": "9e2675e6258d2ff2d960ee0497304e72bd9e565a665100cf1dd91581f948e005"
+    },
+    {
+      "path": "images/before-claude-code-1440-closed.png",
+      "sha256": "b5e81c6c85844af219ba7ee8538a7a1d0dc7542f211225b8bf3ec04f6e1353f1"
+    },
+    {
+      "path": "images/before-claude-code-1440-overview.png",
+      "sha256": "feb04abbd1e77dd577af07f4d1f6072a709ee43f8c858cfce601851d6ac962b5"
+    },
+    {
+      "path": "images/before-claude-code-390-closed.png",
+      "sha256": "1278fd82c752b1b54f54b6c45aa9def3a8fda0929ad35abc9eaaef4a1993e49d"
+    },
+    {
+      "path": "images/before-claude-code-390-overview.png",
+      "sha256": "c4926b7cdc33ed034eceede70d024c225ba650611a4d8da5de1f1216025ceb22"
+    },
+    {
+      "path": "images/before-codex-1440-closed.png",
+      "sha256": "de5c150083a090190032e5d5f6092eb7d548007d75ea8c1b3eaa0dbd220c0370"
+    },
+    {
+      "path": "images/before-codex-1440-detail.png",
+      "sha256": "fb58ee51cf484b73e12f7f0c697cf4b879dc27dd10ae3d919b89c6f550b03eab"
+    },
+    {
+      "path": "images/before-codex-1440-overview.png",
+      "sha256": "cab4893d0cd0cff9d321c1417c377be88c5b6958a085156f3faf860a78bf6184"
+    },
+    {
+      "path": "images/before-codex-390-closed.png",
+      "sha256": "59cdf2f0e8f2167a49e119df218702c3990d6b5d738ff5afb329f22fa26fec32"
+    },
+    {
+      "path": "images/before-codex-390-detail.png",
+      "sha256": "945802c1e5c7d4474c944a6f18dbf4e25d9f4fb5c783a3d3b303f0a8ff6beff6"
+    },
+    {
+      "path": "images/before-codex-390-overview.png",
+      "sha256": "12d6f6562e6375342749e8d1a1c3b2cdaeb2b1fa7d0547655a2af3c1d10dcb1b"
+    },
+    {
+      "path": "images/comparison-claude-code.png",
+      "sha256": "4ea261d362073f7c66fbd7fd40027437566672a262b04c38e8f62cd3d26d403f"
+    },
+    {
+      "path": "images/comparison-codex.png",
+      "sha256": "127db44be7c9a8c1f6d1474207399142041bae77efafb49d047b45ddb8f3d6b1"
+    },
+    {
+      "path": "images/official-desktop-activity.png",
+      "sha256": "3d5c7f31449709bf7adfda20a87977f79949126a014f9af94a1f83bda9d22302"
+    },
+    {
+      "path": "images/official-desktop-results.png",
+      "sha256": "0880e439a14fd3a60325cf030ee233d21a7400e1c5692105b502d784f406fcac"
+    }
+  ]
+}

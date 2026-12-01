@@ -48,6 +48,7 @@ async function showCommand(page: Page, childId: string, nativeTurnId = turnId) {
   await revealCodexChild(page, childId);
   const panel = page.getByTestId('codex-subagents-panel');
   const child = panel.getByTestId('codex-child').and(page.locator('[data-child-id="' + childId + '"]'));
+  await panel.getByRole('tab', { name: '过程', exact: true }).click();
   const process = child.getByTestId('codex-child-process');
   if (await process.getAttribute('open') === null) await process.locator(':scope > summary').click();
   const target = page.getByTestId('codex-child-command').filter({ has: page.locator('summary') });
@@ -83,7 +84,7 @@ it('source child commands keep both identical chunks, full native final output, 
     expect(await a.getByTestId('codex-child-command-status').textContent()).toContain('运行中');
     const b = await showCommand(page, 'child-B');
     expect(await b.getByTestId('codex-child-command-output').textContent()).toBe('B original stream');
-    expect(await page.getByTestId('codex-subagents-panel').locator('.summary').textContent()).toContain('2 已完成');
+    expect(await page.getByTestId('codex-subagents-panel').locator('.agent-task-status.completed').count()).toBe(2);
     const full = Array.from({ length: 250 }, (_, n) => '完整行:' + n + '\r\n').join('') + '原生终稿🐈<script>literal</script>';
     const finalA = { ...command('failed', full), pluginId: 'native:plugin', scriptPath: 'native/script', durationMs: 12 };
     const finalB = command('completed', null);

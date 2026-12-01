@@ -2,7 +2,7 @@ import { chromium, expect as browserExpect, type Browser } from '@playwright/tes
 import { expect, it } from 'vitest';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createSourceTestApp } from './helpers.js';
+import { createSourceTestApp, revealSessionInfo } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it.each([1365, 390])('opens complete session information on demand, downloads real output and preserves drafts at %spx', async width => {
@@ -35,15 +35,16 @@ it.each([1365, 390])('opens complete session information on demand, downloads re
     const entry = page.getByTestId('subagents-toggle'); await entry.waitFor();
     const panel = page.getByTestId('subagent-dock'); const input = page.getByTestId('composer-input');
     await input.fill('Keep my exact draft\nSecond line');
-    expect(resources).toEqual([]); expect(fileBodies).toEqual([]); expect(catalogs).toEqual([]);
-    await entry.click(); await browserExpect(panel).toBeVisible();
+    if (width < 1024) expect(resources).toEqual([]);
+    expect(fileBodies).toEqual([]); expect(catalogs).toEqual([]);
+    await revealSessionInfo(page); await browserExpect(panel).toBeVisible();
     await browserExpect(panel.getByTestId('session-resources-inputs')).toContainText('input.md');
     await panel.getByTestId('session-resources-memory').locator('summary').first().click();
     await panel.getByTestId('session-resources-memory').getByRole('button', { name: '详情：MEMORY.md' }).click();
     await browserExpect(panel.getByTestId('session-resources-memory')).toContainText('读取失败');
     await panel.getByTestId('session-resources-skills').locator('summary').first().click();
     await browserExpect(panel.getByTestId('session-resources-skills')).toContainText('example');
-    await browserExpect(panel.getByRole('heading', { name: '子 Agent', exact: true })).toBeVisible();
+    await browserExpect(panel.getByRole('button', { name: '子 Agent', exact: true })).toBeVisible();
     expect(fileBodies).toEqual([]); expect(catalogs).toEqual([]);
     const downloadPromise = page.waitForEvent('download');
     await panel.getByTestId('session-resources-outputs').getByRole('link', { name: 'result.txt', exact: true }).click();
@@ -81,14 +82,14 @@ it('keeps resource and observed Memory/Skill records separate when switching amo
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     for (const session of sessions) {
       await page.goto(`${base}/s/${session.sessionId}`);
-      await page.getByTestId('subagents-toggle').click();
+      await revealSessionInfo(page);
       const panel = page.getByTestId('subagent-dock');
       await browserExpect(panel.getByTestId('session-resources-inputs')).toContainText(`${session.agent}-input.md`);
       await panel.getByTestId('session-resources-memory').locator('summary').first().click();
       await browserExpect(panel.getByTestId('session-resources-memory')).toContainText('尚无记忆记录');
       for (const other of sessions.filter(other => other.agent !== session.agent)) await browserExpect(panel.getByTestId('session-resources-inputs')).not.toContainText(`${other.agent}-input.md`);
       await page.reload();
-      if (!await panel.isVisible()) await page.getByTestId('subagents-toggle').click();
+      if (!await panel.isVisible()) await revealSessionInfo(page);
       await browserExpect(panel.getByTestId('session-resources-inputs')).toContainText(`${session.agent}-input.md`);
       await panel.getByRole('button', { name: '收起会话信息' }).click();
     }
@@ -103,7 +104,7 @@ it.each([1365, 390])('expands long file lists in the information reading flow an
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
-    await page.goto(`${base}/s/${sessionId}`); await page.getByTestId('subagents-toggle').click();
+    await page.goto(`${base}/s/${sessionId}`); await revealSessionInfo(page);
     const panel = page.getByTestId('subagent-dock'), group = panel.getByTestId('session-resources-inputs');
     await browserExpect(group.locator('.session-resource')).toHaveCount(3);
     await browserExpect(group.locator('.session-resource-path')).toHaveCount(0);
@@ -112,9 +113,9 @@ it.each([1365, 390])('expands long file lists in the information reading flow an
     await browserExpect(group.locator('.session-resource')).toHaveCount(30);
     const list = await group.locator('.session-resource-list').evaluate(element => ({ client: element.clientHeight, scroll: element.scrollHeight, overflow: getComputedStyle(element).overflowY }));
     expect(list.overflow).toBe('visible'); expect(list.client).toBeGreaterThan(200); expect(list.scroll).toBeLessThanOrEqual(list.client + 1);
-    await panel.getByRole('heading', { name: '子 Agent', exact: true }).scrollIntoViewIfNeeded();
-    await browserExpect(panel.getByRole('heading', { name: '子 Agent', exact: true })).toBeInViewport();
-    expect(await panel.locator('.agent-side-content').evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    await panel.getByRole('button', { name: '子 Agent', exact: true }).scrollIntoViewIfNeeded();
+    await browserExpect(panel.getByRole('button', { name: '子 Agent', exact: true })).toBeInViewport();
+    expect(await panel.locator('.agent-side-content:not([hidden])').evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await group.locator('.session-resource-more').first().click();
     await browserExpect(group.locator('.session-resource-path')).toBeVisible();

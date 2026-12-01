@@ -39,7 +39,24 @@ export async function createSourceTestApp(options: { dbPath?: string; adapterOpt
 /** Follow the user-visible entry when child work lives in the right column. */
 export async function revealSubagents(page: Page): Promise<void> {
   const side = page.getByTestId('subagent-dock');
-  if (!await side.isVisible()) await page.getByTestId('subagents-toggle').click();
+  if (!await side.isVisible() || await side.getAttribute('data-mode') !== 'tasks') await page.getByTestId('tasks-toggle').click();
+}
+
+export async function revealSessionInfo(page: Page): Promise<void> {
+  const side = page.getByTestId('subagent-dock');
+  if (!await side.isVisible() || await side.getAttribute('data-mode') !== 'info') await page.getByTestId('subagents-toggle').click();
+}
+
+export async function revealClaudeTask(page: Page, taskId: string, tab: '结果' | '过程' | '原生记录' = '结果'): Promise<void> {
+  await revealSubagents(page);
+  const panel = page.getByTestId('claude-tasks-panel');
+  const row = panel.locator(`[data-task-id="${taskId}"]`);
+  if (await row.locator(':scope > details').getAttribute('open') === null) {
+    const back = panel.getByRole('button', { name: '全部任务', exact: true });
+    if (await back.isVisible()) await back.click();
+    await row.locator(':scope > details > summary').click();
+  }
+  await panel.getByRole('tab', { name: tab, exact: true }).click();
 }
 
 /** Select a child from the inspector overview, returning from another child. */

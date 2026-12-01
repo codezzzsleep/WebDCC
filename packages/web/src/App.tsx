@@ -15,6 +15,7 @@ import { UploadedFilePreview } from './components/UploadedFilePreview.js';
 import { Composer } from './components/Composer.js';
 import { AgentSidePanel } from './components/AgentSidePanel.js';
 import { onDshSubagentOpen } from './lib/dsh-subagent-navigation.js';
+import { onSubagentOpen, type SubagentSelection } from './lib/subagent-navigation.js';
 import { TaskPanel } from './components/TaskPanel.js';
 import { Dock, type DockState } from './components/Dock.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
@@ -327,18 +328,32 @@ function SessionPage(): React.ReactElement {
   };
 
   const [agentPanel, setAgentPanel] = useState<{ sessionId: string; open: boolean }>();
+  const [agentView, setAgentView] = useState<{ sessionId: string; mode: 'info' | 'tasks'; request?: SubagentSelection }>();
+  let savedView: string | null = null;
+  try { savedView = sessionStorage.getItem(`wdcc:agent-view:v1:${mainId}`); } catch { /* Optional reading preference. */ }
+  const panelMode = agentView?.sessionId === mainId ? agentView.mode : savedView === 'tasks' ? 'tasks' : 'info';
+  const panelRequest = agentView?.sessionId === mainId ? agentView.request : undefined;
   let savedPanel: string | null = null;
-  // Earlier versions persisted an automatic wide-screen opening. Only this
-  // version's explicit user choices may restore an open information panel.
   try { savedPanel = sessionStorage.getItem(`wdcc:agent-panel:v2:${mainId}`); } catch { /* Layout remains usable without storage. */ }
-  const agentsOpen = agentPanel?.sessionId === mainId ? agentPanel.open : savedPanel === 'open';
+  // Respect explicit choices; desktop information is open on a first visit.
+  // Narrow layouts use an overlay, so require an explicit opening there.
+  const agentsOpen = agentPanel?.sessionId === mainId ? agentPanel.open : savedPanel === 'open' || savedPanel !== 'closed' && window.matchMedia('(min-width: 1024px)').matches;
   const showAgents = (open: boolean): void => {
     setAgentPanel({ sessionId: mainId, open });
     try { sessionStorage.setItem(`wdcc:agent-panel:v2:${mainId}`, open ? 'open' : 'closed'); } catch { /* Keep local state. */ }
   };
+  const showTasks = (request?: SubagentSelection): void => {
+    setAgentView({ sessionId: mainId, mode: 'tasks', request }); showAgents(true);
+    try { sessionStorage.setItem(`wdcc:agent-view:v1:${mainId}`, 'tasks'); } catch { /* Keep local state. */ }
+    if (dock !== null || browser) void navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} });
+  };
+  useEffect(() => onSubagentOpen(target => {
+    if (target.sessionId !== mainId || target.agent !== session?.agent) return;
+    showTasks(target.key === undefined ? undefined : { key: target.key, revision: performance.now() });
+  }), [mainId, session?.agent, dock !== null, browser]);
   useEffect(() => onDshSubagentOpen(target => {
-    if (target.sessionId === mainId && target.parentSessionId === session?.nativeId) showAgents(true);
-  }), [mainId, session?.nativeId]);
+    if (target.sessionId === mainId && target.parentSessionId === session?.nativeId) showTasks();
+  }), [mainId, session?.nativeId, dock !== null, browser]);
 
   /** 在所选 Agent 中继续：新建接续会话，把回答原文放进它的输入框（不发送），上一棒放在右侧对照 */
   const continueIn = async (agent: string, text?: string): Promise<void> => {
@@ -378,8 +393,18 @@ function SessionPage(): React.ReactElement {
           sessionId={mainId}
           dockSessionId={dockSessionId ?? null}
           onOpenDockSession={(id) => openSession(mainId, id)}
-          agentsOpen={agentsOpen && dock === null && !browser}
-          onToggleAgents={() => { if (dock !== null || browser) openSession(mainId); showAgents(!agentsOpen || dock !== null || browser !== undefined); }}
+          agentsOpen={agentsOpen && panelMode === 'info' && dock === null && !browser}
+          tasksOpen={agentsOpen && panelMode === 'tasks' && dock === null && !browser}
+          onToggleTasks={() => {
+            if (agentsOpen && panelMode === 'tasks' && dock === null && !browser) showAgents(false);
+            else showTasks();
+          }}
+          onToggleAgents={() => {
+            if (dock !== null || browser) openSession(mainId);
+            setAgentView({ sessionId: mainId, mode: 'info' });
+            try { sessionStorage.setItem(`wdcc:agent-view:v1:${mainId}`, 'info'); } catch { /* Keep local state. */ }
+            showAgents(!agentsOpen || panelMode !== 'info' || dock !== null || browser !== undefined);
+          }}
           onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
           onOpenOutline={() => openBrowser('outline')}
           onOpenArtifacts={() => openBrowser('artifacts')}
@@ -410,7 +435,7 @@ function SessionPage(): React.ReactElement {
           </ErrorBoundary>
           </MessagePinsProvider>
         </main>
-        <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null && !browser} onClose={() => showAgents(false)} onJump={seq => {
+        <AgentSidePanel key={mainId} sessionId={mainId} mode={panelMode} request={panelRequest} onTasks={() => showTasks()} open={agentsOpen && dock === null && !browser} onClose={() => showAgents(false)} onJump={seq => {
           showAgents(false);
           setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
           window.location.hash = `e-${seq}`;

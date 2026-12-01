@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ClaudeAdapter } from '../packages/adapters/claude/src/adapter.js';
 import { claudeNativeActionCatalog, nativeValidationError, parseClaudeNativeAction } from '../packages/adapters/claude/src/native.js';
 import { canStopClaudeTask, type AdapterEvent, type ClaudeTask } from '../packages/protocol/src/index.js';
-import { revealSubagents, createSourceTestApp } from './helpers.js';
+import { revealSubagents, revealClaudeTask, createSourceTestApp } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it('keeps one Claude stop command while its receipt is unavailable, restores it after reload and confirms only its native task', async () => {
@@ -64,7 +64,7 @@ it('keeps one Claude stop command while its receipt is unavailable, restores it 
     await page.goto(`${base}/s/${first.sessionId}`);
     step('source-ui-open');
     await revealSubagents(page); const panel = page.getByTestId('claude-tasks-panel');
-    await panel.waitFor();
+    await panel.waitFor(); await revealClaudeTask(page, 'a');
     const row = (taskId: string) => panel.locator(`[data-task-id="${taskId}"]`);
     const stopA = row('a').getByRole('button', { name: '停止此任务' });
     await expect.poll(() => stopA.isEnabled()).toBe(true);
@@ -74,17 +74,17 @@ it('keeps one Claude stop command while its receipt is unavailable, restores it 
     await expect.poll(() => stopA.isDisabled()).toBe(true);
     step('lost-reply-retains-command');
     expect(ctx.store.nativeActions.get(commandId, first.sessionId)).toMatchObject({ state: 'submitted', callReturnedAt: expect.any(String), reference: { id: 'a', runId: '001' } });
-    expect(await row('b').getByRole('button', { name: '停止此任务' }).isEnabled()).toBe(true);
-    await page.reload(); await panel.waitFor();
+    await revealClaudeTask(page, 'b'); expect(await row('b').getByRole('button', { name: '停止此任务' }).isEnabled()).toBe(true); await revealClaudeTask(page, 'a');
+    await page.reload(); await panel.waitFor(); await revealClaudeTask(page, 'a');
     await expect.poll(() => stopA.isDisabled()).toBe(true);
     expect(calls).toEqual([{ sessionId: first.sessionId, taskId: 'a', runId: '001' }]);
     hideReceipt = false;
-    await page.reload(); await panel.waitFor();
+    await page.reload(); await panel.waitFor(); await revealClaudeTask(page, 'a');
     await expect.poll(() => row('a').getByTestId('claude-task-stop-receipt').textContent()).toContain('等待原生停止通知');
     expect(await row('a').getByTestId('claude-task-stop-receipt').textContent()).toContain('调用已返回');
     await page.locator(`a[href="/s/${other.id}"]`).click();
     await expect.poll(() => page.url()).toContain(`/s/${other.id}`);
-    await page.locator(`a[href="/s/${first.sessionId}"]`).click();
+    await page.locator(`a[href="/s/${first.sessionId}"]`).click(); await revealClaudeTask(page, 'a');
     await expect.poll(() => panel.textContent()).toContain('等待原生停止通知');
 
     step('reload-and-session-switch-recovered');
@@ -94,17 +94,17 @@ it('keeps one Claude stop command while its receipt is unavailable, restores it 
       task_id: 'a', run_id: '001', status: 'stopped', summary: 'Only A stopped', output_file: '/tmp/a-output' });
     await expect.poll(() => row('a').getByTestId('claude-task-stop-receipt').textContent()).toContain('原生停止已确认');
     expect(await row('b').locator('.claude-task-status').textContent()).toBe('运行中');
-    expect(await row('b').getByRole('button', { name: '停止此任务' }).isEnabled()).toBe(true);
+    await revealClaudeTask(page, 'b'); expect(await row('b').getByRole('button', { name: '停止此任务' }).isEnabled()).toBe(true); await revealClaudeTask(page, 'a');
     step('native-stop-confirmed-peer-available');
     await page.unroute(`**/api/sessions/${first.sessionId}/native/actions`);
-    const stopC = row('c').getByRole('button', { name: '停止此任务' });
+    await revealClaudeTask(page, 'c'); const stopC = row('c').getByRole('button', { name: '停止此任务' });
     expect(await row('c').locator('.claude-task-status').textContent()).toBe('状态待确认');
     await stopC.click();
     await expect.poll(() => calls.length).toBe(2);
     step('snapshot-only-stop-used-explicit-null');
     expect(calls[1]).toEqual({ sessionId: first.sessionId, taskId: 'c', runId: null });
     expect(await row('c').locator('.claude-task-status').textContent()).toBe('状态待确认');
-    expect(await row('b').getByRole('button', { name: '停止此任务' }).isEnabled()).toBe(true);
+    await revealClaudeTask(page, 'b'); expect(await row('b').getByRole('button', { name: '停止此任务' }).isEnabled()).toBe(true); await revealClaudeTask(page, 'a');
     console.log('Claude stop receipt source proof', JSON.stringify({ producer: 'controlled native capability/task handler; actual source HTTP/SQLite/WebSocket/Chromium',
       receiptUnavailable: true, reload: true, sessionSwitch: true, calls: calls.length, target: calls[0], callReturnAndTerminalSeparate: true,
       otherTaskStillAvailable: true, snapshotOnlyTaskUsesNativeNullRunAndKeepsUnknown: true, actualSDKStop: false, realProvider: false }));

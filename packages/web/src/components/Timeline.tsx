@@ -29,6 +29,9 @@ import { acceptQuestionAnswer, acceptSecretQuestionAnswer, clearQuestionDraft, m
 import { awaitsQuestionAnswer, focusQuestion, latestQuestions, needsQuestionAnswer } from '../lib/question-navigation.js';
 import { MessagePinButton } from './MessagePins.js';
 import { CopyAnswerButton } from './CopyAnswerButton.js';
+import { SubagentActivity } from './SubagentActivity.js';
+import { getSubagentViews } from '../lib/subagent-views.js';
+import type { SubagentActivityEntry } from '../lib/subagent-activity.js';
 
 function useTurns(sessionId: string): ProtocolTurnView[] {
   useStoreVersion();
@@ -53,6 +56,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const conversation = store.getSession(sessionId)?.conversation;
   const history = store.isViewingConversationHistory(sessionId);
   const session = store.getSession(sessionId);
+  const subagentActivities = getSubagentViews(sessionId, history).activities;
   const loading = store.isSessionHistoryLoading(sessionId);
   const incomplete = turns.filter(turn => turn.pending === undefined && ['starting', 'running', 'waiting'].includes(turn.state) && turn.observation !== 'lost');
   const executionTurnId = incomplete.at(-1)?.turnId;
@@ -263,6 +267,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
               <TurnView
                 sessionId={sessionId}
                 turn={turn}
+                subagents={subagentActivities.get(turn.turnId) ?? []}
                 expanded={isExpanded}
                 isLast={isLast}
                 executionConfirmed={!history && !loading && !ended && turn.turnId === executionTurnId}
@@ -287,6 +292,7 @@ const INTERACTIVE_KINDS = new Set(['approval.request', 'question']);
 function TurnView({
   sessionId,
   turn,
+  subagents,
   expanded,
   isLast,
   executionConfirmed,
@@ -299,6 +305,7 @@ function TurnView({
 }: {
   sessionId: string;
   turn: ProtocolTurnView;
+  subagents: readonly SubagentActivityEntry[];
   expanded: boolean;
   isLast: boolean;
   executionConfirmed: boolean;
@@ -411,6 +418,7 @@ function TurnView({
       )}
 
       <div className="turn-body">
+        <SubagentActivity sessionId={sessionId} entries={subagents} />
         {!showAll && !running && steps.some((event) => !answerKeys.has(event.itemKey) && !INTERACTIVE_KINDS.has(event.kind)) ? (
           <button type="button" className="turn-summary" onClick={onToggle}>
             <Icon name="listChecks" size={15} />

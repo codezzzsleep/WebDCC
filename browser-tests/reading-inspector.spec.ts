@@ -35,7 +35,7 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
       return { main: rect('[data-testid="main-column"]'), content: rect('[data-testid="timeline"] > .timeline-inner:last-child'), input: rect('[data-testid="main-column"] .composer-wrap:has(textarea)'), panel: rect('[data-testid="subagent-dock"]') };
     });
     if (evidence) await writeFile(join(evidence, `reading-${width}-${theme}-closed.json`), JSON.stringify({ initiallyOpen, ...boxes }, null, 2));
-    expect(initiallyOpen).toBe(false);
+    expect(initiallyOpen).toBe(width >= 1024);
     await browserExpect(page.getByTestId('subagent-dock')).toBeHidden(); expect(boxes.panel.width).toBe(0);
     expect(boxes.content.width).toBeLessThanOrEqual(980); expect(boxes.input.width).toBeLessThanOrEqual(980);
     expect(Math.abs(boxes.content.x + boxes.content.width / 2 - boxes.main.x - boxes.main.width / 2)).toBeLessThan(2);
@@ -54,7 +54,8 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     expect(entryAfter!.x + entryAfter!.width).toBeGreaterThan(width - 40);
     const entryIcon = await page.getByTestId('subagents-toggle').locator('svg path').getAttribute('d');
     expect(entryIcon).not.toBe(await page.getByTestId('dock-toggle').locator('svg path').getAttribute('d'));
-    await browserExpect(page.getByTestId('codex-child')).toHaveCount(3);
+    for (const group of ['inputs', 'outputs', 'memory', 'skills']) await browserExpect(page.getByTestId(`session-resources-${group}`)).toBeVisible();
+    await page.getByTestId('tasks-toggle').click(); await browserExpect(page.getByTestId('codex-child')).toHaveCount(3);
     if (evidence) await page.screenshot({ path: join(evidence, `reading-${width}-${theme}-overview.png`) });
     const card = await page.getByTestId('subagent-dock').evaluate(element => {
       const box = element.getBoundingClientRect(); const style = getComputedStyle(element);
@@ -64,7 +65,6 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     // The information card now includes four file/Memory/Skills sections
     // alongside children. Its content still stays inside the viewport.
     expect(card.y + card.height).toBeLessThan(1000); expect(card.radius).toBeGreaterThan(0);
-    for (const group of ['inputs', 'outputs', 'memory', 'skills']) await browserExpect(page.getByTestId(`session-resources-${group}`)).toBeVisible();
     expect(await page.getByTestId('codex-subagents-panel').locator(':scope > details').count()).toBe(0);
     if (width >= 1024) {
       await page.getByTestId('dock-toggle').click();
@@ -76,14 +76,14 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     if (evidence) await page.screenshot({ path: join(evidence, `reading-${width}-${theme}-open.png`) });
     const side = await page.getByTestId('subagent-dock').boundingBox();
     if (width >= 1024) expect(side!.width).toBeLessThanOrEqual(width * 0.35); else { expect(side!.width).toBeLessThan(width); expect(side!.x).toBeGreaterThan(0); }
-    await page.getByTestId('codex-child-result').first().getByText('查看原文', { exact: true }).scrollIntoViewIfNeeded();
+    await page.getByTestId('codex-child-result').first().locator('.markdown p').last().scrollIntoViewIfNeeded();
     await browserExpect(page.getByRole('button', { name: '全部任务', exact: true })).toBeInViewport();
     await page.getByRole('button', { name: '全部任务', exact: true }).click();
     await browserExpect(page.getByTestId('codex-child').first().locator(':scope > summary')).toBeFocused();
     await browserExpect(page.getByTestId('codex-child').nth(1)).toBeVisible();
     await page.getByTestId('codex-child').nth(1).locator(':scope > summary').click();
     await browserExpect(page.getByTestId('codex-child-result')).toHaveAttribute('data-child-id', 'original-child-1');
-    await page.getByRole('button', { name: '收起会话信息', exact: true }).click();
+    await page.getByRole('button', { name: '收起子 Agent', exact: true }).click();
     await browserExpect(page.getByTestId('subagent-dock')).toBeHidden(); await browserExpect(page.locator('textarea')).toHaveValue('继续检查这份结果，保留当前草稿。');
     await page.reload(); await browserExpect(page.getByTestId('subagent-dock')).toBeHidden();
     await page.evaluate(id => sessionStorage.setItem(`wdcc:agent-panel:${id}`, 'open'), session.id);

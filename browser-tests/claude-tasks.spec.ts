@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { ClaudeAdapter } from '../packages/adapters/claude/src/adapter.js';
 import type { AdapterEvent, EventData } from '@webdcc/protocol';
-import { revealSubagents, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
+import { revealSubagents, revealClaudeTask, createSourceTestApp, observeSessionSnapshots } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 it('Claude task hierarchy, run outputs and unknown states survive source UI refresh, reconnect and session switching', async () => {
@@ -57,8 +57,8 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     await expect.poll(() => row('first').textContent()).toContain('FIRST CHILD OUTPUT');
     await expect.poll(() => row('second').textContent()).toContain('SECOND CHILD OUTPUT');
     expect(await row('first').textContent()).not.toContain('SECOND CHILD OUTPUT');
-    expect(await row('parent').locator(':scope > ul > li').count()).toBe(2);
-    expect(await page.getByTestId('assistant-message').allTextContents()).toEqual(['MAIN ANSWER ONLY']);
+    expect(await row('first').locator('.agent-task-parent').textContent()).toContain('parent task'); expect(await row('second').locator('.agent-task-parent').textContent()).toContain('parent task');
+    expect(await page.getByTestId('assistant-message').evaluateAll(elements => elements.map(el => el.getAttribute('data-raw-text')))).toEqual(['MAIN ANSWER ONLY']);
     expect(await panel.getByRole('button', { name: /停止|继续|发送/ }).count()).toBe(0);
     feed({ type: 'system', subtype: 'task_notification', session_id: 'controlled-native', uuid: 'stopped-first', task_id: 'first', run_id: '001',
       status: 'stopped', summary: 'FIRST STOPPED', output_file: '/tmp/first-output' });
@@ -89,13 +89,21 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     await expect.poll(() => throughSeq()).toBe(ctx.store.lastSeq(first.sessionId));
 
     expect(await row('first').textContent()).toContain('NEW FIRST RUN OUTPUT');
+    await revealClaudeTask(page, 'first', '原生记录');
     expect(await row('first').getByTestId('claude-task-prior-run').textContent()).toContain('FIRST CHILD OUTPUT');
+    await row('first').locator('.claude-task-history > summary').click();
+    await row('first').getByRole('button', { name: '查看此运行', exact: true }).click();
+    await expect.poll(() => row('first').locator('.claude-task-detail').getAttribute('data-selected-run-id')).toBe('001');
+    expect(await row('first').getByRole('tabpanel', { name: '结果', exact: true }).textContent()).toContain('FIRST CHILD OUTPUT');
+    expect(await row('first').getByRole('tabpanel', { name: '结果', exact: true }).textContent()).not.toContain('NEW FIRST RUN OUTPUT');
+    expect(await row('first').getByRole('button', { name: '停止此任务' }).count()).toBe(0);
+    await panel.getByRole('button', { name: '全部任务', exact: true }).click();
     expect(await row('second').textContent()).toContain('SECOND FAILED');
     console.log('task session navigation identities', JSON.stringify(await page.getByTestId('session-row').evaluateAll(rows => rows.map(row => ({ href: row.getAttribute('href'), text: row.textContent })))));
-    await page.locator(`a[href="/s/${other.sessionId}"]`).click();
+    await page.locator(`a[href="/s/${other.sessionId}"]`).click(); await revealSubagents(page);
     await expect.poll(() => page.getByTestId('claude-tasks-panel').textContent()).toContain('OTHER SESSION TASK');
     expect(await page.getByTestId('claude-tasks-panel').textContent()).not.toContain('FIRST CHILD OUTPUT');
-    await page.locator(`a[href="/s/${first.sessionId}"]`).click();
+    await page.locator(`a[href="/s/${first.sessionId}"]`).click(); await revealSubagents(page);
     await expect.poll(() => panel.textContent()).toContain('NEW FIRST RUN OUTPUT');
     for (const client of ctx.app.websocketServer.clients) client.terminate();
     feed({ type: 'system', subtype: 'task_updated', session_id: 'controlled-native', uuid: 'reconnected-description', task_id: 'first', run_id: '002',

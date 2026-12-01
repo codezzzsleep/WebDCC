@@ -2,7 +2,7 @@ import { chromium, expect as browserExpect, type Browser } from '@playwright/tes
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { createSourceTestApp } from './helpers.js';
+import { createSourceTestApp, revealSessionInfo } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
 const declaration = JSON.stringify({ type: 'form', title: 'Project feedback', description: 'Choose what to improve next. $x^2$', fields: [
@@ -66,7 +66,7 @@ it.each(['codex', 'claude-code', 'dsh'])('%s opens shared Artifacts, recovers a 
       await browserExpect(page.getByTestId('composer-input')).toHaveValue(new RegExp(`Original draft ${width}[\\s\\S]*Complete record ${width}`));
       expect(ctx.store.allEvents(sessionId)).toEqual(events);
       await page.reload();
-      await page.getByTestId('subagents-toggle').click();
+      await revealSessionInfo(page);
       await page.getByRole('link', { name: '交付指南', exact: true }).click();
       await browserExpect(page.getByTestId('artifact-guide')).toContainText('Codex、Claude Code 和 DSH');
       await page.getByTestId('dock-close').click();
@@ -107,7 +107,7 @@ it.each([390, 1280])('renders mathematics, Mermaid, SVG and interactive workspac
     await page.getByRole('button', { name: '源码', exact: true }).click();
     await browserExpect(page.getByTestId('file-preview')).toContainText('<h1>Interactive result</h1>');
     await page.getByTestId('dock-close').click();
-    await page.getByTestId('subagents-toggle').click();
+    await revealSessionInfo(page);
     const outputs = page.getByTestId('session-resources-outputs');
     await outputs.getByRole('link', { name: 'index.html', exact: true }).click();
     await browserExpect(frame.getByRole('heading', { name: 'Interactive result' })).toBeVisible();
