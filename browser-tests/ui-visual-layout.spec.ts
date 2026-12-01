@@ -173,6 +173,7 @@ it('keeps long workspace names and their selection menus within the actual viewp
       const chip = page.getByTestId('workspace-chip'); await browserExpect(chip).toContainText(longName);
       const bounds = await chip.boundingBox(); expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
       await browserExpect(chip).toHaveAttribute('title', longName);
+      expect(await page.locator('.home-title h1').evaluate(element => element.getBoundingClientRect().height <= parseFloat(getComputedStyle(element).lineHeight) + 6)).toBe(true);
       await chip.click(); const menu = page.getByRole('menu');
       const popup = await menu.boundingBox(); expect(popup!.x).toBeGreaterThanOrEqual(0); expect(popup!.x + popup!.width).toBeLessThanOrEqual(width);
       await menu.getByRole('menuitemradio').filter({ hasText: other.name }).click(); await browserExpect(chip).toContainText(other.name);

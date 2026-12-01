@@ -130,8 +130,8 @@
 .new-session-page .home { max-width: none; padding-inline: 30px; }
 .new-session-page .home-inner { max-width: 780px; }
 .new-session-page .home-title { letter-spacing: -.7px; }
-.new-session-page .home-title h1 { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.new-session-page .home-title .menu-anchor { position: static; min-width: 0; max-width: min(400px, calc(100% - 112px)); }
+.new-session-page .home-title h1 { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.new-session-page .home-title .menu-anchor { position: static; min-width: 0; max-width: min(400px, calc(100% - 128px)); }
 .new-session-page .workspace-chip { min-width: 0; max-width: 100%; }
 .new-session-page .workspace-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .new-session-page .workspace-chip > svg { flex-shrink: 0; }
