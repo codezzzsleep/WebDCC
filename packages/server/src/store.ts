@@ -89,6 +89,7 @@ export interface ProviderRecord {
   models: string[];
   modelDetails: NonNullable<ProviderDto['modelDetails']>;
   codexCatalogPath: string | null;
+  claudeSonnetModel: string | null;
   secretRef: string;
   createdAt: string;
 }
@@ -101,6 +102,7 @@ interface ProviderDbRow {
   models: string;
   model_details: string | null;
   codex_catalog_path: string | null;
+  claude_sonnet_model: string | null;
   secret_ref: string;
   created_at: string;
   source: string | null;
@@ -128,6 +130,7 @@ function toProviderRecord(row: ProviderDbRow): ProviderRecord {
     models: modelIds,
     modelDetails: modelIds.map((id) => details.find((model) => model.id === id) ?? { id, name: id }),
     codexCatalogPath: row.codex_catalog_path,
+    claudeSonnetModel: row.claude_sonnet_model,
     secretRef: row.secret_ref,
     createdAt: row.created_at,
     source: row.source ?? 'manual',
@@ -541,6 +544,7 @@ export class Store {
     modelDetails?: NonNullable<ProviderDto['modelDetails']>;
     secretRef: string;
     codexCatalogPath: string | null;
+    claudeSonnetModel?: string | null;
     source?: string;
     sourceKey?: string | null;
     endpoints?: string | null;
@@ -549,7 +553,7 @@ export class Store {
     const at = new Date().toISOString();
     this.db
       .prepare(
-        'INSERT INTO providers (id, name, base_url, protocols, secret_ref, models, model_details, codex_catalog_path, created_at, source, source_key, endpoints, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO providers (id, name, base_url, protocols, secret_ref, models, model_details, codex_catalog_path, claude_sonnet_model, created_at, source, source_key, endpoints, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         input.id,
@@ -560,6 +564,7 @@ export class Store {
         JSON.stringify(input.models),
         JSON.stringify(input.modelDetails ?? input.models.map((id) => ({ id, name: id }))),
         input.codexCatalogPath,
+        input.claudeSonnetModel ?? null,
         at,
         input.source ?? 'manual',
         input.sourceKey ?? null,
@@ -574,6 +579,7 @@ export class Store {
       models: input.models,
       modelDetails: input.modelDetails ?? input.models.map((id) => ({ id, name: id })),
       codexCatalogPath: input.codexCatalogPath,
+      claudeSonnetModel: input.claudeSonnetModel ?? null,
       secretRef: input.secretRef,
       createdAt: at,
       source: input.source ?? 'manual',
@@ -585,7 +591,7 @@ export class Store {
 
   updateProvider(
     id: string,
-    patch: { secretRef?: string; name?: string; baseUrl?: string; endpoints?: string | null; protocols?: string[]; models?: string[]; modelDetails?: NonNullable<ProviderDto['modelDetails']>; codexCatalogPath?: string | null },
+    patch: { secretRef?: string; name?: string; baseUrl?: string; endpoints?: string | null; protocols?: string[]; models?: string[]; modelDetails?: NonNullable<ProviderDto['modelDetails']>; codexCatalogPath?: string | null; claudeSonnetModel?: string | null },
   ): ProviderRecord | undefined {
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -597,6 +603,7 @@ export class Store {
     if (patch.models !== undefined) { sets.push('models = ?'); values.push(JSON.stringify(patch.models)); }
     if (patch.modelDetails !== undefined) { sets.push('model_details = ?'); values.push(JSON.stringify(patch.modelDetails)); }
     if (patch.codexCatalogPath !== undefined) { sets.push('codex_catalog_path = ?'); values.push(patch.codexCatalogPath); }
+    if (patch.claudeSonnetModel !== undefined) { sets.push('claude_sonnet_model = ?'); values.push(patch.claudeSonnetModel); }
     if (sets.length > 0) {
       values.push(id);
       this.db.prepare(`UPDATE providers SET ${sets.join(', ')} WHERE id = ?`).run(...values);

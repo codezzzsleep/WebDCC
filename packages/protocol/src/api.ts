@@ -192,6 +192,8 @@ export interface ProviderDto {
   /** 模型的展示信息；models 保留为 ID 列表以兼容旧客户端。 */
   modelDetails?: { id: string; name: string; reasoningEfforts?: string[] }[];
   codexCatalogPath?: string;
+  /** Optional native Sonnet alias mapping. Does not choose a subagent model. */
+  claudeSonnetModel?: string;
   hasKey: boolean;
   /** Key 后 4 位（永不返回原文） */
   keyHint?: string;

@@ -15,6 +15,7 @@ export interface ProviderInput {
   modelDetails?: { id: string; name: string; reasoningEfforts?: string[] }[];
   apiKey?: string;
   codexCatalogPath?: string;
+  claudeSonnetModel?: string | null;
   endpoints?: Record<string, string>;
   /** 导入来源（manual / codex-config / claude-settings / dsh / paste） */
   source?: string;
@@ -47,6 +48,16 @@ function sourceIdentity(source: string, sourceKey: string | null | undefined): s
   // Claude has one effective settings env; the old sourceKey was the URL and
   // must not hide URL rotation by pretending it is an unrelated source.
   return source === 'claude-settings' ? source : `${source}:${sourceKey ?? ''}`;
+}
+
+function sonnetMapping(value: unknown, protocols: string[]): string | null {
+  if (value === null) return null;
+  if (typeof value !== 'string' || value.length > 256 || [...value].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+    throw Object.assign(new Error('Sonnet 模型 ID 必须是最多 256 字符的单行字符串'), { statusCode: 400 });
+  }
+  const model = value.trim();
+  if (model !== '' && !protocols.includes('anthropic-messages')) throw Object.assign(new Error('Sonnet 映射仅适用于 Claude Provider'), { statusCode: 400 });
+  return model || null;
 }
 
 /** Provider 注册表 + 密钥文件（0600，SPEC 10.5） */
@@ -284,6 +295,7 @@ export class ProviderRegistry {
       ...(row.endpoints === null ? {} : { endpoints: JSON.parse(row.endpoints) as Record<string, string> }),
       ...(row.sourceKey === null ? {} : { sourceKey: row.sourceKey }),
       ...(row.codexCatalogPath === null ? {} : { codexCatalogPath: row.codexCatalogPath }),
+      ...(row.claudeSonnetModel === null ? {} : { claudeSonnetModel: row.claudeSonnetModel }),
       hasKey: secrets[row.secretRef] !== undefined,
       ...(secrets[row.secretRef] === undefined ? {} : { keyHint: (secrets[row.secretRef] ?? '').slice(-4) }),
       ...(row.note === null ? {} : { note: row.note }),
@@ -293,6 +305,7 @@ export class ProviderRegistry {
 
   async create(input: ProviderInput): Promise<ProviderDto> {
     return this.exclusive(async () => {
+      const claudeSonnetModel = input.claudeSonnetModel === undefined ? null : sonnetMapping(input.claudeSonnetModel, input.protocols);
       if (input.apiKey !== undefined && typeof input.apiKey !== 'string') throw Object.assign(new Error('API Key 必须是字符串'), { statusCode: 400 });
       const next = this.reachableSecrets(await this.readSecrets());
       const id = ulid();
@@ -308,6 +321,7 @@ export class ProviderRegistry {
         modelDetails: input.modelDetails,
         secretRef,
         codexCatalogPath: input.codexCatalogPath ?? null,
+        claudeSonnetModel,
         source: input.source ?? 'manual',
         sourceKey: input.sourceKey ?? null,
         endpoints: input.endpoints === undefined ? null : JSON.stringify(input.endpoints),
@@ -323,6 +337,7 @@ export class ProviderRegistry {
       const next = this.reachableSecrets(await this.readSecrets());
       const row = this.store.getProvider(id);
       if (row === undefined) return undefined;
+      const claudeSonnetModel = patch.claudeSonnetModel === undefined ? undefined : sonnetMapping(patch.claudeSonnetModel, patch.protocols ?? row.protocols);
       let endpoints = patch.endpoints;
       if (patch.endpoint !== undefined) {
         const { protocol, url } = patch.endpoint;
@@ -345,6 +360,7 @@ export class ProviderRegistry {
         ...(patch.models === undefined ? {} : { models: patch.models }),
         ...(patch.modelDetails === undefined ? {} : { modelDetails: patch.modelDetails }),
         ...(patch.codexCatalogPath === undefined ? {} : { codexCatalogPath: patch.codexCatalogPath }),
+        ...(claudeSonnetModel === undefined ? {} : { claudeSonnetModel }),
       });
       return this.get(id);
     });
@@ -384,6 +400,7 @@ export class ProviderRegistry {
       protocols: row.protocols,
       ...(apiKey === undefined ? {} : { apiKey }),
       ...(row.codexCatalogPath === null ? {} : { codexCatalogPath: row.codexCatalogPath }),
+      ...(row.claudeSonnetModel === null ? {} : { claudeSonnetModel: row.claudeSonnetModel }),
     };
   }
 
