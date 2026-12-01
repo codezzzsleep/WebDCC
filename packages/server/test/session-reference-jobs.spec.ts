@@ -24,6 +24,7 @@ it('copies only a small index without reading any history, then streams over16Mi
     const nativeIdentity = await ctx.app.inject({ url: `/api/sessions/${sessionId}/reference`, headers: { cookie: ctx.cookie } });
     expect(nativeIdentity.statusCode).toBe(200); expect(nativeIdentity.json().nativeId).toBe('native-source-identity');
     const link = await jobs.prepare(sessionId);
+    expect(await jobs.prepare(sessionId)).toEqual(link);
     expect(all).not.toHaveBeenCalled(); expect(pages).not.toHaveBeenCalled();
     const index = await readFile(link.indexPath, 'utf8'); expect(Buffer.byteLength(index)).toBeLessThan(2048); expect(JSON.parse(index).status).toBe('preparing');
     pages.mockRestore();
@@ -55,6 +56,20 @@ it('starts preparation only after the lightweight HTTP response and publishes a 
     const ready = JSON.parse(await readFile(link.indexPath, 'utf8'));
     expect(await readFile(ready.record.absolutePath, 'utf8')).toContain('original readable context');
   } finally { await ctx.close(); }
+});
+
+it('reuses a completed unchanged snapshot without reading or hashing history again', async () => {
+  const ctx = await createTestApp(); const jobs = new SessionReferenceJobs(ctx.store);
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx, 'dsh');
+    ctx.store.appendEvent({ sessionId, turnId: 'original', itemKey: 'input', kind: 'user.message', data: { text: 'saved source' } });
+    const link = await jobs.prepare(sessionId); jobs.start(link.id);
+    await expect.poll(async () => JSON.parse(await readFile(link.indexPath, 'utf8')).status).toBe('ready');
+    const pages = vi.spyOn(ctx.store, 'listEvents').mockImplementation(() => { throw new Error('repeat copy must reuse ready record'); });
+    expect(await jobs.prepare(sessionId)).toEqual(link); expect(pages).not.toHaveBeenCalled(); pages.mockRestore();
+    ctx.store.appendEvent({ sessionId, turnId: 'later', itemKey: 'next', kind: 'assistant.message', data: { text: 'new record' } });
+    const next = await jobs.prepare(sessionId); expect(next.throughSeq).toBe(link.throughSeq + 1); expect(next.id).not.toBe(link.id);
+  } finally { await jobs.close(); await ctx.close(); }
 });
 
 it('records preparation errors and rejects linked directories before copying an index', async () => {
