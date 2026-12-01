@@ -17,6 +17,7 @@ import type {
   SessionReferenceResponse,
   SessionReferenceLink,
   MessagePins,
+  FilePreview,
   SessionUsageResponse,
   SessionResources,
   InteractionKind,
@@ -93,6 +94,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  filePreview: (id: string, signal?: AbortSignal) => request<FilePreview>(`/api/files/${encodeURIComponent(id)}/preview`, { signal }),
+  previewUploadedHtml: (id: string, external = false) => request<{ url: string; expiresAt: number }>(`/api/files/${encodeURIComponent(id)}/html-preview`, { method: 'POST', body: JSON.stringify({ external }) }),
   extensions: (scope: string) => request<ExtensionSettings>(`/api/extensions?${new URLSearchParams({ scope })}`),
   saveExtensions: (scope: string, revision: string, preferences: ExtensionPreferences) => request<ExtensionSettings>('/api/extensions', { method: 'PUT', body: JSON.stringify({ scope, revision, preferences }) }),
   sessionInputs: (sessionId: string, q = '', cursor?: string, signal?: AbortSignal) => request<SessionBrowserPage<ConversationInput>>(`/api/sessions/${encodeURIComponent(sessionId)}/inputs?${new URLSearchParams({ q, ...(cursor ? { cursor } : {}) })}`, { signal }),

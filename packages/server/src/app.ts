@@ -154,7 +154,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     recordFileOperation: options.recorder === undefined ? undefined : event => options.recorder?.file(event),
   });
   registerNativeSurfaces(app, store, manager, config, event => hub.broadcastEvent(event));
-  registerWorkspacePreview(app, store);
+  registerWorkspacePreview(app, store, files);
   app.get('/api/dsh/native-surface', () => dshSurface.status());
   app.post('/api/dsh/native-surface/open', { bodyLimit: 1024 }, async request => {
     const body = request.body as { sessionId?: unknown };

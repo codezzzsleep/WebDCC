@@ -11,6 +11,7 @@ import { RelayBar, SessionHeader } from './components/SessionHeader.js';
 import { Timeline, type TimelineNavigation, type ReadingPosition } from './components/Timeline.js';
 import { SessionBrowser } from './components/SessionBrowser.js';
 import { MessagePinsProvider, PinnedMessages } from './components/MessagePins.js';
+import { UploadedFilePreview } from './components/UploadedFilePreview.js';
 import { Composer } from './components/Composer.js';
 import { AgentSidePanel } from './components/AgentSidePanel.js';
 import { onDshSubagentOpen } from './lib/dsh-subagent-navigation.js';
@@ -76,6 +77,7 @@ function RootLayout(): React.ReactElement {
       {store.drawerOpen ? <div className="drawer-backdrop" data-testid="drawer-backdrop" onClick={() => store.setDrawer(false)} /> : null}
       {pathname.startsWith('/settings/') ? <div className="settings-workspace"><SettingsNavigation /><Outlet /></div> : <Outlet />}
       <AppUpdate />
+      <UploadedFilePreview />
       {addOpen ? <AddWorkspaceDialog onClose={() => setAddOpen(false)} /> : null}
       <ConnectionBar />
     </div>
