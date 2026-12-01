@@ -239,12 +239,13 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
                 <button
                   type="button"
                   className="workspace-chip"
+                  title={workspace?.name ?? '选择工作区'}
                   aria-haspopup="menu"
                   aria-expanded={wsMenu}
                   onClick={() => setWsMenu((value) => !value)}
                   data-testid="workspace-chip"
                 >
-                  {workspace?.name ?? '选择工作区'}
+                  <span className="workspace-name">{workspace?.name ?? '选择工作区'}</span>
                   <Icon name="chevronDown" size={14} strokeWidth={2} />
                 </button>
                 {wsMenu ? (

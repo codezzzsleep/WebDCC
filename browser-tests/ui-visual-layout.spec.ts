@@ -158,3 +158,27 @@ it('aligns the new-session title, Agent choices and composer to the main reading
     }
   } finally { await browser?.close(); await ctx.close(); }
 }, 45_000);
+
+it('keeps long workspace names and their selection menus within the actual viewport while preserving full names', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const longName = 'VeryLongWorkspaceName'.repeat(5);
+    const workspace = ctx.store.createWorkspace(longName, ctx.dataDir);
+    const other = ctx.store.createWorkspace('很长的中文工作区名称'.repeat(10), join(ctx.dataDir, 'other'));
+    const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    for (const width of [1920, 1440, 840, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 }); await page.goto(`${base}/new?w=${workspace.id}`);
+      const chip = page.getByTestId('workspace-chip'); await browserExpect(chip).toContainText(longName);
+      const bounds = await chip.boundingBox(); expect(bounds!.x).toBeGreaterThanOrEqual(0); expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      await browserExpect(chip).toHaveAttribute('title', longName);
+      await chip.click(); const menu = page.getByRole('menu');
+      const popup = await menu.boundingBox(); expect(popup!.x).toBeGreaterThanOrEqual(0); expect(popup!.x + popup!.width).toBeLessThanOrEqual(width);
+      await menu.getByRole('menuitemradio').filter({ hasText: other.name }).click(); await browserExpect(chip).toContainText(other.name);
+      const after = await chip.boundingBox(); expect(after!.x + after!.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await screenshot(page, `home-long-name-${width}`);
+    }
+  } finally { await browser?.close(); await ctx.close(); }
+}, 45_000);
