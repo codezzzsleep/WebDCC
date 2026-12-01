@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from '@tanstack/react-router';
 import type { EventData, InteractionKind, LiveItem, StoredEvent, SubmittedQuestionAnswer, TurnView as ProtocolTurnView, UsageData } from '@webdcc/protocol';
@@ -33,6 +33,8 @@ function useTurns(sessionId: string): ProtocolTurnView[] {
   return useMemo(() => store.getTurns(sessionId), [sessionId, store.getVersion()]);
 }
 
+export interface ReadingPosition { turnId?: string; offset: number; history: boolean }
+export interface TimelineNavigation { position: () => ReadingPosition; restore: (position: ReadingPosition) => void; latest: () => void }
 interface TimelineProps {
   sessionId: string;
   highlightSeq?: number;
@@ -41,9 +43,10 @@ interface TimelineProps {
   onHandoff: (text: string) => void;
   /** 停靠区里只读对照：不显示"带到…"等操作 */
   compact?: boolean;
+  navigationRef?: Ref<TimelineNavigation>;
 }
 
-export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onHandoff, compact = false }: TimelineProps): React.ReactElement {
+export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onHandoff, compact = false, navigationRef }: TimelineProps): React.ReactElement {
   const turns = useTurns(sessionId);
   const conversation = store.getSession(sessionId)?.conversation;
   const history = store.isViewingConversationHistory(sessionId);
@@ -94,6 +97,32 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     estimateSize: () => 260,
     overscan: 6,
   });
+  useImperativeHandle(navigationRef, () => ({
+    position: () => {
+      const area = scrollRef.current;
+      const top = area?.getBoundingClientRect().top ?? 0;
+      const row = [...area?.querySelectorAll<HTMLElement>('[data-index]') ?? []].find(element => element.getBoundingClientRect().bottom > top);
+      return { turnId: row === undefined ? undefined : turns[Number(row.dataset.index)]?.turnId, offset: row ? row.getBoundingClientRect().top - top : area?.scrollTop ?? 0, history };
+    },
+    restore: position => {
+      setStickToBottom(false);
+      const index = turns.findIndex(turn => turn.turnId === position.turnId);
+      if (index < 0) { virtualizer.scrollToOffset(position.offset); return; }
+      virtualizer.scrollToIndex(index, { align: 'start' });
+      let attempts = 0;
+      const restore = (): void => {
+        const area = scrollRef.current;
+        const row = area?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+        if (area && row) area.scrollTop += row.getBoundingClientRect().top - area.getBoundingClientRect().top - position.offset;
+        if (attempts++ < 3) requestAnimationFrame(restore);
+      };
+      requestAnimationFrame(restore);
+    },
+    latest: () => {
+      setStickToBottom(true);
+      if (turns.length) virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
+    },
+  }));
   const targetEvent = highlightSeq === undefined ? undefined : store.getEvents(sessionId).find(event => event.seq === highlightSeq);
   const targetTurn = targetEvent === undefined ? -1 : turns.findIndex(turn => turn.turnId === targetEvent.turnId || turn.userSeq === targetEvent.seq);
   const standaloneTarget = targetEvent?.turnId === null && standalone.get(targetEvent.itemKey)?.seq === targetEvent.seq;

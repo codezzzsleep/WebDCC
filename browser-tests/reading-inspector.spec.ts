@@ -39,7 +39,14 @@ it.each([{ width: 1920, theme: 'dark' as const }, { width: 1365, theme: 'dark' a
     await browserExpect(page.getByTestId('subagent-dock')).toBeHidden(); expect(boxes.panel.width).toBe(0);
     expect(boxes.content.width).toBeLessThanOrEqual(980); expect(boxes.input.width).toBeLessThanOrEqual(980);
     expect(Math.abs(boxes.content.x + boxes.content.width / 2 - boxes.main.x - boxes.main.width / 2)).toBeLessThan(2);
-    expect(Math.abs(boxes.input.width - boxes.content.width)).toBeLessThan(2);
+    expect(Math.abs(boxes.input.x + boxes.input.width / 2 - boxes.main.x - boxes.main.width / 2)).toBeLessThan(2);
+    if (width >= 768) expect(Math.abs(boxes.input.width - boxes.content.width)).toBeLessThan(2);
+    else {
+      // The approved mobile composer has wider touch targets than the text column.
+      expect(boxes.content.width).toBeGreaterThanOrEqual(boxes.main.width - 48);
+      expect(boxes.input.width).toBeGreaterThanOrEqual(boxes.content.width);
+      expect(boxes.input.width).toBeLessThanOrEqual(boxes.main.width - 16);
+    }
     const entryBefore = await page.getByTestId('subagents-toggle').boundingBox();
     await page.getByTestId('subagents-toggle').click(); await browserExpect(page.getByTestId('subagent-dock')).toBeVisible();
     const entryAfter = await page.getByTestId('subagents-toggle').boundingBox();

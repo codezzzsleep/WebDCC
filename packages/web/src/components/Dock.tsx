@@ -17,7 +17,7 @@ export type DockState =
   | { kind: 'diff'; fileId: string; path: string; sessionId: string }
   | { kind: 'artifact'; sessionId: string; workspaceId?: string; seq: number; offset: number }
   | { kind: 'artifact-guide' }
-  | { kind: 'files'; workspaceId: string; path?: string };
+  | { kind: 'files'; workspaceId: string; path?: string; sourceSeq?: number };
 
 interface DockProps {
   state: DockState;
@@ -25,10 +25,11 @@ interface DockProps {
   onClose: () => void;
   onPromote: (sessionId: string) => void;
   onHandoff: (text: string) => void;
+  onLocate?: (seq: number) => void;
 }
 
 /** 右侧停靠区：并排对照另一个会话，或查看 diff、工作区文件。手机上全屏打开 */
-export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff }: DockProps): React.ReactElement {
+export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff, onLocate }: DockProps): React.ReactElement {
   useStoreVersion();
   const session = state.kind === 'session' ? store.getSession(state.sessionId) : undefined;
   const sameAsMain = state.kind === 'session' && state.sessionId === mainSessionId;
@@ -38,7 +39,7 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff }: Do
   }, [state]);
 
   return (
-    <aside className="dock" data-testid="dock" aria-label="停靠区">
+    <aside className={`dock ${state.kind === 'session' ? 'dock-session' : 'dock-artifact'}`} data-testid="dock" aria-label="停靠区">
       <div className="dock-head">
         <button type="button" className="icon-btn dock-back" data-testid="dock-back" aria-label="返回主栏" onClick={onClose}>
           <Icon name="arrowLeft" size={18} />
@@ -83,6 +84,7 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff }: Do
         {state.kind === 'artifact-guide' ? <ArtifactGuide onHandoff={onHandoff} /> : null}
         {state.kind === 'files' ? <FilesView key={`${state.workspaceId}:${state.path ?? ''}`} workspaceId={state.workspaceId} initialFile={state.path} /> : null}
       </div>
+      {(state.kind === 'artifact' || state.kind === 'files' && state.sourceSeq !== undefined) && onLocate ? <footer className="artifact-source"><span>来源：本会话交付消息</span><button type="button" className="btn small" onClick={() => onLocate(state.kind === 'artifact' ? state.seq : state.sourceSeq!)}><Icon name="target" size={14} />定位原消息</button></footer> : null}
       {state.kind === 'session' && !sameAsMain ? <div className="dock-foot">并排只是对照着看；要给它发消息，就"移到主栏"。</div> : null}
     </aside>
   );

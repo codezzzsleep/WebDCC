@@ -26,9 +26,13 @@ Claude Provider 的高级选项及编辑表单可填写可选的 **Sonnet 模型
 
 M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会明确标出已通过、失败和未实现项目。
 
-## 使用 Web Artifacts：先安装 Skill
+<a id="使用-web-artifacts先安装-skill"></a>
 
-**要让 Agent 按 WebDCC 的约定交付文件和生成交互表单，当前需要先安装 [`webdcc-artifacts` Skill](packages/server/src/skills/webdcc-artifacts/SKILL.md)。** 它说明交付目录、文件链接、公式、SVG、Mermaid 和 Artifact JSON 的格式，以及交互记录的保存方式。页面渲染能力由 WebDCC 提供，Skill 负责让 Agent 了解如何使用。
+## 使用 Web Artifacts：启用或安装 Skill
+
+**要让 Agent 按 WebDCC 的约定交付文件和生成交互表单，请在“设置 → 扩展与交付”中启用平台提供的 [`webdcc-artifacts` Skill](packages/server/src/skills/webdcc-artifacts/SKILL.md)，或按下表手工安装。** 它说明交付目录、文件链接、公式、SVG、Mermaid 和 Artifact JSON 的格式，以及交互记录的保存方式。页面渲染能力由 WebDCC 提供，Skill 负责让 Agent 了解如何使用。
+
+平台选择支持按 Harness 的默认值、工作区覆盖和会话覆盖，初始关闭。Codex 0.172.0 通过原生额外 Skill 根接入，Claude Code 通过原生本地插件接入；下一次原生运行启动生效，现有运行不自动重启。DSH 在实际 Host 原生目录安装。平台不覆盖用户现有扩展，目录已发现与本轮已加载分别核对。
 
 在已部署 Artifacts 功能的版本中，可从“会话信息 → 交付指南 → 下载 Skill”取得 `SKILL.md`，也可直接取用上面的仓库文件。将它放入**实际运行该 Agent 的账户和配置环境**：
 
@@ -153,6 +157,8 @@ pnpm accept:m9                 # 含快速 e2e、L1 黄金比对和 L2 Playwrigh
 ## 界面说明
 
 当前 UI 设计决定记录在 [docs/ui-harness.md](docs/ui-harness.md)，包括 DSH 风格视觉、三个 Agent 的平级关系、会话接续、停靠区和窄屏行为。
+
+2026-12-01 已审核的[完整 UI 图稿](docs/design/ui-review-20261130/README.md)落实为全页面布局、按用户输入分页搜索的对话目录、会话成果目录和宽预览、表单/记录切页及原生扩展入口。改版前的源码基线为 [`v1.2.0`](https://github.com/codezzzsleep/WebDCC/tree/v1.2.0)。[实现与验收范围](docs/ui-redesign-implementation.md)分别记录源码与原生发现、目标部署状态。
 
 ## 安全
 

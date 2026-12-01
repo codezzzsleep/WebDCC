@@ -4,6 +4,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { router } from './App.js';
 import 'katex/dist/katex.min.css';
 import './index.css';
+import './styles/workspace.css';
 import { applyTheme, readTheme } from './lib/theme.js';
 
 performance.mark('wdcc:module');

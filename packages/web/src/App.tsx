@@ -8,7 +8,8 @@ import { agentText, defaultChoice, rememberedAccessMode } from './lib/agents.js'
 import { refreshWorkspaces, useAppData } from './lib/appData.js';
 import { Sidebar } from './components/Sidebar.js';
 import { RelayBar, SessionHeader } from './components/SessionHeader.js';
-import { Timeline } from './components/Timeline.js';
+import { Timeline, type TimelineNavigation, type ReadingPosition } from './components/Timeline.js';
+import { SessionBrowser } from './components/SessionBrowser.js';
 import { Composer } from './components/Composer.js';
 import { AgentSidePanel } from './components/AgentSidePanel.js';
 import { onDshSubagentOpen } from './lib/dsh-subagent-navigation.js';
@@ -18,6 +19,8 @@ import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { HandoffDialog } from './components/HandoffDialog.js';
 import { Icon } from './components/Icon.js';
 import { ProvidersPage } from './pages/Providers.js';
+import { SettingsNavigation } from './components/SettingsNavigation.js';
+import { ExtensionsPage } from './pages/Extensions.js';
 import { NewSession } from './pages/NewSession.js';
 import { WatchdogPage } from './pages/Watchdog.js';
 import { CapabilitiesPage } from './pages/Capabilities.js';
@@ -70,7 +73,7 @@ function RootLayout(): React.ReactElement {
         settingsActive={pathname.startsWith('/settings/') && pathname !== '/settings/watchdog'}
       />
       {store.drawerOpen ? <div className="drawer-backdrop" data-testid="drawer-backdrop" onClick={() => store.setDrawer(false)} /> : null}
-      <Outlet />
+      {pathname.startsWith('/settings/') ? <div className="settings-workspace"><SettingsNavigation /><Outlet /></div> : <Outlet />}
       <AppUpdate />
       {addOpen ? <AddWorkspaceDialog onClose={() => setAddOpen(false)} /> : null}
       <ConnectionBar />
@@ -243,13 +246,40 @@ function SessionPage(): React.ReactElement {
   useStoreVersion();
   const { meta, providers } = useAppData();
   const { sid } = useParams({ from: '/s/$sid' });
-  const search = useSearch({ from: '/s/$sid' }) as { dock?: string; path?: string };
+  const search = useSearch({ from: '/s/$sid' }) as { dock?: string; path?: string; source?: number };
   const navigate = useNavigate();
   const [mainId = '', dockSessionId] = sid.split('+');
   const session = store.getSession(mainId);
   const [jump, setJump] = useState<{ sessionId: string; seq: number; revision: number }>();
   const [handoffText, setHandoffText] = useState<{ text: string; includeSource?: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const timeline = useRef<TimelineNavigation>(null);
+  const reading = useRef<{ sessionId: string; position: ReadingPosition } | undefined>(undefined);
+  const [located, setLocated] = useState<number>();
+  const locateGeneration = useRef(0);
+  useEffect(() => { locateGeneration.current++; setLocated(undefined); reading.current = undefined; }, [mainId]);
+  const browser = search.dock === 'outline' ? 'inputs' : search.dock === 'artifacts' ? 'artifacts' : undefined;
+  const openBrowser = (kind: 'outline' | 'artifacts'): void => {
+    if (!browser && !dock && timeline.current) reading.current = { sessionId: mainId, position: timeline.current.position() };
+    showAgents(false);
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: kind } });
+  };
+  const locate = async (seq: number): Promise<void> => {
+    const run = ++locateGeneration.current;
+    const [before, after] = await Promise.all([api.events(mainId, { before: seq + 1, limit: 100 }), api.events(mainId, { after: seq, limit: 100 })]);
+    if (locateGeneration.current !== run) return;
+    if (![...before.events, ...after.events].every(event => event.sessionId === mainId) || !before.events.some(event => event.seq === seq)) throw new Error('未找到此消息，请刷新目录后重试');
+    for (const event of [...before.events, ...after.events]) store.applyEvent(event, true);
+    store.viewConversationHistory(mainId, seq < (store.getSession(mainId)?.conversation?.resetSeq ?? 0));
+    setLocated(seq);
+    setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
+    await navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} });
+    window.history.replaceState(null, '', `${location.pathname}#e-${seq}`);
+  };
+  const latest = (): void => {
+    setLocated(undefined); setJump(undefined); reading.current = undefined; store.viewConversationHistory(mainId, false);
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} }).then(() => requestAnimationFrame(() => timeline.current?.latest()));
+  };
   useEffect(() => {
     const locate = (): void => {
       const seq = /^#e-(\d+)$/.exec(window.location.hash)?.[1];
@@ -279,12 +309,12 @@ function SessionPage(): React.ReactElement {
     if (dockSessionId !== undefined) return { kind: 'session', sessionId: dockSessionId };
     if (search.dock === undefined) return null;
     if (search.dock === 'artifact-guide') return { kind: 'artifact-guide' };
-    if (search.dock === 'files') return { kind: 'files', workspaceId: session?.workspaceId ?? '', path: search.path };
+    if (search.dock === 'files') return { kind: 'files', workspaceId: session?.workspaceId ?? '', path: search.path, sourceSeq: search.source };
     const artifact = /^artifact:(\d+):(\d+)$/.exec(search.dock);
     if (artifact !== null) return { kind: 'artifact', sessionId: mainId, workspaceId: session?.workspaceId, seq: Number(artifact[1]), offset: Number(artifact[2]) };
     if (search.dock.startsWith('diff:')) return { kind: 'diff', fileId: search.dock.slice(5), path: search.path ?? '', sessionId: mainId };
     return null;
-  }, [dockSessionId, search.dock, search.path, session?.workspaceId, mainId]);
+  }, [dockSessionId, search.dock, search.path, search.source, session?.workspaceId, mainId]);
 
   const openSession = (id: string, dockId?: string): void => {
     void navigate({ to: '/s/$sid', params: { sid: dockId === undefined ? id : `${id}+${dockId}` }, search: {} });
@@ -339,15 +369,17 @@ function SessionPage(): React.ReactElement {
   };
 
   return (
-    <div className="session-page">
+    <div className={`session-page ${browser ? 'has-browser' : ''} ${dock ? 'has-dock' : ''}`}>
       <ErrorBoundary label="session-header">
         <SessionHeader
           sessionId={mainId}
           dockSessionId={dockSessionId ?? null}
           onOpenDockSession={(id) => openSession(mainId, id)}
-          agentsOpen={agentsOpen && dock === null}
-          onToggleAgents={() => { if (dock !== null) openSession(mainId); showAgents(!agentsOpen || dock !== null); }}
+          agentsOpen={agentsOpen && dock === null && !browser}
+          onToggleAgents={() => { if (dock !== null || browser) openSession(mainId); showAgents(!agentsOpen || dock !== null || browser !== undefined); }}
           onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
+          onOpenOutline={() => openBrowser('outline')}
+          onOpenArtifacts={() => openBrowser('artifacts')}
         />
       </ErrorBoundary>
       <div className="session-columns">
@@ -355,7 +387,12 @@ function SessionPage(): React.ReactElement {
           <ErrorBoundary label="main-column">
             <RelayBar sessionId={mainId} onOpen={(id) => openSession(id)} onCompare={(id) => openSession(mainId, id)} />
             {session?.agent === 'codex' ? <WatchdogBar sessionId={mainId} /> : null}
-            <Timeline sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={text => setHandoffText({ text })} />
+            {located === undefined ? null : <div className="reading-location" role="status"><Icon name="target" size={14} /><span>已定位原消息</span><button type="button" className="link-button" onClick={() => {
+              const previous = reading.current; setLocated(undefined); setJump(undefined);
+              window.history.replaceState(null, '', `${location.pathname}${location.search}`);
+              if (previous?.sessionId === mainId) { store.viewConversationHistory(mainId, previous.position.history); requestAnimationFrame(() => timeline.current?.restore(previous.position)); }
+            }}>返回原位置</button><button type="button" className="link-button" onClick={latest}>回到最新</button></div>}
+            <Timeline navigationRef={timeline} sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={text => setHandoffText({ text })} />
             <div className="composer-area">
               <div className="composer-wrap" style={{ gap: 8 }}>
                 <TaskPanel sessionId={mainId} />
@@ -364,16 +401,18 @@ function SessionPage(): React.ReactElement {
             </div>
           </ErrorBoundary>
         </main>
-        <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null} onClose={() => showAgents(false)} onJump={seq => {
+        <AgentSidePanel key={mainId} sessionId={mainId} open={agentsOpen && dock === null && !browser} onClose={() => showAgents(false)} onJump={seq => {
           showAgents(false);
           setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
           window.location.hash = `e-${seq}`;
         }} />
+        {browser ? <SessionBrowser key={`${mainId}:${browser}`} sessionId={mainId} kind={browser} onClose={() => openSession(mainId)} onLocate={locate} onLatest={latest} /> : null}
         {dock !== null ? (
           <ErrorBoundary label="dock">
             <Dock
               state={dock}
               mainSessionId={mainId}
+              onLocate={seq => { void locate(seq).catch(cause => setToast(String(cause))); }}
               onClose={() => openSession(mainId)}
               onPromote={(id) => openSession(id, mainId)}
               onHandoff={text => setHandoffText({ text, includeSource: dock.kind !== 'session' })}
@@ -430,6 +469,7 @@ const providersRoute = createRoute({
   component: ProvidersPage,
 });
 const watchdogRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/watchdog', component: WatchdogPage });
+const extensionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/extensions', component: ExtensionsPage });
 const diagnosticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/diagnostics', component: DiagnosticsPage });
 const capabilitiesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/capabilities', component: CapabilitiesPage });
 const nativeEventsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/native-events',
@@ -439,14 +479,15 @@ const nativeEventsRoute = createRoute({ getParentRoute: () => rootRoute, path: '
 const sessionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/s/$sid',
-  validateSearch: (search: Record<string, unknown>): { dock?: string; path?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { dock?: string; path?: string; source?: number } => ({
     ...(typeof search['dock'] === 'string' ? { dock: search['dock'] } : {}),
     ...(typeof search['path'] === 'string' ? { path: search['path'] } : {}),
+    ...(Number.isSafeInteger(Number(search['source'])) && Number(search['source']) > 0 ? { source: Number(search['source']) } : {}),
   }),
   component: SessionPage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, newRoute, providersRoute, watchdogRoute, diagnosticsRoute, capabilitiesRoute, nativeEventsRoute, sessionRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, newRoute, providersRoute, watchdogRoute, extensionsRoute, diagnosticsRoute, capabilitiesRoute, nativeEventsRoute, sessionRoute]);
 // 会话停靠区用 `main+side` 表示两个会话。`+` 是合法的路径分隔语义，
 // 不能被默认的 encodeURIComponent 编成 `%2B`，否则旧链接和验收地址都会改变。
 export const router = createRouter({ routeTree, pathParamsAllowedCharacters: ['+'] });

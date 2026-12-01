@@ -29,6 +29,11 @@ import type {
   ArtifactFormState,
   ArtifactSubmission,
   ArtifactValues,
+  ConversationInput,
+  SessionArtifact,
+  SessionBrowserPage,
+  ExtensionSettings,
+  ExtensionPreferences,
   DshProviderUpdate,
   DshProviderSetup,
   DshProviderSetupResult,
@@ -86,6 +91,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  extensions: (scope: string) => request<ExtensionSettings>(`/api/extensions?${new URLSearchParams({ scope })}`),
+  saveExtensions: (scope: string, revision: string, preferences: ExtensionPreferences) => request<ExtensionSettings>('/api/extensions', { method: 'PUT', body: JSON.stringify({ scope, revision, preferences }) }),
+  sessionInputs: (sessionId: string, q = '', cursor?: string, signal?: AbortSignal) => request<SessionBrowserPage<ConversationInput>>(`/api/sessions/${encodeURIComponent(sessionId)}/inputs?${new URLSearchParams({ q, ...(cursor ? { cursor } : {}) })}`, { signal }),
+  sessionArtifacts: (sessionId: string, q = '', cursor?: string, signal?: AbortSignal) => request<SessionBrowserPage<SessionArtifact>>(`/api/sessions/${encodeURIComponent(sessionId)}/artifacts?${new URLSearchParams({ q, ...(cursor ? { cursor } : {}) })}`, { signal }),
   artifactSkill: () => request<{ text: string }>('/api/artifact-skill'),
   sessionResources: (sessionId: string) => request<SessionResources>(`/api/sessions/${encodeURIComponent(sessionId)}/resources`),
   artifact: (sessionId: string, seq: number, offset: number, before?: ArtifactSubmission) =>

@@ -95,7 +95,7 @@ it('keeps resource and observed Memory/Skill records separate when switching amo
   } finally { await browser?.close(); await ctx.close(); }
 }, 45_000);
 
-it.each([1365, 390])('bounds long file lists and hides paths until requested at %spx', async width => {
+it.each([1365, 390])('expands long file lists in the information reading flow and hides paths until requested at %spx', async width => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const { sessionId } = await seedWorkspaceAndSession(ctx, 'codex');
@@ -110,7 +110,11 @@ it.each([1365, 390])('bounds long file lists and hides paths until requested at 
     expect(await group.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(210);
     await group.getByRole('button', { name: '全部 30 项', exact: true }).click();
     await browserExpect(group.locator('.session-resource')).toHaveCount(30);
-    expect(await group.locator('.session-resource-list').evaluate(element => element.clientHeight)).toBeLessThanOrEqual(200);
+    const list = await group.locator('.session-resource-list').evaluate(element => ({ client: element.clientHeight, scroll: element.scrollHeight, overflow: getComputedStyle(element).overflowY }));
+    expect(list.overflow).toBe('visible'); expect(list.client).toBeGreaterThan(200); expect(list.scroll).toBeLessThanOrEqual(list.client + 1);
+    await panel.getByRole('heading', { name: '子 Agent', exact: true }).scrollIntoViewIfNeeded();
+    await browserExpect(panel.getByRole('heading', { name: '子 Agent', exact: true })).toBeInViewport();
+    expect(await panel.locator('.agent-side-content').evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await group.locator('.session-resource-more').first().click();
     await browserExpect(group.locator('.session-resource-path')).toBeVisible();
