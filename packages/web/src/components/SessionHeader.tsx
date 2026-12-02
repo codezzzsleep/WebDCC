@@ -109,11 +109,22 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
 
   useEffect(() => {
     if (menu === null) return;
+    const trigger = actionsRef.current?.querySelector<HTMLButtonElement>(`[data-testid="${menu === 'more' ? 'session-more' : 'dock-toggle'}"]`);
     const onDown = (event: MouseEvent): void => {
       if (actionsRef.current !== null && !actionsRef.current.contains(event.target as Node)) setMenu(null);
     };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setMenu(null);
+      trigger?.focus({ preventScroll: true });
+    };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [menu]);
 
   const siblings = store
