@@ -9,7 +9,7 @@ import { refreshWorkspaces, useAppData } from './lib/appData.js';
 import { Sidebar } from './components/Sidebar.js';
 import { RelayBar, SessionHeader } from './components/SessionHeader.js';
 import { Timeline, type TimelineNavigation, type ReadingPosition } from './components/Timeline.js';
-import { SessionBrowser } from './components/SessionBrowser.js';
+import { ArtifactCatalog } from './components/ArtifactCatalog.js';
 import { UploadedFilePreview } from './components/UploadedFilePreview.js';
 import { Composer } from './components/Composer.js';
 import { AgentSidePanel } from './components/AgentSidePanel.js';
@@ -261,17 +261,17 @@ function SessionPage(): React.ReactElement {
   const [located, setLocated] = useState<number>();
   const locateGeneration = useRef(0);
   useEffect(() => { locateGeneration.current++; setLocated(undefined); reading.current = undefined; }, [mainId]);
-  const browser = search.dock === 'outline' ? 'inputs' : search.dock === 'artifacts' ? 'artifacts' : undefined;
-  const openBrowser = (kind: 'outline' | 'artifacts'): void => {
+  const browser = search.dock === 'artifacts' ? 'artifacts' : undefined;
+  const openBrowser = (): void => {
     if (!browser && !dock && timeline.current) reading.current = { sessionId: mainId, position: timeline.current.position() };
     showAgents(false);
-    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: kind } });
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'artifacts' } });
   };
   const locate = async (seq: number): Promise<void> => {
     const run = ++locateGeneration.current;
     const [before, after] = await Promise.all([api.events(mainId, { before: seq + 1, limit: 100 }), api.events(mainId, { after: seq, limit: 100 })]);
     if (locateGeneration.current !== run) return;
-    if (![...before.events, ...after.events].every(event => event.sessionId === mainId) || !before.events.some(event => event.seq === seq)) throw new Error('未找到此消息，请刷新目录后重试');
+    if (![...before.events, ...after.events].every(event => event.sessionId === mainId) || !before.events.some(event => event.seq === seq)) throw new Error('未找到此消息，请重新打开成果后重试');
     for (const event of [...before.events, ...after.events]) store.applyEvent(event, true);
     store.viewConversationHistory(mainId, seq < (store.getSession(mainId)?.conversation?.resetSeq ?? 0));
     setLocated(seq);
@@ -386,7 +386,7 @@ function SessionPage(): React.ReactElement {
   };
 
   return (
-    <div className={`session-page ${browser ? 'has-browser' : ''} ${browser === 'inputs' ? 'has-outline' : ''} ${dock ? 'has-dock' : ''}`}>
+    <div className={`session-page ${browser ? 'has-browser' : ''} ${dock ? 'has-dock' : ''}`}>
       <ErrorBoundary label="session-header">
         <SessionHeader
           sessionId={mainId}
@@ -398,8 +398,7 @@ function SessionPage(): React.ReactElement {
             showAgents(!agentsOpen || dock !== null || browser !== undefined);
           }}
           onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
-          onOpenOutline={() => openBrowser('outline')}
-          onOpenArtifacts={() => openBrowser('artifacts')}
+          onOpenArtifacts={openBrowser}
         />
       </ErrorBoundary>
       <div className="session-columns">
@@ -432,7 +431,7 @@ function SessionPage(): React.ReactElement {
           setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
           window.location.hash = `e-${seq}`;
         }} />
-        {browser ? <SessionBrowser key={`${mainId}:${browser}`} sessionId={mainId} kind={browser} onClose={() => openSession(mainId)} onLocate={locate} onLatest={latest} /> : null}
+        {browser ? <ArtifactCatalog key={mainId} sessionId={mainId} resetSeq={session?.conversation?.resetSeq ?? 0} onClose={() => openSession(mainId)} onLocate={locate} /> : null}
         {dock !== null ? (
           <ErrorBoundary label="dock">
             <Dock

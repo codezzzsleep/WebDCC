@@ -73,11 +73,6 @@
 .browser-search input { min-width: 0; width: 100%; padding: 10px 0; border: 0; background: transparent; color: var(--text); outline: none; font: inherit; font-size: 12px; }
 .browser-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-tertiary); margin-top: 12px; }
 .browser-list { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 24px; overscroll-behavior: contain; }
-.outline-entry { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; background: transparent; color: var(--text); border: none; border-radius: 9px; padding: 16px 10px; }
-.outline-entry:hover { background: var(--hover); }
-.outline-number { font-size: 10px; color: var(--text-tertiary); padding-top: 3px; font-variant-numeric: tabular-nums; }
-.outline-entry-text { flex: 1; min-width: 0; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
-.outline-entry-text small { display: block; margin-top: 7px; font-size: 10px; color: var(--text-tertiary); }
 .browser-empty { padding: 44px 16px; text-align: center; color: var(--text-tertiary); font-size: 12px; }
 .browser-empty h3 { color: var(--text); font-size: 15px; margin: 18px 0 8px; }
 .browser-empty p { line-height: 1.8; }
@@ -104,37 +99,6 @@
 .reading-location { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 9px 18px; flex-wrap: wrap; font-size: 11px; color: var(--brand); border-bottom: 1px solid var(--border-l1); }
 .answer-copy-dialog { color: var(--text); border: 1px solid var(--border-l2); margin: auto; }
 .answer-copy-dialog::backdrop { background: rgba(0, 0, 0, .4); }
-.conversation-outline.session-browser { flex: 0 0 72px; width: 72px; }
-.conversation-outline .browser-head { padding: 10px 5px; }
-.conversation-outline .browser-title { gap: 0; font-size: 0; margin: 0; }
-.conversation-outline .browser-title > svg, .conversation-outline .browser-title > strong { display: none; }
-.conversation-outline .browser-title::before { content: '目录'; font-size: 11px; }
-.conversation-outline .browser-title .icon-btn { width: 24px; height: 24px; }
-.conversation-outline .browser-list { padding: 4px 5px 8px; }
-.conversation-outline .outline-entry { position: relative; height: 16px; min-height: 16px; padding: 0 3px; gap: 5px; align-items: center; border-radius: 4px; }
-.conversation-outline .outline-entry > svg { display: none; }
-.conversation-outline .outline-entry::after { content: ''; height: 2px; width: 20px; border-radius: 2px; background: var(--border-l4); }
-.conversation-outline .outline-entry:hover::after, .conversation-outline .outline-entry:focus-visible::after { background: var(--brand); }
-.conversation-outline .outline-number { width: 19px; padding: 0; font-size: 9px; flex: none; }
-.conversation-outline .outline-entry-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.conversation-outline .browser-more { padding: 0 4px; margin: 8px 0; width: 100%; font-size: 10px; }
-.conversation-outline .browser-foot { padding: 8px 5px; }
-.conversation-outline .browser-foot > span, .conversation-outline .browser-foot button svg { display: none; }
-.conversation-outline .browser-foot button { padding: 0 4px; width: 100%; font-size: 10px; }
-.conversation-outline .browser-empty { padding: 12px 0; font-size: 10px; }
-.conversation-outline .browser-empty svg, .conversation-outline .browser-empty p { display: none; }
-.conversation-outline .browser-empty h3 { font-size: 10px; }
-.outline-prompt-preview { position: fixed; z-index: 70; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border-l2); border-radius: 9px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-pop); font-size: 12px; }
-.outline-prompt-heading { display: flex; align-items: center; gap: 8px; flex: none; font-size: 10px; }
-.outline-prompt-heading span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); }
-.outline-prompt-heading .icon-btn { width: 22px; height: 22px; }
-.outline-prompt-text { min-height: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
-.outline-prompt-preview > button { flex: none; align-self: flex-start; font-size: 11px; }
-.session-page.has-browser.has-outline .session-columns > .main { display: flex; }
-@media (max-width: 767px) {
-  .conversation-outline.session-browser { position: absolute; top: 60px; right: 8px; bottom: 240px; z-index: 40; border: 1px solid var(--border-l2); border-radius: 10px; box-shadow: var(--shadow-pop); }
-  .conversation-outline .outline-entry { height: 24px; min-height: 24px; }
-}
 .uploaded-file-preview.modal { width: min(1100px, calc(100vw - 32px)); height: min(840px, calc(100dvh - 32px)); max-height: none; padding: 0; display: flex; flex-direction: column; gap: 0; overflow: hidden; color: var(--text); border: 1px solid var(--border-l2); margin: auto; }
 .uploaded-file-preview:not([open]) { display: none; }
 .uploaded-file-preview::backdrop { background: rgba(0, 0, 0, .4); }
@@ -231,8 +195,6 @@
   .session-page.has-browser .session-columns > .main { display: none; }
   .session-browser { flex: 1; border-left: none; width: 100%; }
   .browser-head { padding: 16px 20px; }
-  .outline-entry { min-height: 65px; }
-  .outline-entry-text { font-size: 14px; }
   .artifact-catalog .browser-list { grid-template-columns: 1fr; padding: 20px; }
   .artifact-tile { display: flex; flex-direction: column; }
   .artifact-cover { height: 100px; }
@@ -268,5 +230,14 @@
 }
 @media (forced-colors: active) {
   :where(.timeline, .workspace-list, .browser-list, .settings, .artifact-panel, .files-view, .modal, .code-block) { scrollbar-color: auto; }
-  .artifact-tile, .outline-entry, .browser-search { border: 1px solid CanvasText; }
+  .artifact-tile, .browser-search { border: 1px solid CanvasText; }
 }
+
+.delivered-file { padding: 24px; min-width: 0; }
+.delivered-file-status { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border-l2); }
+.delivered-file-status p { margin: 0 0 8px; }
+.delivered-file-status small { display: block; color: var(--text-tertiary); }
+.delivered-file-status details { margin: 10px 0; font-size: 12px; }
+.delivered-file-status code { display: block; overflow-wrap: anywhere; margin-top: 8px; }
+.delivered-file-status .row-actions { margin-top: 12px; flex-wrap: wrap; }
+@media (max-width: 767px) { .delivered-file { padding: 20px; } }

@@ -11,6 +11,7 @@ import { FileEditor } from './FileEditor.js';
 import { DiffPreview } from './DiffPreview.js';
 import { ArtifactFormPanel } from './ArtifactFormPanel.js';
 import { ArtifactGuide } from './ArtifactGuide.js';
+import { DeliveredFile } from './DeliveredFile.js';
 
 export type DockState =
   | { kind: 'session'; sessionId: string }
@@ -82,7 +83,9 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff, onLo
         {state.kind === 'diff' ? <DiffPreview fileId={state.fileId} path={state.path} /> : null}
         {state.kind === 'artifact' ? <ArtifactFormPanel key={`${state.sessionId}:${state.seq}:${state.offset}`} {...state} onHandoff={onHandoff} /> : null}
         {state.kind === 'artifact-guide' ? <ArtifactGuide onHandoff={onHandoff} /> : null}
-        {state.kind === 'files' ? <FilesView key={`${state.workspaceId}:${state.path ?? ''}`} workspaceId={state.workspaceId} initialFile={state.path} /> : null}
+        {state.kind === 'files' ? state.sourceSeq !== undefined && state.path !== undefined
+          ? <DeliveredFile key={`${mainSessionId}:${state.sourceSeq}:${state.path}`} sessionId={mainSessionId} workspaceId={state.workspaceId} seq={state.sourceSeq} path={state.path} onHandoff={onHandoff} />
+          : <FilesView key={`${state.workspaceId}:${state.path ?? ''}`} workspaceId={state.workspaceId} initialFile={state.path} /> : null}
       </div>
       {(state.kind === 'artifact' || state.kind === 'files' && state.sourceSeq !== undefined) && onLocate ? <footer className="artifact-source"><span>来源：本会话交付消息</span><button type="button" className="btn small" onClick={() => onLocate(state.kind === 'artifact' ? state.seq : state.sourceSeq!)}><Icon name="target" size={14} />定位原消息</button></footer> : null}
       {state.kind === 'session' && !sameAsMain ? <div className="dock-foot">并排只是对照着看；要给它发消息，就"移到主栏"。</div> : null}

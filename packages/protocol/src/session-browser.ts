@@ -1,3 +1,5 @@
+import type { FsReadResponse } from './api.js';
+
 export interface ConversationInput {
   seq: number;
   ordinal: number;
@@ -23,6 +25,17 @@ export interface SessionArtifact {
   seq: number;
   path?: string;
   offset?: number;
+}
+
+export interface ArtifactFileObservation {
+  sessionId: string;
+  workspaceId: string;
+  seq: number;
+  path: string;
+  observedAt: string;
+  status: 'available' | 'missing' | 'unavailable';
+  file?: FsReadResponse;
+  reason?: string;
 }
 
 export type ExtensionChoice = 'inherit' | 'on' | 'off';

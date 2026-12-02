@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { createSourceTestApp } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
-it.each([390, 1440])('switches directory/artifacts to information and restores header focus after Escape at %spx', async width => {
+it.each([390, 1440])('switches artifacts to information and restores header focus after Escape at %spx', async width => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const { sessionId } = await seedWorkspaceAndSession(ctx, 'codex');
@@ -11,7 +11,7 @@ it.each([390, 1440])('switches directory/artifacts to information and restores h
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`); await page.getByTestId('composer-input').fill('始终保留原始草稿');
-    for (const [trigger, panel, title] of [['open-outline', 'conversation-outline', '对话目录'], ['open-artifacts', 'artifact-catalog', '成果']] as const) {
+    for (const [trigger, panel, title] of [['open-artifacts', 'artifact-catalog', '成果']] as const) {
       await page.getByTestId(trigger).click(); await browserExpect(page.getByTestId(panel)).toBeVisible();
       await page.getByTestId('subagents-toggle').click();
       await browserExpect(page.getByTestId('subagent-dock')).toBeVisible(); await browserExpect(page.getByTestId(panel)).toHaveCount(0);

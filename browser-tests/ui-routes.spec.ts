@@ -26,8 +26,7 @@ it.each([390, 840, 1440])('keeps every settings route, all three session interfa
     for (const seed of seeds) {
       await page.goto(`${base}/s/${seed.sessionId}`); await browserExpect(page.getByRole('heading', { name: '已完成', exact: true })).toBeVisible();
       await page.getByTestId('composer-input').fill(`${seed.agent} 原始草稿`); await snapshot(`conversation-${seed.agent}`);
-      await page.getByTestId('open-outline').click(); await browserExpect(page.getByTestId('conversation-outline').locator('.outline-entry')).toHaveCount(1); await snapshot(`outline-${seed.agent}`);
-      await page.getByRole('button', { name: '关闭对话目录', exact: true }).click();
+      await browserExpect(page.getByTestId('open-outline')).toHaveCount(0);
       await revealSessionInfo(page); await browserExpect(page.getByTestId('subagent-dock')).toBeVisible();
       await snapshot(`information-${seed.agent}`); await page.getByRole('button', { name: '收起会话信息', exact: true }).click();
       await browserExpect(page.getByTestId('composer-input')).toHaveValue(`${seed.agent} 原始草稿`);

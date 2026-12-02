@@ -70,7 +70,7 @@ it.each(['picker', 'paste', 'provider'] as const)('Claude %s images reach SDK en
     let sessionId = seeded.sessionId;
     if (kind === 'provider') {
       const provider = await ctx.app.inject({ method: 'POST', url: '/api/providers', headers: { cookie: ctx.cookie }, payload: {
-        name: 'Fixture image provider', baseUrl: 'https://fixture.invalid/v1', protocols: ['anthropic'], models: ['fixture'], apiKey: 'fixture-only',
+        name: 'Fixture image provider', baseUrl: 'https://fixture.invalid/v1', protocols: ['anthropic-messages'], models: ['fixture'], apiKey: 'fixture-only',
       } });
       expect(provider.statusCode).toBe(200);
       const created = await ctx.manager.createSession({ workspaceId: seeded.workspaceId, agent: 'claude-code', providerId: (provider.json() as { id: string }).id, model: 'fixture' });

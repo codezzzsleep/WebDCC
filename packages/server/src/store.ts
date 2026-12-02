@@ -44,6 +44,7 @@ import { readSessionResources } from './session-resources.js';
 import { conversationInputs, sessionArtifacts, type BrowserQuery } from './session-browser.js';
 import { readMessagePins, setMessagePin } from './message-pins.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
+import { ArtifactIndex } from './artifact-index.js';
 
 interface SessionRow {
   id: string;
@@ -243,11 +244,13 @@ export class Store {
   readonly reconciliations: NativeReconciliationStore;
   readonly nativeActions: NativeActionStore;
   readonly inputAdmissions: InputAdmissionStore;
+  readonly artifacts: ArtifactIndex;
   constructor(private readonly db: Db) {
     this.journal = new CommandJournal(db); this.nativeHistory = new NativeHistoryStore(db, this); this.interactions = new InteractionStore(db);
     this.nativeOwners = new NativeOwnerStore(db); this.nativeEvents = new NativeEventStore(db); this.reconciliations = new NativeReconciliationStore(db, this); this.nativeActions = new NativeActionStore(db);
     this.projectionContexts = new NativeProjectionContexts(db, this.nativeEvents, this.nativeOwners);
     this.inputAdmissions = new InputAdmissionStore(db, this);
+    this.artifacts = new ArtifactIndex(db);
     this.restoreLegacyConversations();
   }
 
@@ -723,6 +726,9 @@ export class Store {
       };
       this.interactions.observe(stored);
       if (event.nativeEnvelopeId !== undefined) this.nativeEvents.projected(event.nativeEnvelopeId, seq);
+      // A derived-cache failure must not discard a native event. The unchanged
+      // watermark causes the next catalog read to repair the missing range.
+      try { this.artifacts.observe(stored); } catch { /* Rebuild from durable events on the next read. */ }
       return stored;
     });
     return tx(input);
@@ -824,7 +830,21 @@ export class Store {
       if (kind === 'inputs') return conversationInputs(this.db, session, query);
       const workspace = this.getWorkspace(session.workspaceId);
       if (!workspace) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
-      return sessionArtifacts(this.db, session, workspace.path, query);
+      this.artifacts.sync(session, workspace.path);
+      return sessionArtifacts(this.artifacts, session, query);
+    })();
+  }
+
+  artifactFileSource(sessionId: string, seq: number, path: string) {
+    return this.db.transaction(() => {
+      if (!Number.isSafeInteger(seq) || seq < 1 || typeof path !== 'string' || path.length > 8192) throw Object.assign(new Error('成果位置无效'), { statusCode: 400 });
+      const session = this.getSession(sessionId);
+      const workspace = session && this.getWorkspace(session.workspaceId);
+      if (!session || !workspace) throw Object.assign(new Error('会话或工作区不存在'), { statusCode: 404 });
+      this.artifacts.sync(session, workspace.path);
+      const artifact = this.artifacts.fileSource(session, seq, path);
+      if (!artifact) throw Object.assign(new Error('此文件不是该消息交付的成果'), { statusCode: 404 });
+      return { session, workspace, artifact };
     })();
   }
 

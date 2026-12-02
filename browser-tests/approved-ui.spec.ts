@@ -5,18 +5,16 @@ import { join } from 'node:path';
 import { createSourceTestApp } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
-it.each([390, 1024, 1440])('uses the approved layout, complete input directory, artifacts and form record tabs at %spx', async width => {
+it.each([390, 1024, 1440])('uses the approved layout, artifacts and form record tabs at %spx', async width => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const { sessionId, workspaceId } = await seedWorkspaceAndSession(ctx, 'codex');
     const workspace = ctx.store.getWorkspace(workspaceId)!;
     await mkdir(join(workspace.path, 'deliverables'));
     await writeFile(join(workspace.path, 'deliverables/dashboard.html'), '<h1>Actual delivered page</h1><button id="increment">Add</button><output id="value">0</output><script>document.querySelector("button").onclick=()=>document.querySelector("output").textContent="1"</script>');
-    let firstSeq = 0;
     for (let i = 0; i < 110; i++) {
       const turnId = `outline-${i}`;
-      const input = ctx.store.appendEvent({ sessionId, turnId, itemKey: 'user', kind: 'user.message', data: { text: `保存的输入 ${i} ${i === 0 ? '目录找到最早原文' : ''}` } });
-      if (!i) firstSeq = input.seq;
+      ctx.store.appendEvent({ sessionId, turnId, itemKey: 'user', kind: 'user.message', data: { text: `保存的输入 ${i} ${i === 0 ? '目录找到最早原文' : ''}` } });
       ctx.store.appendEvent({ sessionId, turnId, itemKey: 'answer', kind: 'assistant.message', data: { text: i === 109 ? '[打开仪表盘](deliverables/dashboard.html)' : `完成 ${i}`, phase: 'final' } });
       ctx.store.appendEvent({ sessionId, turnId, itemKey: 'end', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['answer'] } });
     }
@@ -29,13 +27,7 @@ it.each([390, 1024, 1440])('uses the approved layout, complete input directory, 
     const errors: string[] = []; page.on('pageerror', cause => errors.push(cause.message));
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`); await page.getByTestId('composer-input').fill('保留我的草稿');
-    await page.getByTestId('open-outline').click();
-    const outline = page.getByTestId('conversation-outline'); await browserExpect(outline.locator('.outline-entry').first()).toBeVisible(); await browserExpect(outline.locator('input')).toHaveCount(0);
-    await outline.getByRole('button', { name: /目录找到最早原文/ }).click();
-    if (await page.getByRole('tooltip').isVisible()) await page.getByRole('tooltip').getByRole('button', { name: '定位原消息', exact: true }).click();
-    await browserExpect(page.locator(`[data-event-seq="${firstSeq}"].highlight`)).toBeVisible();
-    await browserExpect(page.getByTestId('composer-input')).toHaveValue('保留我的草稿');
-    await page.getByRole('button', { name: '返回原位置', exact: true }).click();
+    await browserExpect(page.getByTestId('open-outline')).toHaveCount(0);
     await page.getByTestId('open-artifacts').click();
     const catalog = page.getByTestId('artifact-catalog'); await browserExpect(catalog).toContainText('2 项成果');
     await catalog.getByRole('link', { name: /dashboard.html/ }).click();
