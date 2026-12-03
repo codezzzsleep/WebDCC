@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium, type Browser, type Page } from '@playwright/test';
+import { revealClaudeTask, revealSubagents } from '../browser-tests/helpers.js';
 import { ModelProxy, redactDiagnosticValue } from '../packages/testing/model-proxy/src/index.js';
 import { ClaudeAdapter, resolveNativeCli, PINNED_CLI_VERSION, PINNED_SDK_VERSION } from '../packages/adapters/claude/src/adapter.js';
 import { openDb } from '../packages/server/src/db.js';
@@ -181,12 +182,15 @@ async function openUI(base: string): Promise<Page> {
   await page.goto(`${base}/s/${sessionId}`); return page;
 }
 async function taskPanel(activePage: Page) {
+  await revealSubagents(activePage);
   const panel = activePage.getByTestId('claude-tasks-panel'); await panel.waitFor();
   if (await panel.locator('details').first().getAttribute('open') === null) await panel.locator('summary').first().click();
   return panel;
 }
 async function stopFromUI(row: ClaudeTask, base: string): Promise<{ command: NativeActionRequest; response: NativeActionResponse }> {
-  const activePage = await openUI(base); const panel = await taskPanel(activePage);
+  const activePage = await openUI(base);
+  await revealClaudeTask(activePage, row.taskId);
+  const panel = await taskPanel(activePage);
   const button = panel.locator(`[data-task-id="${row.taskId}"] > details > .claude-task-stop`).getByRole('button', { name: '停止此任务', exact: true });
   await waitFor('verified current native task stop button', async () => await button.count() === 1 && await button.isEnabled(), 40000);
   const received = activePage.waitForResponse(response => response.request().method() === 'POST'
