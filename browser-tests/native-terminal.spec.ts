@@ -170,7 +170,7 @@ it('opens the actual supported Claude Code authentication surface in Chromium wi
     if (terminals.length) await writeFile('.artifacts/native-terminal-validation/claude-output.txt', ctx.supervisor.snapshot(terminals[0]!.id).chunks.map(chunk => chunk.data).join(''));
     await ctx.page.screenshot({ path: '.artifacts/native-terminal-validation/claude-final.png', fullPage: true });
     await ctx.close();
-    await writeNativeTerminalEvidence('claude', sourceFingerprint, { state: passed ? 'passed' : 'failed', nativeCli: true, nativeVersion: '2.1.322', profile: 'isolated temporary HOME/CLAUDE_CONFIG_DIR', interactions: ['native theme choice', 'native login method screen', 'refresh keeps PID', 'confirmed close and zero resources'], authenticatedCommands: 'environment-blocked: no Claude account configured', paidModel: false, sameSessionTakeover: 'blocked', resourcesAfterClose: ctx.supervisor.metrics() });
+    await writeNativeTerminalEvidence('claude', sourceFingerprint, { state: passed ? 'passed' : 'failed', nativeCli: true, nativeVersion: PINNED_CLI_VERSION, profile: 'isolated temporary HOME/CLAUDE_CONFIG_DIR', interactions: ['native theme choice', 'native login method screen', 'refresh keeps PID', 'confirmed close and zero resources'], authenticatedCommands: 'environment-blocked: no Claude account configured', paidModel: false, sameSessionTakeover: 'blocked', resourcesAfterClose: ctx.supervisor.metrics() });
   }
 }, 40_000);
 
