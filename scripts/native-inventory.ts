@@ -55,7 +55,7 @@ for (const agent of ['codex', 'claude-code']) entries.push({ agent, method: 'nat
 entries.push({ agent: 'dsh', method: 'native-web-surface', role: 'action', capabilityId: 'dsh.native-web' });
 const inventory = {
   formatVersion: 1,
-  baseline: { codex: '0.167.0', 'claude-code': '0.3.322', claudeCli: '2.1.322', dsh: '0.2.2-rc.1', os: 'linux' },
+  baseline: { codex: '0.167.0', 'claude-code': '0.3.335', claudeCli: '2.1.335', dsh: '0.2.2-rc.1', os: 'linux' },
   compatibleVersions: { codex: SUPPORTED_CODEX_VERSIONS, dsh: SUPPORTED_DSH_VERSIONS },
   sources: { codex: { path: codexPath, sha256: hash(codexText) }, codexCompatibility: { nativeVersion: '0.169.0', path: codexCompatibilityPath, sha256: hash(codexCompatibilityText) }, codexCompatibility172: { nativeVersion: '0.172.0', path: codexCompatibility172Path, sha256: hash(codexCompatibility172Text) }, codexQuestionModes: { path: codexQuestionPath, sha256: hash(codexQuestionText) }, dsh: { path: dshPath, sha256: hash(dshText) }, dshCompatibility: dshCompatibilitySources, claude: { path: '@anthropic-ai/claude-agent-sdk/sdk.d.ts', sha256: hash(sdkText) } },
   entries: entries.sort((a, b) => `${a.agent}:${a.method}`.localeCompare(`${b.agent}:${b.method}`)),

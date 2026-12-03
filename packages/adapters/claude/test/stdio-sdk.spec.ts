@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, it } from 'vitest';
 import type { TraceFrame } from '@webdcc/protocol';
-import { ClaudeAdapter } from '../src/adapter.js';
+import { ClaudeAdapter, PINNED_CLI_VERSION, PINNED_SDK_VERSION } from '../src/adapter.js';
 import { record } from '../src/native.js';
 
 async function isolated() {
@@ -20,7 +20,7 @@ it('actual SDK initialization exposes raw request/response pairs through public 
   try {
     await adapter.create({ sessionId: 'stdio', cwd: root, providerId: null, nativeEvents: { record: frame => { frames.push(frame); return { envelopeId: frames.length, accepted: true }; } } });
     const catalog = await adapter.nativeCatalog('stdio');
-    expect(catalog.cliVersion).toBe('2.1.322');
+    expect(catalog.cliVersion).toBe(PINNED_CLI_VERSION);
     expect(catalog.models.length).toBeGreaterThan(0);
     await expect(adapter.executeNativeControl('stdio', { type: 'mcp-reconnect', serverName: '__webdcc_missing_capture_fixture__' })).rejects.toThrow();
     const outgoing = frames.filter(frame => frame.ch === 'claude-stdio:stdin').map(frame => record(record(frame.frame)['frame']));
@@ -32,7 +32,7 @@ it('actual SDK initialization exposes raw request/response pairs through public 
     expect(outgoing.some(frame => frame['type'] === 'user')).toBe(false);
     expect(adapter.nativeState('stdio').stdioCapture).toMatchObject({ enabled: true, failed: false, privateControlsAcknowledgeInteractions: false });
     expect(adapter.nativeState('stdio').interactions).toEqual([]);
-    console.info(JSON.stringify({ proof: 'actual-sdk-stdio-init', cli: catalog.cliVersion, sdk: '0.3.322', rawRequests: outgoing.filter(frame => frame['type'] === 'control_request').length,
+    console.info(JSON.stringify({ proof: 'actual-sdk-stdio-init', cli: catalog.cliVersion, sdk: PINNED_SDK_VERSION, rawRequests: outgoing.filter(frame => frame['type'] === 'control_request').length,
       rawResponses: incoming.filter(frame => frame['type'] === 'control_response').length, rawErrorObserved: incoming.some(frame => record(frame['response'])['subtype'] === 'error'), userPrompts: 0, paidModel: false }));
   } finally { await adapter.dispose('stdio'); await rm(root, { recursive: true, force: true }); }
 }, 30000);

@@ -15,7 +15,7 @@ function harness(adaptive: boolean) {
         if (!ended) await new Promise<void>(resolve => { wake = resolve; });
         return { done: true as const, value: undefined };
       } }; },
-      close, initializationResult: async () => ({ claude_code_version: '2.1.322' }),
+      close, initializationResult: async () => ({ claude_code_version: '2.1.335' }),
       supportedModels: async () => [{ value: 'current', displayName: 'current', description: 'controlled native catalog', supportsAdaptiveThinking: adaptive }],
       supportedCommands: async () => [], supportedAgents: async () => [], accountInfo: async () => ({}), mcpServerStatus: async () => [],
     } as unknown as Query;
@@ -30,7 +30,7 @@ it('keeps the requested optional budget and reports the SDK adaptive mapping wit
     await h.adapter.create({ sessionId: 's', cwd: '/tmp', providerId: null, model: 'current' });
     const catalog = await h.adapter.executeNativeControl('s', { type: 'thinking', thinking: { type: 'enabled', display: 'omitted' } }) as { thinkingMapping: unknown };
     expect(h.queries).toHaveLength(2); expect(h.queries[1]!.options.thinking).toEqual({ type: 'enabled', display: 'omitted' });
-    expect(catalog.thinkingMapping).toEqual({ requested: { type: 'enabled', display: 'omitted' }, sdkMode: 'adaptive', source: 'SDK startup options/0.3.322', modelEffect: 'not-observed' });
+    expect(catalog.thinkingMapping).toEqual({ requested: { type: 'enabled', display: 'omitted' }, sdkMode: 'adaptive', source: 'SDK startup options/0.3.335', modelEffect: 'not-observed' });
   } finally { await h.adapter.dispose('s'); }
 });
 
