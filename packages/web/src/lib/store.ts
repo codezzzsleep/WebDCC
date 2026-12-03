@@ -26,6 +26,7 @@ export interface SessionMeta {
   conversation?: SessionDto['conversation'];
   status: 'idle' | 'running' | 'waiting' | 'error';
   updatedAt: string;
+  lastUsedAt?: string;
   pinned?: boolean;
   archived?: boolean;
   providerId?: string | null;
@@ -338,6 +339,7 @@ export class AppStore {
           ...(patch['agent'] === undefined ? {} : { agent: String(patch['agent']) }),
           ...(patch['workspaceId'] === undefined ? {} : { workspaceId: String(patch['workspaceId']) }),
           ...(patch['createdAt'] === undefined ? {} : { createdAt: String(patch['createdAt']) }),
+          ...(typeof patch['lastUsedAt'] === 'string' ? { lastUsedAt: patch['lastUsedAt'] } : {}),
           ...(patch['title'] === undefined ? {} : { title: patch['title'] === null ? undefined : String(patch['title']) }),
           ...(typeof patch['nativeId'] === 'string' ? { nativeId: patch['nativeId'] } : {}),
           ...(incomingConversation === undefined ? {} : { conversation: incomingConversation }),
@@ -779,9 +781,19 @@ export class AppStore {
     return this.orphans.get(sessionId) ?? [];
   }
 
+  markSessionUsed(sessionId: string): void {
+    if (typeof api.markSessionUsed !== 'function') return;
+    void api.markSessionUsed(sessionId).then(({ lastUsedAt }) => {
+      const session = this.sessions.get(sessionId);
+      if (session !== undefined && (session.lastUsedAt ?? '') < lastUsedAt) {
+        this.sessions.set(sessionId, { ...session, lastUsedAt }); this.notify();
+      }
+    }).catch(() => undefined);
+  }
+
   getSessions(): SessionMeta[] {
     return [...this.sessions.values()].sort((a, b) => {
-      if (a.pinned === b.pinned) return a.updatedAt < b.updatedAt ? 1 : -1;
+      if ((a.pinned === true) === (b.pinned === true)) return (b.lastUsedAt ?? b.createdAt ?? b.updatedAt).localeCompare(a.lastUsedAt ?? a.createdAt ?? a.updatedAt) || a.id.localeCompare(b.id);
       return a.pinned === true ? -1 : 1;
     });
   }
@@ -987,6 +999,7 @@ export class AppStore {
   }
 
   private enqueue(command: Command, sensitive = false): Promise<boolean> {
+    if (command.op === 'send') this.markSessionUsed(command.sessionId);
     if (sensitive) this.sensitiveCommands.add(command.clientCommandId);
     const createdAt = Date.now();
     this.outbox.set(command.clientCommandId, { command, status: 'pending', durable: false, createdAt });
