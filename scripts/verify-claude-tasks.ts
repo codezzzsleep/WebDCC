@@ -191,7 +191,7 @@ async function stopFromUI(row: ClaudeTask, base: string): Promise<{ command: Nat
   const activePage = await openUI(base);
   await revealClaudeTask(activePage, row.taskId);
   const panel = await taskPanel(activePage);
-  const button = panel.locator(`[data-task-id="${row.taskId}"] > details > .claude-task-stop`).getByRole('button', { name: '停止此任务', exact: true });
+  const button = panel.locator(`[data-task-id="${row.taskId}"]`).getByRole('button', { name: '停止此任务', exact: true });
   await waitFor('verified current native task stop button', async () => await button.count() === 1 && await button.isEnabled(), 40000);
   const received = activePage.waitForResponse(response => response.request().method() === 'POST'
     && new URL(response.url()).pathname === `/api/sessions/${sessionId}/native/actions`, { timeout: 40000 });
