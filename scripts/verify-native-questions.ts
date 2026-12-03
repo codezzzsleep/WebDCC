@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { chromium, expect, type Browser } from '@playwright/test';
 import type { AgentAdapter, AgentId, EventData, TraceFrame } from '../packages/protocol/src/index.js';
 import { CodexAdapter } from '../packages/adapters/codex/src/adapter.js';
-import { ClaudeAdapter, resolveNativeCli } from '../packages/adapters/claude/src/adapter.js';
+import { ClaudeAdapter, PINNED_CLI_VERSION, resolveNativeCli } from '../packages/adapters/claude/src/adapter.js';
 import { DshAdapter } from '../packages/adapters/dsh/src/adapter.js';
 import { createSourceTestApp, observeSessionSnapshots } from '../browser-tests/helpers.js';
 import { isolatedEnv } from '../packages/server/src/test-isolation.js';
@@ -75,7 +75,7 @@ for (const name of selectedCases) {
       adapter = new CodexAdapter({ command: binary, configOverrides: overrides, env: { ...env, WDCC_MOCK_KEY: 'fixture-only' }, traceSink });
     } else if (agent === 'claude-code') {
       const cli = resolveNativeCli(); assert.ok(cli, 'Pinned Claude CLI missing');
-      assert.ok(execFileSync(cli, ['--version'], { encoding: 'utf8' }).includes('2.1.322'));
+      assert.ok(execFileSync(cli, ['--version'], { encoding: 'utf8' }).includes(PINNED_CLI_VERSION));
       result['binarySha256'] = createHash('sha256').update(await readFile(cli)).digest('hex');
       adapter = new ClaudeAdapter({ env: { ...env, ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: 'fixture-only' }, model: 'mock-anthropic-1', traceSink });
     } else {
