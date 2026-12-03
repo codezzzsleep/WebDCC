@@ -7,6 +7,7 @@ import type { CreateOpts, RuntimeIdentity, StoredEvent, SessionDto } from '@webd
 import type { Store } from './store.js';
 import type { SessionManager } from './manager.js';
 import type { Config } from './config.js';
+import inventory from './native-inventory.json' with { type: 'json' };
 import { NativeTerminalSupervisor } from './native-terminal.js';
 import { NativePeerSupervisor } from './native-peer.js';
 import { NativeProcessSupervisor, type NativeProcessBridge } from './native-terminal-process.js';
@@ -91,7 +92,7 @@ export function registerNativeSurfaces(app: FastifyInstance, store: Store, manag
       const nativeProbe = source.agent === 'codex' ? await adapter.probe() : undefined;
       if (nativeProbe !== undefined && (!nativeProbe.installed || nativeProbe.compatible !== true || !nativeProbe.version)) throw nativeSurfaceError('原生 Codex CLI 版本未确认兼容', 503);
       const authorized: NativeTerminalTarget = { sourceSessionId: sessionId, ownerSessionId: `pending:${sessionId}`, agent: source.agent,
-        executable, nativeVersion: source.agent === 'codex' ? nativeProbe!.version! : '2.1.322', cwd: workspace.path, profilePath, env,
+        executable, nativeVersion: source.agent === 'codex' ? nativeProbe!.version! : inventory.baseline.claudeCli, cwd: workspace.path, profilePath, env,
         launchOptions };
       let baseline: NativeIdentitySnapshot;
       try {
