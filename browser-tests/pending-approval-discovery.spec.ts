@@ -39,9 +39,10 @@ it('keeps a lookup failure visible and never resurrects an approval resolved whi
     const address = await ctx.app.listen({ host: '127.0.0.1', port: 0 });
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: address }]);
-    await page.route('**/pending-approvals', route => route.fulfill({ status: 503, body: 'Temporarily unavailable' }), { times: 1 });
+    await page.route('**/pending-approvals', route => route.fulfill({ status: 503, body: 'Temporarily unavailable' }));
     await page.goto(address + '/s/' + session.id);
     await browserExpect(page.getByRole('button', { name: '重新核对待审批' })).toBeVisible();
+    await page.unroute('**/pending-approvals');
     let release!: () => void;
     const responseReady = new Promise<void>(resolve => { release = resolve; });
     let captured!: () => void;
