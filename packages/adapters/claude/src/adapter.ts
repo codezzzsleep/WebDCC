@@ -943,7 +943,8 @@ export class ClaudeAdapter implements AgentAdapter {
     if (previous?.optionsFingerprint === optionsFingerprint && previous.nativeSessionId === nativeSessionId
       && previous.scopeFingerprint === scopeFingerprint && previous.requestedModel === requestedModel) return;
     const configuration: ClaudeQueryConfiguration = { formatVersion: 1, queryId: runtime.instanceId, nativeSessionId,
-      sdkVersion: PINNED_SDK_VERSION, cliVersion, scopeFingerprint, requestedModel, options, optionsFingerprint,
+      sdkVersion: [...SUPPORTED_CLAUDE_PAIRS].find(([, version]) => version === cliVersion)![0], cliVersion,
+      scopeFingerprint, requestedModel, options, optionsFingerprint,
       nativeAcceptedAt: previous?.nativeAcceptedAt ?? new Date().toISOString(), modelEffect: 'not-observed',
       ...(runtime.restoredFromQueryId === undefined ? {} : { restoredFromQueryId: runtime.restoredFromQueryId }) };
     runtime.configuration = configuration;
