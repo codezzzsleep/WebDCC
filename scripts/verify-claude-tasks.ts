@@ -184,7 +184,7 @@ async function openUI(base: string): Promise<Page> {
 async function taskPanel(activePage: Page) {
   await revealSubagents(activePage);
   const panel = activePage.getByTestId('claude-tasks-panel'); await panel.waitFor();
-  if (await panel.locator('details').first().getAttribute('open') === null) await panel.locator('summary').first().click();
+  if (await panel.locator('details[open]').count() === 0) await panel.locator('summary').first().click();
   return panel;
 }
 async function stopFromUI(row: ClaudeTask, base: string): Promise<{ command: NativeActionRequest; response: NativeActionResponse }> {
