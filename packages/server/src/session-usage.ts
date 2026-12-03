@@ -1,5 +1,6 @@
 import { observeUsage, selectTurnUsage, type CodexUsageHistory, type SessionDto, type SessionUsageResponse, type UsageEvent, type UsageObservation } from '@webdcc/protocol';
 import type { Db } from './db.js';
+import { readSessionContext } from './session-context.js';
 
 interface UsageRow {
   turn_id: string;
@@ -63,5 +64,6 @@ export function readSessionUsage(db: Db, session: SessionDto): SessionUsageRespo
       else partial = true;
     }
   }
-  return { throughSeq: session.lastSeq, resetSeq, totalTokens, partial };
+  const context = readSessionContext(db, session);
+  return { throughSeq: session.lastSeq, resetSeq, totalTokens, partial, ...(context === undefined ? {} : { context }) };
 }

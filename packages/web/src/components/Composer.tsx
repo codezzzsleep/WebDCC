@@ -1119,7 +1119,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
           <span>{stats.text}</span>
           <SessionTokenCount key={sessionId} sessionId={sessionId} usageSeq={stats.usageSeq}
             resetSeq={session?.conversation?.resetSeq ?? 0} online={store.connectionState === 'online'}
-            reconnectedAt={store.lastReconnectAt} />
+            reconnectedAt={store.lastReconnectAt} routeKey={JSON.stringify([session?.model, session?.providerId])} />
         </> : <span>由 {agentText(agent).name} 运行 · 发送后生成会话地址</span>}
       </div>
     </div>
@@ -1133,7 +1133,8 @@ function statsFor(sessionId: string): { text: string; usageSeq: number } {
     events.filter((event) => event.kind === 'user.message' && event.turnId !== null).map((event) => event.turnId as string),
   ).size;
   const steps = events.filter((event) => event.kind === 'command' || event.kind === 'tool.call' || event.kind === 'file.change' || event.kind === 'file.read').length;
-  const usageSeq = events.findLast(event => event.kind === 'usage' || event.kind === 'turn.completed' ||
-    event.kind === 'turn.started' || event.kind === 'user.message')?.seq ?? 0;
+  // Claude request usage and native compaction/context signals can be carried
+  // by assistant, tool or internal events rather than standalone usage frames.
+  const usageSeq = events.at(-1)?.seq ?? 0;
   return { text: `${turns} 轮 · ${steps} 步`, usageSeq };
 }

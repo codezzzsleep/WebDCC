@@ -1507,10 +1507,25 @@ button.step-line:hover {
 }
 .composer-stats {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 14px;
   font-size: 12px;
   color: var(--text-tertiary);
+}
+
+.session-context-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.session-context-meter {
+  width: 48px;
+  height: 5px;
+  accent-color: var(--brand);
 }
 .composer-error {
   font-size: 13px;

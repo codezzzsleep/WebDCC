@@ -899,7 +899,11 @@ export class Store {
   // ---------- feed ----------
   appendFeed(sessionId: string, patch: FeedPatch): number {
     const at = new Date().toISOString();
-    const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(patch), at);
+    // Persist the exact event boundary for model/provider changes; timestamps
+    // cannot order a native context sample received in the same millisecond.
+    const storedPatch = patch.model !== undefined || patch.providerId !== undefined
+      ? { ...patch, contextResetSeq: this.getSession(sessionId)?.lastSeq ?? 0 } : patch;
+    const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(storedPatch), at);
     return Number(info.lastInsertRowid);
   }
 
