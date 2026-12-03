@@ -115,7 +115,7 @@ adapter.onEvent((sessionId, event) => {
   }
   appendFileSync(join(out, 'mapped.jsonl'), JSON.stringify(safe({ sessionId, event })) + '\n', { mode: 0o600 });
 });
-await build({ entryPoints: ['packages/web/src/main.tsx'], bundle: true, outfile: join(web, 'ui.js'), format: 'esm', platform: 'browser', jsx: 'automatic',
+await build({ entryPoints: ['packages/web/src/main.tsx'], bundle: true, outfile: join(web, 'ui.js'), format: 'esm', platform: 'browser', jsx: 'automatic', loader: { '.ttf': 'file', '.woff': 'file', '.woff2': 'file' },
   external: ['/fonts/*'], define: { 'import.meta.env': JSON.stringify({ DEV: false, MODE: 'production' }) } });
 await writeFile(join(web, 'index.html'), '<html><head><link rel="stylesheet" href="/ui.css"></head><body><div id="root"></div><script type="module" src="/ui.js"></script></body></html>');
 const config: Config = { host: '127.0.0.1', port: 0, token, dataDir: data, dshPort: 0, idleDisposeMin: 0, version: 'private-native-task-validation' };
