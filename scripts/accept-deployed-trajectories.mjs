@@ -336,7 +336,7 @@ try {
       assert(journal && report.checks.answerCommands === (permissionOnly ? 0 : 1));
       report.nativeId = server.store.getSession(sid).nativeId;
       await page.reload();
-      if (report.finalNativeText) await page.getByText(/CONTROL_DONE:\s*Probe/).first().waitFor();
+      if (report.finalNativeText) await page.getByTestId('assistant-message').filter({ hasText: /CONTROL_DONE:\s*Probe/ }).first().waitFor();
       else await page.getByText('已中断', { exact: false }).first().waitFor();
       report.checks.controlsRefresh = true;
       await page.screenshot({ path: join(root, 'controls-complete.png'), fullPage: true });
