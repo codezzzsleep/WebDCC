@@ -66,16 +66,20 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const hotCount = store.getHot(sessionId).length;
   const newestInput = turns.flatMap(turn => [(turn.inputs?.at(-1)?.seq ?? turn.userSeq), ...(turn.pendingInputs ?? []).map(input => input.clientCommandId)]).at(-1);
   const standalone = new Map<string, StoredEvent>();
+  const pendingApprovals = new Map<string, StoredEvent>();
   for (const stored of store.getConversationEvents(sessionId, history)) {
     const event = stored.turnId === null ? presentClaudeOperationalEvent(stored) : stored;
     if (event.kind === 'notice' && ['slash.command', 'conversation_reset_projection_failed', 'system/informational'].includes((event.data as EventData['notice']).nativeType ?? '')) standalone.set(event.itemKey, event);
     if (event.kind === 'question') standalone.set(`question:${(event.data as EventData['question']).questionId}`, event);
     if (event.kind === 'approval.request') standalone.set(`approval:${(event.data as EventData['approval.request']).approvalId}`, event);
+    if (event.kind === 'approval.request') pendingApprovals.set((event.data as EventData['approval.request']).approvalId, event);
+    if (event.kind === 'approval.resolved') pendingApprovals.delete((event.data as EventData['approval.resolved']).approvalId);
     if (event.kind === 'approval.resolved' && store.getSession(sessionId)?.agent !== 'dsh') standalone.delete(`approval:${(event.data as EventData['approval.resolved']).approvalId}`);
   }
   const scrollRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [stickToBottom, setStickToBottom] = useState(true);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [unlocatedSeq, setUnlocatedSeq] = useState<number>();
   const editingQuestion = (): boolean => {
     const active = document.activeElement;
@@ -223,6 +227,15 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         requestAnimationFrame(focus);
       }}>定位补充位置</button>
     </div>}
+    {pendingApprovals.size > 0 && !history ? <div className="question-pending-bar" data-testid="approval-pending-bar">
+      <span>{pendingApprovals.size} 个审批待处理</span>
+      <button type="button" className="btn" aria-expanded={approvalsOpen} onClick={() => setApprovalsOpen(!approvalsOpen)}>
+        {approvalsOpen ? '收起待审批' : '查看待审批'}
+      </button>
+    </div> : null}
+    {pendingApprovals.size > 0 && approvalsOpen && !history ? <div role="region" aria-label="待处理审批" className="pending-approval-panel">
+      {[...pendingApprovals.values()].map(event => <ApprovalCard key={event.itemKey} event={event} data={event.data as EventData['approval.request']} />)}
+    </div> : null}
     {pendingQuestions.length && !history ? <div className="question-pending-bar" data-testid="question-pending-bar">
       <span>{pendingQuestions.length} 个问题待回答</span>
       <button type="button" className="btn" onClick={() => goToQuestion(pendingQuestions[0]!)}>去回答</button>
