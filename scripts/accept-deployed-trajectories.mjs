@@ -290,10 +290,13 @@ try {
       while (Date.now() < deadline) {
         const questions = page.locator('[data-testid="question-card"][data-state="pending"][data-sync="ready"]');
         if (!answered && await questions.count()) {
+          const questionId = await questions.first().getAttribute('data-question-id');
+          assert(questionId, 'Pending native question identity is missing');
           await page.screenshot({ path: join(root, 'question-before-refresh.png'), fullPage: true });
-          await page.reload(); await page.getByTestId('composer-input').waitFor();
+          await page.reload();
           const card = page.locator('[data-testid="question-card"][data-state="pending"][data-sync="ready"]').first();
           await card.waitFor();
+          assert.equal(await card.getAttribute('data-question-id'), questionId, 'Refresh replaced the pending native question');
           report.checks.questionPendingRefresh = true;
           report.userCommands.push({ kind: 'browser-native-answer', question: await card.innerText(), answer: 'Probe', at: new Date().toISOString() });
           await save();
