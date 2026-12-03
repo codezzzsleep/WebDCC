@@ -141,6 +141,12 @@ export interface SubmittedQuestionAnswer {
   custom?: string;
 }
 export interface InteractionEventResponse { event: StoredEvent | null; throughSeq: number; submittedAnswer?: SubmittedQuestionAnswer }
+export interface PendingApprovalsResponse {
+  sessionId: string;
+  events: StoredEvent[];
+  throughSeq: number;
+  nextCursor?: string;
+}
 
 export interface FileDto {
   id: string;

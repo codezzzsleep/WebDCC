@@ -16,6 +16,7 @@ import type {
   InputContent,
   InteractionKind,
   InteractionEventResponse,
+  PendingApprovalsResponse,
   ConversationState,
   ConversationReset,
   QueueSnapshot,
@@ -863,6 +864,21 @@ export class Store {
 
   submitArtifact(sessionId: string, seq: number, offset: number, input: unknown) {
     return saveArtifactSubmission(this.db, { sessionId, seq, offset }, input);
+  }
+
+  pendingApprovalEvents(sessionId: string, after = ''): PendingApprovalsResponse {
+    return this.db.transaction(() => {
+      const session = this.getSession(sessionId);
+      if (session === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+      const rows = this.db.prepare("SELECT id FROM interactions WHERE session_id = ? AND kind = 'approve' AND state NOT IN ('resolved', 'cancelled') AND id > ? ORDER BY id LIMIT 51")
+        .all(sessionId, after) as { id: string }[];
+      const events = rows.slice(0, 50).flatMap(row => {
+        const event = this.latestInteractionEvent(sessionId, 'approve', row.id).event;
+        return event?.kind === 'approval.request' && event.seq > (session.conversation?.resetSeq ?? 0) ? [event] : [];
+      });
+      return { sessionId, events, throughSeq: session.lastSeq,
+        ...(rows.length > 50 ? { nextCursor: rows[49]!.id } : {}) };
+    })();
   }
 
   latestInteractionEvent(sessionId: string, kind: InteractionKind, interactionId: string): InteractionEventResponse {
