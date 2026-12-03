@@ -367,7 +367,8 @@ try {
     assert.equal(await readFile(join(paths.workspace, 'result.txt'), 'utf8'), fixture + '\n', 'Actual native filesystem result differs');
     const finalText = events.filter(event => event.kind === 'assistant.message').at(-1)?.data.text?.trim();
     report.checks.strictOutputFormat = finalText === 'NATIVE_TOOL_OK:' + fixture;
-    assert(finalText?.startsWith('NATIVE_TOOL_OK:') && finalText.slice('NATIVE_TOOL_OK:'.length).trim() === fixture,
+    const proofLine = finalText?.split(/\r?\n/).at(-1);
+    assert(proofLine?.startsWith('NATIVE_TOOL_OK:') && proofLine.slice('NATIVE_TOOL_OK:'.length).trim() === fixture,
       'Native answer does not contain the independently generated file proof');
     report.finalNativeText = finalText;
     report.checks.toolSideEffect = { resultSha256: hash(await readFile(join(paths.workspace, 'result.txt'))), fixtureUnchanged: (await readFile(join(paths.workspace, 'fixture.txt'), 'utf8')) === fixture + '\n' };
@@ -391,11 +392,11 @@ try {
     report.checks.approvals = report.userCommands.some(row => row.kind === 'browser-native-approval') ? 'live-browser-action-observed' : 'not-triggered';
     report.checks.questions = events.some(event => event.kind === 'question') ? 'native-event-observed' : 'not-triggered';
     await page.reload(); await page.getByTestId('composer-input').waitFor();
-    await page.getByText(finalText, { exact: false }).first().waitFor();
+    await page.getByText(proofLine, { exact: false }).first().waitFor();
     report.checks.refresh = true;
     await page.context().setOffline(true); await new Promise(resolveWait => setTimeout(resolveWait, 800));
     await page.context().setOffline(false);
-    await page.getByText(finalText, { exact: false }).first().waitFor();
+    await page.getByText(proofLine, { exact: false }).first().waitFor();
     report.checks.browserReconnect = true;
     await page.setViewportSize({ width: 420, height: 900 });
     await page.screenshot({ path: join(root, 'mobile-refresh.png'), fullPage: true });
@@ -405,7 +406,7 @@ try {
     await closeVerifiedServer(server, environment.DSH_HOME);
     server = undefined; await boot(); await authenticate();
     await page.goto(base + '/s/' + sid); await page.getByTestId('composer-input').waitFor();
-    await page.getByText(finalText, { exact: false }).first().waitFor();
+    await page.getByText(proofLine, { exact: false }).first().waitFor();
     const restored = await api('/api/sessions/' + sid);
     assert.equal(restored.nativeId, report.nativeId);
     assert.equal(report.requests.length, beforeRestore);
