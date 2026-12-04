@@ -7,8 +7,9 @@ it.each([1365, 390])('distinguishes observed use, native availability and unknow
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const { sessionId } = await seedWorkspaceAndSession(ctx, 'claude-code');
+    ctx.store.updateSession(sessionId, { nativeId: 'native-ui' });
     ctx.store.appendEvent({ sessionId, itemKey: 'init', kind: 'internal', data: { nativeType: 'system/init' }, native: {
-      type: 'system', subtype: 'init', skills: ['webdcc-artifacts', 'claude-api', ...Array.from({ length: 17 }, (_, i) => `native-skill-${i}`)], memory_paths: { auto: '/native/memory/' },
+      type: 'system', subtype: 'init', session_id: 'native-ui', skills: ['webdcc-artifacts', 'claude-api', ...Array.from({ length: 17 }, (_, i) => `native-skill-${i}`)], memory_paths: { auto: '/native/memory/' },
     } });
     ctx.store.appendEvent({ sessionId, itemKey: 'skill-ok', kind: 'tool.call', data: { name: 'Skill', input: { skill: 'webdcc-artifacts' }, status: 'completed' } });
     ctx.store.appendEvent({ sessionId, itemKey: 'skill-failed', kind: 'tool.call', data: { name: 'Skill', input: { skill: 'claude-api' }, status: 'failed' } });
