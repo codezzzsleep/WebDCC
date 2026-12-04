@@ -51,8 +51,8 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
             if (entry.fileId === undefined || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault(); openFilePreview(entry.fileId);
           }}>{entry.name}</a>}
+        {['skill-invocation', 'memory-recall', 'memory-citation'].includes(entry.source) ? <span className={entry.status === 'failed' ? 'status-failed' : 'muted'} style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{evidence(entry)}</span> : null}
       </div>
-      {['skill-invocation', 'memory-recall', 'memory-citation'].includes(entry.source) ? <span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span> : null}
       <button type="button" className="icon-btn session-resource-more" aria-label={`详情：${entry.name}`} aria-expanded={details === entry.id} onClick={() => setDetails(value => value === entry.id ? null : entry.id)}><Icon name="more" size={14} /></button>
       {details === entry.id ? <div className="session-resource-detail"><span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span>
         {entry.path === undefined && entry.reference === undefined ? null : <span className="session-resource-path">{entry.reference ?? entry.path}</span>}
