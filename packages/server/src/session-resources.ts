@@ -1,11 +1,12 @@
 import { basename, relative, resolve } from 'node:path';
 import type { SessionDto, SessionResource, SessionResources } from '@webdcc/protocol';
 import type { Db } from './db.js';
-import { deliveredFiles, userFileReferences } from './delivered-files.js';
+import { deliveredFileReferences, userFileReferences } from './delivered-files.js';
 import { workspaceAttachmentFilename } from './workspace-attach.js';
 
 interface ResourceRow {
   seq: number;
+  sourceOffset?: number;
   kind: string;
   path: string | null;
   cwd: string | null;
@@ -49,7 +50,8 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
     const shown = local !== '' && !local.startsWith('../') && local !== '..' ? local : absolute;
     const status: SessionResource['status'] = row.declined ? 'failed' : row.status === 'failed' ? 'failed' : row.status === 'running' ? 'running'
       : deleted ? 'deleted' : row.status === 'completed' ? 'completed' : 'unknown';
-    const entry: SessionResource = { id: absolute, name: basename(absolute), path: shown, seq: row.seq, source, status };
+    const entry: SessionResource = { id: absolute, name: basename(absolute), path: shown, seq: row.seq, source, status,
+      ...(row.sourceOffset === undefined ? {} : { offset: row.sourceOffset }) };
     if (group !== null) add(group, entry);
     if (memoryPath(absolute)) add('memory', entry);
     if (skillPath(absolute)) add('skills', { ...entry, name: basename(resolve(absolute, '..')) });
@@ -109,15 +111,15 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
       for (const path of userFileReferences(row.text ?? '')) file('inputs', path, row, 'user-reference');
     }
     if (row.kind === 'assistant.message' && row.text !== null && (row.phase === 'final' || row.phase === 'final_answer')) {
-      for (const path of deliveredFiles(row.text, workspacePath)) {
-        file('outputs', path, { ...row, status: null }, 'reply-link');
+      for (const { path, offset } of deliveredFileReferences(row.text, workspacePath)) {
+        file('outputs', path, { ...row, status: null, sourceOffset: offset }, 'reply-link');
       }
     }
   }
   const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 } };
   for (const group of Object.keys(groups) as (keyof typeof groups)[]) {
     result.totals[group] = groups[group].size;
-    result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq).slice(0, limit);
+    result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq || (b.offset ?? -1) - (a.offset ?? -1)).slice(0, limit);
   }
   return result;
 }

@@ -2,9 +2,9 @@ import { basename, relative, resolve } from 'node:path';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { parseArtifactForm, type SessionArtifact, type SessionDto, type StoredEvent } from '@webdcc/protocol';
 import type { Db } from './db.js';
-import { deliveredFiles } from './delivered-files.js';
+import { deliveredFileReferences } from './delivered-files.js';
 
-const VERSION = 1;
+const VERSION = 2;
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 type IndexEvent = Pick<StoredEvent, 'sessionId' | 'seq' | 'turnId' | 'itemKey' | 'kind' | 'data' | 'native'>;
 type EntryRow = { id: string; kind: SessionArtifact['kind']; name: string; path: string | null; seq: number; offset: number | null };
@@ -85,15 +85,15 @@ export class ArtifactIndex {
       .run(event.sessionId, event.seq, event.turnId ?? '', event.itemKey, phase === 'final' || phase === 'final_answer' ? 1 : 0);
     const text = typeof data['text'] === 'string' ? data['text'] : '';
     const add = (value: SessionArtifact): void => {
-      this.db.prepare('INSERT OR IGNORE INTO artifact_entries VALUES (?,?,?,?,?,?,?,?)')
+      this.db.prepare('INSERT OR REPLACE INTO artifact_entries VALUES (?,?,?,?,?,?,?,?)')
         .run(event.sessionId, event.seq, value.id, value.kind, value.name, value.path ?? null, value.offset ?? null,
           `${value.name}\n${value.path ?? ''}`.toLocaleLowerCase());
     };
-    for (const path of deliveredFiles(text, workspacePath)) {
+    for (const { path, offset } of deliveredFileReferences(text, workspacePath)) {
       if (path.length > 8192 || [...path].some(char => char.charCodeAt(0) < 32)) continue;
       const absolute = resolve(typeof data['cwd'] === 'string' ? data['cwd'] : workspacePath, path);
       const local = relative(workspacePath, absolute);
-      add({ id: `file:${absolute}`, kind: 'file', name: basename(absolute), seq: event.seq,
+      add({ id: `file:${absolute}`, kind: 'file', name: basename(absolute), seq: event.seq, offset,
         path: local !== '' && local !== '..' && !local.startsWith('../') ? local : absolute });
     }
     if (!text.includes('artifact')) return;
@@ -120,7 +120,7 @@ export class ArtifactIndex {
     ), matches AS (SELECT * FROM candidates WHERE rank=1 AND instr(search_text,?)>0)`;
     const args = [session.id, session.conversation?.resetSeq ?? 0, throughSeq, throughSeq, throughSeq, q.toLocaleLowerCase()];
     const total = (this.db.prepare(`${cte} SELECT COUNT(*) AS total FROM matches`).get(...args) as { total: number }).total;
-    const rows = this.db.prepare(`${cte} SELECT id,kind,name,path,seq,source_offset AS offset FROM matches ORDER BY seq DESC,id LIMIT ? OFFSET ?`)
+    const rows = this.db.prepare(`${cte} SELECT id,kind,name,path,seq,source_offset AS offset FROM matches ORDER BY seq DESC,source_offset DESC,id LIMIT ? OFFSET ?`)
       .all(...args, limit, after) as EntryRow[];
     return { total, entries: rows.map(entry) };
   }

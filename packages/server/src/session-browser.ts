@@ -3,7 +3,7 @@ import type { Db } from './db.js';
 import type { ArtifactIndex } from './artifact-index.js';
 
 export interface BrowserQuery { q?: string; cursor?: string; limit?: string }
-type Cursor = { sessionId: string; resetSeq: number; throughSeq: number; q: string; after: number; kind: string };
+type Cursor = { sessionId: string; resetSeq: number; throughSeq: number; q: string; after: number; kind: string; order?: 'latest-delivery' };
 const fail = (message: string, statusCode = 400): never => { throw Object.assign(new Error(message), { statusCode }); };
 
 function position(session: SessionDto, kind: string, query: BrowserQuery): { cursor: Cursor; limit: number } {
@@ -12,13 +12,14 @@ function position(session: SessionDto, kind: string, query: BrowserQuery): { cur
   const limit = query.limit === undefined ? 50 : Number(query.limit);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return fail('分页大小无效');
   const resetSeq = session.conversation?.resetSeq ?? 0;
-  let cursor: Cursor = { sessionId: session.id, resetSeq, throughSeq: session.lastSeq, q, after: 0, kind };
+  let cursor: Cursor = { sessionId: session.id, resetSeq, throughSeq: session.lastSeq, q, after: 0, kind, ...(kind === 'artifacts' ? { order: 'latest-delivery' as const } : {}) };
   if (query.cursor !== undefined) {
     if (typeof query.cursor !== 'string' || query.cursor.length > 2048) return fail('目录游标无效');
     try { cursor = JSON.parse(Buffer.from(query.cursor, 'base64url').toString()) as Cursor; } catch { return fail('目录游标无效'); }
     if (!cursor || cursor.sessionId !== session.id || cursor.q !== q || cursor.kind !== kind
       || !Number.isSafeInteger(cursor.after) || cursor.after < 0 || !Number.isSafeInteger(cursor.throughSeq) || cursor.throughSeq < 0) return fail('目录游标不属于本次搜索');
     if (cursor.resetSeq !== resetSeq || cursor.throughSeq > session.lastSeq) return fail('对话已变化，请刷新目录', 409);
+    if (kind === 'artifacts' && cursor.order !== 'latest-delivery') return fail('成果排序已更新，请刷新目录', 409);
   }
   return { cursor, limit };
 }

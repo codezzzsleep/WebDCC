@@ -114,6 +114,8 @@ export interface SessionResource {
   mime?: string;
   size?: number;
   seq: number;
+  /** Position of the delivery link within its source reply. */
+  offset?: number;
   source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection';
   status: 'running' | 'completed' | 'failed' | 'deleted' | 'unknown';
 }
