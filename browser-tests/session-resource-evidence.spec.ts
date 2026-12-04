@@ -30,6 +30,12 @@ it.each([1365, 390])('distinguishes observed use, native availability and unknow
     await browserExpect(skills).toContainText('当前上下文的完整加载量无法确认');
     await browserExpect(skills).toContainText('原生调用完成');
     await browserExpect(skills).toContainText('调用失败');
+    const firstSkill = skills.getByTestId('session-resource').first();
+    const heading = await firstSkill.locator('.session-resource-heading').boundingBox();
+    const more = await firstSkill.getByRole('button', { name: /详情/ }).boundingBox();
+    expect(heading).not.toBeNull(); expect(more).not.toBeNull();
+    expect(more!.x).toBeGreaterThanOrEqual(heading!.x + heading!.width);
+    expect(Math.abs(more!.y + more!.height / 2 - heading!.y - heading!.height / 2)).toBeLessThan(2);
     await skills.getByText('最近原生目录：19 个可用 Skill', { exact: true }).click();
     await browserExpect(skills).toContainText('可用不代表已读取');
     const memory = panel.getByTestId('session-resources-memory');
