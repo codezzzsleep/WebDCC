@@ -3,6 +3,7 @@ import type { SessionDto, SessionResource, SessionResources } from '@webdcc/prot
 import type { Db } from './db.js';
 import { deliveredFiles, userFileReferences } from './delivered-files.js';
 import { workspaceAttachmentFilename } from './workspace-attach.js';
+import { readNativeResourceEvidence } from './session-resource-evidence.js';
 
 interface ResourceRow {
   seq: number;
@@ -114,7 +115,9 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
       }
     }
   }
-  const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 } };
+  const native = readNativeResourceEvidence(db, session, workspacePath, limit);
+  for (const group of ['skills', 'memory'] as const) for (const entry of native[group]) add(group, entry);
+  const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 }, context: native.context };
   for (const group of Object.keys(groups) as (keyof typeof groups)[]) {
     result.totals[group] = groups[group].size;
     result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq).slice(0, limit);
