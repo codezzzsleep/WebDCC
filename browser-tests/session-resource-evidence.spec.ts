@@ -19,7 +19,7 @@ it.each([1365, 390])('distinguishes observed use, native availability and unknow
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     const nativeRequests: string[] = [];
-    page.on('request', request => { if (/\/native(?:\?|$)|\/input\/skills|\/raw(?:\?|$)/.test(request.url())) nativeRequests.push(request.url()); });
+    page.on('request', request => { if (/\/resources\/native(?:\?|$)|\/input\/skills|\/raw(?:\?|$)/.test(request.url())) nativeRequests.push(request.url()); });
     await page.goto(`${base}/s/${sessionId}`);
     await revealSessionInfo(page);
     const panel = page.getByTestId('subagent-dock');
