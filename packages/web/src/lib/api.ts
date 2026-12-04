@@ -20,6 +20,7 @@ import type {
   FilePreview,
   SessionUsageResponse,
   SessionResources,
+  SessionNativeResourceSnapshot,
   InteractionKind,
   InteractionEventResponse,
   WorkspaceDto,
@@ -103,6 +104,7 @@ export const api = {
   continueArtifactFile: (id: string, seq: number, path: string, version: string, signal?: AbortSignal) => request<{ text: string }>(`/api/sessions/${encodeURIComponent(id)}/artifact-file/continue`, { method: 'POST', body: JSON.stringify({ seq, path, version }), signal }),
   artifactSkill: () => request<{ text: string }>('/api/artifact-skill'),
   sessionResources: (sessionId: string) => request<SessionResources>(`/api/sessions/${encodeURIComponent(sessionId)}/resources`),
+  sessionNativeResources: (sessionId: string) => request<SessionNativeResourceSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/resources/native`),
   artifact: (sessionId: string, seq: number, offset: number, before?: ArtifactSubmission) =>
     request<ArtifactFormState>(`/api/sessions/${encodeURIComponent(sessionId)}/artifacts/${seq}/${offset}${before === undefined ? '' : `?${new URLSearchParams({ before: before.submittedAt, beforeId: before.id })}`}`),
   submitArtifact: (sessionId: string, seq: number, offset: number, input: { id: string; values: ArtifactValues }) =>
