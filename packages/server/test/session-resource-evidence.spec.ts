@@ -31,7 +31,7 @@ it('recovers the captured 19 available Claude skills and two actual invocations 
   } finally { await ctx.close(); }
 });
 
-it('preserves failed invocations and excludes child, foreign-session and pre-reset observations', async () => {
+it('preserves failures, distinguishes child evidence and excludes foreign-session and pre-reset observations', async () => {
   const ctx = await createTestApp();
   try {
     const { sessionId } = await seedWorkspaceAndSession(ctx, 'claude-code');
@@ -43,8 +43,27 @@ it('preserves failed invocations and excludes child, foreign-session and pre-res
     ctx.store.appendEvent({ sessionId, itemKey: 'failed', kind: 'tool.call', data: { name: 'Skill', input: { skill: 'verify' }, status: 'running' } });
     ctx.store.appendEvent({ sessionId, itemKey: 'failed', kind: 'tool.call', data: { name: 'Skill', input: { skill: 'verify' }, status: 'failed' } });
     const result = ctx.store.sessionResources(sessionId);
-    expect(result.skills).toEqual([expect.objectContaining({ name: 'verify', status: 'failed' })]);
+    expect(result.skills).toEqual([expect.objectContaining({ name: 'verify', status: 'failed' }), expect.objectContaining({ name: 'child', status: 'completed', scope: 'subagent', parentToolUseId: 'parent' })]);
     expect(result.context?.skills).toBeUndefined();
+  } finally { await ctx.close(); }
+});
+
+it('retains the same skill used by parent and child and prevents child init from replacing the parent catalog', async () => {
+  const ctx = await createTestApp();
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx, 'claude-code');
+    ctx.store.updateSession(sessionId, { nativeId: 'main' });
+    const init = { type: 'system', subtype: 'init', session_id: 'main' };
+    ctx.store.appendEvent({ sessionId, itemKey: 'main-init', kind: 'internal', data: { nativeType: 'system/init' }, native: { ...init, skills: ['main-only'] } });
+    ctx.store.appendEvent({ sessionId, itemKey: 'child-init', kind: 'internal', data: { nativeType: 'system/init' }, native: { ...init, parent_tool_use_id: 'child', skills: ['child-only'] } });
+    for (const parent of [null, 'child']) {
+      ctx.store.appendEvent({ sessionId, itemKey: `call-${parent}`, kind: 'tool.call', data: { name: 'Skill', input: { skill: 'shared' }, status: 'completed' }, native: { parent_tool_use_id: parent } });
+      ctx.store.appendEvent({ sessionId, itemKey: `read-${parent}`, kind: 'file.read', data: { path: '/memory/shared.md', status: 'completed' }, native: { parent_tool_use_id: parent } });
+    }
+    const result = ctx.store.sessionResources(sessionId);
+    expect(result.context?.skills?.entries).toEqual([{ name: 'main-only' }]);
+    expect(result.totals.skills).toBe(2); expect(result.skills.filter(entry => entry.scope === 'subagent')).toHaveLength(1);
+    expect(result.totals.memory).toBe(2); expect(result.memory.filter(entry => entry.scope === 'subagent')).toHaveLength(1);
   } finally { await ctx.close(); }
 });
 

@@ -116,6 +116,9 @@ export interface SessionResource {
   /** A native reference which is not necessarily a local file. */
   reference?: string;
   nativeId?: string;
+  /** Child evidence is retained without claiming it entered parent context. */
+  scope?: 'subagent';
+  parentToolUseId?: string;
   seq: number;
   source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection' | 'skill-invocation' | 'memory-recall' | 'memory-citation';
   status: 'running' | 'completed' | 'failed' | 'deleted' | 'unknown';

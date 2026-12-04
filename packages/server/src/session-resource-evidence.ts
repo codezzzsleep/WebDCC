@@ -8,6 +8,8 @@ interface NativeRow {
   status: string | null;
   skill: string | null;
   nativeId: string | null;
+  parentId: string | null;
+  taskId: string | null;
   subtype: string | null;
   skills: string | null;
   locations: string | null;
@@ -32,6 +34,8 @@ export function readNativeResourceEvidence(db: Db, session: SessionDto, workspac
       json_extract(e.data, '$.status') AS status,
       json_extract(e.data, '$.input.skill') AS skill,
       json_extract(e.native, '$.session_id') AS nativeId,
+      json_extract(e.native, '$.parent_tool_use_id') AS parentId,
+      json_extract(e.native, '$.task_id') AS taskId,
       json_extract(e.native, '$.subtype') AS subtype,
       CASE WHEN json_type(e.native, '$.skills') = 'array' THEN json_extract(e.native, '$.skills') END AS skills,
       CASE WHEN json_type(e.native, '$.memory_paths') = 'object' THEN
@@ -44,15 +48,16 @@ export function readNativeResourceEvidence(db: Db, session: SessionDto, workspac
       (? = 'claude-code' AND ((e.kind = 'tool.call' AND json_extract(e.data, '$.name') = 'Skill')
         OR (json_extract(e.native, '$.type') = 'system' AND json_extract(e.native, '$.subtype') IN ('init', 'memory_recall'))))
       OR (? = 'codex' AND e.kind = 'assistant.message' AND json_type(e.native, '$.memoryCitation.entries') = 'array'))
-      AND json_extract(e.native, '$.parent_tool_use_id') IS NULL
-      AND json_extract(e.native, '$.task_id') IS NULL
       AND NOT EXISTS (SELECT 1 FROM events newer WHERE newer.session_id = e.session_id
         AND newer.turn_id = e.turn_id AND newer.item_key = e.item_key AND newer.kind = e.kind
         AND newer.seq > e.seq AND newer.seq <= ?)
     ORDER BY e.seq`).iterate(session.id, session.conversation?.resetSeq ?? 0, session.lastSeq, session.agent, session.agent, session.lastSeq) as Iterable<NativeRow>;
   for (const row of rows) {
     const identity = metadata(row.nativeId) ? { nativeId: row.nativeId } : {};
+    const child = metadata(row.parentId) || metadata(row.taskId);
+    const origin = { ...identity, ...(child ? { scope: 'subagent' as const } : {}), ...(metadata(row.parentId) ? { parentToolUseId: row.parentId } : {}) };
     if (row.subtype === 'init') {
+      if (child) continue;
       // Only the latest initialization of the selected native identity may
       // describe its catalog. Missing fields invalidate an older snapshot.
       if (session.nativeId && row.nativeId !== session.nativeId) continue;
@@ -68,7 +73,7 @@ export function readNativeResourceEvidence(db: Db, session: SessionDto, workspac
       }
     }
     if (row.kind === 'tool.call' && metadata(row.skill)) {
-      skills.push({ id: `invocation:${row.nativeId ?? ''}:${row.skill}`, name: row.skill, seq: row.seq, ...identity,
+      skills.push({ id: JSON.stringify(['invocation', row.nativeId, row.parentId, row.taskId, row.skill]), name: row.skill, seq: row.seq, ...origin,
         source: 'skill-invocation', status: row.status === 'completed' || row.status === 'failed' || row.status === 'running' ? row.status : 'unknown' });
     }
     const references = row.subtype === 'memory_recall' ? entries(row.memories) : entries(row.citations);
@@ -80,8 +85,8 @@ export function readNativeResourceEvidence(db: Db, session: SessionDto, workspac
       if (reference === undefined) continue;
       const local = isAbsolute(reference) ? relative(workspacePath, reference) : undefined;
       const path = local === undefined ? undefined : local !== '' && !local.startsWith('../') && local !== '..' ? local : reference;
-      memory.push({ id: `${source}:${row.nativeId ?? ''}:${reference}`, name: reference.startsWith('<synthesis:') ? reference : basename(reference), reference,
-        ...(path === undefined ? {} : { path }), ...identity, seq: row.seq, source, status: 'completed' });
+      memory.push({ id: JSON.stringify([source, row.nativeId, row.parentId, row.taskId, reference]), name: reference.startsWith('<synthesis:') ? reference : basename(reference), reference,
+        ...(path === undefined ? {} : { path }), ...origin, seq: row.seq, source, status: 'completed' });
     }
   }
   return { skills, memory, context };

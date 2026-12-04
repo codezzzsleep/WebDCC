@@ -7,7 +7,7 @@ import { Link } from '@tanstack/react-router';
 import { isPreviewFile } from '../lib/workspace-url.js';
 import { openFilePreview } from '../lib/file-preview.js';
 
-function evidence(entry: SessionResource): string {
+function resourceEvidence(entry: SessionResource): string {
   if (entry.source === 'skill-invocation') return entry.status === 'failed' ? '调用失败' : entry.status === 'running' ? '调用中' : entry.status === 'completed' ? '原生调用完成' : '原生调用记录';
   if (entry.source === 'memory-recall') return '原生记忆召回';
   if (entry.source === 'memory-citation') return '原生记忆引用';
@@ -20,6 +20,10 @@ function evidence(entry: SessionResource): string {
   if (entry.status === 'deleted') return '已删除';
   if (entry.status === 'unknown') return entry.source === 'read' ? '读取记录' : '改动记录';
   return entry.source === 'read' ? '已读取' : '已改动';
+}
+
+function evidence(entry: SessionResource): string {
+  return `${entry.scope === 'subagent' ? '子任务 · ' : ''}${resourceEvidence(entry)}`;
 }
 
 function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: SessionResource[]; sessionId: string; workspaceId: string; onJump: (seq: number) => void }): React.ReactElement {
@@ -115,7 +119,7 @@ function SessionResourcePanel({ sessionId, workspaceId, agent, resetSeq, onJump 
       return <details key={group} className="session-resource-section" open={expanded[`section:${group}`] ?? (current !== null && current[group].length > 0 && (group === 'outputs' || group === 'inputs'))} onToggle={event => { const open = event.currentTarget.open; setExpanded(value => value[`section:${group}`] === open ? value : { ...value, [`section:${group}`]: open }); }} data-testid={`session-resources-${group}`} aria-label={titles[group]}>
         <summary><h3>{titles[group]}{current === null ? null : <span className="muted">{current.totals[group]}{group === 'memory' || group === 'skills' ? ' 条记录' : ''}</span>}</h3></summary>
         <div className="session-resource-group-body">
-        {current === null || (group !== 'skills' && group !== 'memory') ? null : <p className="muted">{group === 'skills' ? '记录选择、调用与文件操作' : '记录文件操作、原生召回与引用'}；当前上下文的完整加载量无法确认。</p>}
+        {current === null || (group !== 'skills' && group !== 'memory') ? null : <p className="muted">{group === 'skills' ? '记录选择、调用与文件操作' : '记录文件操作、原生召回与引用'}；子任务来源单独标注，不代表进入主会话。当前上下文的完整加载量无法确认。</p>}
         {current === null || group !== 'skills' ? null : current.context?.skills === undefined ? <p className="muted">尚无原生可用技能目录记录，数量无法确认。</p> : <details className="session-skill-catalog"><summary>最近原生目录：{current.context.skills.total} 个可用 Skill{current.context.skills.complete ? '' : '（不完整）'}</summary>
           <p className="muted">记录 #{current.context.skills.seq} 的可用目录；可用不代表已读取，后续配置可能已变化。</p>
           <ul>{current.context.skills.entries.map(entry => <li key={entry.name}>{entry.name}</li>)}</ul>

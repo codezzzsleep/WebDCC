@@ -12,7 +12,7 @@ it.each([1365, 390])('distinguishes observed use, native availability and unknow
       type: 'system', subtype: 'init', session_id: 'native-ui', skills: ['webdcc-artifacts', 'claude-api', ...Array.from({ length: 17 }, (_, i) => `native-skill-${i}`)], memory_paths: { auto: '/native/memory/' },
     } });
     ctx.store.appendEvent({ sessionId, itemKey: 'skill-ok', kind: 'tool.call', data: { name: 'Skill', input: { skill: 'webdcc-artifacts' }, status: 'completed' } });
-    ctx.store.appendEvent({ sessionId, itemKey: 'skill-failed', kind: 'tool.call', data: { name: 'Skill', input: { skill: 'claude-api' }, status: 'failed' } });
+    ctx.store.appendEvent({ sessionId, itemKey: 'skill-failed', kind: 'tool.call', data: { name: 'Skill', input: { skill: 'claude-api' }, status: 'failed' }, native: { parent_tool_use_id: 'child' } });
     ctx.store.appendEvent({ sessionId, itemKey: 'recall', kind: 'unknown', data: { nativeType: 'system/memory_recall' }, native: { type: 'system', subtype: 'memory_recall', mode: 'synthesize', memories: [{ path: '<synthesis:/native/memory/>', content: 'PRIVATE_MEMORY' }] } });
     const before = ctx.store.allEvents(sessionId);
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 });
@@ -30,6 +30,7 @@ it.each([1365, 390])('distinguishes observed use, native availability and unknow
     await browserExpect(skills).toContainText('当前上下文的完整加载量无法确认');
     await browserExpect(skills).toContainText('原生调用完成');
     await browserExpect(skills).toContainText('调用失败');
+    await browserExpect(skills).toContainText('子任务 · 调用失败');
     const firstSkill = skills.getByTestId('session-resource').first();
     const heading = await firstSkill.locator('.session-resource-heading').boundingBox();
     const more = await firstSkill.getByRole('button', { name: /详情/ }).boundingBox();
