@@ -9,11 +9,14 @@ it.each([1365, 390])('keeps the most recently listed file first in both output v
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const { sessionId, workspaceId } = await seedWorkspaceAndSession(ctx, 'codex');
+    ctx.store.updateSession(sessionId, { title: '交付文件排序验证' });
     const workspace = ctx.store.getWorkspace(workspaceId)!;
     await mkdir(join(workspace.path, 'deliverables'));
     for (const name of ['z-first.md', 'a-second.md', 'm-third.md', 'previous.md']) await writeFile(join(workspace.path, 'deliverables', name), `# ${name}\n\n实际交付内容。`);
     ctx.store.appendEvent({ sessionId, turnId: 'old', itemKey: 'old', kind: 'assistant.message', data: { phase: 'final', text: '[旧文件](deliverables/previous.md)' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'old', itemKey: 'old-end', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['old'] } });
     ctx.store.appendEvent({ sessionId, turnId: 'new', itemKey: 'new', kind: 'assistant.message', data: { phase: 'final', text: '[第一次](deliverables/z-first.md) [第二份](deliverables/a-second.md) [第三份](deliverables/m-third.md) [最后再次交付](deliverables/z-first.md)' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'new', itemKey: 'new-end', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['new'] } });
     const before = ctx.store.allEvents(sessionId);
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 });
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage({ viewport: { width, height: 900 } });
