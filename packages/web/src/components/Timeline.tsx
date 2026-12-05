@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from '@tanstack/react-router';
 import type { EventData, InteractionKind, LiveItem, StoredEvent, SubmittedQuestionAnswer, TurnView as ProtocolTurnView, UsageData } from '@webdcc/protocol';
@@ -37,6 +37,8 @@ function useTurns(sessionId: string): ProtocolTurnView[] {
   return useMemo(() => store.getTurns(sessionId), [sessionId, store.getVersion()]);
 }
 
+const NO_SUBAGENT_ACTIVITIES: readonly SubagentActivityEntry[] = [];
+
 export interface ReadingPosition { turnId?: string; offset: number; history: boolean }
 export interface TimelineNavigation { position: () => ReadingPosition; restore: (position: ReadingPosition) => void; latest: () => void }
 interface TimelineProps {
@@ -55,7 +57,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const conversation = store.getSession(sessionId)?.conversation;
   const history = store.isViewingConversationHistory(sessionId);
   const session = store.getSession(sessionId);
-  const subagentActivities = getSubagentViews(sessionId, history).activities;
+  const subagentActivities = useMemo(() => getSubagentViews(sessionId, history).activities, [sessionId, history, store.getVersion()]);
   const loading = store.isSessionHistoryLoading(sessionId);
   const incomplete = turns.filter(turn => turn.pending === undefined && ['starting', 'running', 'waiting'].includes(turn.state) && turn.observation !== 'lost');
   const executionTurnId = incomplete.at(-1)?.turnId;
@@ -78,6 +80,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   }
   const scrollRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const toggleTurn = useCallback((turnId: string) => setExpanded(previous => ({ ...previous, [turnId]: !previous[turnId] })), []);
   const [stickToBottom, setStickToBottom] = useState(true);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [unlocatedSeq, setUnlocatedSeq] = useState<number>();
@@ -280,16 +283,16 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
               ref={virtualizer.measureElement}
               style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${item.start}px)` }}
             >
-              <TurnView
+              <MemoTurnView
                 sessionId={sessionId}
                 turn={turn}
-                subagents={subagentActivities.get(turn.turnId) ?? []}
+                subagents={subagentActivities.get(turn.turnId) ?? NO_SUBAGENT_ACTIVITIES}
                 expanded={isExpanded}
                 isLast={isLast}
                 executionConfirmed={!history && !loading && !ended && turn.turnId === executionTurnId}
                 loading={loading}
                 compact={compact}
-                onToggle={() => setExpanded((prev) => ({ ...prev, [turn.turnId]: !isExpanded }))}
+                onToggle={toggleTurn}
                 highlightSeq={highlightSeq}
                 onOpenDiff={onOpenDiff}
                 onHandoff={onHandoff}
@@ -327,7 +330,7 @@ function TurnView({
   executionConfirmed: boolean;
   loading: boolean;
   compact: boolean;
-  onToggle: () => void;
+  onToggle: (turnId: string) => void;
   highlightSeq?: number;
   onOpenDiff: (fileId: string, path: string) => void;
   onHandoff: (text: string) => void;
@@ -406,7 +409,7 @@ function TurnView({
       {turn.pending !== undefined ? null : (
         <div className="turn-header">
           {observationLost ? <span className="turn-title" data-testid="turn-observation-lost">观测已丢失，原生结果待核对</span> : running && !executionConfirmed ? (
-            <button type="button" className="turn-title" onClick={onToggle} aria-expanded={expanded}>
+            <button type="button" className="turn-title" onClick={() => onToggle(turn.turnId)} aria-expanded={expanded}>
               {loading ? '正在加载此轮记录…' : '此轮结束记录尚未同步'}
               <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={14} strokeWidth={2} />
             </button>
@@ -423,7 +426,7 @@ function TurnView({
               </span>
             )
           ) : !running ? (
-            <button type="button" className="turn-title" onClick={onToggle} aria-expanded={expanded}>
+            <button type="button" className="turn-title" onClick={() => onToggle(turn.turnId)} aria-expanded={expanded}>
               {headLabel}
               <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={14} strokeWidth={2} />
             </button>
@@ -435,7 +438,7 @@ function TurnView({
       <div className="turn-body">
         <SubagentActivity sessionId={sessionId} entries={subagents} />
         {!showAll && !running && steps.some((event) => !answerKeys.has(event.itemKey) && !INTERACTIVE_KINDS.has(event.kind)) ? (
-          <button type="button" className="turn-summary" onClick={onToggle}>
+          <button type="button" className="turn-summary" onClick={() => onToggle(turn.turnId)}>
             <Icon name="listChecks" size={15} />
             {summaryLabel(turn)}
           </button>
@@ -481,6 +484,9 @@ function TurnView({
     </section>
   );
 }
+
+// Scroll and measurement updates should not rebuild unchanged answer/Markdown trees.
+const MemoTurnView = memo(TurnView);
 
 function ClaudeBlockRows({ events, live, sessionId, highlightSeq, onOpenDiff }: {
   events: StoredEvent[]; live: LiveItem[]; sessionId: string; highlightSeq?: number; onOpenDiff: (fileId: string, path: string) => void;
