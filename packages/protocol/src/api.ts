@@ -120,6 +120,7 @@ export interface SessionContextUsage {
   capacityTokens?: number;
   /** Codex reports its usable budget; other Agents report their model window. */
   capacityKind?: 'usable-budget' | 'model-window';
+  capacityStatus?: 'reported' | 'awaiting-result' | 'not-reported' | 'model-unmatched' | 'ambiguous-model';
   /** Accepted only while its model and usable budget agree with the native sample. */
   budget?: SessionContextBudget;
   model?: string;

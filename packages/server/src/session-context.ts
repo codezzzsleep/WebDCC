@@ -40,6 +40,23 @@ function budgetObservation(value: string): SessionContextBudget | undefined {
   return budget as unknown as SessionContextBudget;
 }
 
+function claudeCapacity(capacities: RecordValue, model: string | undefined, sawResult: boolean): {
+  tokens?: number; status: NonNullable<SessionContextUsage['capacityStatus']>;
+} {
+  if (!sawResult) return { status: 'awaiting-result' };
+  if (model === undefined) return { status: 'model-unmatched' };
+  let entry: unknown;
+  if (Object.hasOwn(capacities, model)) entry = capacities[model];
+  else {
+    const matches = Object.values(capacities).filter(value => record(value)['canonicalModel'] === model);
+    if (matches.length > 1) return { status: 'ambiguous-model' };
+    if (matches.length === 1) entry = matches[0];
+    else return { status: Object.keys(capacities).length === 0 ? 'not-reported' : 'model-unmatched' };
+  }
+  const tokens = count(record(entry)['contextWindow']);
+  return tokens === undefined || tokens === 0 ? { status: 'not-reported' } : { tokens, status: 'reported' };
+}
+
 export function readSessionContext(db: Db, session: SessionDto): SessionContextUsage | undefined {
   const boundary = session.conversation;
   const previousNative = session.nativeId !== undefined && boundary?.previousNativeId !== session.nativeId ? boundary?.previousNativeId : undefined;
@@ -73,6 +90,7 @@ export function readSessionContext(db: Db, session: SessionDto): SessionContextU
   let context: SessionContextUsage | undefined;
   let model: string | undefined;
   let capacities: RecordValue = {};
+  let sawClaudeResult = false;
   let budget: SessionContextBudget | undefined;
   let codexTotal: number | undefined;
   const invalidate = (seq: number, keepCapacity: boolean) => {
@@ -93,10 +111,12 @@ export function readSessionContext(db: Db, session: SessionDto): SessionContextU
     }
     const compacted = row.marker === 'thread/compacted' || row.subtype === 'compact_boundary' || row.native_type === 'compaction/summary';
     if (compacted) { invalidate(row.seq, true); continue; }
-    if (row.marker === 'provider-switch') { model = undefined; capacities = {}; budget = undefined; codexTotal = undefined; invalidate(row.seq, false); continue; }
+    if (row.marker === 'provider-switch') { model = undefined; capacities = {}; sawClaudeResult = false; budget = undefined; codexTotal = undefined; invalidate(row.seq, false); continue; }
     if (row.model !== null && row.model !== model) {
       model = row.model;
       budget = undefined;
+      capacities = {};
+      sawClaudeResult = false;
       invalidate(row.seq, false);
     }
     if (session.agent === 'codex' && row.token_usage !== null) {
@@ -110,8 +130,9 @@ export function readSessionContext(db: Db, session: SessionDto): SessionContextU
         ...(budget !== undefined && budget.usableBudgetTokens === capacity ? { budget } : {}),
         ...(used === undefined ? {} : { usedTokens: used }), ...(capacity === undefined || capacity === 0 ? {} : { capacityTokens: capacity }) };
     } else if (session.agent === 'claude-code') {
-      if (row.native_type === 'result' && row.model_usage !== null) {
-        capacities = record(JSON.parse(row.model_usage));
+      if (row.native_type === 'result') {
+        sawClaudeResult = true;
+        capacities = row.model_usage === null ? {} : record(JSON.parse(row.model_usage));
       }
       if (row.native_type === 'assistant' && row.usage !== null) {
         const usage = record(JSON.parse(row.usage));
@@ -119,10 +140,6 @@ export function readSessionContext(db: Db, session: SessionDto): SessionContextU
         context = { model, capacityKind: 'model-window', observedSeq: row.seq, state: used === undefined ? 'awaiting-usage' : 'sampled',
           ...(used === undefined ? {} : { usedTokens: used }) };
       }
-      // A result's usage and modelUsage counters aggregate multiple requests
-      // and subagents. Only the matching main model's capacity is applicable.
-      const capacity = model === undefined ? undefined : count(record(capacities[model])['contextWindow']);
-      if (context !== undefined && capacity !== undefined && capacity > 0) context.capacityTokens = capacity;
     } else if (session.agent === 'dsh') {
       if (row.request_context !== null) {
         const request = record(JSON.parse(row.request_context)); const capacity = count(request['contextWindow']);
@@ -138,6 +155,15 @@ export function readSessionContext(db: Db, session: SessionDto): SessionContextU
           ...(context?.capacityTokens === undefined ? {} : { capacityTokens: context.capacityTokens }) };
       }
     }
+  }
+  if (session.agent === 'claude-code') {
+    // Aggregate result counters never supply the main conversation's footprint.
+    // The SDK's canonicalModel is explicit alias evidence; do not guess names.
+    const capacity = claudeCapacity(capacities, model, sawClaudeResult);
+    context ??= { model, capacityKind: 'model-window', observedSeq: boundary?.resetSeq ?? 0, state: 'awaiting-usage' };
+    context.capacityStatus = capacity.status;
+    if (capacity.tokens === undefined) delete context.capacityTokens;
+    else context.capacityTokens = capacity.tokens;
   }
   return context;
 }

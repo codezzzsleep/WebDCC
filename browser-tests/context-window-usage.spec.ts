@@ -62,6 +62,6 @@ it.each(['codex', 'claude-code', 'dsh'].flatMap(agent => [1280, 390].map(width =
     await browserExpect(page.getByRole('progressbar')).toHaveCount(0);
     ctx.store.updateSessionAndFeed(session.id, { model: 'different-model' }, { model: 'different-model' });
     await page.reload();
-    await browserExpect(context).toHaveText('上下文 用量未知 · 容量未知');
+    await browserExpect(context).toHaveText(agent === 'claude-code' ? '上下文 等待原生统计 · 等待回合统计' : '上下文 用量未知 · 容量未知');
   } finally { await browser?.close(); await ctx.close(); }
 });

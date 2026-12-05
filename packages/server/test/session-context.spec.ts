@@ -77,7 +77,9 @@ it('does not infer a Claude footprint or main model from aggregate results', asy
     const session = ctx.store.createSession({ workspaceId: workspace.id, agent: 'claude-code' });
     ctx.store.appendEvent({ sessionId: session.id, itemKey: 'result', kind: 'turn.completed', data: { status: 'completed' },
       native: { type: 'result', usage: { input_tokens: 120000, output_tokens: 10000 }, modelUsage: { sole: { contextWindow: 200000 } } } });
-    expect(ctx.store.sessionUsage(session.id).context).toBeUndefined();
+    expect(ctx.store.sessionUsage(session.id).context).toMatchObject({ state: 'awaiting-usage', capacityStatus: 'model-unmatched' });
+    expect(ctx.store.sessionUsage(session.id).context?.usedTokens).toBeUndefined();
+    expect(ctx.store.sessionUsage(session.id).context?.capacityTokens).toBeUndefined();
   } finally { await ctx.close(); }
 });
 
