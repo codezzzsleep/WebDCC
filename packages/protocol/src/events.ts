@@ -6,6 +6,7 @@ import type { NativeReasoningPart } from './codex-reasoning.js';
 import type { ClaudeBlockOrigin } from './claude-content.js';
 import type { ClaudeStructuredOutput } from './claude-output.js';
 import type { ClaudeQueryConfiguration } from './claude-configuration.js';
+import type { SessionContextBudget } from './api.js';
 
 export type EventKind =
   | 'user.message'
@@ -191,7 +192,7 @@ export interface EventData {
   usage: UsageData;
   error: { message: string };
   unknown: { nativeType: string; claudeBlock?: ClaudeBlockOrigin };
-  internal: { nativeType: string; claudeTaskRuntime?: ClaudeTaskRuntime; claudeConfiguration?: ClaudeQueryConfiguration;
+  internal: { nativeType: string; contextBudget?: SessionContextBudget; claudeTaskRuntime?: ClaudeTaskRuntime; claudeConfiguration?: ClaudeQueryConfiguration;
     dshContext?: { text: string; source: unknown };
     dshSystemSections?: { format: 'whole' | 'sections'; sections: { name: string; order: number; text: string }[]; complete: boolean; needsRebuild: boolean } };
 }

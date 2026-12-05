@@ -1506,6 +1506,7 @@ button.step-line:hover {
   height: 20px;
 }
 .composer-stats {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -1527,6 +1528,15 @@ button.step-line:hover {
   height: 5px;
   accent-color: var(--brand);
 }
+.session-context-details > summary { cursor: pointer; list-style: none; color: var(--text-tertiary); }
+.session-context-details > summary::-webkit-details-marker { display: none; }
+.session-context-details > summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.session-context-details > div { position: absolute; bottom: 1.8rem; left: 50%; transform: translateX(-50%); z-index: 30;
+  width: min(320px, calc(100vw - 40px)); max-height: 60vh; overflow: auto;
+  padding: 12px; border: 1px solid var(--border-l3); border-radius: 12px; background: var(--bg);
+  box-shadow: 0 4px 18px #0002; text-align: left; color: var(--text-primary); }
+.session-context-details p { margin: 0 0 8px; }
+.session-context-details p:last-child { margin-bottom: 0; }
 .pending-approval-panel {
   flex: 0 0 auto;
   max-height: min(55vh, 480px);
