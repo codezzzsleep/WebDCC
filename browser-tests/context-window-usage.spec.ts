@@ -40,6 +40,7 @@ it.each(['codex', 'claude-code', 'dsh'].flatMap(agent => [1280, 390].map(width =
         model: 'main-model', nativeVersion: '0.172.0', modelWindowTokens: 250000, usableBudgetTokens: 200000,
         autoCompactTokens: 225000, autoCompactScope: 'total', catalogSource: 'configured-catalog', windowConfigured: true, compactionConfigured: false,
       } } });
+      await page.reload();
       await browserExpect(context).toHaveText('上下文 50,000 / 250,000 tok · 20%');
       await browserExpect(page.getByRole('progressbar', { name: '上下文窗口使用率' })).toHaveAttribute('value', '20');
       const details = page.getByTestId('session-context-details');
