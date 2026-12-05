@@ -47,7 +47,7 @@ it('preserves native final-answer promotion, form offsets, literal Unicode searc
     const before = f.page();
     f.store.appendEvent({ sessionId: f.session.id, turnId: 'turn', itemKey: 'done', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['answer'] } });
     expect(f.page({ q: '100%_中文' }).entries).toEqual([expect.objectContaining({ seq: pending.seq, path: 'deliverables/100%_中文.md' })]);
-    const oldCursor = Buffer.from(JSON.stringify({ sessionId: f.session.id, resetSeq: 0, throughSeq: before.throughSeq, q: '', after: 0, kind: 'artifacts' })).toString('base64url');
+    const oldCursor = Buffer.from(JSON.stringify({ sessionId: f.session.id, resetSeq: 0, throughSeq: before.throughSeq, q: '', after: 0, kind: 'artifacts', order: 'latest-delivery' })).toString('base64url');
     expect(f.page({ cursor: oldCursor }).entries).toHaveLength(1);
     f.message('form', 'The form was replaced.', 'interim');
     expect(f.page().entries).toEqual([expect.objectContaining({ seq: pending.seq })]);
