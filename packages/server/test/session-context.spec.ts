@@ -1,5 +1,29 @@
 import { expect, it } from 'vitest';
 import { createTestApp } from './helpers.js';
+import type { SessionContextBudget } from '@webdcc/protocol';
+
+it.each([true, false])('accepts versioned model metadata only when the native usable budget agrees (metadata first: %s)', async metadataFirst => {
+  const ctx = await createTestApp();
+  try {
+    const workspace = ctx.store.createWorkspace('Context', ctx.dataDir);
+    const session = ctx.store.createSession({ workspaceId: workspace.id, agent: 'codex', model: 'gpt-6.1-sol' });
+    const budget: SessionContextBudget = { model: 'gpt-6.1-sol', nativeVersion: '0.172.0', modelWindowTokens: 500000,
+      usableBudgetTokens: 475000, autoCompactTokens: 450000, autoCompactScope: 'total', catalogSource: 'bundled-native', windowConfigured: false, compactionConfigured: false };
+    const observe = () => ctx.store.appendEvent({ sessionId: session.id, itemKey: 'budget', kind: 'internal', data: { nativeType: 'context/budget', contextBudget: budget } });
+    const usage = (key: string, capacity = 475000) => ctx.store.appendEvent({ sessionId: session.id, itemKey: key, kind: 'usage', data: { inputTokens: 260000, outputTokens: 4568 },
+      native: { tokenUsage: { last: { totalTokens: 264568 }, modelContextWindow: capacity } } });
+    if (metadataFirst) observe();
+    usage('usage');
+    if (!metadataFirst) observe();
+    const response = await ctx.app.inject({ method: 'GET', url: `/api/sessions/${session.id}/usage`, headers: { cookie: ctx.cookie } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().context).toMatchObject({ usedTokens: 264568, capacityTokens: 475000, capacityKind: 'usable-budget', budget });
+    usage('mismatched-budget', 200000);
+    expect(ctx.store.sessionUsage(session.id).context?.budget).toBeUndefined();
+    ctx.store.updateSessionAndFeed(session.id, { model: 'other-model' }, { model: 'other-model' });
+    expect(ctx.store.sessionUsage(session.id).context?.budget).toBeUndefined();
+  } finally { await ctx.close(); }
+});
 
 it('uses the latest Codex footprint, excludes child threads and clears it on compaction', async () => {
   const ctx = await createTestApp();
@@ -16,7 +40,7 @@ it('uses the latest Codex footprint, excludes child threads and clears it on com
     expect(ctx.store.sessionUsage(session.id).context).toMatchObject({ usedTokens: 5000, capacityTokens: 200000, observedSeq: 2, state: 'sampled' });
     ctx.store.appendEvent({ sessionId: session.id, itemKey: 'compact', kind: 'notice',
       data: { text: 'Compacted', level: 'info', nativeType: 'thread/compacted' }, native: { threadId: 'main-thread' } });
-    expect(ctx.store.sessionUsage(session.id).context).toEqual({ model: undefined, capacityTokens: 200000, observedSeq: 5, state: 'awaiting-usage' });
+    expect(ctx.store.sessionUsage(session.id).context).toEqual({ model: undefined, capacityKind: 'usable-budget', capacityTokens: 200000, observedSeq: 5, state: 'awaiting-usage' });
     ctx.store.appendEvent({ sessionId: session.id, itemKey: 'zero', kind: 'internal', data: { nativeType: 'thread/tokenUsage/updated' },
       native: { threadId: 'main-thread', tokenUsage: { modelContextWindow: 200000, last: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } } } });
     expect(ctx.store.sessionUsage(session.id).context).toMatchObject({ usedTokens: 0, capacityTokens: 200000, state: 'sampled' });

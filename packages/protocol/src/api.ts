@@ -102,9 +102,26 @@ export interface SessionDetailResponse extends SessionDto {
 }
 
 /** Latest native request footprint, not cumulative billable session usage. */
+/** Read-only configuration and exact-version native model metadata, not a token measurement. */
+export interface SessionContextBudget {
+  model: string;
+  nativeVersion: string;
+  modelWindowTokens: number;
+  usableBudgetTokens: number;
+  autoCompactTokens?: number;
+  autoCompactScope?: 'total' | 'body_after_prefix';
+  catalogSource: 'bundled-native' | 'native-cache' | 'configured-catalog';
+  windowConfigured: boolean;
+  compactionConfigured: boolean;
+}
+
 export interface SessionContextUsage {
   usedTokens?: number;
   capacityTokens?: number;
+  /** Codex reports its usable budget; other Agents report their model window. */
+  capacityKind?: 'usable-budget' | 'model-window';
+  /** Accepted only while its model and usable budget agree with the native sample. */
+  budget?: SessionContextBudget;
   model?: string;
   /** Sequence of the native sample (or boundary invalidating it). */
   observedSeq: number;

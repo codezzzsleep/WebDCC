@@ -29,10 +29,28 @@ it.each(['codex', 'claude-code', 'dsh'].flatMap(agent => [1280, 390].map(width =
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: address }]);
     await page.goto(`${address}/s/${session.id}`);
     const context = page.getByTestId('session-context-usage');
-    await browserExpect(context).toHaveText('上下文 50,000 / 200,000 tok · 25%');
-    await browserExpect(page.getByRole('progressbar', { name: '上下文窗口使用率' })).toHaveAttribute('value', '25');
+    const prefix = agent === 'codex' ? '可用上下文' : '上下文';
+    const meterName = agent === 'codex' ? '原生上下文预算使用率' : '上下文窗口使用率';
+    await browserExpect(context).toHaveText(`${prefix} 50,000 / 200,000 tok · 25%`);
+    await browserExpect(page.getByRole('progressbar', { name: meterName })).toHaveAttribute('value', '25');
     await page.reload();
-    await browserExpect(context).toHaveText('上下文 50,000 / 200,000 tok · 25%');
+    await browserExpect(context).toHaveText(`${prefix} 50,000 / 200,000 tok · 25%`);
+    if (agent === 'codex') {
+      ctx.store.appendEvent({ sessionId: session.id, itemKey: 'budget', kind: 'internal', data: { nativeType: 'context/budget', contextBudget: {
+        model: 'main-model', nativeVersion: '0.172.0', modelWindowTokens: 250000, usableBudgetTokens: 200000,
+        autoCompactTokens: 225000, autoCompactScope: 'total', catalogSource: 'configured-catalog', windowConfigured: true, compactionConfigured: false,
+      } } });
+      await page.reload();
+      await browserExpect(context).toHaveText('上下文 50,000 / 250,000 tok · 20%');
+      await browserExpect(page.getByRole('progressbar', { name: '上下文窗口使用率' })).toHaveAttribute('value', '20');
+      const details = page.getByTestId('session-context-details');
+      await details.locator('summary').click();
+      await browserExpect(details).toContainText('模型总窗口：250,000 tok');
+      await browserExpect(details).toContainText('原生可用预算：200,000 tok');
+      await browserExpect(details).toContainText('自动压缩阈值：225,000 tok');
+      expect(await details.locator('[role="note"]').evaluate(el => { const b = el.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })).toBe(true);
+      await details.locator('summary').click();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
     const native = agent === 'codex' ? { threadId: session.nativeId } : agent === 'claude-code'
@@ -40,8 +58,8 @@ it.each(['codex', 'claude-code', 'dsh'].flatMap(agent => [1280, 390].map(width =
     ctx.store.appendEvent({ sessionId: session.id, turnId: 'one', itemKey: 'compact', kind: 'internal',
       data: { nativeType: agent === 'codex' ? 'thread/compacted' : 'compaction/summary' }, native });
     await page.reload();
-    await browserExpect(context).toContainText('等待原生统计 / 200,000 tok');
-    await browserExpect(page.getByRole('progressbar', { name: '上下文窗口使用率' })).toHaveCount(0);
+    await browserExpect(context).toContainText(`等待原生统计 / ${agent === 'codex' ? '250,000' : '200,000'} tok`);
+    await browserExpect(page.getByRole('progressbar')).toHaveCount(0);
     ctx.store.updateSessionAndFeed(session.id, { model: 'different-model' }, { model: 'different-model' });
     await page.reload();
     await browserExpect(context).toHaveText('上下文 用量未知 · 容量未知');

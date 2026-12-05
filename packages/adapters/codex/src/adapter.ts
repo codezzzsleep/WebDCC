@@ -54,6 +54,7 @@ import type { TurnStartParams } from './schema/v2/TurnStartParams.js';
 import type { ThreadTurnsListResponse } from './schema/v2/ThreadTurnsListResponse.js';
 import type { InitializeResponse } from './schema/InitializeResponse.js';
 import { codexNativeCatalog, codexNativeState, executeCodexNativeControl, parseCodexNativeAction } from './native.js';
+import { readContextBudget } from './context-budget.js';
 
 import { PINNED_VERSION, SUPPORTED_CODEX_VERSIONS, isSupportedCodexVersion, CODEX_COMPATIBILITY_LABEL } from './versions.js';
 import { codexAsyncQuestions, codexAsyncQuestionEvents, nativeAsyncReplies } from './async-questions.js';
@@ -145,6 +146,8 @@ interface SessionRuntime {
   rpc: JsonRpcStdio;
   cwd: string;
   codexHome?: string;
+  contextCatalogPath?: string;
+  contextBudgetGeneration?: number;
   /** 当前访问模式：在下一次 turn/start 里带上（F6） */
   accessMode: string | null;
   /** 当前模型：换模型后下一次 turn/start 带上（AG-*-12） */
@@ -1007,6 +1010,7 @@ export class CodexAdapter implements AgentAdapter {
   async create(opts: CreateOpts): Promise<{ nativeId: string }> {
     const nativeVersion = await this.requireCompatibleVersion();
     const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
+    runtime.contextCatalogPath = opts.provider?.codexCatalogPath;
     try {
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
     const skillRoots = [opts.codexSubagents?.skillRoot, opts.artifactExtension === undefined ? undefined : resolve(opts.artifactExtension.root, 'skills')].filter((root): root is string => root !== undefined);
@@ -1016,6 +1020,7 @@ export class CodexAdapter implements AgentAdapter {
     runtime.cwd = response.thread.cwd;
     runtime.markReady?.();
     this.observeMode(runtime, response);
+    void this.observeContextBudget(opts.sessionId, runtime, response.model);
     runtime.permissions = codexPermissionObservation(response, 'thread/start');
     this.emit(opts.sessionId, { type: 'permissions', observation: runtime.permissions });
     return { nativeId: runtime.nativeId };
@@ -1025,6 +1030,7 @@ export class CodexAdapter implements AgentAdapter {
   async resume(opts: CreateOpts & { nativeId: string }): Promise<void> {
     const nativeVersion = await this.requireCompatibleVersion();
     const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
+    runtime.contextCatalogPath = opts.provider?.codexCatalogPath;
     try {
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] resume process started');
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
@@ -1045,6 +1051,7 @@ export class CodexAdapter implements AgentAdapter {
     // native server need not send a second thread/started notification.
     runtime.markReady?.();
     this.observeMode(runtime, response);
+    void this.observeContextBudget(opts.sessionId, runtime, response.model);
     runtime.permissions = codexPermissionObservation(response, 'thread/resume');
     this.emit(opts.sessionId, { type: 'permissions', observation: runtime.permissions });
     // thread/resume 返回后线程可能还没挂上；等 thread/started 或最多 2 秒
@@ -1119,6 +1126,19 @@ export class CodexAdapter implements AgentAdapter {
   async validateInput(sessionId: string, input: UserInput): Promise<void> {
     await encodeCodexInput(input, await this.inputModalities(sessionId, input));
     if (input.contentParts?.collaborationMode !== undefined) await this.validateMode(this.require(sessionId), input.contentParts.collaborationMode);
+  }
+
+  private async observeContextBudget(sessionId: string, runtime: SessionRuntime, model: string): Promise<void> {
+    const generation = runtime.contextBudgetGeneration = (runtime.contextBudgetGeneration ?? 0) + 1;
+    if (runtime.codexHome === undefined) return;
+    try {
+      const budget = await readContextBudget(runtime.rpc, { model, nativeVersion: runtime.nativeVersion,
+        cwd: runtime.cwd, codexHome: runtime.codexHome, configuredCatalog: runtime.contextCatalogPath });
+      if (budget === undefined || this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed ||
+        runtime.contextBudgetGeneration !== generation || runtime.nativeModel !== model) return;
+      this.emit(sessionId, { type: 'item.complete', itemKey: `context-budget-${runtime.processToken}-${generation}`,
+        kind: 'internal', data: { nativeType: 'context/budget', contextBudget: budget } });
+    } catch { /* Configuration discovery cannot block or change native inference. */ }
   }
 
   private observeMode(runtime: SessionRuntime, response: { model: string; reasoningEffort: string | null; collaborationMode?: { mode: CodexInputMode } | null }): void {
@@ -2150,6 +2170,9 @@ export class CodexAdapter implements AgentAdapter {
           data: { nativeType: method },
           native: params,
         });
+        if (method === 'thread/settings/updated' && params['threadId'] === runtime.nativeId && runtime.nativeModel !== undefined) {
+          void this.observeContextBudget(sessionId, runtime, runtime.nativeModel);
+        }
         return;
       }
       default: {

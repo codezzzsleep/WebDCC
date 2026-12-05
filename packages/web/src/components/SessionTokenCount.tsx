@@ -45,18 +45,31 @@ export function SessionTokenCount({ sessionId, usageSeq, resetSeq, online, recon
   const usage = reading?.usage.resetSeq === resetSeq ? reading.usage : undefined;
   const stale = !online || reading?.reconnectedAt !== reconnectedAt || usage === undefined || usage.throughSeq < usageSeq;
   const context = reading?.routeKey === routeKey ? usage?.context : undefined;
-  const capacity = context?.capacityTokens;
+  const budget = context?.budget;
+  const capacity = budget?.modelWindowTokens ?? context?.capacityTokens;
+  const budgetOnly = context?.capacityKind === 'usable-budget' && budget === undefined;
   const used = context?.usedTokens;
   const percent = used !== undefined && capacity !== undefined ? used / capacity * 100 : undefined;
   const contextText = used !== undefined ? `${tokensFormat.format(used)} / ${capacity === undefined ? '未知容量' : `${tokensFormat.format(capacity)} tok`}`
     : `${context?.state === 'awaiting-usage' ? '等待原生统计' : '用量未知'}${capacity === undefined ? ' · 容量未知' : ` / ${tokensFormat.format(capacity)} tok`}`;
   return <>
     <span className="session-context-usage" data-testid="session-context-usage"
-      title={`最近一次原生请求的输入与输出 token（含缓存）；压缩后的实际占用等待新的原生统计。${context?.model === undefined ? '' : `模型：${context.model}。`}`}>
-      上下文 {contextText}{percent === undefined ? '' : ` · ${tokensFormat.format(Math.round(percent * 10) / 10)}%`}
-      {percent === undefined ? null : <progress className="session-context-meter" aria-label="上下文窗口使用率" max={100} value={Math.min(100, percent)} />}
+      title={`最近一次原生请求的输入与输出 token（含缓存）；百分比按${budgetOnly ? '原生可用预算' : '模型窗口'}计算。压缩后的实际占用等待新的原生统计。${context?.model === undefined ? '' : `模型：${context.model}。`}`}>
+      {budgetOnly ? '可用上下文' : '上下文'} {contextText}{percent === undefined ? '' : ` · ${tokensFormat.format(Math.round(percent * 10) / 10)}%`}
+      {percent === undefined ? null : <progress className="session-context-meter" aria-label={budgetOnly ? '原生上下文预算使用率' : '上下文窗口使用率'} max={100} value={Math.min(100, percent)} />}
       {stale && context !== undefined ? '（截至上次同步）' : ''}
     </span>
+    <details className="session-context-details" data-testid="session-context-details">
+      <summary>上下文详情</summary>
+      <div role="note">
+        <p>模型总窗口：{budget?.modelWindowTokens !== undefined ? `${tokensFormat.format(budget.modelWindowTokens)} tok` : context?.capacityKind === 'model-window' && capacity !== undefined ? `${tokensFormat.format(capacity)} tok` : '当前原生统计未提供'}</p>
+        {context?.capacityKind === 'usable-budget' ? <p>原生可用预算：{context.capacityTokens === undefined ? '原生未提供' : `${tokensFormat.format(context.capacityTokens)} tok`}，已预留部分空间。</p> : null}
+        <p>自动压缩阈值：{budget?.autoCompactTokens === undefined ? '当前原生统计未提供' : `${tokensFormat.format(budget.autoCompactTokens)} tok${budget.compactionConfigured ? '（配置值）' : '（原生默认）'}`}</p>
+        {budget?.autoCompactScope === 'body_after_prefix' ? <p>压缩阈值只计算初始前缀之后新增的内容，不能用上方完整用量计算压缩进度。</p> : null}
+        {budget === undefined ? null : <p>窗口来源：{budget.windowConfigured ? '当前原生配置' : '当前版本原生模型目录'}（Codex {budget.nativeVersion}）。目录预算已与实际原生上报值核对。</p>}
+        <p>用量截至最近一次原生请求；尚未发送的草稿和正在生成的内容可能尚未计入。</p>
+      </div>
+    </details>
     {usage?.totalTokens !== undefined ? <span data-testid="session-token-count">
       {stale || usage.partial ? '已观测' : '累计'} {tokensFormat.format(usage.totalTokens)} tok
       {stale ? '（截至上次同步）' : usage.partial ? '（部分用量）' : ''}
