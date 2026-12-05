@@ -3,6 +3,7 @@ import type { SessionDto, SessionResource, SessionResources } from '@webdcc/prot
 import type { Db } from './db.js';
 import { deliveredFiles, userFileReferences } from './delivered-files.js';
 import { workspaceAttachmentFilename } from './workspace-attach.js';
+import { readNativeResourceEvidence } from './session-resource-evidence.js';
 
 interface ResourceRow {
   seq: number;
@@ -17,6 +18,7 @@ interface ResourceRow {
   images: string | null;
   text: string | null;
   phase: string | null;
+  parentToolUseId: string | null;
 }
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const array = (value: string | null): unknown[] => { if (value === null) return []; const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; };
@@ -49,10 +51,12 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
     const shown = local !== '' && !local.startsWith('../') && local !== '..' ? local : absolute;
     const status: SessionResource['status'] = row.declined ? 'failed' : row.status === 'failed' ? 'failed' : row.status === 'running' ? 'running'
       : deleted ? 'deleted' : row.status === 'completed' ? 'completed' : 'unknown';
-    const entry: SessionResource = { id: absolute, name: basename(absolute), path: shown, seq: row.seq, source, status };
+    const entry: SessionResource = { id: absolute, name: basename(absolute), path: shown, seq: row.seq, source, status,
+      ...(typeof row.parentToolUseId === 'string' ? { scope: 'subagent', parentToolUseId: row.parentToolUseId } : {}) };
     if (group !== null) add(group, entry);
-    if (memoryPath(absolute)) add('memory', entry);
-    if (skillPath(absolute)) add('skills', { ...entry, name: basename(resolve(absolute, '..')) });
+    const scoped = entry.scope === 'subagent' ? { ...entry, id: JSON.stringify([absolute, entry.parentToolUseId]) } : entry;
+    if (memoryPath(absolute)) add('memory', scoped);
+    if (skillPath(absolute)) add('skills', { ...scoped, name: basename(resolve(absolute, '..')) });
   };
   const attachment = (id: unknown, seq: number, path?: string): void => {
     if (typeof id !== 'string') return;
@@ -66,6 +70,7 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
   const rows = db.prepare(`SELECT e.seq, e.kind,
       json_extract(e.data, '$.path') AS path, json_extract(e.data, '$.cwd') AS cwd,
       json_extract(e.data, '$.status') AS status,
+      json_extract(e.native, '$.parent_tool_use_id') AS parentToolUseId,
       (COALESCE(json_extract(e.native, '$.status') = 'declined', 0)
         OR COALESCE(json_extract(e.native, '$.type') = 'tool/result' AND json_extract(e.native, '$.data.message.isError') = 1, 0)
         OR EXISTS (SELECT 1 FROM json_each(e.native, '$.message.content') block
@@ -114,7 +119,9 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
       }
     }
   }
-  const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 } };
+  const native = readNativeResourceEvidence(db, session, workspacePath, limit);
+  for (const group of ['skills', 'memory'] as const) for (const entry of native[group]) add(group, entry);
+  const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 }, context: native.context };
   for (const group of Object.keys(groups) as (keyof typeof groups)[]) {
     result.totals[group] = groups[group].size;
     result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq).slice(0, limit);

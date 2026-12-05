@@ -7,7 +7,10 @@ import { Link } from '@tanstack/react-router';
 import { isPreviewFile } from '../lib/workspace-url.js';
 import { openFilePreview } from '../lib/file-preview.js';
 
-function evidence(entry: SessionResource): string {
+function resourceEvidence(entry: SessionResource): string {
+  if (entry.source === 'skill-invocation') return entry.status === 'failed' ? '调用失败' : entry.status === 'running' ? '调用中' : entry.status === 'completed' ? '原生调用完成' : '原生调用记录';
+  if (entry.source === 'memory-recall') return '原生记忆召回';
+  if (entry.source === 'memory-citation') return '原生记忆引用';
   if (entry.source === 'reply-link') return '已交付';
   if (entry.source === 'user-reference') return '用户提供';
   if (entry.source === 'skill-selection') return '消息中已选择';
@@ -17,6 +20,10 @@ function evidence(entry: SessionResource): string {
   if (entry.status === 'deleted') return '已删除';
   if (entry.status === 'unknown') return entry.source === 'read' ? '读取记录' : '改动记录';
   return entry.source === 'read' ? '已读取' : '已改动';
+}
+
+function evidence(entry: SessionResource): string {
+  return `${entry.scope === 'subagent' ? '子任务 · ' : ''}${resourceEvidence(entry)}`;
 }
 
 function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: SessionResource[]; sessionId: string; workspaceId: string; onJump: (seq: number) => void }): React.ReactElement {
@@ -48,10 +55,11 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
             if (entry.fileId === undefined || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault(); openFilePreview(entry.fileId);
           }}>{entry.name}</a>}
+        {['skill-invocation', 'memory-recall', 'memory-citation'].includes(entry.source) ? <span className={entry.status === 'failed' ? 'status-failed' : 'muted'} style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{evidence(entry)}</span> : null}
       </div>
       <button type="button" className="icon-btn session-resource-more" aria-label={`详情：${entry.name}`} aria-expanded={details === entry.id} onClick={() => setDetails(value => value === entry.id ? null : entry.id)}><Icon name="more" size={14} /></button>
       {details === entry.id ? <div className="session-resource-detail"><span className={entry.status === 'failed' ? 'status-failed' : 'muted'}>{evidence(entry)}</span>
-        {entry.path === undefined ? null : <span className="session-resource-path">{entry.path}</span>}
+        {entry.path === undefined && entry.reference === undefined ? null : <span className="session-resource-path">{entry.reference ?? entry.path}</span>}
         <button type="button" className="link-button" disabled={locating !== null} onClick={() => { void locate(entry.seq); }}>{locating === entry.seq ? '正在定位…' : '查看过程'}</button>
       </div> : null}
     </li>;
@@ -62,6 +70,10 @@ function ResourceList({ entries, sessionId, workspaceId, onJump }: { entries: Se
  * connections are fetched here; the skill catalog is an explicit user action.
  */
 export function SessionResources({ sessionId, workspaceId, agent, resetSeq, onJump }: { sessionId: string; workspaceId: string; agent: string; resetSeq: number; onJump: (seq: number) => void }): React.ReactElement {
+  return <SessionResourcePanel key={`${agent}:${workspaceId}:${sessionId}:${resetSeq}`} sessionId={sessionId} workspaceId={workspaceId} agent={agent} resetSeq={resetSeq} onJump={onJump} />;
+}
+
+function SessionResourcePanel({ sessionId, workspaceId, agent, resetSeq, onJump }: { sessionId: string; workspaceId: string; agent: string; resetSeq: number; onJump: (seq: number) => void }): React.ReactElement {
   const [index, setIndex] = useState<ResourceIndex | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -105,8 +117,15 @@ export function SessionResources({ sessionId, workspaceId, agent, resetSeq, onJu
       const titles = { outputs: '输出文件', inputs: '输入文件', memory: 'Memory', skills: 'Skills' };
       const empty = { outputs: '尚无文件交付', inputs: '尚无用户文件', memory: '尚无记忆记录', skills: '尚无技能记录' };
       return <details key={group} className="session-resource-section" open={expanded[`section:${group}`] ?? (current !== null && current[group].length > 0 && (group === 'outputs' || group === 'inputs'))} onToggle={event => { const open = event.currentTarget.open; setExpanded(value => value[`section:${group}`] === open ? value : { ...value, [`section:${group}`]: open }); }} data-testid={`session-resources-${group}`} aria-label={titles[group]}>
-        <summary><h3>{titles[group]}{current === null ? null : <span className="muted">{current.totals[group]}</span>}</h3></summary>
+        <summary><h3>{titles[group]}{current === null ? null : <span className="muted">{current.totals[group]}{group === 'memory' || group === 'skills' ? ' 条记录' : ''}</span>}</h3></summary>
         <div className="session-resource-group-body">
+        {current === null || (group !== 'skills' && group !== 'memory') ? null : <p className="muted">{group === 'skills' ? '记录选择、调用与文件操作' : '记录文件操作、原生召回与引用'}；子任务来源单独标注，不代表进入主会话。当前上下文的完整加载量无法确认。</p>}
+        {current === null || group !== 'skills' ? null : current.context?.skills === undefined ? <p className="muted">尚无原生可用技能目录记录，数量无法确认。</p> : <details className="session-skill-catalog"><summary>最近原生目录：{current.context.skills.total} 个可用 Skill{current.context.skills.complete ? '' : '（不完整）'}</summary>
+          <p className="muted">记录 #{current.context.skills.seq} 的可用目录；可用不代表已读取，后续配置可能已变化。</p>
+          <ul>{current.context.skills.entries.map(entry => <li key={entry.name}>{entry.name}</li>)}</ul>
+          {current.context.skills.total > current.context.skills.entries.length ? <p className="muted">显示 {current.context.skills.entries.length} 项，共 {current.context.skills.total} 项。</p> : null}
+        </details>}
+        {current === null || group !== 'memory' || !current.context?.memoryLocations.length ? null : <details><summary>原生记忆配置位置（{current.context.memoryLocations.length}）</summary><p className="muted">配置位置不代表其中的文件已加载。</p><ul>{current.context.memoryLocations.map(location => <li key={`${location.name}:${location.reference}`}><span>{location.name}</span><span className="session-resource-path">{location.reference}</span></li>)}</ul></details>}
         {current === null ? null : current[group].length === 0 ? <p className="muted">{empty[group]}</p> : <ResourceList entries={expanded[group] ? current[group] : current[group].slice(0, 3)} sessionId={sessionId} workspaceId={workspaceId} onJump={onJump} />}
         {current !== null && current[group].length > 3 ? <button type="button" className="link-button" aria-expanded={!!expanded[group]} onClick={() => setExpanded(value => ({ ...value, [group]: !value[group] }))}>{expanded[group] ? '收起' : `全部 ${current[group].length} 项`}</button> : null}
         {current !== null && current.totals[group] > current[group].length ? <p className="muted">显示最近 {current[group].length} 项，共 {current.totals[group]} 项。</p> : null}

@@ -126,9 +126,27 @@ export interface SessionResource {
   fileId?: string;
   mime?: string;
   size?: number;
+  /** A native reference which is not necessarily a local file. */
+  reference?: string;
+  nativeId?: string;
+  /** Child evidence is retained without claiming it entered parent context. */
+  scope?: 'subagent';
+  parentToolUseId?: string;
   seq: number;
-  source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection';
+  source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection' | 'skill-invocation' | 'memory-recall' | 'memory-citation';
   status: 'running' | 'completed' | 'failed' | 'deleted' | 'unknown';
+}
+/** A recorded native catalog is availability evidence, not retained context. */
+export interface SessionResourceCatalog {
+  seq: number;
+  nativeId?: string;
+  total: number;
+  complete: boolean;
+  entries: { name: string; status?: string }[];
+}
+export interface SessionResourceContext {
+  skills?: SessionResourceCatalog;
+  memoryLocations: { name: string; reference: string; seq: number; nativeId?: string }[];
 }
 export interface SessionResources {
   sessionId: string;
@@ -139,6 +157,8 @@ export interface SessionResources {
   memory: SessionResource[];
   skills: SessionResource[];
   totals: Record<'inputs' | 'outputs' | 'memory' | 'skills', number>;
+  /** Optional for clients reading an older server. Absence never means zero loaded. */
+  context?: SessionResourceContext;
 }
 
 export interface EventsPageResponse {
