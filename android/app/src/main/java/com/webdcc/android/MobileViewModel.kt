@@ -610,7 +610,10 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
             if (generation != epoch) return
             val events = page.items("events").map { Event.parse(it) }
             updateThread(id) { thread ->
-                var next = thread.merge(events).copy(loading = false, error = "", loaded = true, hasMore = if (older || thread.events.isEmpty() || force) page.optBoolean("hasMore") else thread.hasMore)
+                // A cached segment and the latest page can have a whole offline interval between them.
+                val history = if (older) thread.merge(events).copy(hasMore = page.optBoolean("hasMore"))
+                    else thread.replaceTail(events, upper, page.optBoolean("hasMore"))
+                var next = history.copy(loading = false, error = "", loaded = true)
                 if (detail != null && thread.hot.isEmpty()) next = next.copy(hot = detail.items("snapshot").map { Event.parse(it, id) }.filter { item -> next.events.none { it.key == item.key } }.associateBy { it.key })
                 next
             }
