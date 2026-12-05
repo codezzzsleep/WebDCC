@@ -89,6 +89,7 @@ interface ReasoningSummary {
   parts: Map<number, string>;
   started: boolean;
   content?: Map<number, string>;
+  retryPending?: boolean;
 }
 
 function reasoningText(summary: ReasoningSummary): string {
@@ -1181,6 +1182,21 @@ export class CodexAdapter implements AgentAdapter {
     if (matches.length !== 1) throw unsupportedCodexInput('技能引用不在当前原生目录中');
     return { path: matches[0]!.path };
   }
+  private interruptReasoning(sessionId: string, runtime: SessionRuntime, nativeTurnId: string | undefined, native: unknown, nextItemKey?: string): void {
+    if (nativeTurnId === undefined) return;
+    for (const [key, summary] of runtime.reasoningSummaries ?? []) {
+      if (summary.nativeTurnId !== nativeTurnId) continue;
+      const itemKey = (JSON.parse(key) as [unknown, string])[1];
+      if (nextItemKey !== undefined) {
+        if (itemKey === nextItemKey) { summary.retryPending = false; continue; }
+        if (!summary.retryPending) continue;
+      }
+      this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'reasoning',
+        nativeTurnId, data: { ...reasoningData(summary), incomplete: true }, native });
+      completeReasoning(runtime, key);
+    }
+  }
+
   async steer(sessionId: string, input: UserInput): Promise<void> {
     const runtime = this.require(sessionId);
     if (runtime.turnId === null || input.expectedTurnId !== undefined && input.expectedTurnId !== runtime.turnId) throw unsupportedCodexInput('当前运行轮次已变化，无法介入');
@@ -1780,6 +1796,7 @@ export class CodexAdapter implements AgentAdapter {
       case 'item/started': {
         const item = (params['item'] ?? {}) as Record<string, unknown>;
         const itemId = String(item['id'] ?? `item-${frameKey}`);
+        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
         const type = String(item['type'] ?? '');
         if (type === 'enteredReviewMode') this.beginReview(sessionId, runtime, params);
         if (type === 'plan' && typeof item['text'] === 'string') {
@@ -1827,6 +1844,7 @@ export class CodexAdapter implements AgentAdapter {
         const item = (params['item'] ?? {}) as Record<string, unknown>;
         const itemId = String(item['id'] ?? `item-${frameKey}`);
         const type = String(item['type'] ?? '');
+        if (type === 'agentMessage') this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
         if (type === 'enteredReviewMode') this.beginReview(sessionId, runtime, params);
         if (type === 'plan' && typeof item['text'] === 'string') {
           for (const event of (runtime.plans ??= new CodexPlanStreams()).complete(itemId, this.nativeTurnId(params, runtime) ?? runtime.turnId ?? undefined, item['text'])) {
@@ -1835,6 +1853,9 @@ export class CodexAdapter implements AgentAdapter {
           return;
         }
         if (type === 'userMessage') {
+          // Native steering can abandon reasoning without an item/completed.
+          // Finalize its projection as incomplete only after input is accepted.
+          this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params);
           const { text, replies } = nativeAsyncReplies(item);
           for (const reply of replies) (runtime.asyncAnswered ??= new Set()).add(reply.questionItemId);
           this.emit(sessionId, { type: 'item.complete', itemKey: itemId, kind: 'user.message', nativeTurnId: this.nativeTurnId(params, runtime), native: item,
@@ -1889,6 +1910,7 @@ export class CodexAdapter implements AgentAdapter {
       case 'agentMessage/delta': {
         beginGeneration(runtime, this.nativeTurnId(params, runtime), this.now());
         const itemId = String(params['itemId'] ?? '');
+        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
         const nativeTurnId = this.nativeTurnId(params, runtime) ?? runtime.turnId ?? undefined;
         const key = JSON.stringify([nativeTurnId ?? null, itemId]);
         if (!runtime.started.has(key)) {
@@ -1901,6 +1923,7 @@ export class CodexAdapter implements AgentAdapter {
       case 'reasoning/summaryTextDelta':
       case 'reasoning/textDelta': {
         const itemId = String(params['itemId'] ?? '');
+        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
         const nativeTurnId = this.nativeTurnId(params, runtime) ?? runtime.turnId;
         const key = JSON.stringify([nativeTurnId, itemId]);
         if (runtime.completedReasoning?.has(key)) return;
@@ -1991,6 +2014,14 @@ export class CodexAdapter implements AgentAdapter {
         return;
       }
       case 'error': {
+        if (params['willRetry'] === true) {
+          // A retry may resume the same item. Retire it only when a different
+          // native item confirms that the previous stream was abandoned.
+          const turnId = this.nativeTurnId(params, runtime);
+          for (const summary of runtime.reasoningSummaries?.values() ?? []) {
+            if (summary.nativeTurnId === turnId) summary.retryPending = true;
+          }
+        }
         const message = (params['message'] ?? params['error'] ?? '未知错误') as unknown;
         this.emit(sessionId, {
           type: 'item.complete',
