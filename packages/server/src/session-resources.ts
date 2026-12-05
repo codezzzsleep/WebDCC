@@ -3,7 +3,7 @@ import type { SessionDto, SessionResource, SessionResources } from '@webdcc/prot
 import type { Db } from './db.js';
 import { deliveredFiles, userFileReferences } from './delivered-files.js';
 import { workspaceAttachmentFilename } from './workspace-attach.js';
-import { readNativeResourceEvidence } from './session-resource-evidence.js';
+import { readMcpResourceEvidence, readNativeResourceEvidence } from './session-resource-evidence.js';
 
 interface ResourceRow {
   seq: number;
@@ -36,7 +36,7 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
     try { aliases.set(resolve(workspacePath, '.webdcc/uploads', workspaceAttachmentFilename(upload.id, upload.name)), upload.id); }
     catch { /* Invalid legacy names do not establish an alias. */ }
   }
-  const groups = { inputs: new Map<string, SessionResource>(), outputs: new Map<string, SessionResource>(), memory: new Map<string, SessionResource>(), skills: new Map<string, SessionResource>() };
+  const groups = { inputs: new Map<string, SessionResource>(), outputs: new Map<string, SessionResource>(), memory: new Map<string, SessionResource>(), skills: new Map<string, SessionResource>(), mcp: new Map<string, SessionResource>() };
   const add = (group: keyof typeof groups, entry: SessionResource): void => {
     const previous = groups[group].get(entry.id);
     if (entry.source === 'reply-link' && previous !== undefined && previous.source !== 'reply-link') return;
@@ -121,7 +121,8 @@ export function readSessionResources(db: Db, session: SessionDto, workspacePath:
   }
   const native = readNativeResourceEvidence(db, session, workspacePath, limit);
   for (const group of ['skills', 'memory'] as const) for (const entry of native[group]) add(group, entry);
-  const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0 }, context: native.context };
+  for (const entry of readMcpResourceEvidence(db, session)) add('mcp', entry);
+  const result: SessionResources = { sessionId: session.id, throughSeq: session.lastSeq, resetSeq, inputs: [], outputs: [], memory: [], skills: [], mcp: [], totals: { inputs: 0, outputs: 0, memory: 0, skills: 0, mcp: 0 }, context: native.context };
   for (const group of Object.keys(groups) as (keyof typeof groups)[]) {
     result.totals[group] = groups[group].size;
     result[group] = [...groups[group].values()].sort((a, b) => b.seq - a.seq).slice(0, limit);

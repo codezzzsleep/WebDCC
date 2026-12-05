@@ -1,6 +1,7 @@
 /** REST DTO（SPEC 11.1） */
 import type { EventData, EventKind, StoredEvent, ConversationState } from './events.js';
-import type { ProbeResult, ModelOption } from './adapter.js';
+import type { AgentId, ProbeResult, ModelOption } from './adapter.js';
+import type { RuntimeIdentity } from './runtime.js';
 import type { BuildManifest } from './build.js';
 import type { AccessModeOption, PermissionState } from './permissions.js';
 import type { InputContent } from './input.js';
@@ -133,20 +134,32 @@ export interface SessionResource {
   scope?: 'subagent';
   parentToolUseId?: string;
   seq: number;
-  source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection' | 'skill-invocation' | 'memory-recall' | 'memory-citation';
+  source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection' | 'skill-invocation' | 'memory-recall' | 'memory-citation' | 'mcp-call';
   status: 'running' | 'completed' | 'failed' | 'deleted' | 'unknown';
 }
 /** A recorded native catalog is availability evidence, not retained context. */
-export interface SessionResourceCatalog {
-  seq: number;
-  nativeId?: string;
+export interface NativeResourceInventory {
   total: number;
   complete: boolean;
-  entries: { name: string; status?: string }[];
+  entries: { name: string; path?: string; status?: string; toolCount?: number }[];
+}
+export interface SessionResourceCatalog extends NativeResourceInventory {
+  seq: number;
+  nativeId?: string;
 }
 export interface SessionResourceContext {
   skills?: SessionResourceCatalog;
+  mcp?: SessionResourceCatalog;
   memoryLocations: { name: string; reference: string; seq: number; nativeId?: string }[];
+}
+export interface SessionNativeResourceSnapshot {
+  sessionId: string;
+  nativeId: string | null;
+  agent: AgentId;
+  runtime: RuntimeIdentity;
+  observedAt: string;
+  skills?: NativeResourceInventory;
+  mcp?: NativeResourceInventory;
 }
 export interface SessionResources {
   sessionId: string;
@@ -156,7 +169,8 @@ export interface SessionResources {
   outputs: SessionResource[];
   memory: SessionResource[];
   skills: SessionResource[];
-  totals: Record<'inputs' | 'outputs' | 'memory' | 'skills', number>;
+  mcp?: SessionResource[];
+  totals: Record<'inputs' | 'outputs' | 'memory' | 'skills', number> & { mcp?: number };
   /** Optional for clients reading an older server. Absence never means zero loaded. */
   context?: SessionResourceContext;
 }
