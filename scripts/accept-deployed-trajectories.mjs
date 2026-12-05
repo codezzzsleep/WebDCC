@@ -391,11 +391,11 @@ try {
     report.checks.approvals = report.userCommands.some(row => row.kind === 'browser-native-approval') ? 'live-browser-action-observed' : 'not-triggered';
     report.checks.questions = events.some(event => event.kind === 'question') ? 'native-event-observed' : 'not-triggered';
     await page.reload(); await page.getByTestId('composer-input').waitFor();
-    await page.getByText('NATIVE_TOOL_OK:' + fixture, { exact: false }).first().waitFor();
+    await page.getByText(finalText, { exact: false }).first().waitFor();
     report.checks.refresh = true;
     await page.context().setOffline(true); await new Promise(resolveWait => setTimeout(resolveWait, 800));
     await page.context().setOffline(false);
-    await page.getByText('NATIVE_TOOL_OK:' + fixture, { exact: false }).first().waitFor();
+    await page.getByText(finalText, { exact: false }).first().waitFor();
     report.checks.browserReconnect = true;
     await page.setViewportSize({ width: 420, height: 900 });
     await page.screenshot({ path: join(root, 'mobile-refresh.png'), fullPage: true });
@@ -405,7 +405,7 @@ try {
     await closeVerifiedServer(server, environment.DSH_HOME);
     server = undefined; await boot(); await authenticate();
     await page.goto(base + '/s/' + sid); await page.getByTestId('composer-input').waitFor();
-    await page.getByText('NATIVE_TOOL_OK:' + fixture, { exact: false }).first().waitFor();
+    await page.getByText(finalText, { exact: false }).first().waitFor();
     const restored = await api('/api/sessions/' + sid);
     assert.equal(restored.nativeId, report.nativeId);
     assert.equal(report.requests.length, beforeRestore);
