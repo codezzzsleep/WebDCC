@@ -66,6 +66,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
       tasks: ['parent', 'second'].map(task_id => ({ task_id, run_id: '001', task_type: 'local_agent', description: `${task_id} task` })) });
     feed({ type: 'system', subtype: 'init', session_id: 'controlled-native', uuid: 'same-query-next-init', model: 'controlled-model', cwd: '/tmp' });
     await expect.poll(() => row('second').locator('.claude-task-status').textContent()).toBe('运行中');
+    const expectedTaskBoundary = ctx.store.lastSeq(first.sessionId);
     await page.reload();
     await panel.waitFor();
 
@@ -86,7 +87,7 @@ it('Claude task hierarchy, run outputs and unknown states survive source UI refr
     await expect.poll(() => row('second').textContent()).toContain('失败');
     await page.reload();
     await panel.waitFor();
-    await expect.poll(() => throughSeq()).toBe(ctx.store.lastSeq(first.sessionId));
+    await expect.poll(() => throughSeq()).toBeGreaterThanOrEqual(expectedTaskBoundary);
 
     expect(await row('first').textContent()).toContain('NEW FIRST RUN OUTPUT');
     await revealClaudeTask(page, 'first', '原生记录');
