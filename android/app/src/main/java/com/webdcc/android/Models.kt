@@ -112,6 +112,12 @@ data class ThreadData(val events: List<Event> = emptyList(), val hot: Map<String
         val keys = incoming.map { it.key }.toSet()
         return copy(events = bySeq.values.sortedBy { it.seq }, hot = hot.filterKeys { it !in keys })
     }
+    /** The server page is an authoritative tail through upper, not an extension of an old cache. */
+    fun replaceTail(incoming: List<Event>, upper: Long, more: Boolean): ThreadData {
+        // Keep events arriving on the socket after the REST snapshot was captured.
+        val newer = events.filter { it.seq > upper }
+        return copy(events = newer, hasMore = more, loaded = true).merge(incoming)
+    }
 }
 data class FileChange(val path: String, val kind: String, val added: Int, val removed: Int, val diff: String = "", val diffFileId: String = "", val note: String = "") {
     companion object { fun parse(o: JSONObject) = FileChange(o.str("path"), o.str("kind"), o.optInt("added"), o.optInt("removed"), o.str("diff"), o.str("diffFileId"), o.str("note")) }
