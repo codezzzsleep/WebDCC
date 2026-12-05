@@ -247,6 +247,10 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         <Link to="/settings/native-events" search={{ sessionId }}>查看原生记录</Link>
       </div> : null}
       <OlderHistoryRecovery sessionId={sessionId} />
+      {store.pendingApprovalError(sessionId) ? <div role="status" className="timeline-inner">
+        {store.pendingApprovalError(sessionId)}
+        <button type="button" className="btn" onClick={() => void store.discoverPendingApprovals(sessionId)}>重新核对待审批</button>
+      </div> : null}
       {!history ? <NativeTerminalResults sessionId={sessionId} /> : null}
       {!history ? <HotRecoveryNotice sessionId={sessionId} /> : null}
       {!history ? <CompletedRecoveryNotice sessionId={sessionId} /> : null}

@@ -9,7 +9,12 @@ These capabilities are shared by Codex, Claude Code and DeepSeek Harness. Use th
 
 ## Files and previews
 
-Write final files inside the current workspace's `deliverables/` directory. Link each result in the final response, for example `[Open report](deliverables/report.html)`. Use an absolute path inside this workspace when needed. Wrap paths containing spaces in angle brackets: `[Report](<deliverables/project report.pdf>)`. The session's output list recognizes these links without depending on the label or language. Source citations with line numbers remain citations.
+File delivery requires both steps:
+
+1. Save each final file inside the current workspace's `deliverables/` directory.
+2. Include a clickable Markdown file link for **every delivered file in the final assistant reply**, for example `[Open report](deliverables/report.html)` or `[素材清单](deliverables/更_逐场景素材清单.md)`. Use an absolute path inside this workspace when needed. Wrap paths containing spaces in angle brackets: `[Report](<deliverables/project report.pdf>)`.
+
+**Saving a file is not enough to add it to the session's “输出文件” (output files) list.** WebDCC collects file links from saved final assistant replies; it does not scan `deliverables/` or register every successful native write, copy or edit. Bare filenames, inline-code paths such as `deliverables/report.html`, directory listings, and example links inside code blocks do not register a delivery. A reply saying only “saved in deliverables” leaves the file out of the output list. Before finishing, check that every file being delivered has its own Markdown link outside code blocks. The link label and language do not affect recognition. Source citations with line numbers remain citations.
 
 HTML opens in the file panel with local scripts and assets. Keep its dependencies within the workspace and use relative links. The sandbox supports JavaScript interaction but does not expose the parent page, authentication or database APIs. Network access is off until the user enables it. Use a self-contained HTML file for interactive visualizations, timers, sortable tables and other custom views. Files remain downloadable.
 

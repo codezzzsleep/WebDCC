@@ -16,6 +16,7 @@ import type {
   InputContent,
   InteractionKind,
   InteractionEventResponse,
+  PendingApprovalsResponse,
   ConversationState,
   ConversationReset,
   QueueSnapshot,
@@ -865,6 +866,21 @@ export class Store {
     return saveArtifactSubmission(this.db, { sessionId, seq, offset }, input);
   }
 
+  pendingApprovalEvents(sessionId: string, after = ''): PendingApprovalsResponse {
+    return this.db.transaction(() => {
+      const session = this.getSession(sessionId);
+      if (session === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+      const rows = this.db.prepare("SELECT id FROM interactions WHERE session_id = ? AND kind = 'approve' AND state NOT IN ('resolved', 'cancelled') AND id > ? ORDER BY id LIMIT 51")
+        .all(sessionId, after) as { id: string }[];
+      const events = rows.slice(0, 50).flatMap(row => {
+        const event = this.latestInteractionEvent(sessionId, 'approve', row.id).event;
+        return event?.kind === 'approval.request' && event.seq > (session.conversation?.resetSeq ?? 0) ? [event] : [];
+      });
+      return { sessionId, events, throughSeq: session.lastSeq,
+        ...(rows.length > 50 ? { nextCursor: rows[49]!.id } : {}) };
+    })();
+  }
+
   latestInteractionEvent(sessionId: string, kind: InteractionKind, interactionId: string): InteractionEventResponse {
     return this.db.transaction(() => {
       const session = this.getSession(sessionId);
@@ -899,7 +915,11 @@ export class Store {
   // ---------- feed ----------
   appendFeed(sessionId: string, patch: FeedPatch): number {
     const at = new Date().toISOString();
-    const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(patch), at);
+    // Persist the exact event boundary for model/provider changes; timestamps
+    // cannot order a native context sample received in the same millisecond.
+    const storedPatch = patch.model !== undefined || patch.providerId !== undefined
+      ? { ...patch, contextResetSeq: this.getSession(sessionId)?.lastSeq ?? 0 } : patch;
+    const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(storedPatch), at);
     return Number(info.lastInsertRowid);
   }
 

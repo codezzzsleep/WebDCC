@@ -126,6 +126,8 @@ export class AppStore {
   private interactionAuthorities = new Map<string, { found: boolean; throughSeq: number }>();
   private interactionLookups = new Map<string, Promise<void>>();
   private interactionLookupAttempts = new Map<string, string>();
+  private pendingApprovalLookups = new Map<string, Promise<void>>();
+  private pendingApprovalErrors = new Map<string, string>();
   private interactionRefreshSessions = new Set<string>();
   private interactionRefreshScheduled = false;
   private listeners = new Set<() => void>();
@@ -197,7 +199,10 @@ export class AppStore {
       onOpen: () => {
         this.replayOutbox();
         // A saved feed cursor can cover a queue notification whose HTTP read failed.
-        for (const sessionId of this.visibleSessionIds) void this.refreshQueue(sessionId);
+        for (const sessionId of this.visibleSessionIds) {
+          void this.refreshQueue(sessionId);
+          void this.discoverPendingApprovals(sessionId);
+        }
       },
     });
     this.dshQuestionWaits = new DshQuestionWaits(message => this.connection.sendDshQuestionWait(message), () => this.notify());
@@ -652,6 +657,7 @@ export class AppStore {
       this.sessionHydrations.delete(sessionId);
       this.replayInteractionOutbox(sessionId);
       this.refreshInteractionAuthorities(sessionId);
+      void this.discoverPendingApprovals(sessionId);
       this.notify();
     });
     this.sessionHydrations.set(sessionId, loading);
@@ -1091,6 +1097,51 @@ export class AppStore {
       if (this.isInteractionSynced(sessionId, candidate.op, candidate.id) || this.interactionLookups.has(key) || this.interactionLookupAttempts.get(key) === attempt) continue;
       void this.refreshInteraction(sessionId, candidate.op, candidate.id).catch(() => undefined);
     }
+  }
+
+  pendingApprovalError(sessionId: string): string | undefined { return this.pendingApprovalErrors.get(sessionId); }
+
+  discoverPendingApprovals(sessionId: string): Promise<void> {
+    if (typeof api.pendingApprovals !== 'function' || this.connectionState !== 'online') return Promise.resolve();
+    const running = this.pendingApprovalLookups.get(sessionId);
+    if (running !== undefined) return running;
+    const epoch = this.connectionEpoch;
+    const lookup = (async () => {
+      try {
+        let after: string | undefined;
+        do {
+          const result = await api.pendingApprovals(sessionId, after);
+          if (epoch !== this.connectionEpoch) return;
+          if (result.sessionId !== sessionId || !Number.isSafeInteger(result.throughSeq) || result.throughSeq < 0 ||
+            !Array.isArray(result.events) || result.events.length > 50 || result.events.some(event => event.sessionId !== sessionId ||
+              event.kind !== 'approval.request' || !isValidEventData('approval.request', event.data) || !Number.isSafeInteger(event.seq) ||
+              event.seq < 1 || event.seq > result.throughSeq) ||
+            result.nextCursor !== undefined && (typeof result.nextCursor !== 'string' || result.nextCursor.length > 2048 || result.nextCursor <= (after ?? '')))
+            throw new Error('待审批记录身份或分页水位不匹配');
+          for (const event of result.events) {
+            if (event.seq <= (this.sessions.get(sessionId)?.conversation?.resetSeq ?? 0)) continue;
+            const key = JSON.stringify([sessionId, 'approve', (event.data as EventData['approval.request']).approvalId]);
+            const authority = this.interactionAuthorities.get(key);
+            if ((authority?.throughSeq ?? -1) <= result.throughSeq) this.interactionAuthorities.set(key, { found: true, throughSeq: result.throughSeq });
+            // Sparse original rows do not certify the missing history between
+            // them. Existing WS resolutions always keep their newer sequence.
+            if (!this.events.get(sessionId)?.has(event.seq)) this.applyEvent(event, true);
+          }
+          after = result.nextCursor;
+          this.notify();
+        } while (after !== undefined);
+        this.pendingApprovalErrors.delete(sessionId);
+      } catch {
+        if (epoch === this.connectionEpoch) this.pendingApprovalErrors.set(sessionId, '待审批记录读取失败，请重新核对');
+      }
+    })().finally(() => {
+      if (this.pendingApprovalLookups.get(sessionId) === lookup) this.pendingApprovalLookups.delete(sessionId);
+      if (epoch !== this.connectionEpoch && this.visibleSessionIds.has(sessionId)) void this.discoverPendingApprovals(sessionId);
+      this.refreshInteractionAuthorities(sessionId);
+      this.notify();
+    });
+    this.pendingApprovalLookups.set(sessionId, lookup);
+    return lookup;
   }
 
   async refreshInteraction(sessionId: string, op: 'answer' | 'approve', id: string): Promise<void> {
