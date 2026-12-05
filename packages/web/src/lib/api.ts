@@ -22,6 +22,7 @@ import type {
   SessionResources,
   InteractionKind,
   InteractionEventResponse,
+  PendingApprovalsResponse,
   WorkspaceDto,
   WorkspaceFileSaveRequest,
   WatchdogSettings,
@@ -94,6 +95,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  markSessionUsed: (sessionId: string) => request<{ lastUsedAt: string }>(`/api/sessions/${encodeURIComponent(sessionId)}/use`, { method: 'POST' }),
   filePreview: (id: string, signal?: AbortSignal) => request<FilePreview>(`/api/files/${encodeURIComponent(id)}/preview`, { signal }),
   previewUploadedHtml: (id: string, external = false) => request<{ url: string; expiresAt: number }>(`/api/files/${encodeURIComponent(id)}/html-preview`, { method: 'POST', body: JSON.stringify({ external }) }),
   extensions: (scope: string) => request<ExtensionSettings>(`/api/extensions?${new URLSearchParams({ scope })}`),
@@ -183,6 +185,7 @@ export const api = {
   feed: (after: number) => request<{ entries: { feedSeq: number; sessionId: string; patch: Record<string, unknown> }[] }>(`/api/feed?after=${after}`),
   session: (id: string) => request<SessionDetailResponse>(`/api/sessions/${id}`),
   turnInputs: (id: string, turnId: string) => request<{ turnId: string; throughSeq: number; events: StoredEvent[] }>(`/api/sessions/${encodeURIComponent(id)}/turn-inputs?turnId=${encodeURIComponent(turnId)}`),
+  pendingApprovals: (sessionId: string, after?: string) => request<PendingApprovalsResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/pending-approvals${after === undefined ? '' : `?${new URLSearchParams({ after })}`}`),
   interaction: (sessionId: string, kind: InteractionKind, id: string) => request<InteractionEventResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/interactions/${kind}?${new URLSearchParams({ interactionId: id })}`),
   dshApprovalRecovery: (sessionId: string, approvalId: string) => request<DshApprovalRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/approval-recovery?${new URLSearchParams({ approvalId })}`),
   dshQuestionRecovery: (sessionId: string, questionId: string) => request<DshQuestionRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/question-recovery?${new URLSearchParams({ questionId })}`),

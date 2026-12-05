@@ -61,6 +61,8 @@ export interface SessionReferenceLink extends SessionReferenceIdentity {
 
 export interface SessionDto {
   id: string;
+  /** Explicit user open/input time, separate from native event activity. */
+  lastUsedAt?: string;
   workspaceId: string;
   agent: string;
   nativeId?: string;
@@ -98,11 +100,22 @@ export interface SessionDetailResponse extends SessionDto {
   completedRecovery?: CompletedRecovery;
 }
 
+/** Latest native request footprint, not cumulative billable session usage. */
+export interface SessionContextUsage {
+  usedTokens?: number;
+  capacityTokens?: number;
+  model?: string;
+  /** Sequence of the native sample (or boundary invalidating it). */
+  observedSeq: number;
+  state: 'sampled' | 'awaiting-usage';
+}
+
 export interface SessionUsageResponse {
   throughSeq: number;
   resetSeq: number;
   totalTokens?: number;
   partial: boolean;
+  context?: SessionContextUsage;
 }
 
 /** Recorded session references; existence and use are separate claims. */
@@ -141,6 +154,12 @@ export interface SubmittedQuestionAnswer {
   custom?: string;
 }
 export interface InteractionEventResponse { event: StoredEvent | null; throughSeq: number; submittedAnswer?: SubmittedQuestionAnswer }
+export interface PendingApprovalsResponse {
+  sessionId: string;
+  events: StoredEvent[];
+  throughSeq: number;
+  nextCursor?: string;
+}
 
 export interface FileDto {
   id: string;

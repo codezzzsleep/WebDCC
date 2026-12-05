@@ -16,6 +16,7 @@ import type {
   InputContent,
   InteractionKind,
   InteractionEventResponse,
+  PendingApprovalsResponse,
   ConversationState,
   ConversationReset,
   QueueSnapshot,
@@ -47,6 +48,7 @@ import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './art
 import { ArtifactIndex } from './artifact-index.js';
 
 interface SessionRow {
+  last_used_at?: string | null;
   id: string;
   workspace_id: string;
   agent: string;
@@ -210,6 +212,7 @@ function toSessionDto(row: SessionRow): SessionDto {
     lastSeq: row.last_seq,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.last_used_at == null ? {} : { lastUsedAt: row.last_used_at }),
   };
 }
 
@@ -413,21 +416,32 @@ export class Store {
   }
 
   // ---------- sessions ----------
+  markSessionUsed(id: string): string {
+    return this.db.transaction(() => {
+      if (this.getSession(id) === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+      const at = new Date().toISOString();
+      this.db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+        .run('session-last-used:' + id, at);
+      this.appendFeed(id, { lastUsedAt: at });
+      return at;
+    })();
+  }
+
   listSessions(includeArchived = false): SessionDto[] {
     const sql = includeArchived
-      ? 'SELECT * FROM sessions ORDER BY pinned DESC, updated_at DESC'
-      : 'SELECT * FROM sessions WHERE archived = 0 ORDER BY pinned DESC, updated_at DESC';
+      ? "SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id ORDER BY pinned DESC, COALESCE(recency.value, sessions.created_at) DESC"
+      : "SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id WHERE archived = 0 ORDER BY pinned DESC, COALESCE(recency.value, sessions.created_at) DESC";
     return (this.db.prepare(sql).all() as SessionRow[]).map(toSessionDto);
   }
 
   listSessionsByWorkspace(workspaceId: string): SessionDto[] {
     return (this.db
-      .prepare('SELECT * FROM sessions WHERE workspace_id = ? AND archived = 0 ORDER BY pinned DESC, updated_at DESC')
+      .prepare("SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id WHERE workspace_id = ? AND archived = 0 ORDER BY pinned DESC, COALESCE(recency.value, sessions.created_at) DESC")
       .all(workspaceId) as SessionRow[]).map(toSessionDto);
   }
 
   getSession(id: string): SessionDto | undefined {
-    const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
+    const row = this.db.prepare("SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id WHERE sessions.id = ?").get(id) as SessionRow | undefined;
     if (row === undefined) return undefined;
     const conversation = this.conversation(id);
     return { ...toSessionDto(row), ...(conversation === undefined ? {} : { conversation }) };
@@ -865,6 +879,21 @@ export class Store {
     return saveArtifactSubmission(this.db, { sessionId, seq, offset }, input);
   }
 
+  pendingApprovalEvents(sessionId: string, after = ''): PendingApprovalsResponse {
+    return this.db.transaction(() => {
+      const session = this.getSession(sessionId);
+      if (session === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+      const rows = this.db.prepare("SELECT id FROM interactions WHERE session_id = ? AND kind = 'approve' AND state NOT IN ('resolved', 'cancelled') AND id > ? ORDER BY id LIMIT 51")
+        .all(sessionId, after) as { id: string }[];
+      const events = rows.slice(0, 50).flatMap(row => {
+        const event = this.latestInteractionEvent(sessionId, 'approve', row.id).event;
+        return event?.kind === 'approval.request' && event.seq > (session.conversation?.resetSeq ?? 0) ? [event] : [];
+      });
+      return { sessionId, events, throughSeq: session.lastSeq,
+        ...(rows.length > 50 ? { nextCursor: rows[49]!.id } : {}) };
+    })();
+  }
+
   latestInteractionEvent(sessionId: string, kind: InteractionKind, interactionId: string): InteractionEventResponse {
     return this.db.transaction(() => {
       const session = this.getSession(sessionId);
@@ -899,7 +928,11 @@ export class Store {
   // ---------- feed ----------
   appendFeed(sessionId: string, patch: FeedPatch): number {
     const at = new Date().toISOString();
-    const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(patch), at);
+    // Persist the exact event boundary for model/provider changes; timestamps
+    // cannot order a native context sample received in the same millisecond.
+    const storedPatch = patch.model !== undefined || patch.providerId !== undefined
+      ? { ...patch, contextResetSeq: this.getSession(sessionId)?.lastSeq ?? 0 } : patch;
+    const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(storedPatch), at);
     return Number(info.lastInsertRowid);
   }
 

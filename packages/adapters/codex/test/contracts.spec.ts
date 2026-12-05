@@ -41,11 +41,11 @@ describe('NP-02/07 pinned Codex contracts', () => {
     expect(() => validateNativeResult('thread/turns/list', response)).toThrow('Invalid');
   });
 
-  it('selects the actual native version for changed moderation responses without reusing an older validator', async () => {
+  it.each(['0.172.0', '0.173.0'])('selects native %s for changed moderation responses without reusing an older validator', async nativeVersion => {
     const item = { type: 'agentMessage', id: 'item', text: 'answer', moderation: { moderated: true,
       display: { version: 1, mode: 'hide', replacement: { kind: 'wellbeingPromptHelpline' } } } };
     const response = { data: [{ id: 'turn', status: 'completed', items: [item] }], nextCursor: null, backwardsCursor: null };
-    const rpc = { nativeVersion: '0.172.0', request: async () => response } as unknown as JsonRpcStdio;
+    const rpc = { nativeVersion, request: async () => response } as unknown as JsonRpcStdio;
     await expect(nativeRequest(rpc, 'thread/turns/list', { threadId: 'thread' })).resolves.toBe(response);
     expect(() => validateNativeResult('thread/turns/list', response, '0.169.0')).toThrow('Invalid');
     item.moderation.display.version = 2;

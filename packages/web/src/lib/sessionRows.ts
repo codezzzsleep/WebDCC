@@ -30,7 +30,7 @@ export function sessionRows(list: SessionMeta[]): SessionTreeRow[] {
     }
   }
   const latest = (session: SessionMeta): string => {
-    let best = session.updatedAt;
+    let best = session.lastUsedAt ?? session.createdAt ?? session.updatedAt;
     for (const child of children.get(session.id) ?? []) {
       const value = latest(child);
       if (value > best) best = value;
