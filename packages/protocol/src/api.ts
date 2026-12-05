@@ -98,11 +98,22 @@ export interface SessionDetailResponse extends SessionDto {
   completedRecovery?: CompletedRecovery;
 }
 
+/** Latest native request footprint, not cumulative billable session usage. */
+export interface SessionContextUsage {
+  usedTokens?: number;
+  capacityTokens?: number;
+  model?: string;
+  /** Sequence of the native sample (or boundary invalidating it). */
+  observedSeq: number;
+  state: 'sampled' | 'awaiting-usage';
+}
+
 export interface SessionUsageResponse {
   throughSeq: number;
   resetSeq: number;
   totalTokens?: number;
   partial: boolean;
+  context?: SessionContextUsage;
 }
 
 /** Recorded session references; existence and use are separate claims. */

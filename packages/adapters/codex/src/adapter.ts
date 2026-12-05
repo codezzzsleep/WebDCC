@@ -1958,11 +1958,16 @@ export class CodexAdapter implements AgentAdapter {
         return;
       }
       case 'tokenUsage': {
-        const tokenUsage = (params['tokenUsage'] ?? {}) as { total?: Record<string, number>; last?: Record<string, number> };
+        const tokenUsage = (params['tokenUsage'] ?? {}) as { total?: Record<string, number>; last?: Record<string, number>; modelContextWindow?: number | null };
         const currentTurn = tokenUsage.last ?? tokenUsage.total ?? {};
         const inputTokens = Number(currentTurn['inputTokens'] ?? 0);
         const outputTokens = Number(currentTurn['outputTokens'] ?? 0);
-        if (inputTokens === 0 && outputTokens === 0) return;
+        if (inputTokens === 0 && outputTokens === 0) {
+          // Keep capacity/zero samples without adding a billable usage event.
+          this.emit(sessionId, { type: 'item.complete', itemKey: `context-${frameKey}`, kind: 'internal',
+            data: { nativeType: 'thread/tokenUsage/updated' }, native: params });
+          return;
+        }
         const generationMs = endGeneration(runtime, this.nativeTurnId(params, runtime), this.now());
         this.emit(sessionId, {
           type: 'item.complete',
