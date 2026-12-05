@@ -7,7 +7,7 @@ import { NativeTerminalSupervisor, type NativeTerminalSupervisorDeps } from '../
 import type { NativeTerminalTarget } from '../src/native-surface.js';
 
 /** Real PTY fixture, deliberately not claimed as native Codex validation. */
-export async function createTerminalFixture(options: { ignoreTerm?: boolean; replayBytes?: number; maxLogBytes?: number; nativeExecutable?: string; agent?: 'codex' | 'claude-code'; verifyNativeIdentity?: NativeTerminalSupervisorDeps['verifyNativeIdentity']; onIdentityInspection?: NativeTerminalSupervisorDeps['onIdentityInspection']; onReleased?: NativeTerminalSupervisorDeps['onReleased']; identityProbeIntervalMs?: number } = {}) {
+export async function createTerminalFixture(options: { ignoreTerm?: boolean; replayBytes?: number; maxLogBytes?: number; nativeExecutable?: string; nativeVersion?: string; agent?: 'codex' | 'claude-code'; verifyNativeIdentity?: NativeTerminalSupervisorDeps['verifyNativeIdentity']; onIdentityInspection?: NativeTerminalSupervisorDeps['onIdentityInspection']; onReleased?: NativeTerminalSupervisorDeps['onReleased']; identityProbeIntervalMs?: number } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'wdcc-native-terminal-test-'));
   const cwd = join(root, 'workspace'); const profile = join(root, 'profile'); const home = join(root, 'home');
   await Promise.all([mkdir(cwd), mkdir(profile), mkdir(home)]);
@@ -34,7 +34,7 @@ process.stdin.on('data',data=>{
     verifyNativeIdentity: options.verifyNativeIdentity, onIdentityInspection: options.onIdentityInspection, onReleased: options.onReleased, identityProbeIntervalMs: options.identityProbeIntervalMs,
     logRoot: join(root, 'logs'), resolveTarget: async (sourceSessionId, intent) => {
       const target: NativeTerminalTarget = { sourceSessionId, ownerSessionId: intent === 'same-session' ? sourceSessionId : store.createSession({ workspaceId: workspace.id, agent }).id,
-        agent, executable: options.nativeExecutable ?? executable, nativeVersion: agent === 'codex' ? '0.167.0' : '2.1.322', cwd, profilePath: profile, env: { HOME: home, CODEX_HOME: profile, CLAUDE_CONFIG_DIR: profile, PATH: '/usr/bin:/bin', FIXTURE_IGNORE_TERM: options.ignoreTerm ? 'yes' : 'no' } };
+        agent, executable: options.nativeExecutable ?? executable, nativeVersion: options.nativeVersion ?? (agent === 'codex' ? '0.167.0' : '2.1.322'), cwd, profilePath: profile, env: { HOME: home, CODEX_HOME: profile, CLAUDE_CONFIG_DIR: profile, PATH: '/usr/bin:/bin', FIXTURE_IGNORE_TERM: options.ignoreTerm ? 'yes' : 'no' } };
       targets.push(target); return target;
     } });
   return { root, cwd, profile, home, executable, db, store, source, targets, supervisor,

@@ -55,8 +55,12 @@ import { permissionProposal, permissionSuggestions, type ClaudePermissionOptions
 import { taskStopAffordance } from './task-stop-affordance.js';
 import { claudeOperationalEvent } from '@webdcc/protocol';
 
-export const PINNED_SDK_VERSION = '0.3.322';
-export const PINNED_CLI_VERSION = '2.1.322';
+export const PINNED_SDK_VERSION = '0.3.335';
+export const PINNED_CLI_VERSION = '2.1.335';
+const SUPPORTED_CLAUDE_PAIRS = new Map([['0.3.322', '2.1.322'], [PINNED_SDK_VERSION, PINNED_CLI_VERSION]]);
+function supportedClaudeCli(version: string | undefined): version is string {
+  return version !== undefined && [...SUPPORTED_CLAUDE_PAIRS.values()].includes(version);
+}
 
 export interface ClaudeAdapterOptions {
   env?: Record<string, string>;
@@ -429,7 +433,7 @@ export class ClaudeAdapter implements AgentAdapter {
     } catch { return { installed: true, pinnedVersion: PINNED_SDK_VERSION, auth: 'unknown', compatible: false, notes: ['Claude 原生版本探测失败'] }; }
     let sdkVersion: string | undefined;
     try { sdkVersion = (JSON.parse(readFileSync(join(dirname(requireFromAdapter.resolve('@anthropic-ai/claude-agent-sdk')), 'package.json'), 'utf8')) as { version?: string }).version; } catch { /* Unknown SDK builds remain restricted. */ }
-    const compatible = version.split(/\s/)[0] === PINNED_CLI_VERSION && sdkVersion === PINNED_SDK_VERSION;
+    const compatible = sdkVersion !== undefined && SUPPORTED_CLAUDE_PAIRS.get(sdkVersion) === version.split(/\s/)[0];
     return {
       installed: true,
       version: sdkVersion,
@@ -670,7 +674,7 @@ export class ClaudeAdapter implements AgentAdapter {
       if (restored !== undefined || fork !== undefined) {
         const initialized = await runtime.q.initializationResult();
         if (this.sessions.get(opts.sessionId) !== runtime || runtime.state.transport !== 'live') throw nativeError('Claude 配置恢复实例已替换', 409);
-        if (initialized.claude_code_version !== PINNED_CLI_VERSION) throw nativeError('Claude 配置恢复的原生版本不匹配', 503);
+        if (!supportedClaudeCli(initialized.claude_code_version)) throw nativeError('Claude 配置恢复的原生版本不匹配', 503);
         this.acceptConfiguration(opts.sessionId, runtime, initialized.claude_code_version);
       }
     } catch (error) {
@@ -911,7 +915,7 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   private restoreConfiguration(opts: CreateOpts & { nativeId: string }, configuration: ClaudeQueryConfiguration): ClaudeNativeOptions {
-    if (!isClaudeQueryConfiguration(configuration) || configuration.sdkVersion !== PINNED_SDK_VERSION || configuration.cliVersion !== PINNED_CLI_VERSION
+    if (!isClaudeQueryConfiguration(configuration) || SUPPORTED_CLAUDE_PAIRS.get(configuration.sdkVersion) !== configuration.cliVersion
       || configuration.nativeSessionId !== opts.nativeId || configuration.scopeFingerprint !== this.configurationScope(opts)
       || configuration.requestedModel !== (opts.model ?? null)) throw nativeValidationError('Claude 已接受配置的会话、模型、版本或工作区/profile/Provider 已改变，不能自动复用', 409);
     if (configuration.optionsFingerprint !== createHash('sha256').update(JSON.stringify(configuration.options)).digest('hex')) {
@@ -924,7 +928,7 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   private acceptConfiguration(sessionId: string, runtime: SessionRuntime, cliVersion: string | undefined = PINNED_CLI_VERSION): void {
-    if (cliVersion !== PINNED_CLI_VERSION || this.sessions.get(sessionId) !== runtime || runtime.retiring
+    if (!supportedClaudeCli(cliVersion) || this.sessions.get(sessionId) !== runtime || runtime.retiring
       || runtime.closePromise !== undefined || runtime.state.transport !== 'live') return;
     runtime.startupAccepted = true;
     const options: ClaudeQueryOptions = {
@@ -939,7 +943,8 @@ export class ClaudeAdapter implements AgentAdapter {
     if (previous?.optionsFingerprint === optionsFingerprint && previous.nativeSessionId === nativeSessionId
       && previous.scopeFingerprint === scopeFingerprint && previous.requestedModel === requestedModel) return;
     const configuration: ClaudeQueryConfiguration = { formatVersion: 1, queryId: runtime.instanceId, nativeSessionId,
-      sdkVersion: PINNED_SDK_VERSION, cliVersion, scopeFingerprint, requestedModel, options, optionsFingerprint,
+      sdkVersion: [...SUPPORTED_CLAUDE_PAIRS].find(([, version]) => version === cliVersion)![0], cliVersion,
+      scopeFingerprint, requestedModel, options, optionsFingerprint,
       nativeAcceptedAt: previous?.nativeAcceptedAt ?? new Date().toISOString(), modelEffect: 'not-observed',
       ...(runtime.restoredFromQueryId === undefined ? {} : { restoredFromQueryId: runtime.restoredFromQueryId }) };
     runtime.configuration = configuration;
@@ -992,7 +997,7 @@ export class ClaudeAdapter implements AgentAdapter {
       mcp: mcp.map(({ config: _config, ...status }) => status),
       outputStyles: initialization.available_output_styles, outputStyle: initialization.output_style,
       actions: claudeNativeActionCatalog(models).map(action => ({ ...action,
-        supported: action.type === 'stop-task' ? runtime.taskStopAffordance && initialization.claude_code_version === PINNED_CLI_VERSION : action.type === 'mcp-resource' ? runtime.capabilities.includes('mcp_read_resource_v1') : action.type === 'dialog' ? Object.keys(this.options.dialogSpecs ?? {}).length > 0 : true,
+        supported: action.type === 'stop-task' ? runtime.taskStopAffordance && supportedClaudeCli(initialization.claude_code_version) : action.type === 'mcp-resource' ? runtime.capabilities.includes('mcp_read_resource_v1') : action.type === 'dialog' ? Object.keys(this.options.dialogSpecs ?? {}).length > 0 : true,
         ...(action.type === 'stop-task' && !runtime.taskStopAffordance ? { reason: '当前 SDK/原生二进制的单任务停止声明未通过验证' } : {}),
       })),
       selected: { model: runtime.model ?? runtime.launchOpts.model, effort: runtime.launchOpts.reasoningEffort,
@@ -1023,7 +1028,7 @@ export class ClaudeAdapter implements AgentAdapter {
     if (runtime.stdio.failed) throw Object.assign(nativeError('Claude 原始记录捕获失败，需要先恢复原生连接', 503), { code: 'uncertain' });
     if (runtime.state.transport !== 'live') throw nativeValidationError('Claude 原生连接已结束，需要恢复会话', 503);
     const initialized = await runtime.q.initializationResult();
-    if (initialized.claude_code_version !== PINNED_CLI_VERSION) throw nativeValidationError('Claude 原生版本未知或不匹配，控制已受限', 503);
+    if (!supportedClaudeCli(initialized.claude_code_version)) throw nativeValidationError('Claude 原生版本未知或不匹配，控制已受限', 503);
     const current = (afterDispatch = false): void => { if (this.sessions.get(sessionId) !== runtime) throw (afterDispatch ? nativeError : nativeValidationError)('原生运行实例已替换', 409); };
     current();
     let result: unknown;

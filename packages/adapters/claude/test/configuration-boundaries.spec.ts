@@ -15,7 +15,7 @@ function harness() {
   let nextInitialization: Promise<{ claude_code_version: string }> | undefined;
   mock.query.mockImplementation(({ options }: { options: Options }) => {
     let ended = false; let wake: (() => void) | undefined;
-    const initialization = nextInitialization ?? Promise.resolve({ claude_code_version: '2.1.322' }); nextInitialization = undefined;
+    const initialization = nextInitialization ?? Promise.resolve({ claude_code_version: '2.1.335' }); nextInitialization = undefined;
     const messages = [{ type: 'system', subtype: 'init', session_id: nativeId, model: options.model,
       permissionMode: 'default', slash_commands: [], capabilities: [] }] as unknown as SDKMessage[];
     const close = vi.fn(() => { ended = true; wake?.(); }); const index = queries.length; queries.push({ options, close });
@@ -91,10 +91,10 @@ it('late restoration acceptance cannot publish settings or close a newer query',
     await vi.waitFor(() => expect(h.initialized.has(2)).toBe(true));
     await adapter.dispose(opts.sessionId); await adapter.create(opts);
     const current = (await adapter.nativeCatalog(opts.sessionId)).configuration!; const query = h.queries.at(-1)!;
-    release({ claude_code_version: '2.1.322' }); await failure;
+    release({ claude_code_version: '2.1.335' }); await failure;
     expect(query.close).not.toHaveBeenCalled(); expect((await adapter.nativeCatalog(opts.sessionId)).configuration).toEqual(current);
     const projections = events.filter((event): event is Extract<AdapterEvent, { type: 'item.complete' }> => event.type === 'item.complete' && event.kind === 'internal');
     expect(currentClaudeConfiguration(projections, nativeId)).toEqual({ state: 'accepted', configuration: current });
     expect(current.options).toEqual({});
-  } finally { release?.({ claude_code_version: '2.1.322' }); await pending?.catch(() => undefined); await adapter.dispose(opts.sessionId); }
+  } finally { release?.({ claude_code_version: '2.1.335' }); await pending?.catch(() => undefined); await adapter.dispose(opts.sessionId); }
 });
