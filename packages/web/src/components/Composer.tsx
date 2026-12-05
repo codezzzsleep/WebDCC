@@ -15,6 +15,7 @@ import { ReadableContinuationDialog } from './EncryptedHistoryRecovery.js';
 import { AGENT_IDS, agentAvailable, agentText, isAccessModeSelectable, rememberAccessMode, rememberModel, rememberReasoning, modelGroups, type ModelChoice } from '../lib/agents.js';
 import { useAppData } from '../lib/appData.js';
 import { SessionTokenCount } from './SessionTokenCount.js';
+import { sessionStats } from '../lib/session-stats.js';
 import { AgentMark } from './AgentMark.js';
 import { Icon } from './Icon.js';
 import { InputPreparationStore } from '../lib/input-preparation-store.js';
@@ -1127,14 +1128,5 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
 }
 
 function statsFor(sessionId: string): { text: string; usageSeq: number } {
-  const events = store.getConversationEvents(sessionId);
-  // "N 轮"只统计包含 user.message 的轮次（F4）
-  const turns = new Set(
-    events.filter((event) => event.kind === 'user.message' && event.turnId !== null).map((event) => event.turnId as string),
-  ).size;
-  const steps = events.filter((event) => event.kind === 'command' || event.kind === 'tool.call' || event.kind === 'file.change' || event.kind === 'file.read').length;
-  // Claude request usage and native compaction/context signals can be carried
-  // by assistant, tool or internal events rather than standalone usage frames.
-  const usageSeq = events.at(-1)?.seq ?? 0;
-  return { text: `${turns} 轮 · ${steps} 步`, usageSeq };
+  return sessionStats(store.getConversationEvents(sessionId));
 }
