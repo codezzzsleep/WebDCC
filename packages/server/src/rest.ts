@@ -357,6 +357,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return { entries: store.feedSince(Number.isFinite(after) ? after : 0, 1000) };
   });
 
+  app.post('/api/sessions/:id/use', async request => {
+    const { id } = request.params as { id: string };
+    return { lastUsedAt: store.markSessionUsed(id) };
+  });
+
   app.get('/api/sessions/:id', async (request): Promise<SessionDetailResponse> => {
     const { id } = request.params as { id: string };
     const session = store.getSession(id);
@@ -572,6 +577,14 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const { id } = request.params as { id: string };
     if (store.getSession(id) === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
     return store.getDraft(id);
+  });
+
+  app.get('/api/sessions/:id/pending-approvals', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    const { id } = request.params as { id: string };
+    const after = (request.query as { after?: unknown }).after;
+    if (after !== undefined && (typeof after !== 'string' || after.length > 2048)) throw badRequest('审批分页身份无效');
+    return store.pendingApprovalEvents(id, after as string | undefined);
   });
 
   app.get('/api/sessions/:id/interactions/:kind', async (request, reply): Promise<InteractionEventResponse> => {

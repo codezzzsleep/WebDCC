@@ -2,8 +2,8 @@
   "formatVersion": 1,
   "baseline": {
     "codex": "0.167.0",
-    "claude-code": "0.3.322",
-    "claudeCli": "2.1.322",
+    "claude-code": "0.3.335",
+    "claudeCli": "2.1.335",
     "dsh": "0.2.2-rc.1",
     "os": "linux"
   },
@@ -12,7 +12,8 @@
       "0.167.0",
       "0.168.0",
       "0.169.0",
-      "0.172.0"
+      "0.172.0",
+      "0.173.0"
     ],
     "dsh": [
       "0.2.2-rc.1",
@@ -34,6 +35,11 @@
       "nativeVersion": "0.172.0",
       "path": "packages/adapters/codex/src/json-schema/compatibility-0.172.0.schemas.json",
       "sha256": "88f541c50da39797a301e606fc3b40ec6fa4f97926fb89bfdda2336780333a61"
+    },
+    "codexCompatibility173": {
+      "nativeVersion": "0.173.0",
+      "path": "packages/adapters/codex/src/json-schema/compatibility-0.173.0.schemas.json",
+      "sha256": "b10b8bc4435e24ea060b2b3f5e6126f651f6412f5c94929d3eea742b5b9d1387"
     },
     "codexQuestionModes": {
       "path": "packages/adapters/codex/src/schema-experimental/question-modes.schemas.json",
@@ -57,10 +63,16 @@
     ],
     "claude": {
       "path": "@anthropic-ai/claude-agent-sdk/sdk.d.ts",
-      "sha256": "c228b60931a217ea96e222ef41f47a0a83bee0a394d1735e3eb668e3f8838b2f"
+      "sha256": "8982dcfbc5783ac4fd65dc12a58c9dc1b1a006ac8e42305ae4a517eaebc7e33b"
     }
   },
   "entries": [
+    {
+      "agent": "claude-code",
+      "method": "archiveSession",
+      "role": "action",
+      "capabilityId": "claude-code.archiveSession"
+    },
     {
       "agent": "claude-code",
       "method": "createSdkMcpServer",
@@ -126,6 +138,12 @@
       "method": "listSubagents",
       "role": "action",
       "capabilityId": "claude-code.listSubagents"
+    },
+    {
+      "agent": "claude-code",
+      "method": "matchDeniedModels",
+      "role": "action",
+      "capabilityId": "claude-code.matchDeniedModels"
     },
     {
       "agent": "claude-code",
@@ -322,6 +340,12 @@
     {
       "agent": "claude-code",
       "method": "Options.mcpServers",
+      "role": "action",
+      "capabilityId": "claude-code.configuration"
+    },
+    {
+      "agent": "claude-code",
+      "method": "Options.mcpServersDelivery",
       "role": "action",
       "capabilityId": "claude-code.configuration"
     },
@@ -768,6 +792,12 @@
       "method": "tool",
       "role": "action",
       "capabilityId": "claude-code.tool"
+    },
+    {
+      "agent": "claude-code",
+      "method": "unarchiveSession",
+      "role": "action",
+      "capabilityId": "claude-code.unarchiveSession"
     },
     {
       "agent": "codex",

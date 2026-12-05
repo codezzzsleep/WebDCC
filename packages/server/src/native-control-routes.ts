@@ -2,12 +2,20 @@ import type { FastifyInstance } from 'fastify';
 import type { NativeActionRequest } from '@webdcc/protocol';
 import type { SessionManager } from './manager.js';
 import type { Store } from './store.js';
+import { nativeResourceCatalog } from './native-resource-catalog.js';
 
 /** Registered inside buildApp's authenticated request boundary. */
 export function registerNativeControlRoutes(app: FastifyInstance, manager: SessionManager, store: Store): void {
   const base = '/api/sessions/:id/native';
   const id = (request: { params: unknown }): string => (request.params as { id: string }).id;
   app.get(base, request => manager.nativeControls(id(request), (request.query as { catalog?: string }).catalog === '1'));
+  app.get('/api/sessions/:id/resources/native', async request => {
+    const session = manager.requireSession(id(request));
+    const snapshot = await manager.nativeControls(session.id, true);
+    const cwd = store.getWorkspace(session.workspaceId)!.path;
+    return { sessionId: session.id, agent: snapshot.agent, nativeId: snapshot.nativeId, runtime: snapshot.runtime,
+      observedAt: new Date().toISOString(), ...nativeResourceCatalog(snapshot.agent, snapshot.catalog, cwd) };
+  });
   app.get(`${base}/claude-configuration`, request => manager.claudeConfiguration(id(request)));
   app.post(`${base}/connect`, { bodyLimit: 2_048 }, request => manager.connectNativeControls(id(request), request.body as NativeActionRequest));
   app.post(`${base}/permissions/refresh`, { bodyLimit: 2_048 }, request => manager.refreshPermissions(id(request)));

@@ -80,7 +80,10 @@ it.each([1280, 390])('offers readable Provider continuation before a failure, ex
     expect(linked.nativeId).not.toBe(source?.nativeId);
     expect(ctx.store.allEvents(linked.id).some(event => event.kind === 'user.message')).toBe(false);
     expect(sends).toBe(0); expect(ctx.store.listSessions().filter(s => s.parentId === session.id)).toHaveLength(1);
-    expect(ctx.store.allEvents(session.id)).toEqual(before); expect(ctx.store.getSession(session.id)).toEqual(source);
+    expect(ctx.store.allEvents(session.id)).toEqual(before);
+    const current = ctx.store.getSession(session.id)!;
+    expect(current.lastUsedAt).toEqual(expect.any(String));
+    expect({ ...current, lastUsedAt: source?.lastUsedAt }).toEqual({ ...source, lastUsedAt: source?.lastUsedAt });
     expect(ctx.store.getDraft(session.id).text).toBe('keep my unsent work');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await browser?.close(); await ctx.close(); }

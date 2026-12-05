@@ -5,7 +5,7 @@ import { createSourceTestApp } from './helpers.js';
 
 const mock = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ query: mock.query }));
-import { ClaudeAdapter } from '../packages/adapters/claude/src/adapter.js';
+import { ClaudeAdapter, PINNED_CLI_VERSION } from '../packages/adapters/claude/src/adapter.js';
 
 afterEach(() => mock.query.mockReset());
 
@@ -19,7 +19,7 @@ it('source thinking control preserves an optional budget, rejects invalid input 
         return { done: true as const, value: undefined };
       } }; },
       close() { ended = true; wake?.(); },
-      initializationResult: async () => ({ claude_code_version: '2.1.322' }),
+      initializationResult: async () => ({ claude_code_version: PINNED_CLI_VERSION }),
       supportedModels: async () => [{ value: 'current', displayName: 'Native model', description: 'Controlled SDK catalog', supportsAdaptiveThinking: true }],
       supportedCommands: async () => [], supportedAgents: async () => [], accountInfo: async () => ({}), mcpServerStatus: async () => [],
     } as unknown as Query;

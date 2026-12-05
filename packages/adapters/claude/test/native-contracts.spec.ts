@@ -14,7 +14,7 @@ function harness() {
   const q = {
     async *[Symbol.asyncIterator]() { while (!closed || messages.length) { const message = messages.shift(); if (message !== undefined) yield message; else await new Promise<void>(resolve => { wake = resolve; }); } },
     close: vi.fn(() => { closed = true; wake?.(); }),
-    initializationResult: vi.fn(async () => ({ claude_code_version: '2.1.322', available_output_styles: ['default'], output_style: 'default' })),
+    initializationResult: vi.fn(async () => ({ claude_code_version: '2.1.335', available_output_styles: ['default'], output_style: 'default' })),
     supportedModels: vi.fn(async () => [{ value: 'native-alias', resolvedModel: 'native-wire-id', displayName: 'Native model', description: 'Native catalog', supportedEffortLevels: ['low', 'high'], supportsAdaptiveThinking: true }]),
     supportedCommands: vi.fn(async () => [{ name: 'native-skill', description: 'from plugin', argumentHint: '<file>', builtin: false }]),
     supportedAgents: vi.fn(async () => [{ name: 'native-agent', description: 'inherited' }]),
@@ -45,7 +45,7 @@ it('uses native catalog sources and never returns MCP credential-bearing transpo
   const h = harness();
   try {
     await h.adapter.create({ sessionId: 's', cwd: '/tmp', providerId: null });
-    expect(await h.adapter.listModels()).toEqual([{ id: 'native-alias', label: 'Native model', reasoningEfforts: ['low', 'high'], source: 'Claude Query.supportedModels/2.1.322' }]);
+    expect(await h.adapter.listModels()).toEqual([{ id: 'native-alias', label: 'Native model', reasoningEfforts: ['low', 'high'], source: 'Claude Query.supportedModels/2.1.335' }]);
     const catalog = await h.adapter.nativeCatalog('s');
     expect(catalog.commands[0]).toMatchObject({ argumentHint: '<file>', builtin: false });
     expect(JSON.stringify(catalog.mcp)).not.toContain('SECRET');

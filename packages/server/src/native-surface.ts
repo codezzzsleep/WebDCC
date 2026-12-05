@@ -49,6 +49,7 @@ export function nativeSurfaceError(message: string, statusCode = 409, code = 'na
 
 const exec = promisify(execFile);
 const PINNED = { codex: '0.167.0', 'claude-code': '2.1.322' } as const;
+const REVIEWED_CLAUDE_TERMINALS = ['2.1.322', '2.1.335'];
 
 /** Resolve only the installed SDK sibling; PATH lookup is never a fallback. */
 export function resolveClaudeTerminalBinary(): string {
@@ -79,7 +80,7 @@ export function nativeTerminalArgv(target: NativeTerminalTarget, intent: NativeS
 }
 
 export async function validateNativeTerminalTarget(target: NativeTerminalTarget, intent: NativeSurfaceIntent): Promise<NativeTerminalTarget> {
-  if (!(target.agent in PINNED) || (target.agent === 'codex' ? !isSupportedCodexVersion(target.nativeVersion) : target.nativeVersion !== PINNED[target.agent])) throw nativeSurfaceError('原生 CLI 版本不在已审核兼容范围内');
+  if (!(target.agent in PINNED) || (target.agent === 'codex' ? !isSupportedCodexVersion(target.nativeVersion) : !REVIEWED_CLAUDE_TERMINALS.includes(target.nativeVersion))) throw nativeSurfaceError('原生 CLI 版本不在已审核兼容范围内');
   if (!target.sourceSessionId || !target.ownerSessionId) throw nativeSurfaceError('缺少授权的 Web 会话身份', 400);
   if (intent === 'new-native' && target.sourceSessionId === target.ownerSessionId) throw nativeSurfaceError('新原生会话必须使用独立的 Web 会话身份');
   if (intent === 'same-session' && (target.sourceSessionId !== target.ownerSessionId || !target.nativeId)) throw nativeSurfaceError('同会话接管缺少原生身份');

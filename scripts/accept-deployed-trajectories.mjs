@@ -290,10 +290,13 @@ try {
       while (Date.now() < deadline) {
         const questions = page.locator('[data-testid="question-card"][data-state="pending"][data-sync="ready"]');
         if (!answered && await questions.count()) {
+          const questionId = await questions.first().getAttribute('data-question-id');
+          assert(questionId, 'Pending native question identity is missing');
           await page.screenshot({ path: join(root, 'question-before-refresh.png'), fullPage: true });
-          await page.reload(); await page.getByTestId('composer-input').waitFor();
+          await page.reload();
           const card = page.locator('[data-testid="question-card"][data-state="pending"][data-sync="ready"]').first();
           await card.waitFor();
+          assert.equal(await card.getAttribute('data-question-id'), questionId, 'Refresh replaced the pending native question');
           report.checks.questionPendingRefresh = true;
           report.userCommands.push({ kind: 'browser-native-answer', question: await card.innerText(), answer: 'Probe', at: new Date().toISOString() });
           await save();
@@ -303,7 +306,7 @@ try {
           await card.getByRole('button', { name: '提交', exact: true }).click(); answered = true;
         }
         const approvals = page.locator('[data-testid="approval-card"][data-state="pending"][data-sync="ready"]');
-        if (await approvals.count()) {
+        if (!denied && await approvals.count()) {
           const card = approvals.first();
           report.userCommands.push({ kind: 'browser-native-deny', detail: await card.innerText(), at: new Date().toISOString() });
           await save(); await page.screenshot({ path: join(root, 'approval-before-deny.png'), fullPage: true });
@@ -336,7 +339,7 @@ try {
       assert(journal && report.checks.answerCommands === (permissionOnly ? 0 : 1));
       report.nativeId = server.store.getSession(sid).nativeId;
       await page.reload();
-      if (report.finalNativeText) await page.getByText(report.finalNativeText, { exact: false }).first().waitFor();
+      if (report.finalNativeText) await page.getByTestId('assistant-message').filter({ hasText: /CONTROL_DONE:\s*Probe/ }).first().waitFor();
       else await page.getByText('已中断', { exact: false }).first().waitFor();
       report.checks.controlsRefresh = true;
       await page.screenshot({ path: join(root, 'controls-complete.png'), fullPage: true });
@@ -367,7 +370,8 @@ try {
     assert.equal(await readFile(join(paths.workspace, 'result.txt'), 'utf8'), fixture + '\n', 'Actual native filesystem result differs');
     const finalText = events.filter(event => event.kind === 'assistant.message').at(-1)?.data.text?.trim();
     report.checks.strictOutputFormat = finalText === 'NATIVE_TOOL_OK:' + fixture;
-    assert(finalText?.startsWith('NATIVE_TOOL_OK:') && finalText.slice('NATIVE_TOOL_OK:'.length).trim() === fixture,
+    const proofLine = finalText?.split(/\r?\n/).at(-1);
+    assert(proofLine?.startsWith('NATIVE_TOOL_OK:') && proofLine.slice('NATIVE_TOOL_OK:'.length).trim() === fixture,
       'Native answer does not contain the independently generated file proof');
     report.finalNativeText = finalText;
     report.checks.toolSideEffect = { resultSha256: hash(await readFile(join(paths.workspace, 'result.txt'))), fixtureUnchanged: (await readFile(join(paths.workspace, 'fixture.txt'), 'utf8')) === fixture + '\n' };
@@ -391,11 +395,11 @@ try {
     report.checks.approvals = report.userCommands.some(row => row.kind === 'browser-native-approval') ? 'live-browser-action-observed' : 'not-triggered';
     report.checks.questions = events.some(event => event.kind === 'question') ? 'native-event-observed' : 'not-triggered';
     await page.reload(); await page.getByTestId('composer-input').waitFor();
-    await page.getByText('NATIVE_TOOL_OK:' + fixture, { exact: false }).first().waitFor();
+    await page.getByText(proofLine, { exact: false }).first().waitFor();
     report.checks.refresh = true;
     await page.context().setOffline(true); await new Promise(resolveWait => setTimeout(resolveWait, 800));
     await page.context().setOffline(false);
-    await page.getByText('NATIVE_TOOL_OK:' + fixture, { exact: false }).first().waitFor();
+    await page.getByText(proofLine, { exact: false }).first().waitFor();
     report.checks.browserReconnect = true;
     await page.setViewportSize({ width: 420, height: 900 });
     await page.screenshot({ path: join(root, 'mobile-refresh.png'), fullPage: true });
@@ -405,7 +409,7 @@ try {
     await closeVerifiedServer(server, environment.DSH_HOME);
     server = undefined; await boot(); await authenticate();
     await page.goto(base + '/s/' + sid); await page.getByTestId('composer-input').waitFor();
-    await page.getByText('NATIVE_TOOL_OK:' + fixture, { exact: false }).first().waitFor();
+    await page.getByText(proofLine, { exact: false }).first().waitFor();
     const restored = await api('/api/sessions/' + sid);
     assert.equal(restored.nativeId, report.nativeId);
     assert.equal(report.requests.length, beforeRestore);

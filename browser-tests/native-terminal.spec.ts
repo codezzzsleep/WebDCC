@@ -11,6 +11,7 @@ import { expect, it } from 'vitest';
 import { issueCookie, isAuthenticated } from '../packages/server/src/auth.js';
 import { registerNativeTerminalRoutes } from '../packages/server/src/native-terminal-routes.js';
 import { resolveClaudeTerminalBinary } from '../packages/server/src/native-surface.js';
+import { PINNED_CLI_VERSION } from '../packages/adapters/claude/src/adapter.js';
 import { createTerminalFixture, terminalEventually } from '../packages/server/test/native-terminal-fixture.js';
 import { nativeTerminalSourceFingerprint, writeNativeTerminalEvidence } from '../packages/server/test/native-terminal-evidence.js';
 import type FastifyFactory from '../packages/server/node_modules/fastify/fastify.js';
@@ -139,9 +140,9 @@ it('operates fixed Codex 0.167.0 native keymap/theme/vim in Chromium without a m
   }
 }, 40_000);
 
-it('opens the actual Claude Code 2.1.322 authentication surface in Chromium with an isolated profile', async () => {
+it('opens the actual supported Claude Code authentication surface in Chromium with an isolated profile', async () => {
   const sourceFingerprint = await nativeTerminalSourceFingerprint(); let passed = false;
-  const ctx = await terminalBrowserFixture({ nativeExecutable: resolveClaudeTerminalBinary(), agent: 'claude-code' });
+  const ctx = await terminalBrowserFixture({ nativeExecutable: resolveClaudeTerminalBinary(), nativeVersion: PINNED_CLI_VERSION, agent: 'claude-code' });
   try {
     await ctx.page.getByRole('checkbox').check(); await ctx.page.getByRole('button', { name: '创建新原生会话' }).click();
     await terminalEventually(() => ctx.supervisor.list(ctx.source.id).length === 1);
@@ -149,8 +150,8 @@ it('opens the actual Claude Code 2.1.322 authentication surface in Chromium with
     const transcript = () => ctx.supervisor.snapshot(terminal.id).chunks.map(chunk => chunk.data).join('');
     // Claude draws whitespace with cursor moves. Assert the rendered terminal
     // text rather than treating raw ANSI fragments as complete plain lines.
-    await ctx.page.getByRole('list').getByText('Welcome to Claude Code v2.1.322', { exact: false }).waitFor({ timeout: 15_000 });
-    expect(terminal.nativeVersion).toBe('2.1.322');
+    await ctx.page.getByRole('list').getByText(`Welcome to Claude Code v${PINNED_CLI_VERSION}`, { exact: false }).waitFor({ timeout: 15_000 });
+    expect(terminal.nativeVersion).toBe(PINNED_CLI_VERSION);
     await ctx.page.getByText('已连接 · running', { exact: false }).waitFor();
     await ctx.page.locator('.xterm-helper-textarea').focus();
     await ctx.page.getByRole('list').getByText('Choose the text style that looks best with your terminal', { exact: false }).waitFor();
@@ -169,7 +170,7 @@ it('opens the actual Claude Code 2.1.322 authentication surface in Chromium with
     if (terminals.length) await writeFile('.artifacts/native-terminal-validation/claude-output.txt', ctx.supervisor.snapshot(terminals[0]!.id).chunks.map(chunk => chunk.data).join(''));
     await ctx.page.screenshot({ path: '.artifacts/native-terminal-validation/claude-final.png', fullPage: true });
     await ctx.close();
-    await writeNativeTerminalEvidence('claude', sourceFingerprint, { state: passed ? 'passed' : 'failed', nativeCli: true, nativeVersion: '2.1.322', profile: 'isolated temporary HOME/CLAUDE_CONFIG_DIR', interactions: ['native theme choice', 'native login method screen', 'refresh keeps PID', 'confirmed close and zero resources'], authenticatedCommands: 'environment-blocked: no Claude account configured', paidModel: false, sameSessionTakeover: 'blocked', resourcesAfterClose: ctx.supervisor.metrics() });
+    await writeNativeTerminalEvidence('claude', sourceFingerprint, { state: passed ? 'passed' : 'failed', nativeCli: true, nativeVersion: PINNED_CLI_VERSION, profile: 'isolated temporary HOME/CLAUDE_CONFIG_DIR', interactions: ['native theme choice', 'native login method screen', 'refresh keeps PID', 'confirmed close and zero resources'], authenticatedCommands: 'environment-blocked: no Claude account configured', paidModel: false, sameSessionTakeover: 'blocked', resourcesAfterClose: ctx.supervisor.metrics() });
   }
 }, 40_000);
 

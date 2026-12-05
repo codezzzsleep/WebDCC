@@ -20,8 +20,10 @@ import type {
   FilePreview,
   SessionUsageResponse,
   SessionResources,
+  SessionNativeResourceSnapshot,
   InteractionKind,
   InteractionEventResponse,
+  PendingApprovalsResponse,
   WorkspaceDto,
   WorkspaceFileSaveRequest,
   WatchdogSettings,
@@ -94,6 +96,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  markSessionUsed: (sessionId: string) => request<{ lastUsedAt: string }>(`/api/sessions/${encodeURIComponent(sessionId)}/use`, { method: 'POST' }),
   filePreview: (id: string, signal?: AbortSignal) => request<FilePreview>(`/api/files/${encodeURIComponent(id)}/preview`, { signal }),
   previewUploadedHtml: (id: string, external = false) => request<{ url: string; expiresAt: number }>(`/api/files/${encodeURIComponent(id)}/html-preview`, { method: 'POST', body: JSON.stringify({ external }) }),
   extensions: (scope: string) => request<ExtensionSettings>(`/api/extensions?${new URLSearchParams({ scope })}`),
@@ -103,6 +106,7 @@ export const api = {
   continueArtifactFile: (id: string, seq: number, path: string, version: string, signal?: AbortSignal) => request<{ text: string }>(`/api/sessions/${encodeURIComponent(id)}/artifact-file/continue`, { method: 'POST', body: JSON.stringify({ seq, path, version }), signal }),
   artifactSkill: () => request<{ text: string }>('/api/artifact-skill'),
   sessionResources: (sessionId: string) => request<SessionResources>(`/api/sessions/${encodeURIComponent(sessionId)}/resources`),
+  sessionNativeResources: (sessionId: string) => request<SessionNativeResourceSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/resources/native`),
   artifact: (sessionId: string, seq: number, offset: number, before?: ArtifactSubmission) =>
     request<ArtifactFormState>(`/api/sessions/${encodeURIComponent(sessionId)}/artifacts/${seq}/${offset}${before === undefined ? '' : `?${new URLSearchParams({ before: before.submittedAt, beforeId: before.id })}`}`),
   submitArtifact: (sessionId: string, seq: number, offset: number, input: { id: string; values: ArtifactValues }) =>
@@ -183,6 +187,7 @@ export const api = {
   feed: (after: number) => request<{ entries: { feedSeq: number; sessionId: string; patch: Record<string, unknown> }[] }>(`/api/feed?after=${after}`),
   session: (id: string) => request<SessionDetailResponse>(`/api/sessions/${id}`),
   turnInputs: (id: string, turnId: string) => request<{ turnId: string; throughSeq: number; events: StoredEvent[] }>(`/api/sessions/${encodeURIComponent(id)}/turn-inputs?turnId=${encodeURIComponent(turnId)}`),
+  pendingApprovals: (sessionId: string, after?: string) => request<PendingApprovalsResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/pending-approvals${after === undefined ? '' : `?${new URLSearchParams({ after })}`}`),
   interaction: (sessionId: string, kind: InteractionKind, id: string) => request<InteractionEventResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/interactions/${kind}?${new URLSearchParams({ interactionId: id })}`),
   dshApprovalRecovery: (sessionId: string, approvalId: string) => request<DshApprovalRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/approval-recovery?${new URLSearchParams({ approvalId })}`),
   dshQuestionRecovery: (sessionId: string, questionId: string) => request<DshQuestionRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/question-recovery?${new URLSearchParams({ questionId })}`),

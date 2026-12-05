@@ -1,6 +1,7 @@
 /** REST DTO（SPEC 11.1） */
 import type { EventData, EventKind, StoredEvent, ConversationState } from './events.js';
-import type { ProbeResult, ModelOption } from './adapter.js';
+import type { AgentId, ProbeResult, ModelOption } from './adapter.js';
+import type { RuntimeIdentity } from './runtime.js';
 import type { BuildManifest } from './build.js';
 import type { AccessModeOption, PermissionState } from './permissions.js';
 import type { InputContent } from './input.js';
@@ -61,6 +62,8 @@ export interface SessionReferenceLink extends SessionReferenceIdentity {
 
 export interface SessionDto {
   id: string;
+  /** Explicit user open/input time, separate from native event activity. */
+  lastUsedAt?: string;
   workspaceId: string;
   agent: string;
   nativeId?: string;
@@ -98,11 +101,22 @@ export interface SessionDetailResponse extends SessionDto {
   completedRecovery?: CompletedRecovery;
 }
 
+/** Latest native request footprint, not cumulative billable session usage. */
+export interface SessionContextUsage {
+  usedTokens?: number;
+  capacityTokens?: number;
+  model?: string;
+  /** Sequence of the native sample (or boundary invalidating it). */
+  observedSeq: number;
+  state: 'sampled' | 'awaiting-usage';
+}
+
 export interface SessionUsageResponse {
   throughSeq: number;
   resetSeq: number;
   totalTokens?: number;
   partial: boolean;
+  context?: SessionContextUsage;
 }
 
 /** Recorded session references; existence and use are separate claims. */
@@ -113,11 +127,41 @@ export interface SessionResource {
   fileId?: string;
   mime?: string;
   size?: number;
+  /** A native reference which is not necessarily a local file. */
+  reference?: string;
+  nativeId?: string;
+  /** Child evidence is retained without claiming it entered parent context. */
+  scope?: 'subagent';
+  parentToolUseId?: string;
   seq: number;
   /** Position of the delivery link within its source reply. */
   offset?: number;
-  source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection';
+  source: 'attachment' | 'user-reference' | 'read' | 'change' | 'reply-link' | 'skill-selection' | 'skill-invocation' | 'memory-recall' | 'memory-citation' | 'mcp-call';
   status: 'running' | 'completed' | 'failed' | 'deleted' | 'unknown';
+}
+/** A recorded native catalog is availability evidence, not retained context. */
+export interface NativeResourceInventory {
+  total: number;
+  complete: boolean;
+  entries: { name: string; path?: string; status?: string; toolCount?: number }[];
+}
+export interface SessionResourceCatalog extends NativeResourceInventory {
+  seq: number;
+  nativeId?: string;
+}
+export interface SessionResourceContext {
+  skills?: SessionResourceCatalog;
+  mcp?: SessionResourceCatalog;
+  memoryLocations: { name: string; reference: string; seq: number; nativeId?: string }[];
+}
+export interface SessionNativeResourceSnapshot {
+  sessionId: string;
+  nativeId: string | null;
+  agent: AgentId;
+  runtime: RuntimeIdentity;
+  observedAt: string;
+  skills?: NativeResourceInventory;
+  mcp?: NativeResourceInventory;
 }
 export interface SessionResources {
   sessionId: string;
@@ -127,7 +171,10 @@ export interface SessionResources {
   outputs: SessionResource[];
   memory: SessionResource[];
   skills: SessionResource[];
-  totals: Record<'inputs' | 'outputs' | 'memory' | 'skills', number>;
+  mcp?: SessionResource[];
+  totals: Record<'inputs' | 'outputs' | 'memory' | 'skills', number> & { mcp?: number };
+  /** Optional for clients reading an older server. Absence never means zero loaded. */
+  context?: SessionResourceContext;
 }
 
 export interface EventsPageResponse {
@@ -143,6 +190,12 @@ export interface SubmittedQuestionAnswer {
   custom?: string;
 }
 export interface InteractionEventResponse { event: StoredEvent | null; throughSeq: number; submittedAnswer?: SubmittedQuestionAnswer }
+export interface PendingApprovalsResponse {
+  sessionId: string;
+  events: StoredEvent[];
+  throughSeq: number;
+  nextCursor?: string;
+}
 
 export interface FileDto {
   id: string;

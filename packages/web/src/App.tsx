@@ -252,6 +252,10 @@ function SessionPage(): React.ReactElement {
   const search = useSearch({ from: '/s/$sid' }) as { dock?: string; path?: string; source?: number };
   const navigate = useNavigate();
   const [mainId = '', dockSessionId] = sid.split('+');
+  useEffect(() => {
+    if (mainId !== '') store.markSessionUsed(mainId);
+    if (dockSessionId) store.markSessionUsed(dockSessionId);
+  }, [mainId, dockSessionId]);
   const session = store.getSession(mainId);
   const [jump, setJump] = useState<{ sessionId: string; seq: number; revision: number }>();
   const [handoffText, setHandoffText] = useState<{ text: string; includeSource?: boolean } | null>(null);

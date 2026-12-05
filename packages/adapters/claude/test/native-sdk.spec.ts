@@ -18,7 +18,7 @@ it('actual pinned Claude CLI answers SDK supportedModels without receiving a use
   try {
     const probe = await adapter.probe();
     expect(probe.compatible).toBe(true);
-    expect(probe.version).toBe('0.3.322');
+    expect(probe.version).toBe('0.3.335');
     expect(probe.notes?.[0]).toContain(PINNED_CLI_VERSION);
     const models = await adapter.listModels(null);
     expect(models.length).toBeGreaterThan(0);
