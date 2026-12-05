@@ -306,7 +306,7 @@ try {
           await card.getByRole('button', { name: '提交', exact: true }).click(); answered = true;
         }
         const approvals = page.locator('[data-testid="approval-card"][data-state="pending"][data-sync="ready"]');
-        if (await approvals.count()) {
+        if (!denied && await approvals.count()) {
           const card = approvals.first();
           report.userCommands.push({ kind: 'browser-native-deny', detail: await card.innerText(), at: new Date().toISOString() });
           await save(); await page.screenshot({ path: join(root, 'approval-before-deny.png'), fullPage: true });
