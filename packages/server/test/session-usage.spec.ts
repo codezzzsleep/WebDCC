@@ -48,7 +48,8 @@ it('reads old Claude result cache buckets and DSH native totals, and preserves u
     const url = `/api/sessions/${claude.id}/usage`;
     expect((await ctx.app.inject({ url })).statusCode).toBe(401);
     const response = await ctx.app.inject({ url, headers: { cookie: ctx.cookie } });
-    expect(response.json()).toEqual({ throughSeq: result.seq, resetSeq: 0, totalTokens: 1961510, partial: false });
+    expect(response.json()).toEqual({ throughSeq: result.seq, resetSeq: 0, totalTokens: 1961510, partial: false,
+      context: { capacityKind: 'model-window', observedSeq: 0, state: 'awaiting-usage', capacityStatus: 'model-unmatched' } });
     expect(reduceTurn([result]).usage).toMatchObject({ cacheReadInputTokens: 1277137, cacheCreationInputTokens: 634567 });
 
     const report = { usage: { inputTokens: 184, outputTokens: 5, totalTokens: 6333, cacheReadTokens: 6144, reasoningTokens: 4 }, type: 'usage' };
@@ -79,7 +80,8 @@ it('excludes earlier conversations and late Claude results after a reset', async
     ctx.store.updateSession(id, { nativeId: 'new' });
     result('old', 'late-old-turn', 5);
     const zero = result('new', 'new-turn', 0);
-    expect(ctx.store.sessionUsage(id)).toEqual({ throughSeq: zero.seq, resetSeq: old.seq, totalTokens: 0, partial: false });
+    expect(ctx.store.sessionUsage(id)).toEqual({ throughSeq: zero.seq, resetSeq: old.seq, totalTokens: 0, partial: false,
+      context: { model: undefined, capacityKind: 'model-window', observedSeq: old.seq, state: 'awaiting-usage', capacityStatus: 'awaiting-result' } });
   } finally { await ctx.close(); }
 });
 

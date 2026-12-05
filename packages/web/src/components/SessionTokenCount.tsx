@@ -50,8 +50,12 @@ export function SessionTokenCount({ sessionId, usageSeq, resetSeq, online, recon
   const budgetOnly = context?.capacityKind === 'usable-budget' && budget === undefined;
   const used = context?.usedTokens;
   const percent = used !== undefined && capacity !== undefined ? used / capacity * 100 : undefined;
-  const contextText = used !== undefined ? `${tokensFormat.format(used)} / ${capacity === undefined ? '未知容量' : `${tokensFormat.format(capacity)} tok`}`
-    : `${context?.state === 'awaiting-usage' ? '等待原生统计' : '用量未知'}${capacity === undefined ? ' · 容量未知' : ` / ${tokensFormat.format(capacity)} tok`}`;
+  const missingCapacity = context?.capacityStatus === 'awaiting-result' ? '等待回合统计'
+    : context?.capacityStatus === 'not-reported' ? '原生未提供容量'
+      : context?.capacityStatus === 'model-unmatched' ? '尚未确认当前模型容量'
+        : context?.capacityStatus === 'ambiguous-model' ? '原生容量记录存在歧义' : '容量未知';
+  const contextText = used !== undefined ? capacity === undefined ? `${tokensFormat.format(used)} tok · ${missingCapacity}` : `${tokensFormat.format(used)} / ${tokensFormat.format(capacity)} tok`
+    : `${context?.state === 'awaiting-usage' ? '等待原生统计' : '用量未知'}${capacity === undefined ? ` · ${missingCapacity}` : ` / ${tokensFormat.format(capacity)} tok`}`;
   return <>
     <span className="session-context-usage" data-testid="session-context-usage"
       title={`最近一次原生请求的输入与输出 token（含缓存）；百分比按${budgetOnly ? '原生可用预算' : '模型窗口'}计算。压缩后的实际占用等待新的原生统计。${context?.model === undefined ? '' : `模型：${context.model}。`}`}>
@@ -62,6 +66,7 @@ export function SessionTokenCount({ sessionId, usageSeq, resetSeq, online, recon
     <details className="session-context-details" data-testid="session-context-details">
       <summary>上下文详情</summary>
       <div role="note">
+        {capacity === undefined ? <p>{missingCapacity}。仅在当前模型的容量得到确认后显示占比。</p> : null}
         <p>模型总窗口：{budget?.modelWindowTokens !== undefined ? `${tokensFormat.format(budget.modelWindowTokens)} tok` : context?.capacityKind === 'model-window' && capacity !== undefined ? `${tokensFormat.format(capacity)} tok` : '当前原生统计未提供'}</p>
         {context?.capacityKind === 'usable-budget' ? <p>原生可用预算：{context.capacityTokens === undefined ? '原生未提供' : `${tokensFormat.format(context.capacityTokens)} tok`}，已预留部分空间。</p> : null}
         <p>自动压缩阈值：{budget?.autoCompactTokens === undefined ? '当前原生统计未提供' : `${tokensFormat.format(budget.autoCompactTokens)} tok${budget.compactionConfigured ? '（配置值）' : '（原生默认）'}`}</p>
