@@ -61,6 +61,8 @@ export interface SessionReferenceLink extends SessionReferenceIdentity {
 
 export interface SessionDto {
   id: string;
+  /** Explicit user open/input time, separate from native event activity. */
+  lastUsedAt?: string;
   workspaceId: string;
   agent: string;
   nativeId?: string;

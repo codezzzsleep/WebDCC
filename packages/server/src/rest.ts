@@ -357,6 +357,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return { entries: store.feedSince(Number.isFinite(after) ? after : 0, 1000) };
   });
 
+  app.post('/api/sessions/:id/use', async request => {
+    const { id } = request.params as { id: string };
+    return { lastUsedAt: store.markSessionUsed(id) };
+  });
+
   app.get('/api/sessions/:id', async (request): Promise<SessionDetailResponse> => {
     const { id } = request.params as { id: string };
     const session = store.getSession(id);

@@ -9,6 +9,15 @@ function session(id: string, parentId?: string, handoffKind?: SessionMeta['hando
 const levels = (list: SessionMeta[]): Record<string, number> => Object.fromEntries(sessionRows(list).map(({ session, depth }) => [session.id, depth]));
 
 describe('手动转交层级和 Watchdog 同级接续', () => {
+  it('orders explicit use and creation independently from background activity, including descendants and pins', () => {
+    const old = { ...session('old'), createdAt: '2026-11-10T00:00:00Z', updatedAt: '2026-12-03T00:00:00Z' };
+    const recent = { ...session('recent'), createdAt: '2026-11-11T00:00:00Z' };
+    expect(sessionRows([old, recent]).map(row => row.session.id)).toEqual(['recent', 'old']);
+    expect(sessionRows([{ ...old, lastUsedAt: '2026-11-12T00:00:00Z' }, recent]).map(row => row.session.id)).toEqual(['old', 'recent']);
+    const child = { ...session('child', 'old', 'manual'), createdAt: '2026-11-10T00:00:00Z', lastUsedAt: '2026-11-13T00:00:00Z' };
+    expect(sessionRows([old, child, recent]).map(row => row.session.id)).toEqual(['old', 'child', 'recent']);
+    expect(sessionRows([old, child, { ...recent, pinned: true }]).map(row => row.session.id)).toEqual(['recent', 'old', 'child']);
+  });
   it('手动转交和旧的无类型转交均逐层缩进', () => {
     expect(levels([session('root'), session('child', 'root', 'manual'), session('grandchild', 'child')])).toEqual({ root: 0, child: 1, grandchild: 2 });
   });
