@@ -5,7 +5,8 @@ export function workspaceFileUrl(value: string | undefined, workspaceId: string 
   if (value.startsWith('sandbox:/')) path = value.slice('sandbox:'.length);
   else if (value.startsWith('file://')) { try { path = new URL(value).pathname; } catch { return undefined; } }
   else if (/^https?:\/\//i.test(value)) {
-    const url = new URL(value);
+    let url: URL;
+    try { url = new URL(value); } catch { return undefined; }
     if (url.origin !== origin || !/^\/(root|home|tmp|opt|workspace|workspaces)\//.test(url.pathname)) return value;
     path = url.pathname;
   } else if (/^[a-z][a-z\d+.-]*:/i.test(value)) return value;
