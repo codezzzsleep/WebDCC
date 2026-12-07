@@ -1,3 +1,4 @@
+import type { NativeSessionDirectory, NativeSessionPreview } from './native-directory.js';
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
 import type { TraceSink } from './trace.js';
@@ -173,6 +174,8 @@ export interface AgentProcessInfo {
 }
 
 export interface AgentAdapter {
+  listNativeSessionDirectory?(cwd: string, options: { offset: number; limit: number; query?: string }): Promise<NativeSessionDirectory>;
+  previewNativeSession?(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string }): Promise<NativeSessionPreview>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
   kind?: 'real' | 'fake';

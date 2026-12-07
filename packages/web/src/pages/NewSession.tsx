@@ -9,6 +9,7 @@ import { AGENT_IDS, agentAvailable, agentStatusLine, agentText, defaultAccessMod
 import { refreshDsh, useAppData } from '../lib/appData.js';
 import { sha256Bytes } from '../lib/input-digest.js';
 import { AgentMark } from '../components/AgentMark.js';
+import { NativeHistoryDirectory } from '../components/NativeHistoryDirectory.js';
 import { Composer } from '../components/Composer.js';
 import { Icon } from '../components/Icon.js';
 
@@ -303,6 +304,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
           </div>
         </div>
       </div>
+      {agent === 'claude-code' && workspace !== undefined ? <NativeHistoryDirectory key={workspaceId} workspaceId={workspaceId} /> : null}
       <div className="composer-area">
         <Composer
           workspaceId={workspaceId}

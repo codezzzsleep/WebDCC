@@ -1,3 +1,4 @@
+import type { NativeSessionDirectory, NativeSessionPreview } from '@webdcc/protocol';
 import { randomUuid } from './uuid.js';
 /** REST 客户端（同源，Cookie 认证） */
 import type {
@@ -163,6 +164,9 @@ export const api = {
   cancelWatchdog: (id: string) => request<WatchdogView>(`/api/watchdog/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' }),
   meta: () => request<MetaResponse>('/api/meta'),
   systemMetrics: () => request<SystemMetrics>('/api/system/metrics'),
+  nativeSessionDirectory: (workspaceId: string, agent: string, offset = 0, query = '') => request<NativeSessionDirectory>(`/api/workspaces/${encodeURIComponent(workspaceId)}/native-directory/${encodeURIComponent(agent)}`, { method: 'POST', body: JSON.stringify({ offset, query }) }),
+  nativeSessionPreview: (workspaceId: string, agent: string, nativeId: string, offset: number, revision: string, profileFingerprint: string) => request<NativeSessionPreview>(`/api/workspaces/${encodeURIComponent(workspaceId)}/native-directory/${encodeURIComponent(agent)}/preview`,
+    { method: 'POST', body: JSON.stringify({ nativeId, offset, revision, profileFingerprint }) }),
   workspaces: () => request<WorkspaceDto[]>('/api/workspaces'),
   archiveWorkspace: (id: string, archived: boolean) => request<WorkspaceDto>(`/api/workspaces/${encodeURIComponent(id)}`,
     { method: 'PATCH', body: JSON.stringify({ archived }) }),
