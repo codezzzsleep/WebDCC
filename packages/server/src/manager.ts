@@ -234,8 +234,26 @@ export class SessionManager {
     } });
     adapter.onEvent((sessionId, event) => {
       const runtime = this.runtimes.get(sessionId);
-      if (runtime === undefined || runtime.adapter !== adapter) this.handleAdapterEvent(sessionId, event, adapter);
-      else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
+      try {
+        if (runtime === undefined || runtime.adapter !== adapter) this.handleAdapterEvent(sessionId, event, adapter);
+        else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
+      } catch {
+        // Native transports invoke this synchronous callback outside HTTP error
+        // boundaries. Contain projection/hook failures at their known owner;
+        // a stale callback must never retire a replacement runtime.
+        if (runtime === undefined || runtime.adapter !== adapter || runtime.disposing || this.runtimes.get(sessionId) !== runtime
+          || event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId || event.runtime.generation !== runtime.identity.generation)) return;
+        let current = false;
+        try { current = this.store.nativeOwners.current(sessionId, runtime.identity); } catch { /* unavailable storage keeps ownership uncertain */ }
+        this.fenceRuntime(runtime);
+        try { if (current && runtime.turnId !== null) this.store.journal.inputState(runtime.turnId, 'uncertain'); } catch { /* preserve existing input */ }
+        try { this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error' }); } catch { /* storage or publication may be the failed boundary */ }
+        try {
+          const notice = this.store.appendEvent({ sessionId, turnId: runtime.turnId, itemKey: `adapter-callback-failed-${randomUUID()}`, kind: 'notice',
+            data: { level: 'error', nativeType: 'adapter-callback-failed', text: '此会话的原生事件处理失败，已隔离运行实例；原输入保留，执行结果待核对。' } });
+          this.hooks.onEvent(notice);
+        } catch { /* Never throw back into the native transport while reporting its failure. */ }
+      }
     });
     if (adapter.id === 'codex') this.watchdog.start();
   }
