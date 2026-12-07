@@ -138,7 +138,12 @@ export class AppStore {
   private derived = new Map<string, { version: string; turns: TurnModel[] }>();
   private projectionEpoch = 0;
   private projectionVersions = new Map<string, number>();
-  private completedTurnViews = new Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>();
+  private completedTurnViews = new Map<string, Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>>();
+  private eventVersions = new Map<string, number>();
+  private orderedEvents = new Map<string, { version: number; events: StoredEvent[] }>();
+  private conversationEvents = new Map<string, { version: number; session: SessionMeta | undefined; events: StoredEvent[] }>();
+  private sentCommandIds = new Map<string, { version: number; ids: Set<string | undefined> }>();
+  private groupedTurns = new Map<string, { source: StoredEvent[]; turns: Map<string, TurnModel>; order: string[]; orphans: StoredEvent[] }>();
   /** 每个会话的订阅游标：新浏览器打开大会话时从服务端最新 seq 开始，不整段重拉 */
   private readonly coverage = new CachedEventCoverage();
   private readonly olderHistory = new OlderEventHistory({
@@ -153,7 +158,7 @@ export class AppStore {
     publish: (sessionId, events) => {
       const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
       for (const event of events) if (!map.has(event.seq)) map.set(event.seq, event);
-      this.events.set(sessionId, map); this.coverage.record(events);
+      this.events.set(sessionId, map); this.eventSetChanged(sessionId); this.coverage.record(events);
       this.replayInteractionOutbox(sessionId); this.refreshInteractionAuthorities(sessionId); this.notify(sessionId);
     },
     changed: () => this.notify(),
@@ -303,10 +308,13 @@ export class AppStore {
     this.subscribed.delete(sessionId); this.connection.unsubscribe(sessionId);
     this.cacheQueue = this.cacheQueue.filter(event => event.sessionId !== sessionId);
     await this.eventWrite(() => cache.resetSessionEvents(sessionId), true);
-    this.events.set(sessionId, new Map()); this.coverage.reset(sessionId);
+    this.events.set(sessionId, new Map()); this.eventSetChanged(sessionId); this.coverage.reset(sessionId);
     this.sessionServerEnds.delete(sessionId); this.sessionSnapshotEnds.delete(sessionId); this.sessionStreamEnds.delete(sessionId);
     this.hot.delete(sessionId); this.hotRecoveries.delete(sessionId); this.completedProjections.delete(sessionId); this.completedRecoveries.delete(sessionId);
-    this.derived.delete(sessionId); this.inputHistoryErrors.delete(sessionId);
+    for (const key of this.groupedTurns.keys()) if (key.startsWith(`${sessionId}:`)) {
+      this.groupedTurns.delete(key); this.completedTurnViews.delete(key); this.derived.delete(key);
+    }
+    this.inputHistoryErrors.delete(sessionId);
     for (const key of this.interactionAuthorities.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionAuthorities.delete(key);
     for (const key of this.interactionLookupAttempts.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionLookupAttempts.delete(key);
     this.sessionRollbacks.delete(sessionId);
@@ -642,7 +650,7 @@ export class AppStore {
     const map = this.events.get(event.sessionId) ?? new Map<number, StoredEvent>();
     const seen = map.has(event.seq);
     map.set(event.seq, event);
-    this.events.set(event.sessionId, map);
+    this.events.set(event.sessionId, map); this.eventSetChanged(event.sessionId);
     if (event.kind === 'notice') {
       const reset = (event.data as EventData['notice']).contextReset;
       const session = this.sessions.get(event.sessionId);
@@ -764,7 +772,7 @@ export class AppStore {
       // 只能合并，不能整张表替换，否则这些事件会丢掉，直到刷新才出现
       const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
       for (const event of cached) if (!map.has(event.seq)) map.set(event.seq, event);
-      this.events.set(sessionId, map);
+      this.events.set(sessionId, map); this.eventSetChanged(sessionId);
       const coverage = await cache.getMeta<{ from: number; to: number }>(`coveredWindow:${sessionId}`).catch(() => undefined);
       if (coverage !== undefined && Number.isSafeInteger(coverage.from) && Number.isSafeInteger(coverage.to) && coverage.from > 0 && coverage.to >= coverage.from &&
         this.contiguousSeq(sessionId, coverage.from - 1) >= coverage.to) this.coverage.useWindow(sessionId, coverage.from, coverage.to);
@@ -809,7 +817,7 @@ export class AppStore {
       if (completeRecentPage) {
         const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
         for (const event of page.events) map.set(event.seq, event);
-        this.events.set(sessionId, map);
+        this.events.set(sessionId, map); this.eventSetChanged(sessionId);
         persisted = await this.persistEvents(page.events, completeRecentPage ? { sessionId, from: page.events[0]!.seq, to: serverLastSeq } : undefined).then(() => {
           this.coverage.record(page.events); return true;
         }, () => false);
@@ -832,7 +840,7 @@ export class AppStore {
           throw new Error('补充输入记录身份不匹配');
         const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
         for (const event of inputs.events) if (!map.has(event.seq)) map.set(event.seq, event);
-        this.events.set(sessionId, map);
+        this.events.set(sessionId, map); this.eventSetChanged(sessionId);
         // Sparse input rows never certify the process records in between.
         await this.persistEvents(inputs.events);
         this.inputHistoryErrors.delete(sessionId);
@@ -894,10 +902,20 @@ export class AppStore {
     });
   }
 
+  private eventSetChanged(sessionId: string): void {
+    this.eventVersions.set(sessionId, (this.eventVersions.get(sessionId) ?? 0) + 1);
+    this.orderedEvents.delete(sessionId); this.sentCommandIds.delete(sessionId);
+    this.conversationEvents.delete(`${sessionId}:current`); this.conversationEvents.delete(`${sessionId}:history`);
+  }
+
   getEvents(sessionId: string): StoredEvent[] {
+    const version = this.eventVersions.get(sessionId) ?? 0;
+    const cached = this.orderedEvents.get(sessionId);
+    if (cached?.version === version) return cached.events;
     const map = this.events.get(sessionId);
-    if (map === undefined) return [];
-    return [...map.values()].sort((a, b) => a.seq - b.seq);
+    const events = map === undefined ? [] : [...map.values()].sort((a, b) => a.seq - b.seq);
+    this.orderedEvents.set(sessionId, { version, events });
+    return events;
   }
 
   private conversationHistory = new Set<string>();
@@ -909,8 +927,15 @@ export class AppStore {
   getConversationEvents(sessionId: string, history = false): StoredEvent[] {
     const events = this.getEvents(sessionId);
     const session = this.sessions.get(sessionId);
+    const version = this.eventVersions.get(sessionId) ?? 0;
+    const key = `${sessionId}:${history ? 'history' : 'current'}`;
+    const cached = this.conversationEvents.get(key);
+    if (cached?.version === version && cached.session === session) return cached.events;
+    const publish = (projected: StoredEvent[]): StoredEvent[] => {
+      this.conversationEvents.set(key, { version, session, events: projected }); return projected;
+    };
     const boundary = session?.conversation;
-    if (boundary === undefined) return history ? [] : events;
+    if (boundary === undefined) return publish(history ? [] : events);
     const interactionKey = (event: StoredEvent): string | undefined => {
       if (event.kind === 'question') {
         const question = event.data as EventData['question'];
@@ -920,18 +945,22 @@ export class AppStore {
       return undefined;
     };
     const priorInteractions = new Set(events.filter(event => event.seq < boundary.resetSeq).map(interactionKey).filter(key => key !== undefined));
-    return events.filter(event => {
+    return publish(events.filter(event => {
       const native = event.native as { session_id?: unknown } | undefined;
       const oldNative = typeof native?.session_id === 'string' && native.session_id === boundary.previousNativeId
         && session?.nativeId !== undefined && session.nativeId !== boundary.previousNativeId;
       const interaction = interactionKey(event);
       const priorRequest = interaction !== undefined && priorInteractions.has(interaction);
       return history ? event.seq < boundary.resetSeq || oldNative || priorRequest : event.seq > boundary.resetSeq && !oldNative && !priorRequest;
-    });
+    }));
   }
 
   getPending(sessionId: string): PendingMessage[] {
-    const sent = new Set(this.getEvents(sessionId).filter(event => event.kind === 'user.message').map(event => (event.data as { clientCommandId?: string }).clientCommandId));
+    const eventVersion = this.eventVersions.get(sessionId) ?? 0;
+    const cachedSent = this.sentCommandIds.get(sessionId);
+    const sent = cachedSent?.version === eventVersion ? cachedSent.ids
+      : new Set(this.getEvents(sessionId).filter(event => event.kind === 'user.message').map(event => (event.data as { clientCommandId?: string }).clientCommandId));
+    if (cachedSent?.version !== eventVersion) this.sentCommandIds.set(sessionId, { version: eventVersion, ids: sent });
     const authoritative = this.durableQueue.get(sessionId);
     const queued = new Set((authoritative ?? []).filter(row => ['queued', 'uncertain'].includes(row.state)).map(row => row.commandId));
     const pending = new Map((this.pending.get(sessionId) ?? []).filter(item => !sent.has(item.clientCommandId) && !(authoritative !== undefined && item.status === 'queued' && !queued.has(item.clientCommandId))).map(item => [item.clientCommandId, item]));
@@ -1009,9 +1038,13 @@ export class AppStore {
   getTurns(sessionId: string, history = this.isViewingConversationHistory(sessionId)): TurnModel[] {
     const boundary = this.sessions.get(sessionId)?.conversation;
     const cacheKey = `${sessionId}:${history ? 'history' : 'current'}:${boundary?.uuid ?? ''}`;
-    for (const key of this.completedTurnViews.keys()) {
-      if (key.startsWith(`${sessionId}:${history ? 'history' : 'current'}:`) && !key.startsWith(`${cacheKey}:`)) this.completedTurnViews.delete(key);
+    for (const key of this.groupedTurns.keys()) {
+      if (key.startsWith(`${sessionId}:${history ? 'history' : 'current'}:`) && key !== cacheKey) {
+        this.groupedTurns.delete(key); this.completedTurnViews.delete(key); this.derived.delete(key);
+      }
     }
+    const completedViews = this.completedTurnViews.get(cacheKey) ?? new Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>();
+    this.completedTurnViews.set(cacheKey, completedViews);
     const cached = this.derived.get(cacheKey);
     const version = this.getSessionProjectionVersion(sessionId);
     if (cached !== undefined && cached.version === version) return cached.turns;
@@ -1019,26 +1052,33 @@ export class AppStore {
     const events = this.getConversationEvents(sessionId, history);
     const hot = history ? [] : this.getHot(sessionId);
     const recovered = history ? [] : this.getCompletedProjection(sessionId);
-    const byTurn = new Map<string, TurnModel>();
-    const order: string[] = [];
-    // 轮次之外的事件（turnId 为 null）不构成一轮。
-    const orphans: StoredEvent[] = [];
-    for (const event of events) {
-      if (event.turnId === null) {
-        orphans.push(event);
-        continue;
+    let grouped = this.groupedTurns.get(cacheKey);
+    if (grouped === undefined || grouped.source !== events) {
+      const byTurn = new Map<string, TurnModel>();
+      const order: string[] = [];
+      // 轮次之外的事件（turnId 为 null）不构成一轮。
+      const orphans: StoredEvent[] = [];
+      for (const event of events) {
+        if (event.turnId === null) {
+          orphans.push(event);
+          continue;
+        }
+        let turn = byTurn.get(event.turnId);
+        if (turn === undefined) {
+          turn = { ...reduceTurn([], []), turnId: event.turnId, events: [], hot: [] };
+          byTurn.set(event.turnId, turn);
+          order.push(event.turnId);
+        }
+        turn.events.push(event);
+        if (event.kind === 'user.message') turn.legacyUser = event;
+        if (event.kind === 'turn.started') turn.started = event;
+        if (event.kind === 'turn.completed') turn.completed = event;
       }
-      let turn = byTurn.get(event.turnId);
-      if (turn === undefined) {
-        turn = { ...reduceTurn([], []), turnId: event.turnId, events: [], hot: [] };
-        byTurn.set(event.turnId, turn);
-        order.push(event.turnId);
-      }
-      turn.events.push(event);
-      if (event.kind === 'user.message') turn.legacyUser = event;
-      if (event.kind === 'turn.started') turn.started = event;
-      if (event.kind === 'turn.completed') turn.completed = event;
+      grouped = { source: events, turns: byTurn, order, orphans };
+      this.groupedTurns.set(cacheKey, grouped);
     }
+    const byTurn = new Map<string, TurnModel>([...grouped.turns].map(([id, turn]) => [id, { ...turn, hot: [] as HotItem[] }]));
+    const order = [...grouped.order]; const orphans = grouped.orphans;
     for (const item of hot) {
       if (item.turnId === null || item.turnId === undefined) {
         continue;
@@ -1081,21 +1121,20 @@ export class AppStore {
     const turns = order.map((turnId) => {
       const turn = byTurn.get(turnId) as TurnModel;
       if (turn.pending !== undefined) return turn;
-      const completedKey = `${cacheKey}:${turnId}`;
-      const prior = this.completedTurnViews.get(completedKey);
+      const prior = completedViews.get(turnId);
       const stable = turn.completed !== undefined && turn.hot.length === 0 && turn.recovered === undefined && turn.pendingInputs === undefined;
-      const unchanged = stable && prior !== undefined && prior.events.length === turn.events.length && prior.events.every((event, index) => event === turn.events[index]);
+      const unchanged = stable && prior !== undefined && (prior.events === turn.events || prior.events.length === turn.events.length && prior.events.every((event, index) => event === turn.events[index]));
       const view = unchanged ? prior.view : reduceTurn(turn.events, turn.hot as unknown as OpenItem[], turnId === activeTurn ? orphans : [], turnId === activeTurn && this.sessions.get(sessionId)?.status === 'waiting');
-      if (stable) this.completedTurnViews.set(completedKey, { events: turn.events, view });
-      else this.completedTurnViews.delete(completedKey);
+      if (stable) completedViews.set(turnId, { events: turn.events, view });
+      else completedViews.delete(turnId);
       const uncertain = (this.durableQueue.get(sessionId) ?? []).some(row => row.turnId === turnId && row.state === 'uncertain');
       const lost = turn.completed === undefined && (turn.recovered?.length ?? 0) > 0 && !view.live.some(item => item.observation === undefined);
       return { ...turn, ...view, turnId, ...(lost ? { observation: 'lost' as const, activity: null } : {}), ...(uncertain ? { commandState: 'uncertain' as const } : {}) };
     });
     const visible = boundary === undefined || history ? turns : turns.filter(turn => turn.legacyUser !== undefined || turn.pending !== undefined
       || turn.answer.length > 0 || turn.steps.length > 0 || turn.live.length > 0 || (turn.recovered?.length ?? 0) > 0 || turn.goal !== undefined || turn.plan !== undefined);
-    const present = new Set(order.map(turnId => `${cacheKey}:${turnId}`));
-    for (const key of this.completedTurnViews.keys()) if (key.startsWith(`${cacheKey}:`) && !present.has(key)) this.completedTurnViews.delete(key);
+    const present = new Set(order);
+    for (const key of completedViews.keys()) if (!present.has(key)) completedViews.delete(key);
     this.derived.set(cacheKey, { version, turns: visible });
     return visible;
   }
