@@ -1372,6 +1372,7 @@ export class CodexAdapter implements AgentAdapter {
     if (state === undefined) throw Object.assign(new Error('原生目标在读取期间持续变化，当前状态尚未确认，请重新读取'),
       { statusCode: 409, code: 'native-state-changed' });
     return { ...state, model: runtime.model ?? runtime.nativeModel ?? null, effort: runtime.reasoningEffort ?? runtime.nativeEffort ?? null, permissions: runtime.permissions,
+      children: [...runtime.subagents?.values() ?? []].map(child => ({ ...child })),
       transport: 'live', turnActive: runtime.turnId !== null, activeTurnId: this.activeNativeTurnId(runtime),
       review: runtime.activeReviewRoot === undefined ? null : { rootTurnId: runtime.activeReviewRoot,
         executionTurnId: runtime.reviewRoots?.get(runtime.activeReviewRoot)?.executionTurnId ?? null,
@@ -1394,8 +1395,25 @@ export class CodexAdapter implements AgentAdapter {
     if (['compact', 'archive', 'unarchive', 'fork', 'review'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
     if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('原生实例已断开'), { statusCode: 409, code: 'native-control-rejected' });
     const result = await executeCodexNativeControl(runtime.rpc, runtime.nativeId, runtime.cwd, action, () => {
-      if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || runtime.turnId !== null || runtime.approvals.size > 0) throw Object.assign(new Error('原生 Review 实例或运行状态已变化，Review 未提交'), { statusCode: 409, code: 'native-control-rejected' });
+      if (action.type === 'codex-child-stop') {
+        const child = runtime.subagents?.get(action.childId);
+        const visited = new Set<string>();
+        let ancestor = child;
+        while (ancestor !== undefined && ancestor.parentThreadId !== runtime.nativeId && !visited.has(ancestor.childId)) {
+          visited.add(ancestor.childId); ancestor = runtime.subagents?.get(ancestor.parentThreadId);
+        }
+        const belongsToRoot = ancestor?.parentThreadId === runtime.nativeId;
+        if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || action.rootThreadId !== runtime.nativeId
+          || !belongsToRoot || child === undefined || child.parentThreadId !== action.parentThreadId || child.nativeTurnId !== action.turnId
+          || child.rootTurnId !== action.rootTurnId || !['running', 'waiting'].includes(child.nativeStatus)
+          || runtime.subagentTurnCompletions?.has(JSON.stringify([action.childId, action.turnId]))) {
+          throw Object.assign(new Error('子任务身份或原生轮次已变化，停止未提交'), { statusCode: 409, code: 'native-control-rejected' });
+        }
+      } else if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || runtime.turnId !== null || runtime.approvals.size > 0) throw Object.assign(new Error('原生 Review 实例或运行状态已变化，Review 未提交'), { statusCode: 409, code: 'native-control-rejected' });
     });
+    // Preserve the successful native call return independently of an owner
+    // change while awaiting it. The manager still fences publication/receipt.
+    if (action.type === 'codex-child-stop') return result;
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('原生运行实例已变化，结果需核对'), { statusCode: 409 });
     if (action.type === 'review') this.acceptReview(sessionId, runtime, result);
     return result;

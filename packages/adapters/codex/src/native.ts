@@ -2,9 +2,10 @@ import { Ajv } from 'ajv';
 import { nativeRequest } from './controls.js';
 import { resolve } from 'node:path';
 import { NativeRpcResponseError, type JsonRpcStdio } from './rpc.js';
-import type { NativeForkSession } from '@webdcc/protocol';
+import type { CodexChildStopTarget, NativeForkSession } from '@webdcc/protocol';
 
 export type CodexNativeAction =
+  | ({ type: 'codex-child-stop' } & CodexChildStopTarget)
   | { type: 'goal-set'; objective: string; tokenBudget?: number }
   | { type: 'goal-pause' | 'goal-resume' | 'goal-clear' | 'compact' | 'archive' | 'unarchive' | 'refresh-skills' }
   | { type: 'rename'; title: string }
@@ -13,6 +14,7 @@ export type CodexNativeAction =
 
 const string = { type: 'string', minLength: 1, maxLength: 16_384 };
 const variants = [
+  { types: ['codex-child-stop'], properties: { rootThreadId: string, parentThreadId: string, childId: string, turnId: string, rootTurnId: string }, required: ['rootThreadId', 'parentThreadId', 'childId', 'turnId'] },
   { types: ['goal-set'], properties: { objective: string, tokenBudget: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, required: ['objective'] },
   { types: ['goal-pause', 'goal-resume', 'goal-clear', 'compact', 'archive', 'unarchive', 'refresh-skills'], properties: {}, required: [] },
   { types: ['rename'], properties: { title: { ...string, maxLength: 200 } }, required: ['title'] },
@@ -32,6 +34,7 @@ export function parseCodexNativeAction(value: unknown): CodexNativeAction {
 }
 
 const labels: Record<CodexNativeAction['type'], string> = {
+  'codex-child-stop': '停止子任务当前轮次',
   'goal-set': '设置原生目标', 'goal-pause': '暂停原生目标', 'goal-resume': '恢复原生目标', 'goal-clear': '清除原生目标',
   rename: '修改原生标题', fork: '分叉原生会话', compact: '压缩原生上下文', archive: '归档原生会话', unarchive: '恢复原生归档',
   review: '启动原生 Review', 'refresh-skills': '重新读取原生 Skills',
@@ -68,6 +71,12 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
 
 export async function executeCodexNativeControl(rpc: JsonRpcStdio, nativeId: string, cwd: string, action: CodexNativeAction, current: () => void = () => undefined): Promise<unknown> {
   switch (action.type) {
+    case 'codex-child-stop': {
+      current();
+      const { type: _type, ...target } = action;
+      await nativeRequest(rpc, 'turn/interrupt', { threadId: target.childId, turnId: target.turnId });
+      return { id: target.childId, codexChild: target, callReturnedAt: new Date().toISOString(), confirmed: false };
+    }
     case 'goal-set': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', objective: action.objective, ...(action.tokenBudget === undefined ? {} : { tokenBudget: action.tokenBudget }) });
     case 'goal-pause': case 'goal-resume': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', status: action.type === 'goal-pause' ? 'paused' : 'active' });
     case 'goal-clear': return nativeRequest(rpc, 'thread/goal/clear', { threadId: nativeId, origin: 'user' });
