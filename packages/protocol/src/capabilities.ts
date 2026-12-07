@@ -9,6 +9,12 @@ export interface NativeMethodInventoryEntry {
   capabilityId: string;
   reason?: string;
 }
+export interface CapabilityMethodImplementation {
+  method: string;
+  /** Source wiring; acceptance and runtime availability are independent. */
+  structuredImplemented: boolean;
+  sourceRefs: string[];
+}
 export interface Capability {
   id: string;
   agent: AgentId;
@@ -17,6 +23,9 @@ export interface Capability {
   nativeAvailability: NativeAvailability;
   apiExposure: ApiExposure;
   structuredImplemented: boolean;
+  /** Optional for snapshots persisted before method-level source coverage. */
+  implementationStatus?: 'complete' | 'partial' | 'unmapped';
+  methodImplementations?: CapabilityMethodImplementation[];
   structuredVerified: boolean;
   fallbackVerified: boolean;
   reason: string;

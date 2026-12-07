@@ -5,6 +5,7 @@ import nativeInventory from './native-inventory.json' with { type: 'json' };
 import { dshRuntimeSummary, isSupportedDshVersion } from '@webdcc/adapter-dsh';
 import type { SessionManager } from './manager.js';
 import type { Store } from './store.js';
+import { capabilityMethodImplementation } from './capability-implementations.js';
 
 const fingerprint = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function runtimeCompatibility(probe: ProbeResult, kind: CapabilityRuntime['adapterKind'], expected: string): CapabilityRuntime['compatibility'] {
@@ -67,11 +68,16 @@ export class CapabilityRegistry {
       for (const [id, entries] of groups) {
         const surface = id.endsWith('.native-cli') || id.endsWith('.native-web');
         const suffix = id.split('.').slice(1).join('.');
+        const methodImplementations = entries.map(entry => capabilityMethodImplementation(adapter.id, entry.method));
+        const implemented = methodImplementations.filter(method => method.structuredImplemented).length;
+        const implementationStatus = implemented === entries.length ? 'complete' : implemented > 0 ? 'partial' : 'unmapped';
+        const sourceSummary = `源码接入 ${implemented}/${entries.length} 个库存方法；原生行为与回退尚未验收，账号和插件有效状态仍待核实`;
         capabilities.push({ id, agent: adapter.id, title: titles[suffix] ?? `原生 ${suffix} 能力`, methods: entries.map(entry => entry.method),
           nativeAvailability: !probe.installed || probe.auth === 'missing' ? 'environment-blocked' : compatibility === 'compatible' ? 'available' : 'unknown',
           apiExposure: surface ? 'unsupported-in-api' : compatibility === 'compatible' ? dshProtocol?.experimental === true ? 'experimental' : 'public' : 'unverified',
-          structuredImplemented: false, structuredVerified: false, fallbackVerified: false,
-          reason: compatibility === 'incompatible' ? [`实际原生运行时未通过兼容检查（探测版本 ${probe.version}，协议基线 ${expected}）`, ...(probe.notes ?? [])].join('；') : surface ? '原生入口待实现与同会话验证' : '已列入原生库存；结构化操作与配置/插件状态须逐项验证', evidence: [],
+          structuredImplemented: implementationStatus === 'complete', implementationStatus, methodImplementations,
+          structuredVerified: false, fallbackVerified: false,
+          reason: compatibility === 'incompatible' ? [`实际原生运行时未通过兼容检查（探测版本 ${probe.version}，协议基线 ${expected}）`, ...(probe.notes ?? [])].join('；') : surface ? '原生入口待实现与同会话验证' : sourceSummary, evidence: [],
         });
       }
     }

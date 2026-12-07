@@ -29,9 +29,14 @@ export function CapabilitiesPage(): React.ReactElement {
     </p>)}
     <label>搜索能力<input className="text-input" value={query} onChange={event => setQuery(event.target.value)} /></label>
     {snapshot?.capabilities.filter(capability => `${capability.title} ${capability.agent} ${capability.methods.join(' ')}`.toLowerCase().includes(query.toLowerCase())).map(capability => <details key={capability.id}>
-      <summary>{agentText(capability.agent).name} · {capability.title} · {capability.structuredVerified || capability.fallbackVerified ? '已验证' : capability.structuredImplemented ? '已接入，待验证' : '接入范围待核实'}</summary>
+      <summary>{agentText(capability.agent).name} · {capability.title} · {capability.structuredVerified || capability.fallbackVerified ? '已验证' : capability.structuredImplemented ? '源码已接入，待验证' : capability.implementationStatus === 'partial' ? '源码部分接入，待验证' : '接入范围待核实'}</summary>
       <p>{capability.reason}</p><p>原生可用性：{capability.nativeAvailability} · 接口：{capability.apiExposure}</p>
-      <ul>{capability.methods.map(method => <li key={method}><code>{method}</code></li>)}</ul>
+      <ul>{capability.methods.map(method => {
+        const implementation = capability.methodImplementations?.find(entry => entry.method === method);
+        return <li key={method}><code>{method}</code> · {implementation?.structuredImplemented ? '源码已接入，待验证' : '源码接入待核实'}
+          {implementation?.sourceRefs.map(source => <div key={source}><small>源码依据：<code>{source}</code></small></div>)}
+        </li>;
+      })}</ul>
     </details>)}
   </div></div></main>;
 }
