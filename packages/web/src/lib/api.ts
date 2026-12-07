@@ -52,6 +52,7 @@ import type {
   StoredEvent,
   ReconciliationView,
   NativeControlSnapshot,
+  NativeSessionSearchResult,
   NativeActionRequest,
   NativeActionResponse,
   DshSubagentInputRequest,
@@ -128,6 +129,7 @@ export const api = {
     const filename = /filename="([^"]+)"/u.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'dsh-session.zip';
     return { blob: await response.blob(), filename };
   },
+  dshHistorySearch: (query: string) => request<NativeSessionSearchResult>('/api/dsh/history-search', { method: 'POST', body: JSON.stringify({ query }) }),
   nativeControls: (sessionId: string, catalog = false) => request<NativeControlSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/native${catalog ? '?catalog=1' : ''}`),
   refreshPermissions: (sessionId: string) => request<unknown>(`/api/sessions/${encodeURIComponent(sessionId)}/native/permissions/refresh`, { method: 'POST', body: '{}' }),
   codexSubagentSettings: (sessionId: string) => request<CodexSubagentSettings>(`/api/sessions/${encodeURIComponent(sessionId)}/native/subagent-models`),

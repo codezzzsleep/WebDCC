@@ -172,7 +172,17 @@ export interface AgentProcessInfo {
   dirs?: Record<string, string>;
 }
 
+export interface NativeSessionSearchResult {
+  agent: AgentId;
+  host: { fingerprint?: string; version?: string; status: 'verified' | 'unknown' | 'incompatible' };
+  items: { sessionId: string; snippet: string }[];
+  /** Native bounded search may report more before per-session visibility filtering. */
+  hasMore: boolean;
+  scope: 'message-content';
+}
+
 export interface AgentAdapter {
+  searchNativeSessions?(query: string): Promise<NativeSessionSearchResult>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
   kind?: 'real' | 'fake';
