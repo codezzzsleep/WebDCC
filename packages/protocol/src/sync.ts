@@ -159,6 +159,7 @@ export interface FeedPatch {
   title?: string | null;
   nativeId?: string;
   conversation?: SessionDto['conversation'];
+  historyProjection?: SessionDto['historyProjection'];
   /** 创建事件里带上会话身份，便于新浏览器只靠 feed 重建侧边栏 */
   agent?: string;
   createdAt?: string;

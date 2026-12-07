@@ -24,6 +24,7 @@ export interface SessionMeta {
   title?: string;
   nativeId?: string;
   conversation?: SessionDto['conversation'];
+  historyProjection?: SessionDto['historyProjection'];
   status: 'idle' | 'running' | 'waiting' | 'error';
   updatedAt: string;
   lastUsedAt?: string;
@@ -419,6 +420,7 @@ export class AppStore {
           ...(patch['title'] === undefined ? {} : { title: patch['title'] === null ? undefined : String(patch['title']) }),
           ...(typeof patch['nativeId'] === 'string' ? { nativeId: patch['nativeId'] } : {}),
           ...(incomingConversation === undefined ? {} : { conversation: incomingConversation }),
+          ...(message.patch.historyProjection === undefined || message.patch.historyProjection.revision < (existing?.historyProjection?.revision ?? 0) ? {} : { historyProjection: message.patch.historyProjection }),
           ...(patch['status'] === undefined ? {} : { status: patch['status'] as SessionMeta['status'] }),
           ...(patch['archived'] === undefined ? {} : { archived: Boolean(patch['archived']) }),
           ...(patch['pinned'] === undefined ? {} : { pinned: Boolean(patch['pinned']) }),
@@ -770,6 +772,7 @@ export class AppStore {
       const detail = await api.session(sessionId);
       const live = this.sessions.get(sessionId);
       const next = live !== beforeDetail && live !== undefined ? { ...detail, ...live } : detail;
+      if ((detail.historyProjection?.revision ?? 0) > (next.historyProjection?.revision ?? 0)) next.historyProjection = detail.historyProjection;
       if ((detail.conversation?.resetSeq ?? 0) > (next.conversation?.resetSeq ?? 0)) {
         next.conversation = detail.conversation;
         next.title = detail.title;
@@ -901,7 +904,10 @@ export class AppStore {
     const events = this.getEvents(sessionId);
     const session = this.sessions.get(sessionId);
     const boundary = session?.conversation;
-    if (boundary === undefined) return history ? [] : events;
+    if (boundary === undefined) {
+      const excluded = new Set(session?.historyProjection?.excludedTurnIds ?? []);
+      return events.filter(event => history ? event.turnId !== null && excluded.has(event.turnId) : event.turnId === null || !excluded.has(event.turnId));
+    }
     const interactionKey = (event: StoredEvent): string | undefined => {
       if (event.kind === 'question') {
         const question = event.data as EventData['question'];

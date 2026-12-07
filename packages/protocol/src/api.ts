@@ -68,6 +68,8 @@ export interface SessionDto {
   agent: string;
   nativeId?: string;
   conversation?: ConversationState;
+  /** Native conversation history replacement; original Web evidence is retained. */
+  historyProjection?: { revision: number; excludedTurnIds: string[] };
   title?: string;
   providerId?: string | null;
   model?: string;

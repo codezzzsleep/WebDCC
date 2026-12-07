@@ -217,6 +217,10 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       {loading ? <Spinner size={14} /> : null}{syncText}
       {!loading ? <button type="button" className="btn small ghost" onClick={() => void store.ensureSession(sessionId)}>重新加载记录</button> : null}
     </div>}
+    {session?.historyProjection?.excludedTurnIds.length ? <div className="history-sync-status" role="status">
+      <span>{history ? '正在查看已从原生对话移除的 Web 记录。' : '当前对话使用回退后的原生历史；文件和外部操作未回滚。'}</span>
+      <button type="button" className="btn small ghost" onClick={() => store.viewConversationHistory(sessionId, !history)}>{history ? '返回当前对话' : '查看回退前记录'}</button>
+    </div> : null}
     {latestSteer === undefined || history ? null : <div className="latest-steer" data-testid="latest-steer">
       <span>最近补充：{(latestSteer.data as EventData['user.message']).text}</span>
       <button type="button" className="btn small ghost" onClick={() => {

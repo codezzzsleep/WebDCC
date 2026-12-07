@@ -53,6 +53,7 @@ interface SessionRow {
   workspace_id: string;
   agent: string;
   native_id: string | null;
+  history_projection?: string | null;
   title: string | null;
   provider_id: string | null;
   model: string | null;
@@ -197,6 +198,7 @@ function toSessionDto(row: SessionRow): SessionDto {
     id: row.id,
     workspaceId: row.workspace_id,
     agent: row.agent,
+    ...(row.history_projection == null ? {} : { historyProjection: JSON.parse(row.history_projection) as SessionDto['historyProjection'] }),
     ...(row.native_id === null ? {} : { nativeId: row.native_id }),
     ...(row.title === null ? {} : { title: row.title }),
     providerId: row.provider_id,
