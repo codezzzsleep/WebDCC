@@ -164,7 +164,7 @@ export class SessionManager {
         const permissions = { ...session.permissions, phase: 'unknown' as const, revision: session.permissions.revision + 1 };
         this.store.updateSessionAndFeed(session.id, { permissions, touch: false }, { permissions });
       }
-      const events = this.store.allEvents(session.id);
+      const events = this.store.sessionControlEvents(session.id);
       if (session.agent === 'claude-code' && currentClaudeTasks(events).some(task => !['completed', 'failed', 'stopped'].includes(task.status))) {
         const latestQuery = events.findLast(event => event.kind === 'internal'
           && (event.data as EventData['internal']).claudeTaskRuntime?.state === 'started'
@@ -202,7 +202,7 @@ export class SessionManager {
         const owner = this.store.nativeOwners.get(id);
         if (owner !== undefined && owner.ownerId !== this.ownerId && (owner.state === 'opening' || owner.state === 'active')) return true;
         const runtime = this.runtimes.get(id);
-        const unanswered = this.store.allEvents(id).filter((event) => event.kind === 'question');
+        const unanswered = this.store.eventsOfKinds(id, ['question']);
         const lastQuestions = new Map(unanswered.map((event) => [(event.data as EventData['question']).questionId, event.data as EventData['question']]));
         return runtime?.turnId != null || runtime?.status === 'waiting' || runtime?.status === 'running' || this.pendingApprovalIds(id).length > 0 || [...lastQuestions.values()].some(isBlockingQuestion);
       },
@@ -248,7 +248,7 @@ export class SessionManager {
       if (!this.options.watchdogDataDir) throw this.nativeControlRejected('未配置平台扩展存储目录');
       opts = { ...opts, artifactExtension: await prepareArtifactExtension(this.options.watchdogDataDir) };
     }
-    if (session.agent === 'codex') opts = { ...opts, restoreCodexSubagents: currentCodexSubagents(this.store.allEvents(session.id)) };
+    if (session.agent === 'codex') opts = { ...opts, restoreCodexSubagents: currentCodexSubagents(this.store.eventsOfKinds(session.id, ['tool.call'])) };
     if (session.agent === 'codex' && (!opts.restoreNativeHistory || session.handoffKind === 'native-fork')) {
       const preferences = this.store.codexSubagentPreferences(session.id);
       if (preferences.model !== undefined || preferences.catalogSkill) {
@@ -267,7 +267,7 @@ export class SessionManager {
       if (recovery.state === 'unavailable') throw this.nativeControlRejected(recovery.reason);
       if (recovery.state === 'accepted') opts = { ...opts, restoreClaudeConfiguration: recovery.configuration };
       else if (session.handoffKind === 'native-fork') {
-        const data = this.store.allEvents(session.id).find(event => event.kind === 'internal' && (event.data as { nativeType?: string }).nativeType === 'native/session-fork')?.data as
+        const data = this.store.eventsOfKinds(session.id, ['internal']).find(event => event.kind === 'internal' && (event.data as { nativeType?: string }).nativeType === 'native/session-fork')?.data as
           { nativeFork?: { nativeId: string; sourceNativeId: string; claudeConfiguration?: unknown } } | undefined;
         const fork = data?.nativeFork;
         if (fork?.nativeId === session.nativeId && fork.claudeConfiguration !== undefined) {
@@ -523,8 +523,8 @@ export class SessionManager {
       this.assertOwner(runtime);
       if (runtime.turnId !== null || state?.turnActive !== false || state.transport !== 'live' || state.thread?.status?.type !== 'idle'
         || state.goal?.status === 'active' || state.interactions?.length || this.pendingApprovalIds(sessionId).length
-        || currentCodexSubagents(this.store.allEvents(sessionId)).some(child => !['completed', 'failed', 'errored', 'interrupted', 'shutdown', 'notFound'].includes(child.nativeStatus))) throw this.nativeControlRejected('请等待原生轮次、交互和子任务结束后保存');
-      if (runtime.adapter.kind !== 'fake' && !this.store.allEvents(sessionId).some(event => event.kind === 'user.message')) {
+        || currentCodexSubagents(this.store.eventsOfKinds(sessionId, ['tool.call'])).some(child => !['completed', 'failed', 'errored', 'interrupted', 'shutdown', 'notFound'].includes(child.nativeStatus))) throw this.nativeControlRejected('请等待原生轮次、交互和子任务结束后保存');
+      if (runtime.adapter.kind !== 'fake' && !this.store.hasEvent(sessionId, { kind: 'user.message' })) {
         await runtime.adapter.executeNativeControl?.(sessionId, { type: 'rename', title: session.title ?? '新会话' });
         this.assertOwner(runtime);
         const saved = await runtime.adapter.nativeState?.(sessionId) as { thread?: { path?: string | null } } | undefined;
@@ -549,7 +549,7 @@ export class SessionManager {
     const session = this.requireSession(sessionId);
     if (session.agent !== 'claude-code') throw this.nativeControlRejected('此会话不是 Claude', 501);
     if (session.nativeId === undefined) return { state: 'none' };
-    const recovery = currentClaudeConfiguration(this.store.allEvents(sessionId), session.nativeId);
+    const recovery = currentClaudeConfiguration(this.store.eventsOfKinds(sessionId, ['internal']), session.nativeId);
     if (recovery.state === 'accepted' && recovery.configuration.optionsFingerprint !== createHash('sha256').update(JSON.stringify(recovery.configuration.options)).digest('hex')) {
       return { state: 'unavailable', reason: 'Claude 已接受配置被脱敏或改变，无法确认原值；请核对原生设置' };
     }
@@ -633,7 +633,7 @@ export class SessionManager {
       if (native.turnActive === true || native.transport !== undefined && native.transport !== 'live'
         || native.thread?.status?.type !== undefined && native.thread.status.type !== 'idle' || native.goal?.status === 'active') throw this.nativeControlRejected('原生轮次、目标或连接尚未确认空闲，暂不能切换 Provider');
       const runtime = this.runtimes.get(sessionId)!;
-      const events = this.store.allEvents(sessionId);
+      const events = this.store.sessionControlEvents(sessionId);
       const questions = new Map(events.filter(event => event.kind === 'question').map(event => [(event.data as EventData['question']).questionId, event.data as EventData['question']]));
       if (runtime.turnId !== null || runtime.status === 'running' || runtime.status === 'waiting' || this.uncertainSessions.has(sessionId)
         || this.pendingApprovalIds(sessionId).length > 0 || [...questions.values()].some(isBlockingQuestion)
@@ -1282,7 +1282,7 @@ export class SessionManager {
   protectAnswer(sessionId: string, questionId: string, answer: unknown): void {
     const row = this.store.interactions.get(sessionId, 'answer', questionId);
     if (row === undefined || (JSON.parse(row.request) as { isSecret?: boolean }).isSecret !== true) return;
-    const form = this.store.allEvents(sessionId).findLast(event => event.kind === 'question' && (event.data as EventData['question']).questionId === questionId)?.data as EventData['question'] | undefined;
+    const form = this.store.eventsOfKinds(sessionId, ['question']).findLast(event => event.kind === 'question' && (event.data as EventData['question']).questionId === questionId)?.data as EventData['question'] | undefined;
     const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : value !== null && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
     const values = form?.elicitation !== undefined ? strings((answer as { content?: unknown } | null)?.content) : normalizeQuestionAnswer(answer).values;
     for (const value of values) {
@@ -1341,7 +1341,7 @@ export class SessionManager {
 
   async answer(sessionId: string, questionId: string, answer: unknown, commandId = ulid(), delivery?: { intent?: UserInput['delivery']; expectedTurnId?: string }, retryOf?: DshQuestionRetry): Promise<AnswerSubmission> {
     this.protectAnswer(sessionId, questionId, answer);
-    const question = this.store.allEvents(sessionId).findLast(event => event.kind === 'question' && (event.data as EventData['question']).questionId === questionId)?.data as EventData['question'] | undefined;
+    const question = this.store.eventsOfKinds(sessionId, ['question']).findLast(event => event.kind === 'question' && (event.data as EventData['question']).questionId === questionId)?.data as EventData['question'] | undefined;
     if (question?.asyncReply !== undefined && retryOf === undefined) return this.control(sessionId, () => this.answerAsync(sessionId, question, answer, commandId, delivery));
     if (delivery?.intent !== undefined) throw Object.assign(new Error('此原生问题不支持排队或介入回答'), { statusCode: 400 });
     if (retryOf !== undefined && delivery?.expectedTurnId !== undefined) throw Object.assign(new Error('原问题组恢复不能改为轮次输入'), { statusCode: 400 });
@@ -1380,7 +1380,7 @@ export class SessionManager {
       this.refreshInteractionStatus(runtime); this.touchIdle(runtime); return result ?? { submitted: true, questionIds: [questionId] };
     }
     for (const id of result?.questionIds ?? [questionId]) {
-      const events = this.store.allEvents(sessionId);
+      const events = this.store.eventsOfKinds(sessionId, ['question']);
       const matches = (event: StoredEvent) => event.kind === 'question' && (event.data as EventData['question']).questionId === id;
       const question = runtime.adapter.id === 'dsh' ? events.findLast(matches) : events.find(matches);
       if (question === undefined) continue;
@@ -1452,7 +1452,7 @@ export class SessionManager {
   /** Queue state is durable, while only the native user-message echo resolves an answer. */
   private syncAsyncSubmissions(sessionId: string): void {
     const questions = new Map<string, EventData['question']>();
-    for (const event of this.store.allEvents(sessionId)) if (event.kind === 'question') questions.set((event.data as EventData['question']).questionId, event.data as EventData['question']);
+    for (const event of this.store.eventsOfKinds(sessionId, ['question'])) if (event.kind === 'question') questions.set((event.data as EventData['question']).questionId, event.data as EventData['question']);
     for (const question of questions.values()) {
       if (question.asyncReply === undefined || question.status === 'answered' || question.status === 'skipped') continue;
       const row = this.store.interactions.get(sessionId, 'answer', question.questionId);
@@ -1473,7 +1473,7 @@ export class SessionManager {
     const command = identity === undefined ? undefined : this.store.journal.get(identity.commandId)?.payload;
     const replies = parseCodexAsyncReplies(data.text);
     const questions = new Map<string, StoredEvent>();
-    for (const candidate of this.store.allEvents(sessionId)) if (candidate.kind === 'question') questions.set((candidate.data as EventData['question']).questionId, candidate);
+    for (const candidate of this.store.eventsOfKinds(sessionId, ['question'])) if (candidate.kind === 'question') questions.set((candidate.data as EventData['question']).questionId, candidate);
     for (const candidate of questions.values()) {
       const question = candidate.data as EventData['question'];
       if (question.asyncReply?.nativeId !== this.requireSession(sessionId).nativeId || question.status === 'skipped') continue;
@@ -1487,7 +1487,7 @@ export class SessionManager {
       const resolved = this.store.appendEvent({ sessionId, turnId: candidate.turnId, itemKey: `question-resolved-${question.questionId}`, kind: 'question',
         data: { ...question, status: 'answered', resolution: local ? 'native-acknowledged' : 'external' }, native: event.native });
       this.hooks.onEvent(resolved);
-      if (local && identity !== undefined && (identity.steered || this.store.allEvents(sessionId).some(item => item.turnId === identity.turnId && item.kind === 'turn.completed'))) {
+      if (local && identity !== undefined && (identity.steered || this.store.hasEvent(sessionId, { turnId: identity.turnId, kind: 'turn.completed' }))) {
         this.store.journal.inputState(identity.admissionTurnId, 'completed');
       }
       this.queueChanged(sessionId);
@@ -1496,7 +1496,7 @@ export class SessionManager {
 
   private persistInteractionSubmission(row: InteractionRow, submission: 'sent' | 'uncertain' | 'collected' | 'queued' | 'failed'): void {
     if (this.store.interactions.get(row.session_id, row.kind, row.id)?.state !== submission) return;
-    const request = this.store.allEvents(row.session_id).findLast(event => row.kind === 'answer'
+    const request = this.store.eventsOfKinds(row.session_id, row.kind === 'answer' ? ['question'] : ['approval.request']).findLast(event => row.kind === 'answer'
       ? event.kind === 'question' && (event.data as EventData['question']).questionId === row.id
       : event.kind === 'approval.request' && (event.data as EventData['approval.request']).approvalId === row.id);
     if (request === undefined) return;
@@ -1513,7 +1513,7 @@ export class SessionManager {
   private refreshInteractionStatus(runtime: Runtime): void {
     const questions = new Map<string, EventData['question']>();
     const approvals = new Set<string>();
-    for (const event of this.store.allEvents(runtime.sessionId)) {
+    for (const event of this.store.eventsOfKinds(runtime.sessionId, ['question', 'approval.request', 'approval.resolved'])) {
       if (event.turnId !== null && event.turnId !== runtime.turnId) continue;
       if (event.kind === 'question') { const question = event.data as EventData['question']; questions.set(question.questionId, question); }
       if (event.kind === 'approval.request') approvals.add((event.data as EventData['approval.request']).approvalId);
@@ -1568,7 +1568,7 @@ export class SessionManager {
 
   /** 还没有 approval.resolved 的审批 id */
   private pendingApprovalIds(sessionId: string): string[] {
-    const events = this.store.allEvents(sessionId);
+    const events = this.store.eventsOfKinds(sessionId, ['approval.request', 'approval.resolved']);
     const resolved = new Set(
       events.filter((event) => event.kind === 'approval.resolved').map((event) => (event.data as { approvalId: string }).approvalId),
     );
@@ -2102,7 +2102,7 @@ export class SessionManager {
       const identity = data.clientCommandId === undefined ? undefined : this.store.journal.nativeInputRecord(sessionId, data.clientCommandId);
       if (identity?.steered && !this.confirmInputEcho(sessionId, data.clientCommandId!, data.text, event.nativeTurnId)) return;
       const commandId = identity?.commandId ?? data.clientCommandId;
-      const local = findUserEcho(this.store.allEvents(sessionId), { ...data, clientCommandId: commandId }, identity?.input.text);
+      const local = findUserEcho(this.store.eventsOfKinds(sessionId, ['user.message']), { ...data, clientCommandId: commandId }, identity?.input.text);
       this.resolveAsyncInput(sessionId, event);
       if (local !== undefined) {
         return;
@@ -2135,7 +2135,7 @@ export class SessionManager {
         runtime.turnId = publicTurn;
         runtime.turnStartedAt = Date.now();
         this.turns.start(sessionId, publicTurn);
-        if (!this.store.allEvents(sessionId).some(stored => stored.kind === 'turn.started' && stored.turnId === publicTurn)) {
+        if (!this.store.hasEvent(sessionId, { kind: 'turn.started', turnId: publicTurn })) {
           const started = this.store.appendEvent({ sessionId, turnId: publicTurn, itemKey: `turn-start-${publicTurn}`, kind: 'turn.started', data: {}, native: event.native });
           this.hooks.onEvent(started);
         }
@@ -2163,7 +2163,7 @@ export class SessionManager {
       // Raw is durable; keep the native pump and report missing recovery context.
       const itemKey = `projection-context-unavailable:${runtime.identity.ownerId}:${runtime.identity.generation}`;
       try {
-        if (!this.store.allEvents(sessionId).some(stored => stored.itemKey === itemKey)) {
+        if (!this.store.hasEvent(sessionId, { itemKey })) {
           const notice = this.store.appendEvent({ sessionId, turnId, itemKey, kind: 'notice', data: { level: 'warning',
             nativeType: 'projection-context-unavailable', text: '部分原生输出的恢复信息未能保存；原件保留，重连后需要核对。' } });
           this.hooks.onEvent(notice);
@@ -2236,7 +2236,7 @@ export class SessionManager {
           completeData = { ...data, changes } as EventData[EventKind];
         }
         if (event.kind === 'turn.completed' && turnId !== null) {
-          const previous = this.store.allEvents(sessionId).filter((candidate) => candidate.turnId === turnId);
+          const previous = this.store.eventsForTurn(sessionId, turnId);
           const data = completeData as EventData['turn.completed'];
           completeData = { ...data, answerItemKeys: data.answerItemKeys ?? resolveAnswer(previous).map((item) => item.itemKey) };
         }
@@ -2248,7 +2248,7 @@ export class SessionManager {
             && previous !== undefined && ['sending', 'sent', 'uncertain'].includes(previous.state))
             completeData = { ...question, submission: 'failed', submissionError: '前台等待已结束，原回答未被前台接收；可明确提交稍后回答。' };
         }
-        const duplicateStart = event.kind === 'turn.started' && turnId !== null && this.store.allEvents(sessionId).some((candidate) => candidate.turnId === turnId && candidate.kind === 'turn.started');
+        const duplicateStart = event.kind === 'turn.started' && turnId !== null && this.store.hasEvent(sessionId, { kind: 'turn.started', turnId });
         const kind = duplicateStart ? 'internal' : event.kind;
         const stored = this.store.appendEvent({
           nativeEnvelopeId: envelope.id,
@@ -2362,7 +2362,7 @@ export class SessionManager {
       runtime.finishTimer = null;
     }
     runtime.finishAction = null;
-    const events = this.store.allEvents(runtime.sessionId).filter((event) => event.turnId === turnId);
+    const events = this.store.eventsForTurn(runtime.sessionId, turnId);
     const answerItemKeys = resolveAnswer(events).map((item) => item.itemKey);
     if (existing === undefined) {
       const event = this.store.appendEvent({
@@ -2413,7 +2413,7 @@ export class SessionManager {
   private finishPreviousTurn(runtime: Runtime, turnId: string, status: 'completed' | 'interrupted' | 'failed', existing?: StoredEvent,
     usage?: EventData['usage'], native?: unknown, nativeEnvelopeId?: number): void {
     if (this.turns.ended(turnId)) return;
-    const events = this.store.allEvents(runtime.sessionId).filter(event => event.turnId === turnId);
+    const events = this.store.eventsForTurn(runtime.sessionId, turnId);
     if (existing === undefined && !events.some(event => event.kind === 'turn.completed')) {
       const startedAt = this.turns.startedAt(turnId);
       const stored = this.store.appendEvent({ sessionId: runtime.sessionId, turnId, itemKey: `turn-end-${turnId}`, kind: 'turn.completed', nativeEnvelopeId,

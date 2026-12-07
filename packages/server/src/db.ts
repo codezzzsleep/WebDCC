@@ -175,6 +175,8 @@ export function openDb(file: string): Db {
     // Derived covering indexes are optional for schema 16 readers/rollback.
     // Create them during normal DB open, never inside read-only recovery.
     if (!foreignExecutorMayBeAlive(db)) db.exec(`CREATE INDEX IF NOT EXISTS events_native_publication ON events(session_id, native_envelope_id, seq, kind, turn_id, item_key) WHERE native_envelope_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS events_session_kind_seq ON events(session_id, kind, seq);
+      CREATE INDEX IF NOT EXISTS events_session_turn_seq ON events(session_id, turn_id, seq);
       CREATE INDEX IF NOT EXISTS events_semantic_witness ON events(session_id, turn_id, kind, item_key, seq, native_envelope_id) WHERE native_envelope_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS events_terminal_witness ON events(session_id, turn_id) WHERE kind = 'turn.completed';`);
     db.exec(`CREATE TABLE IF NOT EXISTS interactions (

@@ -791,6 +791,34 @@ export class Store {
     );
   }
 
+  eventsOfKinds(sessionId: string, kinds: readonly EventKind[]): StoredEvent[] {
+    if (kinds.length === 0) return [];
+    return (this.db.prepare(`SELECT * FROM events WHERE session_id = ? AND kind IN (${kinds.map(() => '?').join(',')}) ORDER BY seq`)
+      .all(sessionId, ...kinds) as EventRow[]).map(toEvent);
+  }
+
+  eventsForTurn(sessionId: string, turnId: string): StoredEvent[] {
+    return (this.db.prepare('SELECT * FROM events WHERE session_id = ? AND turn_id = ? ORDER BY seq')
+      .all(sessionId, turnId) as EventRow[]).map(toEvent);
+  }
+
+  /** Task reducers inspect native system frames as well as typed projections. */
+  sessionControlEvents(sessionId: string): StoredEvent[] {
+    return (this.db.prepare(`SELECT * FROM events WHERE session_id = ? AND
+      (kind IN ('internal', 'question', 'tool.call') OR json_extract(native, '$.type') = 'system') ORDER BY seq`)
+      .all(sessionId) as EventRow[]).map(toEvent);
+  }
+
+  hasEvent(sessionId: string, filter: { kind?: EventKind; turnId?: string; itemKey?: string }): boolean {
+    const clauses = ['session_id = ?']; const values = [sessionId];
+    const filters: [string, string | undefined][] = [['kind', filter.kind], ['turn_id', filter.turnId], ['item_key', filter.itemKey]];
+    for (const [column, value] of filters) {
+      if (value === undefined) continue;
+      clauses.push(`${column} = ?`); values.push(value);
+    }
+    return this.db.prepare(`SELECT 1 FROM events WHERE ${clauses.join(' AND ')} LIMIT 1`).get(...values) !== undefined;
+  }
+
   sessionResources(sessionId: string) {
     return this.db.transaction(() => {
       const session = this.getSession(sessionId);
