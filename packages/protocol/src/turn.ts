@@ -7,6 +7,7 @@ import { codexReviewItem } from './codex-review.js';
 import { nativePlanText } from './plans.js';
 import { claudeStructuredOutputs, type ClaudeStructuredOutputView } from './claude-output.js';
 import type { HotObservation } from './hot-recovery.js';
+import type { StreamTruncation } from './stream-window.js';
 import type { RecoveredCompletion } from './completed-recovery.js';
 import { isIncompleteClaudeOutput } from './claude-content.js';
 import { presentClaudeOperationalEvent } from './claude-operational-events.js';
@@ -14,6 +15,7 @@ import { observeUsage, selectTurnUsage, type CodexUsageHistory } from './usage.j
 
 /** A live item is the in-memory counterpart of an item.start event. */
 export interface OpenItem {
+  truncated?: StreamTruncation;
   itemKey: string;
   kind: EventKind;
   data: EventData[EventKind];

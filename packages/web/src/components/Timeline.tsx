@@ -603,6 +603,11 @@ function ChangesCard({ changes, onOpenDiff }: { changes: ChangeSummary[]; onOpen
 }
 
 function HotRow({ sessionId, item }: { sessionId: string; item: LiveItem }): React.ReactElement {
+  return <><HotRowContent sessionId={sessionId} item={item} />{item.truncated?.text || item.truncated?.outputTail
+    ? <p className="muted" role="status" data-testid="stream-window-notice">实时预览仅保留末尾内容。<Link to="/settings/native-events" search={{ sessionId }}>查看原生记录</Link></p> : null}</>;
+}
+
+function HotRowContent({ sessionId, item }: { sessionId: string; item: LiveItem }): React.ReactElement {
   if (item.observation?.state === 'lost') return <RecoveredHotItem item={item} />;
   const planText = nativePlanText(item);
   if (planText !== undefined) return <NativePlan text={planText} itemKey={item.itemKey} live />;

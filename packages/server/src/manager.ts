@@ -1,4 +1,5 @@
 import { supportsCodexExtensions } from '@webdcc/adapter-codex';
+import { boundStreamingItem, appendStreamingItem, type StreamTruncation } from '@webdcc/protocol';
 import type {
   AdapterEvent,
   ProviderRuntimeConfig,
@@ -74,6 +75,7 @@ const isSqliteFailure = (error: unknown): boolean => error !== null && typeof er
   && typeof (error as { code?: unknown }).code === 'string' && String((error as { code: string }).code).startsWith('SQLITE_');
 
 export interface HotItem {
+  truncated?: StreamTruncation;
   itemKey: string;
   kind: EventKind;
   data: EventData[EventKind];
@@ -2186,25 +2188,24 @@ export class SessionManager {
           data: event.data as EventData[EventKind],
           turnId,
         };
+        boundStreamingItem(item);
         runtime.hot.set(key, item);
-        this.hooks.onUpdate(sessionId, event.itemKey, { started: true, kind: event.kind, data: item.data }, turnId);
+        this.hooks.onUpdate(sessionId, event.itemKey, { started: true, kind: event.kind, data: item.data, truncated: item.truncated }, turnId);
         break;
       }
       case 'item.delta': {
         const item = runtime.hot.get(hotKey(turnId, event.itemKey));
         if (item === undefined) break;
-        if (item !== undefined) {
-          const data = item.data as { text?: string; outputTail?: string };
-          if (event.field === 'text') data.text = (data.text ?? '') + event.append;
-          else data.outputTail = (data.outputTail ?? '') + event.append;
-        }
+        appendStreamingItem(item, event.field, event.append);
         this.hooks.onDelta(sessionId, event.itemKey, event.field, event.append, turnId);
         break;
       }
       case 'item.update': {
         const item = runtime.hot.get(hotKey(turnId, event.itemKey));
         if (item === undefined) break;
-        if (item !== undefined) item.data = event.data as EventData[EventKind];
+        item.data = event.data as EventData[EventKind];
+        delete item.truncated;
+        boundStreamingItem(item);
         this.hooks.onUpdate(sessionId, event.itemKey, event.data, item?.turnId ?? turnId);
         break;
       }
