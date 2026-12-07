@@ -84,7 +84,7 @@ function nativePhase(event: StoredEvent): string | undefined {
 
 function assistantText(event: StoredEvent): string {
   const data = event.data as Partial<EventData['assistant.message']>;
-  return typeof data.text === 'string' ? data.text : '';
+  return data.truncated === true ? '' : typeof data.text === 'string' ? data.text : '';
 }
 
 function currentItems(events: readonly StoredEvent[]): StoredEvent[] {
