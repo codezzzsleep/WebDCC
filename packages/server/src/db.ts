@@ -222,6 +222,7 @@ export function openDb(file: string): Db {
       input TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS input_queue_session ON input_queue(session_id, state, ordinal);
+    CREATE INDEX IF NOT EXISTS command_journal_turn_id ON command_journal(turn_id);
     INSERT OR IGNORE INTO command_journal (command_id, op, state, result, updated_at)
       SELECT client_command_id, op, 'uncertain', result, at FROM commands;`);
     db.exec(`CREATE TABLE IF NOT EXISTS native_actions (
