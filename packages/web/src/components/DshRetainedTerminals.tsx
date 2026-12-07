@@ -50,7 +50,7 @@ export function DshRetainedTerminals({ sessionId, nativeId }: { sessionId: strin
     finally { if (generation.current === version) setBusy(false); }
   };
   return <details><summary>DSH 保留终端</summary>
-    <p>读取此原生会话保留的终端和屏幕快照。交互输入请使用下方 DSH 原生页面。</p>
+    <p>读取此原生会话保留的终端和屏幕快照。当前 WebDCC 原生页面入口也是只读，交互终端尚未接入。</p>
     <button type="button" className="btn" disabled={busy} onClick={() => void read()}>读取原生终端目录</button>
     {error ? <p role="alert">{error}。先前读取的结果未更新。</p> : null}
     {directory === undefined ? null : directory.terminals.length === 0 ? <p>此原生会话没有保留终端。</p> : <ul>{directory.terminals.map(terminal => {
