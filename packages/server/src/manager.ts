@@ -344,9 +344,9 @@ export class SessionManager {
     return adapter.kind === 'fake' ? adapter.accessModes()[0]?.id : undefined;
   }
 
-  private async assertAccessMode(adapter: AgentAdapter, mode: string | undefined): Promise<void> {
+  private async assertAccessMode(adapter: AgentAdapter, mode: string | undefined, context?: { cwd?: string; sessionId?: string }): Promise<void> {
     if (mode === undefined || mode === '' || mode === 'inherit') return;
-    const options = adapter.listAccessModes === undefined ? adapter.accessModes() : await adapter.listAccessModes();
+    const options = adapter.listAccessModes === undefined ? adapter.accessModes() : await adapter.listAccessModes(context);
     const allowed = new Set(options.filter(option => option.allowed !== false && option.implemented !== false).map((item) => item.id));
     // Codex 的原生 permissionProfile/list 返回带冒号的 id，而旧版配置
     // 与下一轮参数仍接受无冒号别名。
@@ -818,10 +818,10 @@ export class SessionManager {
     const adapter = this.adapters.get(input.agent);
     if (adapter === undefined) throw Object.assign(new Error(`没有可用的 ${input.agent} adapter`), { statusCode: 400 });
     const accessMode = input.accessMode ?? this.defaultAccessMode(adapter);
-    await this.assertAccessMode(adapter, accessMode);
     const workspace = this.store.getWorkspace(input.workspaceId);
     if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
     if (workspace.archived === true) throw Object.assign(new Error('工作区已归档，请先恢复后再新建会话'), { statusCode: 409 });
+    await this.assertAccessMode(adapter, accessMode, { cwd: workspace.path });
     if (input.providerId != null) {
       const selected = this.store.getProvider(input.providerId);
       if (selected === undefined) throw this.nativeControlRejected('Provider 不存在', 404);
@@ -952,7 +952,7 @@ export class SessionManager {
     if (adapter === undefined) throw Object.assign(new Error(`没有可用的 ${session.agent} adapter`), { statusCode: 400 });
     const returningFromCli = this.store.nativeOwners.get(session.id)?.ownerId.startsWith('pty:') === true;
     const accessMode = returningFromCli ? 'inherit' : session.accessMode ?? this.defaultAccessMode(adapter);
-    await this.assertAccessMode(adapter, accessMode);
+    await this.assertAccessMode(adapter, accessMode, { cwd: workspacePath, sessionId: session.id });
     const existing = this.runtimes.get(session.id);
     if (existing !== undefined) return existing;
     if (session.nativeId === undefined) throw Object.assign(new Error('会话缺少原生 id，无法恢复'), { statusCode: 500 });
@@ -1849,7 +1849,7 @@ export class SessionManager {
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
-    await this.assertAccessMode(runtime.adapter, mode);
+    await this.assertAccessMode(runtime.adapter, mode, { cwd: workspace.path, sessionId });
     this.assertOwner(runtime);
     const previous = this.requireSession(sessionId).permissions ?? initialPermissions(session.accessMode);
     const requested = { ...previous, requested: nativeAccessMode(mode) ?? null, phase: 'pending' as const, error: undefined, revision: previous.revision + 1 };
