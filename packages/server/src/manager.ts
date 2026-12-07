@@ -729,7 +729,7 @@ export class SessionManager {
   async attachNativeTerminal(sessionId: string, commandId: string, target: NativeTerminalTarget,
     onFrame: (frame: NativeTerminalOutput) => void, signal: AbortSignal): Promise<NativeTerminalAttachment> {
     let attachment: NativeTerminalAttachment | undefined;
-    await this.store.nativeActions.execute(sessionId, { commandId, action: { type: 'terminal-attach', ...target, runId: commandId } }, () => this.control(sessionId, async () => {
+    await this.store.nativeActions.execute(sessionId, { commandId, action: { type: 'terminal-attach', ...target } }, () => this.control(sessionId, async () => {
       const runtime = this.runtimes.get(sessionId);
       if (runtime === undefined || runtime.adapter.openNativeTerminal === undefined) throw this.nativeControlRejected('请先连接支持终端控制的原生会话', 501);
       const guard = (): void => {
