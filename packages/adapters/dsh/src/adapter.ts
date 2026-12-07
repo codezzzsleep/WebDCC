@@ -18,6 +18,9 @@ import type {
   TraceSink,
   TraceFrame,
   NativeHistoryRecord,
+  NativeTerminalDirectory,
+  NativeTerminalScreen,
+  NativeRetainedTerminal,
   NativeForkSession,
   AnswerSubmission,
   AccessModeOption,
@@ -633,6 +636,35 @@ export class DshAdapter implements AgentAdapter {
       const reasonCode = (rejection as { code?: string }).code;
       throw Object.assign(rejection, { code: 'native-control-rejected', ...(reasonCode === undefined ? {} : { reasonCode }) });
     }
+  }
+
+  private async terminalReadContext(sessionId: string, target: { nativeId: string }) {
+    const runtime = this.sessions.get(sessionId);
+    if (!target.nativeId || runtime !== undefined && runtime.nativeId !== target.nativeId) throw dshNativeError('原生终端的会话身份已变化', 409);
+    const client = await this.ensureSidecar(); const host = await this.hostIdentity(); requireDshBaseline(host);
+    if (!host.fingerprint) throw dshNativeError('原生 Host 身份未确认', 409);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const guard = (): void => {
+      if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation
+        || runtime !== undefined && this.sessions.get(sessionId) !== runtime) throw dshNativeError('原生终端读取期间 Host 或会话已变化', 409);
+    };
+    guard(); return { client, host, guard };
+  }
+  async readNativeTerminalDirectory(sessionId: string, target: { nativeId: string }): Promise<NativeTerminalDirectory> {
+    const context = await this.terminalReadContext(sessionId, target);
+    const terminals = await this.call<NativeRetainedTerminal[]>(context.client, 'terminal/list', { sessionId: target.nativeId });
+    context.guard();
+    return dshPublicValue({ nativeId: target.nativeId, hostFingerprint: context.host.fingerprint!, terminals }) as NativeTerminalDirectory;
+  }
+  async readNativeTerminalScreen(sessionId: string, target: { nativeId: string; hostFingerprint: string; terminalId: string }): Promise<NativeTerminalScreen> {
+    const context = await this.terminalReadContext(sessionId, target);
+    if (context.host.fingerprint !== target.hostFingerprint) throw dshNativeError('终端所属 Host 已变化，请刷新目录', 409);
+    const terminals = await this.call<NativeRetainedTerminal[]>(context.client, 'terminal/list', { sessionId: target.nativeId }); context.guard();
+    if (!terminals.some(terminal => terminal.id === target.terminalId)) throw dshNativeError('终端不在当前会话的原生目录', 404);
+    const snapshot = await context.client.snapshot<{ type: 'snapshot'; sequence: number; screen: string; info: NativeRetainedTerminal }>('terminal/attach', { agentId: target.nativeId, id: target.terminalId });
+    context.guard();
+    if (snapshot.type !== 'snapshot' || snapshot.info.id !== target.terminalId) throw dshNativeError('原生终端屏幕返回身份不匹配', 502);
+    return dshPublicValue({ nativeId: target.nativeId, hostFingerprint: target.hostFingerprint, sequence: snapshot.sequence, screen: snapshot.screen, info: snapshot.info }) as NativeTerminalScreen;
   }
 
   async listNativeSessions(options: { cursor?: string; query?: string } = {}): Promise<unknown> {
