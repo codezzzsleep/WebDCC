@@ -41,6 +41,23 @@ async function connect(): Promise<Session> {
   };
 }
 
+it('resets a stale feed epoch before replaying lower sequence records, and resumes a current epoch', async () => {
+  const { sessionId } = await seedWorkspaceAndSession(ctx);
+  const first = await connect(); const frames: ServerMessage[] = [];
+  first.socket.on('message', raw => frames.push(JSON.parse(raw.toString()) as ServerMessage));
+  first.send({ op: 'hello', clientId: 'restored', feedAfter: 1_000_000, feedEpoch: 'old-server', subscribe: [] });
+  await expect.poll(() => frames.some(frame => frame.op === 'feed' && frame.sessionId === sessionId)).toBe(true);
+  expect(frames[0]).toMatchObject({ op: 'feed-reset' });
+  const reset = frames[0]; if (reset?.op !== 'feed-reset') throw new Error('Missing epoch');
+  await first.close();
+  const second = await connect(); const resumed: ServerMessage[] = [];
+  second.socket.on('message', raw => resumed.push(JSON.parse(raw.toString()) as ServerMessage));
+  second.send({ op: 'hello', clientId: 'resumed', feedAfter: 0, feedEpoch: reset.epoch, subscribe: [] });
+  await expect.poll(() => resumed.some(frame => frame.op === 'feed' && frame.sessionId === sessionId)).toBe(true);
+  expect(resumed.some(frame => frame.op === 'feed-reset')).toBe(false);
+  await second.close();
+});
+
 describe('A10 事件完整性（10,000 帧 + 20 次断线重连）', () => {
   it('客户端最终事件序列与数据库一致', async () => {
     const { sessionId } = await seedWorkspaceAndSession(ctx);

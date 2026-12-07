@@ -17,6 +17,7 @@ export interface HelloMessage {
   op: 'hello';
   clientId: string;
   feedAfter: number;
+  feedEpoch?: string;
   subscribe: SubscribeItem[];
 }
 
@@ -241,5 +242,5 @@ export interface PingMessage {
   op: 'ping';
 }
 
-export type ServerMessage = FeedMessage | EventMessage | SnapshotMessage | DeltaMessage | UpdateMessage | AckMessage | PingMessage | DshQuestionWaitMessage;
+export type ServerMessage = { op: 'feed-reset'; epoch: string } | FeedMessage | EventMessage | SnapshotMessage | DeltaMessage | UpdateMessage | AckMessage | PingMessage | DshQuestionWaitMessage;
 import type { DshQuestionWaitRequest, DshQuestionWaitMessage } from './dsh-questions.js';

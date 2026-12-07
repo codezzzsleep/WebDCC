@@ -121,14 +121,20 @@ export const cache = {
     return cursor?.value.seq ?? 0;
   },
 
-  async putFeedCheckpoint(sessions: CachedSession[], feedSeq: number): Promise<void> {
+  async resetFeed(epoch: string): Promise<void> {
+    const database = await db(); const tx = database.transaction(['sessions', 'meta'], 'readwrite');
+    await Promise.all([tx.objectStore('sessions').clear(), tx.objectStore('meta').put(0, 'feedSeq'),
+      tx.objectStore('meta').put({ formatVersion: 2, feedSeq: 0, epoch }, 'feedCheckpoint'), tx.done]);
+  },
+
+  async putFeedCheckpoint(sessions: CachedSession[], feedSeq: number, epoch?: string): Promise<void> {
     if (sessions.length === 0 || !Number.isSafeInteger(feedSeq) || feedSeq < 1) throw new Error('Invalid feed checkpoint');
     const database = await db(); const tx = database.transaction(['sessions', 'meta'], 'readwrite');
     const writes: Promise<unknown>[] = [tx.done];
     try {
       for (const session of sessions) writes.push(tx.objectStore('sessions').put(session));
       writes.push(tx.objectStore('meta').put(feedSeq, 'feedSeq'));
-      writes.push(tx.objectStore('meta').put({ formatVersion: 1, feedSeq }, 'feedCheckpoint'));
+      writes.push(tx.objectStore('meta').put(epoch === undefined ? { formatVersion: 1, feedSeq } : { formatVersion: 2, feedSeq, epoch }, 'feedCheckpoint'));
       await Promise.all(writes);
     } catch (error) {
       try { tx.abort(); } catch { /* The failed transaction is already settled. */ }

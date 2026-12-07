@@ -47,7 +47,7 @@ export function isClientMessage(value: unknown): value is ClientMessage {
   const subscriptions = (items: unknown): boolean => Array.isArray(items) && items.length <= 32 && items.every(item => record(item) && id(item['sessionId']) && sequence(item['afterSeq']));
   switch (value['op']) {
     case 'command': return isCommand(value['command']);
-    case 'hello': return id(value['clientId']) && sequence(value['feedAfter']) && subscriptions(value['subscribe']);
+    case 'hello': return id(value['clientId']) && sequence(value['feedAfter']) && (value['feedEpoch'] === undefined || id(value['feedEpoch'])) && subscriptions(value['subscribe']);
     case 'subscribe': return subscriptions(value['subscribe']);
     case 'unsubscribe': return strings(value['sessionIds']);
     case 'pong': return true;
