@@ -18,7 +18,7 @@ register('codex', 'packages/adapters/codex/src/native.ts', [
   'model/list', 'mcpServerStatus/list', 'skills/list', 'account/read', 'account/rateLimits/read',
 ]);
 register('claude-code', 'packages/adapters/claude/src/native.ts', [
-  'listSessions', 'getSessionInfo', 'getSessionMessages', 'getSubagentMessages', 'listSubagents',
+  'getSessionInfo', 'getSessionMessages',
   'forkSession', 'renameSession', 'tagSession', 'deleteSession',
 ]);
 register('claude-code', 'packages/adapters/claude/src/adapter.ts', [
