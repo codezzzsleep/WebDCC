@@ -71,7 +71,7 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
 
 export async function executeCodexNativeControl(rpc: JsonRpcStdio, nativeId: string, cwd: string, action: CodexNativeAction, current: () => void = () => undefined): Promise<unknown> {
   switch (action.type) {
-    case 'revert': return nativeRequest(rpc, 'thread/revert', { threadId: nativeId, beforeTurnId: action.beforeTurnId });
+    case 'revert': current(); return nativeRequest(rpc, 'thread/revert', { threadId: nativeId, beforeTurnId: action.beforeTurnId });
     case 'goal-set': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', objective: action.objective, ...(action.tokenBudget === undefined ? {} : { tokenBudget: action.tokenBudget }) });
     case 'goal-pause': case 'goal-resume': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', status: action.type === 'goal-pause' ? 'paused' : 'active' });
     case 'goal-clear': return nativeRequest(rpc, 'thread/goal/clear', { threadId: nativeId, origin: 'user' });
