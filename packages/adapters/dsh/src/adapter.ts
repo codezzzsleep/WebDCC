@@ -366,7 +366,7 @@ export class DshAdapter implements AgentAdapter {
   private readonly nativeSinks = new Map<string, NonNullable<CreateOpts['nativeEvents']>>();
   private readonly capabilityGeneration = ulid();
   private globalNativeSink?: NonNullable<CreateOpts['nativeEvents']>;
-  private rpcWritesBlocked = false;
+  private readonly rpcWritesBlocked = new Set<string>();
   private readonly traceSinks = new Map<string, TraceSink>();
   private trace(sessionId: string, dir: 'in' | 'out', ch: string, frame: unknown): boolean {
     const observation = { i: ++this.traceSeq, t: 0, dir, ch, frame };
@@ -489,7 +489,7 @@ export class DshAdapter implements AgentAdapter {
       credentialMode: this.options.attachBrowserCookie !== undefined || (this.options.mode ?? 'spawn') === 'spawn' ? 'native-browser-shared-peer' : 'native-operator-single-socket',
       organization: this.workspaceState.organization(runtime.nativeId),
       systemSections: this.systemMessages(runtime).snapshot(),
-      capture: { writesBlocked: this.rpcWritesBlocked, status: this.rpcWritesBlocked ? 'incomplete' : 'observing' },
+      capture: { writesBlocked: this.rpcWritesBlocked.size > 0, status: this.rpcWritesBlocked.size > 0 ? 'incomplete' : 'observing' },
       children: [...runtime.children].map(([nativeId, mode]) => ({ nativeId, mode, parentSessionId: runtime.nativeId, continuable: mode === 'continuable' })),
       interactions: [...runtime.pending].map(([requestId, pending]) => ({ requestId, kind: pending.kind, callId: pending.callId, durableId: pending.durableId,
         questionIds: pending.questionIds, status: pending.generation !== this.muxGeneration || pending.transportClosed && !pending.continued ? 'uncertain' : pending.sent ? 'sent' : 'pending', continued: pending.continued })),
@@ -1412,12 +1412,12 @@ export class DshAdapter implements AgentAdapter {
     const matches = typeof nativeId === 'string' && nativeId !== '' ? [...this.sessions].filter(([, runtime]) => runtime.nativeId === nativeId) : [];
     const owner = sessionId ?? (matches.length === 1 ? matches[0]![0] : '');
     const readonly = DSH_READ_RPC_ENDPOINTS.has(endpoint);
-    if (!readonly && this.rpcWritesBlocked && replyGuard?.retry !== true) throw Object.assign(new Error('DSH native transport capture is incomplete; reconcile before another write'), { code: 'uncertain' });
+    if (!readonly && endpoint !== 'session/cancel' && (this.rpcWritesBlocked.has('') || this.rpcWritesBlocked.has(owner)) && replyGuard?.retry !== true) throw Object.assign(new Error('DSH native transport capture is incomplete; reconcile before another write'), { code: 'uncertain' });
     // Preserve the pre-existing intent durability gate. Actual transport
     // admission below records the independently generated native rpcId.
     let intentAccepted = false;
     try { intentAccepted = this.trace(owner, 'out', `rpc-intent:${endpoint}`, { endpoint, args }); } catch { /* Persistence failed before native dispatch. */ }
-    if (!intentAccepted) { this.rpcWritesBlocked = true; throw Object.assign(new Error('原生请求未持久化或实例已替换'), { code: 'uncertain' }); }
+    if (!intentAccepted) { this.rpcWritesBlocked.add(owner); throw Object.assign(new Error('原生请求未持久化或实例已替换'), { code: 'uncertain' }); }
     const host = this.observedHost === undefined ? undefined : structuredClone(this.observedHost);
     const epoch = this.hostEpoch; const generation = this.muxGeneration;
     const sink = owner === '' ? this.globalNativeSink : this.nativeSinks.get(owner);
@@ -1428,11 +1428,11 @@ export class DshAdapter implements AgentAdapter {
       if (observation.dir !== 'in') return;
       // A closed owner still receives its original rejected evidence. It
       // cannot revoke admission for the replacement runtime or Host.
-      if (currentCapture() && sink !== undefined && observation.capture.coverage !== 'complete') this.rpcWritesBlocked = true;
+      if (currentCapture() && sink !== undefined && observation.capture.coverage !== 'complete') this.rpcWritesBlocked.add(owner);
       try {
         const accepted = this.recordRpc(owner, observation, host, epoch, generation, sink, runtime, inputReference);
-        if (!accepted && currentCapture()) this.rpcWritesBlocked = true;
-      } catch { if (currentCapture()) this.rpcWritesBlocked = true; }
+        if (!accepted && currentCapture()) this.rpcWritesBlocked.add(owner);
+      } catch { if (currentCapture()) this.rpcWritesBlocked.add(owner); }
       // The response has already arrived. A failed observer revokes later
       // writes and must not replace this native result with an invented error.
     }, observation => {
@@ -1441,9 +1441,9 @@ export class DshAdapter implements AgentAdapter {
       if (sink !== undefined && observation.capture.coverage !== 'complete') {
         const persistedAttachmentInput = observation.capture.coverage === 'oversize' && accepted && inputReference?.fileIds.length
           && owner !== '' && (endpoint === 'session/prompt' || endpoint === 'commands/execute');
-        if (!persistedAttachmentInput) { this.rpcWritesBlocked = true; if (!readonly) accepted = false; }
+        if (!persistedAttachmentInput) { this.rpcWritesBlocked.add(owner); if (!readonly) accepted = false; }
       }
-      if (!accepted) this.rpcWritesBlocked = true;
+      if (!accepted) this.rpcWritesBlocked.add(owner);
       return accepted && (replyGuard === undefined || replyGuard.current());
     });
   }
@@ -1682,7 +1682,7 @@ export class DshAdapter implements AgentAdapter {
   }
 
   private async uploadNativeFile(sessionId: string, runtime: SessionRuntime, client: DshHostClient, part: DshResolvedAttachment, data: Uint8Array) {
-    if (this.rpcWritesBlocked) throw Object.assign(new Error('DSH native capture is incomplete'), { code: 'uncertain' });
+    if (this.rpcWritesBlocked.has('') || this.rpcWritesBlocked.has(sessionId)) throw Object.assign(new Error('DSH native capture is incomplete'), { code: 'uncertain' });
     const sink = this.nativeSinks.get(sessionId); const epoch = this.hostEpoch; const generation = this.muxGeneration;
     const previousFingerprint = this.observedHost?.fingerprint;
     const host = await this.hostIdentity(); requireDshBaseline(host);
@@ -1698,12 +1698,12 @@ export class DshAdapter implements AgentAdapter {
     };
     return client.uploadFileBinary({ sessionId: runtime.nativeId, data, fileId: part.fileId, ...(part.name === undefined ? {} : { name: part.name }) }, observation => {
       if (observation.dir !== 'in') return;
-      if (sink !== undefined && observation.coverage !== 'complete') this.rpcWritesBlocked = true;
-      try { if (!record(observation)) this.rpcWritesBlocked = true; } catch { this.rpcWritesBlocked = true; }
+      if (sink !== undefined && observation.coverage !== 'complete') this.rpcWritesBlocked.add(sessionId);
+      try { if (!record(observation)) this.rpcWritesBlocked.add(sessionId); } catch { this.rpcWritesBlocked.add(sessionId); }
     }, observation => {
       if (this.sessions.get(sessionId) !== runtime || this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) return false;
       let accepted = false; try { accepted = record(observation); } catch { /* before upload */ }
-      if (!accepted) this.rpcWritesBlocked = true; return accepted;
+      if (!accepted) this.rpcWritesBlocked.add(sessionId); return accepted;
     });
   }
 
@@ -1966,7 +1966,7 @@ export class DshAdapter implements AgentAdapter {
     this.hostEpoch++;
     this.clientId = '';
     this.observedHost = undefined;
-    this.rpcWritesBlocked = false;
+    this.rpcWritesBlocked.clear();
     this.workspaceState.invalidate();
     this.modelPublicIds.clear();
     this.muxGeneration++;
