@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
+import { backupReleaseData } from './release-backup.js';
 
 interface ReadonlyDb { prepare: (sql: string) => { get: () => unknown }; pragma: (sql: string, options: { simple: boolean }) => unknown; close: () => void }
 type DatabaseConstructor = new (file: string, options: { readonly: boolean; fileMustExist: boolean }) => ReadonlyDb;
@@ -129,8 +130,7 @@ try {
   await writeFile(join(target, 'release.env'), `WDCC_COMMIT=${commit}\nWDCC_BUILT_AT=${builtAt}\n`);
   const activeBeforeSwitch = activeTurnCount();
   if (activeBeforeSwitch > 0) throw new Error(`当前有 ${activeBeforeSwitch} 个活动会话，发布已取消以避免中断执行`);
-  await mkdir(join(releaseRoot, 'backups'), { recursive: true });
-  await cp(dataDir, join(releaseRoot, 'backups', `${commit}-${Date.now().toString(36)}`), { recursive: true });
+  await backupReleaseData(dataDir, join(releaseRoot, 'backups'), commit);
   const current = join(releaseRoot, 'current');
   const previous = await readlinkSafe(current);
   if (previous !== undefined) {
