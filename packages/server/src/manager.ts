@@ -234,15 +234,18 @@ export class SessionManager {
     } });
     adapter.onEvent((sessionId, event) => {
       const runtime = this.runtimes.get(sessionId);
+      const stale = runtime !== undefined && event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId
+        || event.runtime.generation !== runtime.identity.generation || event.runtime.hostId !== runtime.identity.hostId);
       try {
-        if (runtime === undefined || runtime.adapter !== adapter) this.handleAdapterEvent(sessionId, event, adapter);
+        if (runtime === undefined || runtime.adapter !== adapter || stale) this.handleAdapterEvent(sessionId, event, adapter);
         else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
       } catch {
         // Native transports invoke this synchronous callback outside HTTP error
         // boundaries. Contain projection/hook failures at their known owner;
         // a stale callback must never retire a replacement runtime.
         if (runtime === undefined || runtime.adapter !== adapter || runtime.disposing || this.runtimes.get(sessionId) !== runtime
-          || event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId || event.runtime.generation !== runtime.identity.generation)) return;
+          || event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId || event.runtime.generation !== runtime.identity.generation
+            || event.runtime.hostId !== runtime.identity.hostId)) return;
         let current = false;
         try { current = this.store.nativeOwners.current(sessionId, runtime.identity); } catch { /* unavailable storage keeps ownership uncertain */ }
         this.fenceRuntime(runtime);
