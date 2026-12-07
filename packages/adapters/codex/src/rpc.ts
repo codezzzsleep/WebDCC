@@ -154,6 +154,7 @@ export class JsonRpcStdio {
   }
 
   private onLine(line: string): void {
+    if (this.closed) return;
     const trimmed = line.trim();
     if (trimmed === '') return;
     let frame: Frame;
