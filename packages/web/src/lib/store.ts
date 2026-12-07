@@ -170,7 +170,26 @@ export class AppStore {
   currentSessionId: string | null = null;
   private visibleSessionIds = new Set<string>();
   feedSeq = 0;
-  private readonly feedCheckpoint = new FeedCheckpoint<CachedSession>((sessions, sequence) => cache.putFeedCheckpoint(sessions, sequence));
+  private feedEpoch?: string;
+  private feedResetEpoch?: string;
+  private feedWrites: Promise<void> = Promise.resolve();
+  private feedCheckpoint = this.newFeedCheckpoint();
+  private newFeedCheckpoint(epoch?: string): FeedCheckpoint<CachedSession> {
+    return new FeedCheckpoint<CachedSession>((sessions, sequence) => this.feedWrite(async () => {
+      if (this.feedEpoch !== epoch) return Promise.resolve();
+      if (epoch !== undefined) await this.persistFeedReset(epoch);
+      return epoch === undefined ? cache.putFeedCheckpoint(sessions, sequence) : cache.putFeedCheckpoint(sessions, sequence, epoch);
+    }));
+  }
+  private async persistFeedReset(epoch: string): Promise<void> {
+    if (this.feedResetEpoch !== epoch) return;
+    await cache.resetFeed(epoch);
+    if (this.feedResetEpoch === epoch) this.feedResetEpoch = undefined;
+  }
+  private feedWrite(write: () => Promise<void>): Promise<void> {
+    const next = this.feedWrites.catch(() => undefined).then(write);
+    this.feedWrites = next; return next;
+  }
   /** 窄屏抽屉侧边栏（F9） */
   drawerOpen = false;
   connectionState: ConnectionState = 'connecting';
@@ -181,6 +200,7 @@ export class AppStore {
     this.connection = new SyncConnection({
       getSubscriptions: () => this.subscriptions(),
       getFeedAfter: () => this.feedCheckpoint.cursor(),
+      getFeedEpoch: () => this.feedEpoch,
       onMessage: (message) => this.handleMessage(message),
       onState: (state, attempt) => {
         if (state !== this.connectionState || state !== 'online') {
@@ -215,8 +235,11 @@ export class AppStore {
     const cached = snapshot.sessions;
     for (const session of cached) this.sessions.set(session.id, session as SessionMeta);
     const sequence = snapshot.feedSeq;
-    const checkpoint = snapshot.checkpoint as { formatVersion?: unknown; feedSeq?: unknown } | undefined;
-    if (checkpoint?.formatVersion === 1 && checkpoint.feedSeq === sequence && (sequence === 0 || cached.length > 0)) this.feedCheckpoint.restore(sequence);
+    const checkpoint = snapshot.checkpoint as { formatVersion?: unknown; feedSeq?: unknown; epoch?: unknown } | undefined;
+    if (checkpoint?.formatVersion === 2 && typeof checkpoint.epoch === 'string') {
+      this.feedEpoch = checkpoint.epoch; this.feedCheckpoint = this.newFeedCheckpoint(this.feedEpoch);
+    }
+    if ((checkpoint?.formatVersion === 1 || checkpoint?.formatVersion === 2) && checkpoint.feedSeq === sequence && (sequence === 0 || cached.length > 0)) this.feedCheckpoint.restore(sequence);
     this.feedSeq = Math.max(this.feedSeq, this.feedCheckpoint.cursor());
     this.notify();
     this.connection.start();
@@ -308,6 +331,15 @@ export class AppStore {
 
   private handleMessage(message: ServerMessage): void {
     switch (message.op) {
+      case 'feed-reset': {
+        if (typeof message.epoch !== 'string' || !message.epoch || message.epoch === this.feedEpoch) break;
+        this.feedEpoch = message.epoch; this.feedSeq = 0;
+        this.feedResetEpoch = message.epoch;
+        this.feedCheckpoint = this.newFeedCheckpoint(message.epoch);
+        this.sessions.clear();
+        void this.feedWrite(() => this.persistFeedReset(message.epoch)).catch(() => undefined);
+        this.notify(); break;
+      }
       case 'dsh-question-wait': {
         this.dshQuestionWaits.message(message);
         break;

@@ -11,6 +11,7 @@ export interface Subscription {
 export interface SyncConnectionOptions {
   getSubscriptions: () => Subscription[];
   getFeedAfter: () => number;
+  getFeedEpoch?: () => string | undefined;
   onMessage: (message: ServerMessage) => void;
   onState: (state: ConnectionState, attempt: number) => void;
   /** 连接建立后（hello 之前）调用，用于重放发件箱 */
@@ -82,6 +83,7 @@ export class SyncConnection {
         op: 'hello',
         clientId: clientId(),
         feedAfter: this.options.getFeedAfter(),
+        ...(this.options.getFeedEpoch?.() === undefined ? {} : { feedEpoch: this.options.getFeedEpoch() }),
         subscribe: [...this.subscriptions].map(([sessionId, afterSeq]) => ({ sessionId, afterSeq })),
       });
       this.options.onOpen?.();

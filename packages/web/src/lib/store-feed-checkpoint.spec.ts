@@ -1,13 +1,42 @@
 import { expect, it, vi } from 'vitest';
 import type { SyncConnectionOptions } from './connection.js';
-const mocks = vi.hoisted(() => ({ options: [] as SyncConnectionOptions[], putSession: vi.fn(), setMeta: vi.fn(), putFeedCheckpoint: vi.fn(), getSessions: vi.fn(), getMeta: vi.fn(), start: vi.fn() }));
+const mocks = vi.hoisted(() => ({ options: [] as SyncConnectionOptions[], resetFeed: vi.fn(), putSession: vi.fn(), setMeta: vi.fn(), putFeedCheckpoint: vi.fn(), getSessions: vi.fn(), getMeta: vi.fn(), start: vi.fn() }));
 vi.mock('./connection.js', () => ({ SyncConnection: class {
   constructor(options: SyncConnectionOptions) { mocks.options.push(options); } start = mocks.start; subscribe() {} unsubscribe() {} sendCommand() {}
 } }));
 vi.mock('./api.js', () => ({ api: {} }));
-vi.mock('./db.js', () => ({ cache: { putSession: mocks.putSession, setMeta: mocks.setMeta, putFeedCheckpoint: mocks.putFeedCheckpoint, getSessions: mocks.getSessions, getMeta: mocks.getMeta,
+vi.mock('./db.js', () => ({ cache: { resetFeed: mocks.resetFeed, putSession: mocks.putSession, setMeta: mocks.setMeta, putFeedCheckpoint: mocks.putFeedCheckpoint, getSessions: mocks.getSessions, getMeta: mocks.getMeta,
   getFeedCheckpoint: async () => ({ sessions: await mocks.getSessions(), feedSeq: await mocks.getMeta('feedSeq'), checkpoint: await mocks.getMeta('feedCheckpoint') }) } }));
 import { AppStore } from './store.js';
+
+it('a new server epoch replaces a higher feed cursor after an old cache write settles', async () => {
+  let release!: () => void;
+  mocks.putFeedCheckpoint.mockReset().mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; })).mockResolvedValue(undefined);
+  mocks.resetFeed.mockReset().mockResolvedValue(undefined);
+  const store = new AppStore(); const connection = mocks.options.at(-1)!;
+  connection.onMessage({ op: 'feed', feedSeq: 100, sessionId: 'old', patch: { title: 'obsolete' } });
+  await vi.waitFor(() => expect(mocks.putFeedCheckpoint).toHaveBeenCalledOnce());
+  connection.onMessage({ op: 'feed-reset', epoch: 'new-server' });
+  connection.onMessage({ op: 'feed', feedSeq: 1, sessionId: 'current', patch: { title: 'restored database' } });
+  expect(store.getSession('old')).toBeUndefined(); expect(store.getSession('current')?.title).toBe('restored database');
+  expect(connection.getFeedAfter()).toBe(0); expect(connection.getFeedEpoch?.()).toBe('new-server');
+  release();
+  await vi.waitFor(() => expect(connection.getFeedAfter()).toBe(1));
+  expect(mocks.resetFeed).toHaveBeenCalledWith('new-server');
+  expect(mocks.putFeedCheckpoint).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'current' })], 1, 'new-server');
+});
+
+it('a failed feed reset cannot certify a new epoch checkpoint and a later feed retries it', async () => {
+  mocks.putFeedCheckpoint.mockReset().mockResolvedValue(undefined);
+  mocks.resetFeed.mockReset().mockRejectedValueOnce(new Error('blocked')).mockRejectedValueOnce(new Error('blocked')).mockResolvedValue(undefined);
+  new AppStore(); const connection = mocks.options.at(-1)!;
+  connection.onMessage({ op: 'feed-reset', epoch: 'new-server' });
+  connection.onMessage({ op: 'feed', feedSeq: 1, sessionId: 'current', patch: { title: 'restored' } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(connection.getFeedAfter()).toBe(0); expect(mocks.putFeedCheckpoint).not.toHaveBeenCalled();
+  connection.onMessage({ op: 'feed', feedSeq: 2, sessionId: 'current', patch: { title: 'updated' } });
+  await vi.waitFor(() => expect(connection.getFeedAfter()).toBe(2));
+});
 
 it('a received feed patch cannot become the reconnect checkpoint before its session state commits', async () => {
   let release!: () => void; const pending = new Promise<void>(resolve => { release = resolve; });

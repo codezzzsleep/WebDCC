@@ -47,6 +47,7 @@ const DELTA_FLUSH_MS = 50;
 const BACKFILL_LIMIT = 500;
 
 export class LiveHub {
+  private readonly feedEpoch = randomUUID();
   private readonly clients = new Set<ClientState>();
   private pingTimer: NodeJS.Timeout | null = null;
   private flushTimer: NodeJS.Timeout | null = null;
@@ -121,7 +122,9 @@ export class LiveHub {
     switch (message.op) {
       case 'hello': {
         client.id = message.clientId;
-        await this.replayFeed(client, message.feedAfter);
+        const sameEpoch = message.feedEpoch === this.feedEpoch;
+        if (!sameEpoch) this.send(client, { op: 'feed-reset', epoch: this.feedEpoch });
+        await this.replayFeed(client, sameEpoch ? message.feedAfter : 0);
         for (const item of message.subscribe) await this.subscribe(client, item.sessionId, item.afterSeq);
         break;
       }
