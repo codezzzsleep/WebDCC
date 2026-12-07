@@ -135,7 +135,10 @@ export class AppStore {
   private interactionRefreshSessions = new Set<string>();
   private interactionRefreshScheduled = false;
   private listeners = new Set<() => void>();
-  private derived = new Map<string, { version: number; turns: TurnModel[] }>();
+  private derived = new Map<string, { version: string; turns: TurnModel[] }>();
+  private projectionEpoch = 0;
+  private projectionVersions = new Map<string, number>();
+  private completedTurnViews = new Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>();
   /** 每个会话的订阅游标：新浏览器打开大会话时从服务端最新 seq 开始，不整段重拉 */
   private readonly coverage = new CachedEventCoverage();
   private readonly olderHistory = new OlderEventHistory({
@@ -151,7 +154,7 @@ export class AppStore {
       const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
       for (const event of events) if (!map.has(event.seq)) map.set(event.seq, event);
       this.events.set(sessionId, map); this.coverage.record(events);
-      this.replayInteractionOutbox(sessionId); this.refreshInteractionAuthorities(sessionId); this.notify();
+      this.replayInteractionOutbox(sessionId); this.refreshInteractionAuthorities(sessionId); this.notify(sessionId);
     },
     changed: () => this.notify(),
   });
@@ -266,6 +269,10 @@ export class AppStore {
     return this.version;
   }
 
+  getSessionProjectionVersion(sessionId: string): string {
+    return `${this.projectionEpoch}:${this.projectionVersions.get(sessionId) ?? 0}`;
+  }
+
   private notifyScheduled = false;
 
   /** 同一 tick 内合并重渲染（5000 条事件时这是关键） */
@@ -320,8 +327,8 @@ export class AppStore {
         for (const sessionId of new Set(batch.map(event => event.sessionId))) {
           this.replayInteractionOutbox(sessionId);
           this.refreshInteractionAuthorities(sessionId);
+          this.notify(sessionId);
         }
-        this.notify();
       }, () => {
         // Retain the failed batch for a later event/replay. No automatic
         // retry loop, and a failed write never certifies received coverage.
@@ -331,7 +338,9 @@ export class AppStore {
     }, 100);
   }
 
-  private notify(): void {
+  private notify(sessionId?: string): void {
+    if (sessionId === undefined) this.projectionEpoch++;
+    else this.projectionVersions.set(sessionId, (this.projectionVersions.get(sessionId) ?? 0) + 1);
     if (this.notifyScheduled) return;
     this.notifyScheduled = true;
     // Native goals can complete/start turns faster than the browser paints.
@@ -446,7 +455,7 @@ export class AppStore {
         if (patch['created'] === true && this.subscribed.has(message.sessionId)) this.connection.subscribe(message.sessionId, this.coverage.cursor(message.sessionId));
         if (existing !== undefined && !this.subscribed.has(message.sessionId) &&
           (next.status === 'waiting' && existing.status !== 'waiting' || next.status === 'idle' && (existing.status === 'running' || existing.status === 'waiting'))) this.bumpUnread(message.sessionId, next.title ?? '会话');
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'event': {
@@ -479,7 +488,7 @@ export class AppStore {
         else this.sessionSnapshotEnds.delete(message.sessionId);
         this.replayInteractionOutbox(message.sessionId);
         this.refreshInteractionAuthorities(message.sessionId);
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'delta': {
@@ -493,7 +502,7 @@ export class AppStore {
         if (message.field === 'text') data.text = (data.text ?? '') + message.append;
         else data.outputTail = (data.outputTail ?? '') + message.append;
         this.hot.set(message.sessionId, map);
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'update': {
@@ -519,7 +528,7 @@ export class AppStore {
           });
         }
         this.hot.set(message.sessionId, map);
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'ack': {
@@ -682,7 +691,7 @@ export class AppStore {
     this.queueCache(event);
     this.replayInteractionOutbox(event.sessionId);
     if (event.kind === 'question' || event.kind === 'approval.request' || event.kind === 'approval.resolved') this.refreshInteractionAuthorities(event.sessionId);
-    this.notify();
+    this.notify(event.sessionId);
   }
 
   // ---------- 会话加载 ----------
@@ -737,10 +746,10 @@ export class AppStore {
       this.replayInteractionOutbox(sessionId);
       this.refreshInteractionAuthorities(sessionId);
       void this.discoverPendingApprovals(sessionId);
-      this.notify();
+      this.notify(sessionId);
     });
     this.sessionHydrations.set(sessionId, loading);
-    this.notify();
+    this.notify(sessionId);
     return loading;
   }
 
@@ -830,7 +839,7 @@ export class AppStore {
       } catch { this.inputHistoryErrors.set(sessionId, '本轮输入记录未完整读取'); }
     }
     this.trace['ensureEnd'] = performance.now();
-    this.notify();
+    this.notify(sessionId);
   }
 
   loadOlder(sessionId: string): Promise<boolean> { return this.olderHistory.load(sessionId); }
@@ -895,7 +904,7 @@ export class AppStore {
   isViewingConversationHistory(sessionId: string): boolean { return this.conversationHistory.has(sessionId); }
   viewConversationHistory(sessionId: string, history: boolean): void {
     if (history) this.conversationHistory.add(sessionId); else this.conversationHistory.delete(sessionId);
-    this.notify();
+    this.notify(sessionId);
   }
   getConversationEvents(sessionId: string, history = false): StoredEvent[] {
     const events = this.getEvents(sessionId);
@@ -961,7 +970,7 @@ export class AppStore {
     this.durableQueue.set(sessionId, result.inputs);
     if (typeof result.orderRevision === 'string') this.queueOrderRevisions.set(sessionId, result.orderRevision);
     else this.queueOrderRevisions.delete(sessionId);
-    this.notify();
+    this.notify(sessionId);
   }
 
   canMoveQueuedInput(sessionId: string, commandId: string, direction: -1 | 1): boolean {
@@ -977,9 +986,9 @@ export class AppStore {
     const index = ids.indexOf(commandId), target = index + direction;
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     const expectedRevision = this.queueOrderRevisions.get(sessionId)!;
-    this.queueOrderMutations.add(sessionId); this.notify();
+    this.queueOrderMutations.add(sessionId); this.notify(sessionId);
     try { this.applyQueueSnapshot(sessionId, await api.reorderQueue(sessionId, ids, expectedRevision)); }
-    finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(); }
+    finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(sessionId); }
   }
 
   async cancelQueued(sessionId: string, commandId: string): Promise<void> {
@@ -1000,8 +1009,12 @@ export class AppStore {
   getTurns(sessionId: string, history = this.isViewingConversationHistory(sessionId)): TurnModel[] {
     const boundary = this.sessions.get(sessionId)?.conversation;
     const cacheKey = `${sessionId}:${history ? 'history' : 'current'}:${boundary?.uuid ?? ''}`;
+    for (const key of this.completedTurnViews.keys()) {
+      if (key.startsWith(`${sessionId}:${history ? 'history' : 'current'}:`) && !key.startsWith(`${cacheKey}:`)) this.completedTurnViews.delete(key);
+    }
     const cached = this.derived.get(cacheKey);
-    if (cached !== undefined && cached.version === this.version) return cached.turns;
+    const version = this.getSessionProjectionVersion(sessionId);
+    if (cached !== undefined && cached.version === version) return cached.turns;
 
     const events = this.getConversationEvents(sessionId, history);
     const hot = history ? [] : this.getHot(sessionId);
@@ -1068,14 +1081,22 @@ export class AppStore {
     const turns = order.map((turnId) => {
       const turn = byTurn.get(turnId) as TurnModel;
       if (turn.pending !== undefined) return turn;
-      const view = reduceTurn(turn.events, turn.hot as unknown as OpenItem[], turnId === activeTurn ? orphans : [], turnId === activeTurn && this.sessions.get(sessionId)?.status === 'waiting');
+      const completedKey = `${cacheKey}:${turnId}`;
+      const prior = this.completedTurnViews.get(completedKey);
+      const stable = turn.completed !== undefined && turn.hot.length === 0 && turn.recovered === undefined && turn.pendingInputs === undefined;
+      const unchanged = stable && prior !== undefined && prior.events.length === turn.events.length && prior.events.every((event, index) => event === turn.events[index]);
+      const view = unchanged ? prior.view : reduceTurn(turn.events, turn.hot as unknown as OpenItem[], turnId === activeTurn ? orphans : [], turnId === activeTurn && this.sessions.get(sessionId)?.status === 'waiting');
+      if (stable) this.completedTurnViews.set(completedKey, { events: turn.events, view });
+      else this.completedTurnViews.delete(completedKey);
       const uncertain = (this.durableQueue.get(sessionId) ?? []).some(row => row.turnId === turnId && row.state === 'uncertain');
       const lost = turn.completed === undefined && (turn.recovered?.length ?? 0) > 0 && !view.live.some(item => item.observation === undefined);
       return { ...turn, ...view, turnId, ...(lost ? { observation: 'lost' as const, activity: null } : {}), ...(uncertain ? { commandState: 'uncertain' as const } : {}) };
     });
     const visible = boundary === undefined || history ? turns : turns.filter(turn => turn.legacyUser !== undefined || turn.pending !== undefined
       || turn.answer.length > 0 || turn.steps.length > 0 || turn.live.length > 0 || (turn.recovered?.length ?? 0) > 0 || turn.goal !== undefined || turn.plan !== undefined);
-    this.derived.set(cacheKey, { version: this.version, turns: visible });
+    const present = new Set(order.map(turnId => `${cacheKey}:${turnId}`));
+    for (const key of this.completedTurnViews.keys()) if (key.startsWith(`${cacheKey}:`) && !present.has(key)) this.completedTurnViews.delete(key);
+    this.derived.set(cacheKey, { version, turns: visible });
     return visible;
   }
 
