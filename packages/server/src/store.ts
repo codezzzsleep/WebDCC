@@ -972,14 +972,20 @@ export class Store {
     return Number(info.lastInsertRowid);
   }
 
-  /** Disconnected clients need the latest volatile values, not every intermediate
-   * status transition. Preserve all source/boundary/queue and creation records. */
+  /** Keep status transitions for disconnected completion/unread consumers.
+   * Only duplicate statuses and superseded timestamps are volatile. */
   compactFeedStatus(sessionId?: string): void {
     const scope = sessionId === undefined ? '' : 'AND old.session_id = ?';
     this.db.prepare(`DELETE FROM feed AS old WHERE EXISTS (SELECT 1 FROM json_each(old.patch))
       ${scope}
       AND NOT EXISTS (SELECT 1 FROM json_each(old.patch) AS field
         WHERE field.key NOT IN ('status', 'updatedAt', 'lastUsedAt'))
+      AND (json_type(old.patch, '$.status') IS NULL OR json_extract(old.patch, '$.status') = (
+        SELECT json_extract(previous.patch, '$.status') FROM feed AS previous
+        WHERE previous.session_id = old.session_id AND previous.feed_seq < old.feed_seq
+          AND json_type(previous.patch, '$.status') IS NOT NULL
+        ORDER BY previous.feed_seq DESC LIMIT 1
+      ))
       AND NOT EXISTS (SELECT 1 FROM json_each(old.patch) AS field WHERE NOT EXISTS (
         SELECT 1 FROM feed AS newer WHERE newer.session_id = old.session_id AND newer.feed_seq > old.feed_seq
           AND EXISTS (SELECT 1 FROM json_each(newer.patch) AS replacement WHERE replacement.key = field.key)
