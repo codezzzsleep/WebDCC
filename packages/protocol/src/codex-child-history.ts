@@ -10,9 +10,9 @@ const key = (turn: string, item: string): string => JSON.stringify([turn, item])
  * bytes have no universal durable replay cursor, so never append them a second
  * time to an existing structured stream. */
 export function recoverCodexChildHistory(children: Map<string, CodexSubagentView>, events: readonly StoredEvent[]): void {
-  const projected = new Map([...children].map(([id, child]) => [id, new Set([
-    ...(child.commands ?? []).map(item => key(item.nativeTurnId, item.itemId)),
-    ...(child.items ?? []).map(item => key(item.nativeTurnId, item.itemId)),
+  const projected = new Map([...children].map(([id, child]) => [id, new Map([
+    ...(child.commands ?? []).map(item => [key(item.nativeTurnId, item.itemId), item.incomplete !== true] as const),
+    ...(child.items ?? []).map(item => [key(item.nativeTurnId, item.itemId), item.incomplete !== true] as const),
   ])]));
   for (const event of events) {
     if (event.kind !== 'internal' && event.kind !== 'unknown') continue;
@@ -23,7 +23,8 @@ export function recoverCodexChildHistory(children: Map<string, CodexSubagentView
     const threadId = params['threadId']; const turnId = params['turnId']; const item = object(params['item']); const itemId = item['id'];
     if (typeof threadId !== 'string' || typeof turnId !== 'string' || !turnId || typeof itemId !== 'string' || !itemId) continue;
     const child = children.get(threadId);
-    if (child === undefined || projected.get(threadId)?.has(key(turnId, itemId))) continue;
+    const structured = projected.get(threadId)?.get(key(turnId, itemId));
+    if (child === undefined || structured === true || structured === false && phase === 'started') continue;
     if (validCodexCommandItem(item)) {
       child.commands = observeCodexSubagentCommand(child.commands ?? [], {}, { nativeTurnId: turnId, itemId, native: item }, phase);
       continue;
