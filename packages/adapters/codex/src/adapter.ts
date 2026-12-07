@@ -899,7 +899,7 @@ export class CodexAdapter implements AgentAdapter {
         return receipt?.accepted !== false;
       },
       onCallbackFailure: () => {
-        const runtime = this.sessions.get(sessionId); if (runtime === undefined) return;
+        const runtime = this.sessions.get(sessionId); if (runtime === undefined || runtime !== runtimeRef.current) return;
         this.emit(sessionId, { type: 'transport.closed', activeWork: true, reason: 'Codex 原生回调处理失败，连接已停止，执行结果待核对' });
       },
       onExit: () => {
