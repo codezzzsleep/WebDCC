@@ -30,6 +30,7 @@ function nativeFixture() {
     if (method === 'thread/resume') return structuredClone(policy);
     if (method === 'thread/turns/list') return { data: [], nextCursor: null, backwardsCursor: null };
     if (method === 'turn/start') return { turn: { id: 'turn', rootTurnId: null, items: [], itemsView: 'full', status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null } };
+    if (method === 'turn/interrupt') return {};
     if (method === 'permissionProfile/list') return { data: [{ id: ':workspace', description: null, allowed: false }] };
     throw new Error(`unexpected method: ${method}`);
   });
@@ -41,6 +42,34 @@ function nativeFixture() {
   adapter.onEvent((_id, event) => events.push(event));
   return { adapter, policy, request, events, notify: (frame: Frame) => notification(frame) };
 }
+
+it.each(['pending', 'failed', 'disposed'])('keeps an early interrupt scoped to the %s turn/start', async outcome => {
+  const ctx = nativeFixture();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await ctx.adapter.create({ sessionId: 'local', cwd: '/tmp/fixture', providerId: null });
+    await ctx.adapter.interrupt('local');
+    const original = ctx.request.getMockImplementation()!;
+    ctx.request.mockImplementation(async method => {
+      if (method === 'turn/start') { await gate; if (outcome === 'failed') throw new Error('start failed'); }
+      return original(method);
+    });
+    const sent = ctx.adapter.send('local', { text: 'first' });
+    const result = sent.then(() => null, error => error);
+    await vi.waitFor(() => expect(ctx.request.mock.calls.some(([method]) => method === 'turn/start')).toBe(true));
+    await ctx.adapter.interrupt('local');
+    expect(ctx.request.mock.calls.filter(([method]) => method === 'turn/interrupt')).toHaveLength(0);
+    if (outcome === 'disposed') await ctx.adapter.dispose('local');
+    release(); await result;
+    const interrupts = ctx.request.mock.calls.filter(([method]) => method === 'turn/interrupt');
+    expect(interrupts).toHaveLength(outcome === 'pending' ? 1 : 0);
+    if (outcome === 'pending') expect(interrupts[0]).toEqual(['turn/interrupt', { threadId: 'native', turnId: 'turn' }]);
+    ctx.request.mockImplementation(original);
+    if (outcome !== 'disposed') await ctx.adapter.send('local', { text: 'next' });
+    expect(ctx.request.mock.calls.filter(([method]) => method === 'turn/interrupt')).toHaveLength(outcome === 'pending' ? 1 : 0);
+  } finally { release(); await ctx.adapter.dispose('local'); }
+});
 
 it('NP-07 a successful turn does not turn the requested sandbox into effective permission without native readback', async () => {
   const ctx = nativeFixture();
