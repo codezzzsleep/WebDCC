@@ -238,6 +238,7 @@ function toWatchdogJob(data: string): WatchdogJob {
 }
 
 export class Store {
+  private readonly feedMaintenance = new Map<string, number>();
   readonly journal: CommandJournal;
   readonly nativeHistory: NativeHistoryStore;
   readonly interactions: InteractionStore;
@@ -961,7 +962,28 @@ export class Store {
     const storedPatch = patch.model !== undefined || patch.providerId !== undefined
       ? { ...patch, contextResetSeq: this.getSession(sessionId)?.lastSeq ?? 0 } : patch;
     const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(storedPatch), at);
+    const updates = (this.feedMaintenance.get(sessionId) ?? 0) + 1;
+    if (updates >= 256) {
+      // Maintenance must not turn an already committed input/feed update into
+      // an apparent dispatch failure. Retry after another bounded interval.
+      try { this.compactFeedStatus(sessionId); } catch { /* Existing feed remains replayable. */ }
+      this.feedMaintenance.set(sessionId, 0);
+    } else this.feedMaintenance.set(sessionId, updates);
     return Number(info.lastInsertRowid);
+  }
+
+  /** Disconnected clients need the latest volatile values, not every intermediate
+   * status transition. Preserve all source/boundary/queue and creation records. */
+  compactFeedStatus(sessionId?: string): void {
+    const scope = sessionId === undefined ? '' : 'AND old.session_id = ?';
+    this.db.prepare(`DELETE FROM feed AS old WHERE EXISTS (SELECT 1 FROM json_each(old.patch))
+      ${scope}
+      AND NOT EXISTS (SELECT 1 FROM json_each(old.patch) AS field
+        WHERE field.key NOT IN ('status', 'updatedAt', 'lastUsedAt'))
+      AND NOT EXISTS (SELECT 1 FROM json_each(old.patch) AS field WHERE NOT EXISTS (
+        SELECT 1 FROM feed AS newer WHERE newer.session_id = old.session_id AND newer.feed_seq > old.feed_seq
+          AND EXISTS (SELECT 1 FROM json_each(newer.patch) AS replacement WHERE replacement.key = field.key)
+      ))`).run(...(sessionId === undefined ? [] : [sessionId]));
   }
 
   /** 会话状态更新与 feed 追加在同一事务（SPEC 11.2） */
