@@ -198,6 +198,29 @@ it('keeps the received native result when inbound capture fails and revokes subs
   } finally { await host.close(); await server.close(); }
 });
 
+it('isolates capture failures to their session and permits a freshly persisted stop without clearing the failure', async () => {
+  const server = await rpcServer((request, response) => response.end(JSON.stringify({ type: 'server-response', rpcId: request['rpcId'], result: { ok: true, value: { accepted: true } } })));
+  const local: TraceFrame[] = []; const global: TraceFrame[] = [];
+  const { harness } = capturedAdapter(local, global); const host = new DshHostClient(server.endpoint);
+  let failIncoming = true; let failOutgoing = false;
+  harness.nativeSinks.set('web-A', { record: frame => {
+    local.push(frame); return { envelopeId: local.length, accepted: !(failIncoming && frame.dir === 'in') && !(failOutgoing && frame.ch.startsWith('rpc:')) };
+  } });
+  harness.sessions.set('web-B', { nativeId: 'native-B' });
+  harness.nativeSinks.set('web-B', { record: () => ({ envelopeId: 100, accepted: true }) });
+  try {
+    expect(await harness.call(host, 'commands/execute', args)).toEqual({ accepted: true });
+    await expect(harness.call(host, 'commands/execute', args)).rejects.toMatchObject({ code: 'uncertain' });
+    expect(await harness.call(host, 'commands/execute', { ...args, agentId: 'native-B' })).toEqual({ accepted: true });
+    failIncoming = false;
+    expect(await harness.call(host, 'session/cancel', { request: { sessionId: 'native-A' } })).toEqual({ accepted: true });
+    await expect(harness.call(host, 'commands/execute', args)).rejects.toMatchObject({ code: 'uncertain' });
+    const admitted = server.requests.length; failOutgoing = true;
+    await expect(harness.call(host, 'session/cancel', { request: { sessionId: 'native-A' } })).rejects.toMatchObject({ code: 'uncertain' });
+    expect(server.requests).toHaveLength(admitted);
+  } finally { await host.close(); await server.close(); }
+});
+
 it('records a fenced old runtime response without revoking the replacement runtime write admission', async () => {
   let finish: (() => void) | undefined;
   const server = await rpcServer((request, response) => {
