@@ -28,6 +28,7 @@ import { CompletedRecoveryNotice, RecoveredCompletionCard } from './RecoveredCom
 import { acceptQuestionAnswer, acceptSecretQuestionAnswer, clearQuestionDraft, markSecretQuestionEdited, questionDraftKey, questionDraftVersion, questionHasUnsavedChanges, readQuestionDraft, saveQuestionDraft, subscribeQuestionDrafts } from '../lib/question-drafts.js';
 import { awaitsQuestionAnswer, focusQuestion, latestQuestions, needsQuestionAnswer } from '../lib/question-navigation.js';
 import { CopyAnswerButton } from './CopyAnswerButton.js';
+import { QueuedTextEditor } from './QueuedTextEditor.js';
 import { SubagentActivity } from './SubagentActivity.js';
 import { getSubagentViews } from '../lib/subagent-views.js';
 import type { SubagentActivityEntry } from '../lib/subagent-activity.js';
@@ -388,6 +389,7 @@ function TurnView({
           <div className="user-meta">
             {turn.pending !== undefined || turn.commandState !== undefined ? <span className="outbox-status">{outboxLabel(turn.pending?.status ?? turn.commandState ?? 'pending')}</span> : null}
             {turn.pending?.status === 'queued' ? <button type="button" className="btn" onClick={() => { void store.cancelQueued(sessionId, turn.pending?.clientCommandId ?? '').catch(error => setCancelError(String(error))); }}>取消排队</button> : null}
+            {turn.pending?.status === 'queued' ? <QueuedTextEditor sessionId={sessionId} commandId={turn.pending.clientCommandId} /> : null}
             {turn.pending?.status === 'queued' ? ([-1, 1] as const).map(direction => <button type="button" className="btn" key={direction}
               disabled={!store.canMoveQueuedInput(sessionId, turn.pending!.clientCommandId, direction)}
               onClick={() => void store.moveQueuedInput(sessionId, turn.pending!.clientCommandId, direction).then(() => setCancelError('')).catch(error => setCancelError(String(error)))}>

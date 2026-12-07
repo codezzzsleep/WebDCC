@@ -1003,6 +1003,15 @@ export class Store {
     })();
   }
 
+  replaceQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, prepared: Parameters<CommandJournal['replaceQueuedText']>[4], expectedRevision: string): { snapshot: QueueSnapshot; patch: FeedPatch; feedSeq: number } {
+    return this.db.transaction(() => {
+      this.journal.replaceQueuedText(sessionId, commandId, replacementId, text, prepared, expectedRevision);
+      const patch = { queueRevision: Date.now() };
+      const feedSeq = this.appendFeed(sessionId, patch);
+      return { snapshot: this.queueSnapshot(sessionId), patch, feedSeq };
+    }).immediate();
+  }
+
   retryQueuePreparation(expected: QueuedInput): { patch: FeedPatch; feedSeq: number } {
     return this.db.transaction(() => {
       this.journal.retryPreparation(expected);

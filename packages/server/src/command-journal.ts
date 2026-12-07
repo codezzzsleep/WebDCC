@@ -88,6 +88,35 @@ export class CommandJournal {
     return payloadHash({ inputs: this.queue(sessionId), changeRevision: change.revision ?? 0 });
   }
 
+  replaceQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, prepared: UserInput, expectedRevision: string): void {
+    this.db.transaction(() => {
+      const priorReplacement = this.get(replacementId);
+      if (priorReplacement !== undefined) {
+        const receipt = this.get(commandId)?.result as { replacedBy?: string } | undefined;
+        if (priorReplacement.sessionId === sessionId && priorReplacement.payload?.op === 'send'
+          && priorReplacement.payload.text === text && receipt?.replacedBy === replacementId) return;
+        throw Object.assign(new Error('修改请求编号已被其他操作使用'), { statusCode: 409 });
+      }
+      if (this.orderRevision(sessionId) !== expectedRevision) throw Object.assign(new Error('队列已变化，请重新读取后编辑'), { statusCode: 409 });
+      const row = this.queue(sessionId).find(candidate => candidate.commandId === commandId);
+      const original = this.get(commandId);
+      if (row === undefined || !isQueueInputReorderable(row) || row.input.contentParts !== undefined || original?.payload?.op !== 'send'
+        || this.db.prepare('SELECT 1 FROM native_input_ids WHERE command_id = ?').get(commandId) !== undefined) {
+        throw Object.assign(new Error('只能修改尚未进入原生发送的普通队列消息'), { statusCode: 409 });
+      }
+      const command: Command = { ...original.payload, clientCommandId: replacementId, text, intent: 'queue' };
+      if (this.claim(command).created !== true) throw Object.assign(new Error('修改请求编号冲突'), { statusCode: 409 });
+      const turnId = randomUUID();
+      const updated = this.db.prepare(`UPDATE input_queue SET command_id = ?, turn_id = ?, input = ?, preparation_error = NULL
+        WHERE session_id = ? AND command_id = ? AND state = 'queued'`)
+        .run(replacementId, turnId, JSON.stringify(prepared), sessionId, commandId);
+      if (updated.changes !== 1) throw Object.assign(new Error('队列消息已开始发送，请刷新'), { statusCode: 409 });
+      this.state(commandId, 'cancelled', { replacedBy: replacementId });
+      this.db.prepare("UPDATE command_journal SET session_id = ?, turn_id = ?, state = 'queued', result = ?, updated_at = ? WHERE command_id = ?")
+        .run(sessionId, turnId, JSON.stringify({ turnId, queued: true, replaces: commandId }), new Date().toISOString(), replacementId);
+    }).immediate();
+  }
+
   reorder(sessionId: string, commandIds: readonly string[], expectedRevision: string): void {
     this.db.transaction(() => {
       const queue = this.queue(sessionId);

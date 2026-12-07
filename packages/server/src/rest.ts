@@ -676,6 +676,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return reply.status(204).send();
   });
 
+  app.patch('/api/sessions/:id/queue/:commandId', async request => {
+    const { id, commandId } = request.params as { id: string; commandId: string };
+    const body = request.body as { text?: unknown; replacementId?: unknown; expectedRevision?: unknown } | null;
+    if (typeof body?.text !== 'string' || body.text.length > 1_000_000 || typeof body.replacementId !== 'string'
+      || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.replacementId) || body.replacementId === commandId
+      || typeof body.expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(body.expectedRevision)) throw badRequest('需要正文、独立修改编号及已读取的队列版本');
+    return manager.editQueuedText(id, commandId, body.replacementId, body.text, body.expectedRevision);
+  });
+
   app.post('/api/sessions/:id/queue/:commandId/retry', async request => {
     const { id, commandId } = request.params as { id: string; commandId: string };
     await manager.retryQueuedInput(id, commandId); return { accepted: true };

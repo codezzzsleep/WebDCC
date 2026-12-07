@@ -988,6 +988,28 @@ export class AppStore {
     await this.refreshQueue(sessionId);
   }
 
+  queuedTextEditor(sessionId: string, commandId: string): { text: string; revision: string } | undefined {
+    const row = this.durableQueue.get(sessionId)?.find(input => input.commandId === commandId);
+    const revision = this.queueOrderRevisions.get(sessionId);
+    if (row === undefined || revision === undefined || this.queueOrderMutations.has(sessionId)
+      || !isQueueInputReorderable(row) || row.input.contentParts !== undefined) return undefined;
+    return { text: row.input.text, revision };
+  }
+
+  async editQueuedText(sessionId: string, commandId: string, text: string, replacementId: string, expectedRevision: string): Promise<void> {
+    if (this.queueOrderMutations.has(sessionId)) throw new Error('队列修改正在提交，请稍后重试');
+    this.queueOrderMutations.add(sessionId); this.notify();
+    try {
+      const result = await api.editQueuedText(sessionId, commandId, text, replacementId, expectedRevision);
+      // The original immutable command is cancelled by the server. Never
+      // replay it from this browser's outbox after its replacement is accepted.
+      this.outbox.delete(commandId);
+      await cache.deleteOutbox(commandId).catch(() => undefined);
+      this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(item => item.clientCommandId !== commandId));
+      this.applyQueueSnapshot(sessionId, result);
+    } finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(); }
+  }
+
   getHot(sessionId: string): HotItem[] {
     return [...(this.hot.get(sessionId)?.values() ?? [])];
   }
