@@ -2545,6 +2545,36 @@ export class SessionManager {
     })();
   }
 
+  /**
+   * Last-resort process fault boundary. Adapter callbacks should normally be
+   * isolated at their owning runtime, but a fault that escapes an async
+   * callback still must not leave an active native writer running without its
+   * publication fence. Every affected runtime becomes uncertain and is
+   * disposed; no native outcome is inferred from the process-level fault.
+   *
+   * @returns the number of active runtimes fenced by this fault.
+   */
+  handleProcessFault(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): number {
+    const detail = reason instanceof Error ? reason.message : String(reason);
+    const text = `服务捕获 ${kind}；活动原生运行已隔离，执行结果仍需逐会话核对。${detail.slice(0, 240)}`;
+    let fenced = 0;
+    for (const runtime of [...this.runtimes.values()]) {
+      if (runtime.disposing) continue;
+      try {
+        this.uncertainSessions.add(runtime.sessionId);
+        this.fenceRuntime(runtime);
+        try { this.updateSessionAndFeed(runtime.sessionId, { status: 'error' }, { status: 'error', queueRevision: Date.now() }); } catch { /* retain uncertainty when persistence is unavailable */ }
+        try {
+          const event = this.store.appendEvent({ sessionId: runtime.sessionId, turnId: runtime.turnId,
+            itemKey: `process-fault:${ulid()}`, kind: 'notice', data: { level: 'error', text, nativeType: 'process-fault' } });
+          this.hooks.onEvent(event);
+        } catch { /* fencing remains authoritative when the notice cannot persist */ }
+        fenced++;
+      } catch { /* a second fault must not escape the process-level boundary */ }
+    }
+    return fenced;
+  }
+
   /** A publication failure leaves the affected runtime uncertain until reconciliation. */
   private nativePublication(runtime: Runtime, publish: () => void): void {
     const turnId = runtime.turnId;
