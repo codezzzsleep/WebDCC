@@ -246,6 +246,7 @@ export class SessionManager {
         let current = false;
         try { current = this.store.nativeOwners.current(sessionId, runtime.identity); } catch { /* unavailable storage keeps ownership uncertain */ }
         this.fenceRuntime(runtime);
+        if (!current) return;
         try { if (current && runtime.turnId !== null) this.store.journal.inputState(runtime.turnId, 'uncertain'); } catch { /* preserve existing input */ }
         try { this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error' }); } catch { /* storage or publication may be the failed boundary */ }
         try {
@@ -2533,7 +2534,7 @@ export class SessionManager {
     const timeout = setTimeout(forget, 5_000);
     timeout.unref?.();
     void (async () => {
-      const recording = this.options.modelRecording?.close(runtime.sessionId).catch(() => undefined);
+      const recording = Promise.resolve().then(() => this.options.modelRecording?.close(runtime.sessionId)).catch(() => undefined);
       try {
         this.closeClaudeTaskRuntime(runtime);
       } catch { /* The uncertain owner still requires native reconciliation. */ }
