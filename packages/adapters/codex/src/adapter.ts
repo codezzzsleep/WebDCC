@@ -199,8 +199,8 @@ function subagentCommandKey(childId: string, nativeTurnId: string, itemId: strin
 }
 
 function restoreSubagentState(runtime: SessionRuntime, children: readonly CodexSubagentView[]): void {
-  runtime.subagents = new Map(children.map(({ turns: _turns, results: _results, snapshots: _snapshots, commands: _commands, ...identity }) => {
-    void _turns; void _results; void _snapshots; void _commands;
+  runtime.subagents = new Map(children.map(({ turns: _turns, results: _results, snapshots: _snapshots, commands: _commands, items: _items, ...identity }) => {
+    void _turns; void _results; void _snapshots; void _commands; void _items;
     return [identity.childId, identity];
   }));
   runtime.subagentTurns = new Map(children.map(child => [child.childId, new Set(Object.keys(child.turns))]));
@@ -1563,7 +1563,7 @@ export class CodexAdapter implements AgentAdapter {
         : `codex-subagent-collab-${JSON.stringify([child.childId, snapshot.senderThreadId, snapshot.nativeTurnId ?? null, snapshot.callId, snapshot.callStatus])}`;
       // A persisted progress chunk is not an immutable native item completion.
       const outputInProgress = output !== null && typeof output === 'object'
-        && ['resultStart', 'resultDelta', 'commandStart', 'commandDelta'].some(key => Object.hasOwn(output, key));
+        && ['resultStart', 'resultDelta', 'commandStart', 'commandDelta', 'nativeItemStart', 'nativeItemDelta'].some(key => Object.hasOwn(output, key));
       this.emit(sessionId, { type: 'item.complete', kind: 'tool.call', itemKey, scope: 'session',
         ...(snapshot?.nativeTurnId === undefined ? {} : { nativeTurnId: snapshot.nativeTurnId }),
         data: { name: 'subagent', label: child.agentPath ?? child.childId, input: { ...child },
@@ -1682,6 +1682,15 @@ export class CodexAdapter implements AgentAdapter {
         completedMessages.add(key);
         publish(child, { result });
       }
+    } else if (nativeTurnId !== undefined && typeof params['itemId'] === 'string' && params['itemId'] !== '' && typeof params['delta'] === 'string'
+      && ['item/reasoning/summaryTextDelta', 'item/reasoning/textDelta', 'item/plan/delta'].includes(String(frame['method']))) {
+      if (completedTurns.has(JSON.stringify([actor, nativeTurnId]))) return;
+      const field = frame['method'] === 'item/plan/delta' ? 'plan' : frame['method'] === 'item/reasoning/textDelta' ? 'content' : 'summary';
+      publish(child, { nativeItemDelta: { nativeTurnId, itemId: params['itemId'], text: params['delta'], field,
+        index: field === 'content' ? params['contentIndex'] : params['summaryIndex'] } });
+    } else if (frame['method'] === 'item/reasoning/summaryPartAdded' && nativeTurnId !== undefined && typeof params['itemId'] === 'string') {
+      if (completedTurns.has(JSON.stringify([actor, nativeTurnId]))) return;
+      publish(child, { nativeItemDelta: { nativeTurnId, itemId: params['itemId'], text: '', field: 'summary', index: params['summaryIndex'], newPart: true } });
     } else if (frame['method'] === 'item/commandExecution/outputDelta' && nativeTurnId !== undefined && nativeTurnId !== '' && typeof params['itemId'] === 'string'
       && params['itemId'] !== '' && typeof params['delta'] === 'string') {
       if (completedTurns.has(JSON.stringify([actor, nativeTurnId])) || completedCommands.has(subagentCommandKey(actor, nativeTurnId, params['itemId']))) return;
@@ -1695,6 +1704,13 @@ export class CodexAdapter implements AgentAdapter {
       const command = { nativeTurnId, itemId: id, native: item };
       if (frame['method'] === 'item/started') publish(child, { commandStart: command });
       else { completedCommands.add(key); publish(child, { command }); }
+    } else if ((frame['method'] === 'item/started' || frame['method'] === 'item/completed') && nativeTurnId !== undefined && typeof item['id'] === 'string' && item['id'] !== '') {
+      const kind = mapItemKind(String(item['type'] ?? ''));
+      if (!['reasoning', 'plan', 'tool.call', 'file.read', 'file.change'].includes(kind)) return;
+      if (frame['method'] === 'item/started' && completedTurns.has(JSON.stringify([actor, nativeTurnId]))) return;
+      const phase = frame['method'] === 'item/started' ? 'started' : 'completed';
+      const observed = { nativeTurnId, itemId: item['id'], kind, data: mapItemData(item, phase), ...(kind === 'reasoning' ? { summary: item['summary'] } : {}) };
+      publish(child, phase === 'started' ? { nativeItemStart: observed } : { nativeItem: observed });
     }
   }
 
