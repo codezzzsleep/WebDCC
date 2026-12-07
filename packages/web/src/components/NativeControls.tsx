@@ -6,6 +6,7 @@ import { nativeActionFields } from '../lib/native-action-fields.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
 import { ElicitationForm } from './ElicitationForm.js';
 import { NativeSurface, NativeProcessSurface } from './NativeSurface.js';
+import { DshSettingsProvenance } from './DshSettingsProvenance.js';
 import { NativeDshSurface } from './NativeDshSurface.js';
 
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -168,6 +169,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
     </> : null}
     {snapshot?.agent === 'codex' || snapshot?.agent === 'claude-code' ? <details open={initialCommand !== undefined}><summary>原生 CLI</summary><NativeSurface sessionId={sessionId} agent={snapshot.agent} initialCommand={initialCommand} /></details> : null}
     {snapshot?.agent === 'codex' ? <details><summary>原生进程终端</summary><NativeProcessSurface sessionId={sessionId} /></details> : null}
+    {snapshot?.agent === 'dsh' ? <DshSettingsProvenance settings={catalog['settings']} /> : null}
     {snapshot?.agent === 'dsh' ? <details><summary>DSH 原生页面</summary><NativeDshSurface sessionId={sessionId} /></details> : null}
   </section>;
 }
