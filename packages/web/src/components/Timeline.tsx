@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, use
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from '@tanstack/react-router';
 import type { EventData, InteractionKind, LiveItem, StoredEvent, SubmittedQuestionAnswer, TurnView as ProtocolTurnView, UsageData } from '@webdcc/protocol';
-import { goalLabel, isValidEventData, displayCodexAsyncReply, failedFileOperation, fileOperationError, nativePlanText, nativeOperationDeclined, nativeReasoningContent, codexReviewItem, codexCollabCallStatus, codexCollabCallStatusLabel } from '@webdcc/protocol';
+import { goalLabel, isValidEventData, displayCodexAsyncReply, failedFileOperation, fileOperationError, nativePlanText, nativeOperationDeclined, nativeFileChanges, nativeReasoningContent, codexReviewItem, codexCollabCallStatus, codexCollabCallStatusLabel } from '@webdcc/protocol';
 import { NativeReasoningContent } from './NativeReasoningContent.js';
 import type { DshApprovalRecoveryView } from '@webdcc/protocol';
 import { DshQuestionRecovery } from './DshQuestionRecovery.js';
@@ -555,6 +555,7 @@ function formatUsageData(data: UsageData): string {
 
 interface ChangeSummary {
   path: string;
+  previousPath?: string;
   added: number;
   removed: number;
   fileId?: string;
@@ -587,7 +588,7 @@ function ChangesCard({ changes, onOpenDiff }: { changes: ChangeSummary[]; onOpen
           title={change.fileId === undefined ? '没有可显示的 diff' : '在右侧查看 diff'}
           onClick={() => change.fileId !== undefined && onOpenDiff(change.fileId, change.path)}
         >
-          <span className="path">{change.path}</span>
+          <span className="path">{change.previousPath ? `${change.previousPath} → ` : ''}{change.path}</span>
           <span className="counts">
             <span className="added">+{change.added}</span> <span className="removed">-{change.removed}</span>
           </span>
@@ -738,10 +739,10 @@ function StepContent({
       );
     }
     case 'file.change': {
-      const data = event.data as EventData['file.change'];
+      const data = { ...event.data as EventData['file.change'], changes: nativeFileChanges(event) };
       const first = data.changes[0];
       const detail =
-        first === undefined ? data.path ?? '' : data.changes.length > 1 ? `${first.path} 等 ${data.changes.length} 个文件` : first.path;
+        first === undefined ? data.path ?? '' : data.changes.length > 1 ? `${first.path} 等 ${data.changes.length} 个文件` : `${first.previousPath ? `${first.previousPath} → ` : ''}${first.path}`;
       return (
         <div className={className}>
           <StepLine
@@ -752,8 +753,8 @@ function StepContent({
             {...(failedFileOperation(event) ? {} : data.changes.length > 1 ? { onClick: toggle, open } : first?.diffFileId === undefined ? {} : { onClick: () => onOpenDiff(first.diffFileId ?? '', first.path) })}
           />
           {open && data.changes.length > 1 ? <ul className="file-change-review-list">{data.changes.map((change, index) => <li key={`${change.path}:${index}`}>
-            <button type="button" className="link-button" disabled={!change.diffFileId} onClick={() => change.diffFileId && onOpenDiff(change.diffFileId, change.path)} title={change.path}>{change.path}</button>
-            <span className="muted">+{change.added} −{change.removed}{change.diffFileId ? '' : ' · 差异未保存'}</span>
+            <button type="button" className="link-button" disabled={!change.diffFileId} onClick={() => change.diffFileId && onOpenDiff(change.diffFileId, change.path)} title={change.path}>{change.previousPath ? `${change.previousPath} → ` : ''}{change.path}</button>
+            <span className="muted">+{change.added} −{change.removed}{change.diffFileId ? '' : ` · ${change.note ?? '没有可显示的文本差异'}`}</span>
           </li>)}</ul> : null}
           {fileOperationError(event) === undefined ? null : <pre className="output">{fileOperationError(event)}</pre>}
         </div>

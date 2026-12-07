@@ -1,6 +1,6 @@
 import type { EventData, EventKind, StoredEvent, UsageData } from './events.js';
 import { isBlockingQuestion } from './events.js';
-import { failedFileOperation, nativeOperationDeclined } from './file-operation.js';
+import { failedFileOperation, nativeOperationDeclined, nativeFileChanges } from './file-operation.js';
 import type { InputContent } from './input.js';
 import { claudeOutputOrigin } from './claude-tasks.js';
 import { codexReviewItem } from './codex-review.js';
@@ -46,7 +46,7 @@ export interface TurnView {
   live: LiveItem[];
   answer: { itemKey: string; text: string }[];
   structuredOutputs?: ClaudeStructuredOutputView[];
-  changes: { path: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diffFileId?: string; note?: string }[];
+  changes: { path: string; previousPath?: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diffFileId?: string; note?: string }[];
   summary: { commands: number; reads: number; edits: number; tools: number };
   plan?: EventData['plan']['items'];
   goal?: EventData['goal'];
@@ -142,14 +142,15 @@ function changesFor(events: readonly StoredEvent[]): TurnView['changes'] {
   const cumulative = [...events].filter((event) => event.kind === 'turn.diff' && !failedFileOperation(event));
   const source = cumulative.length > 0 ? cumulative[cumulative.length - 1] : undefined;
   const lists: EventData['file.change']['changes'][] = source !== undefined
-    ? [(source.data as EventData['turn.diff']).changes ?? []]
+    ? [nativeFileChanges(source)]
     : events
         .filter((event) => event.kind === 'file.change' && !failedFileOperation(event))
-        .map((event) => (event.data as EventData['file.change']).changes ?? []);
+        .map(nativeFileChanges);
   const byPath = new Map<string, TurnView['changes'][number]>();
   for (const list of lists) {
     for (const change of list) byPath.set(change.path, {
       path: change.path,
+      ...(change.previousPath === undefined ? {} : { previousPath: change.previousPath }),
       kind: change.kind,
       added: change.added,
       removed: change.removed,

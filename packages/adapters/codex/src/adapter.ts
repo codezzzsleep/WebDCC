@@ -450,8 +450,8 @@ export function mapPlanItems(params: Record<string, unknown>): { text: string; s
 /** 解析 `turn/diff/updated` 的 git diff 文本，得到每个文件的增删行数（C2 第 1 级） */
 export function parseUnifiedDiff(
   diff: string,
-): { path: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] {
-  const files: { path: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] = [];
+): { path: string; previousPath?: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] {
+  const files: { path: string; previousPath?: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] = [];
   let current: (typeof files)[number] | null = null;
   for (const raw of diff.split('\n')) {
     const header = /^diff --git a\/(.+?) b\/(.+)$/.exec(raw);
@@ -462,6 +462,8 @@ export function parseUnifiedDiff(
     }
     if (current !== null) current.diff += `${raw}\n`;
     if (current === null) continue;
+    if (raw.startsWith('rename from ')) { current.previousPath = raw.slice('rename from '.length); continue; }
+    if (raw.startsWith('rename to ')) { current.path = raw.slice('rename to '.length); continue; }
     if (raw.startsWith('new file mode')) {
       current.kind = 'add';
       continue;
@@ -528,18 +530,22 @@ export function mapItemData(item: Record<string, unknown>, codexItemPhase?: Even
           const rawKind = change['kind'];
           const kindType = typeof rawKind === 'object' && rawKind !== null ? String((rawKind as { type?: string }).type ?? '') : String(rawKind ?? '');
           const kind = kindType === 'add' ? 'add' : kindType === 'delete' ? 'delete' : 'modify';
+          const originalPath = String(change['path'] ?? '');
+          const movedTo = kindType === 'update' && typeof rawKind === 'object' && rawKind !== null ? (rawKind as { move_path?: unknown }).move_path : undefined;
+          const path = typeof movedTo === 'string' && movedTo !== '' ? movedTo : originalPath;
           const diffText = typeof change['diff'] === 'string' ? change['diff'] : '';
           const added = diffText.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++')).length;
           const removed = diffText.split('\n').filter((line) => line.startsWith('-') && !line.startsWith('---')).length;
           // add 的 diff 是整段新内容（没有 + 前缀）
           const addLines = kind === 'add' && added === 0 ? diffText.replace(/\n$/, '').split('\n').filter((line) => line !== '').length : added;
           return {
-            path: String(change['path'] ?? ''),
+            path,
+            ...(path === originalPath ? {} : { previousPath: originalPath }),
             kind,
             added: addLines,
             removed,
             ...(diffText === '' ? {} : { diff: kind === 'add' ? `--- /dev/null\n+++ b/${String(change['path'] ?? '')}\n${diffText.split('\n').map((line) => `+${line}`).join('\n')}\n` : diffText }),
-            ...(kind === 'add' ? { note: '整文件写入，未取得原内容' } : {}),
+            ...(kind === 'add' ? { note: '整文件写入，未取得原内容' } : diffText === '' ? { note: '原生未提供可显示的文本差异' } : {}),
           };
         }),
         status: item['status'] === 'failed' || item['status'] === 'declined' ? 'failed' : item['status'] === 'inProgress' ? 'running' : 'completed',
@@ -2150,6 +2156,7 @@ export class CodexAdapter implements AgentAdapter {
         const diff = String(params['diff'] ?? '');
         const changes = parseUnifiedDiff(diff).map((change) => ({
           path: change.path,
+          ...(change.previousPath === undefined ? {} : { previousPath: change.previousPath }),
           kind: change.kind,
           added: change.added,
           removed: change.removed,
