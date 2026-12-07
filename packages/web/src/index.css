@@ -398,8 +398,8 @@ textarea.text-input {
 
 /* ============ 侧边栏 ============ */
 .sidebar {
-  flex: 0 0 272px;
-  width: 272px;
+  flex: 0 0 var(--panel-width, 272px);
+  width: var(--panel-width, 272px);
   display: flex;
   flex-direction: column;
   background: var(--bg-sidebar);
@@ -1683,8 +1683,8 @@ button.step-line:hover {
 
 /* ============ 停靠区 ============ */
 .dock {
-  flex: 0 0 44%;
-  max-width: 620px;
+  flex: 0 0 var(--panel-width, 44%);
+  max-width: var(--panel-width, 620px);
   min-width: 0;
   border-left: 1px solid var(--border-l2);
   display: flex;

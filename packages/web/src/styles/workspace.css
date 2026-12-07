@@ -1,6 +1,6 @@
 /* Approved UI review, 2026-12-01. Shared layout; native state and controls keep
    their existing identities. Each pane owns one primary reading surface. */
-.sidebar { flex-basis: 232px; width: 232px; }
+.sidebar { flex-basis: var(--panel-width, 232px); width: var(--panel-width, 232px); }
 .sidebar-top { min-height: 66px; padding: 18px 14px; gap: 6px; }
 .brand-word { font-size: 21px; letter-spacing: -.6px; }
 .brand-tag { display: none; }
@@ -40,8 +40,8 @@
 .watchdog-bar > .row-actions { flex: 0 0 auto; }
 .timeline .code-block { max-height: none; overflow-x: auto; }
 .timeline .subagent-task-body { max-height: none; overflow: visible; }
-.dock { flex-basis: 48%; max-width: none; }
-.dock-artifact { flex-basis: 59%; }
+.dock { flex-basis: var(--panel-width, 48%); max-width: none; }
+.dock-artifact { flex-basis: var(--panel-width, 59%); }
 .dock-head { min-height: 58px; padding: 12px 22px; }
 .dock-head .title { font-size: 14px; }
 .dock-artifact .files-view { padding: 22px 26px; }
@@ -63,8 +63,8 @@
 .artifact-panel-tabs button[aria-selected='true'] { border-bottom-color: var(--text); color: var(--text); }
 .artifact-submission { border: 1px solid var(--border-l2); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
 .artifact-submission dl { padding: 12px 0; }
-.session-browser { flex: 0 0 300px; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border-l2); background: var(--bg); }
-.artifact-catalog { flex-basis: 55%; }
+.session-browser { flex: 0 0 var(--panel-width, 300px); min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border-l2); background: var(--bg); }
+.artifact-catalog { flex-basis: var(--panel-width, 55%); }
 .browser-head { padding: 18px 20px 14px; border-bottom: 1px solid var(--border-l1); }
 .browser-title { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 14px; }
 .browser-title .spacer { flex: 1; }
@@ -172,10 +172,10 @@
   .composer-area { padding-inline: 22px; }
 }
 @media (min-width: 768px) and (max-width: 1100px) {
-  .dock-artifact { flex-basis: 55%; }
+  .dock-artifact { flex-basis: var(--panel-width, 55%); }
   .dock-artifact .files-view, .artifact-panel { padding: 20px; }
-  .session-browser { flex-basis: 260px; }
-  .artifact-catalog { flex-basis: 52%; }
+  .session-browser { flex-basis: var(--panel-width, 260px); }
+  .artifact-catalog { flex-basis: var(--panel-width, 52%); }
   .artifact-catalog .browser-list { grid-template-columns: 1fr; }
   .harness-chip .agent-name, .harness-chip .chip-model { display: none; }
   .header-actions .btn .label { display: none; }
@@ -241,3 +241,7 @@
 .delivered-file-status code { display: block; overflow-wrap: anywhere; margin-top: 8px; }
 .delivered-file-status .row-actions { margin-top: 12px; flex-wrap: wrap; }
 @media (max-width: 767px) { .delivered-file { padding: 20px; } }
+
+@media (min-width: 1024px) {
+  .agent-side-panel { flex-basis: var(--panel-width, 360px); max-width: var(--panel-width, min(420px, 32vw)); }
+}
