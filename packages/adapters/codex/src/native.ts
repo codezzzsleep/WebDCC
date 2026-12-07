@@ -63,7 +63,7 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
   return { actions: codexNativeActions, ...Object.fromEntries(results.map((result, index) => [names[index]!,
     result.status === 'fulfilled' ? { available: true, value: result.value } : { available: false, reason: '原生读取失败或当前账号不可用' }])),
     unsupported: { plugins: '原生插件接口仍在开发中；请使用原生 CLI', realtime: '锁定基线没有验证的启动接口',
-      login: '账号只读状态；交互登录使用原生 CLI', queue: '原生队列管理尚未验证，Web 队列保持独立' } };
+      login: '账号只读状态；交互登录使用原生 CLI', queue: '锁定公开协议仅提供 thread/queue/changed 通知，未提供队列内容读取或编辑接口；Web 队列保持独立' } };
 }
 
 export async function executeCodexNativeControl(rpc: JsonRpcStdio, nativeId: string, cwd: string, action: CodexNativeAction, current: () => void = () => undefined): Promise<unknown> {
