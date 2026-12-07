@@ -1236,7 +1236,7 @@ export class DshAdapter implements AgentAdapter {
       for (const [id, runtime] of this.sessions) if (runtime.followStream === streamId) {
         runtime.history?.invalidate();
         this.emit(id, { type: 'transport.closed', reason: 'DSH 原生订阅处理失败，此会话的观察已停止，执行结果待核对',
-          activeWork: runtime.nativeTurnId !== undefined || runtime.pending.size > 0 });
+          activeWork: true });
       }
     }, onState: state => {
       if (this.client !== host) return;

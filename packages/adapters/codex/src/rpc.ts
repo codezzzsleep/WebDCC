@@ -31,6 +31,7 @@ export interface StartOptions {
   /** 每一帧（收/发）都会回调，用于录制 fixtures */
   onFrame?: (direction: 'in' | 'out', frame: Frame) => void | boolean;
   onStderr?: (line: string) => void;
+  onCallbackFailure?: () => void;
   onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** Raw diagnostic retention is opt-in and bounded. onFrame remains a stream. */
   maxFrames?: number;
@@ -108,6 +109,7 @@ export class JsonRpcStdio {
     try { run(); } catch (failure) {
       const error = new Error('Codex 原生回调处理失败；此连接已关闭，执行结果待核对', { cause: failure });
       this.closePending(error);
+      try { this.options.onCallbackFailure?.(); } catch { /* Do not re-enter a failed reporting callback. */ }
       try { if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill('SIGTERM'); } catch { /* Ownership remains uncertain until process exit is observed. */ }
       try { this.options.onStderr?.(error.message); } catch { /* The diagnostic callback may be the failed boundary. */ }
     }
