@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { nativeActionFields } from '../lib/native-action-fields.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
 import { ElicitationForm } from './ElicitationForm.js';
+import { CodexRateLimits } from './CodexRateLimits.js';
 import { NativeSurface, NativeProcessSurface } from './NativeSurface.js';
 import { NativeDshSurface } from './NativeDshSurface.js';
 
@@ -162,6 +163,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
           submit={answer => { void submit({ type: 'elicitation', requestId, ...answer }); }} /></div>;
       })}
       <details><summary>原生状态与能力</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify({ state: snapshot.state, catalog: snapshot.catalog }, null, 2)}</pre></details>
+      {snapshot.agent === 'codex' ? <CodexRateLimits discovery={catalog['rateLimits']} /> : null}
       <button className="btn" type="button" disabled={busy} onClick={() => { setBusy(true); void api.nativeHistory(sessionId).then(setHistory).catch(failure => setError(String(failure))).finally(() => setBusy(false)); }}>读取原生历史</button>
       {history === undefined ? null : <details open><summary>原生历史（当前页）</summary><pre style={{ whiteSpace: 'pre-wrap', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(history, null, 2)}</pre></details>}
       {result === undefined ? null : <details open><summary>本次原生返回</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(result, null, 2)}</pre></details>}
