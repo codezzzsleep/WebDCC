@@ -149,7 +149,7 @@ try {
     if (activeAtRestart > 0) throw new Error(`当前有 ${activeAtRestart} 个活动会话，发布已取消以避免中断执行`);
     restartAttempted = true;
     execFileSync('systemctl', ['restart', service], { stdio: 'inherit' });
-    const base = process.env['WDCC_RELEASE_URL'] ?? 'http://127.0.0.1:80';
+    const base = process.env['WDCC_RELEASE_URL'] ?? `http://127.0.0.1:${process.env['WDCC_PORT']?.trim() || '8787'}`;
     let unauthStatus = '';
     for (let attempt = 0; attempt < 20; attempt += 1) {
       try {

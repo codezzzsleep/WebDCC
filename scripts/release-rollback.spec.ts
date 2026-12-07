@@ -25,6 +25,7 @@ interface ReleaseOptions {
   candidateMinimum?: number; previousMinimum?: number; initialSchema?: number;
   previousManifest?: 'missing' | 'malformed'; changedManifest?: 'missing' | 'incompatible';
   firstRelease?: boolean; relativeLink?: boolean; healthy?: boolean; active?: boolean;
+  useListenPort?: boolean;
   failRestart?: boolean; failRollbackRestart?: boolean; failStop?: boolean;
 }
 
@@ -103,7 +104,8 @@ if ((process.argv[2] === 'restart' && isCandidate && ${Boolean(options.failResta
         cwd: fileURLToPath(new URL('../', import.meta.url)), timeout: 15000,
         env: { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}`, WDCC_RELEASE_ROOT: root, WDCC_DATA_DIR: data,
           WDCC_SERVICE: 'controlled-never-real-service', WDCC_ROLLBACK_FIXTURE: fixture, WDCC_ROLLBACK_CALLS: calls,
-          WDCC_RELEASE_URL: `http://127.0.0.1:${address.port}`, WDCC_TOKEN: 'controlled-loopback-token' },
+          WDCC_PORT: options.useListenPort ? String(address.port) : '1',
+          WDCC_RELEASE_URL: options.useListenPort ? undefined : `http://127.0.0.1:${address.port}`, WDCC_TOKEN: 'controlled-loopback-token' },
       });
     } catch (error) {
       stderr = (error as { stderr?: string }).stderr ?? '';
@@ -234,8 +236,10 @@ it('keeps the active-session release guard', async () => {
   expect(result.stderr).toContain('活动会话');
 });
 
-it.each([false, true])('still publishes a healthy compatible release (first=%s)', async firstRelease => {
-  const result = await failedRelease({ healthy: true, firstRelease });
+it.each([{ firstRelease: false, useListenPort: false }, { firstRelease: true, useListenPort: false },
+  { firstRelease: false, useListenPort: true }, { firstRelease: true, useListenPort: true }])(
+  'publishes a healthy release (first=$firstRelease, listener port=$useListenPort)', async ({ firstRelease, useListenPort }) => {
+  const result = await failedRelease({ healthy: true, firstRelease, useListenPort });
   expect(result.exitCode).toBe(0);
   expect(result.events.map(event => event.operation)).toEqual(['restart']);
   expect(result.target).toBe(result.candidate);
