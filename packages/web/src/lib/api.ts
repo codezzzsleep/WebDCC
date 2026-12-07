@@ -1,3 +1,4 @@
+import type { NativeJobOutput } from '@webdcc/protocol';
 import { randomUuid } from './uuid.js';
 /** REST 客户端（同源，Cookie 认证） */
 import type {
@@ -141,6 +142,7 @@ export const api = {
   connectNativeControls: (sessionId: string, commandId: string) => request<NativeActionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/native/connect`, { method: 'POST', body: JSON.stringify({ commandId, action: { type: 'connect' } }) }),
   nativeAction: (sessionId: string, value: NativeActionRequest) => request<NativeActionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/native/actions`, { method: 'POST', body: JSON.stringify(value) }),
   nativeActionReceipt: (sessionId: string, commandId: string) => request<NativeActionReceipt>(`/api/sessions/${encodeURIComponent(sessionId)}/native/actions/${encodeURIComponent(commandId)}`),
+  nativeJobOutput: (sessionId: string, jobId: string, hostFingerprint: string, from?: number) => request<NativeJobOutput>(`/api/sessions/${encodeURIComponent(sessionId)}/native/jobs/${encodeURIComponent(jobId)}/output?${new URLSearchParams({ hostFingerprint, ...(from === undefined ? {} : { from: String(from) }) })}`),
   nativeHistory: (sessionId: string, options: { cursor?: string; offset?: number } = {}) => {
     const query = new URLSearchParams({ limit: '50', ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
       ...(options.offset === undefined ? {} : { offset: String(options.offset) }) });
