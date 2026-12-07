@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { LIVE_FIELD_LIMIT } from '@webdcc/protocol';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -88,6 +89,7 @@ interface PendingApproval {
 }
 
 interface ReasoningSummary {
+  truncated?: boolean;
   nativeTurnId: string | null;
   parts: Map<number, string>;
   started: boolean;
@@ -99,8 +101,23 @@ function reasoningText(summary: ReasoningSummary): string {
   return [...summary.parts].sort(([a], [b]) => a - b).map(([, text]) => text).join('\n');
 }
 
+function boundReasoning(summary: ReasoningSummary): void {
+  for (const parts of [summary.parts, summary.content]) {
+    if (parts === undefined) continue;
+    const sorted = [...parts].sort(([a], [b]) => a - b);
+    let remaining = LIVE_FIELD_LIMIT;
+    for (let position = sorted.length - 1; position >= 0; position--) {
+      const [index, text] = sorted[position]!;
+      if (position < sorted.length - 128 || remaining === 0) { parts.delete(index); summary.truncated = true; continue; }
+      let start = Math.max(0, text.length - remaining); const code = text.charCodeAt(start);
+      if (start > 0 && code >= 0xdc00 && code <= 0xdfff) start++;
+      parts.set(index, text.slice(start)); remaining -= text.length - start; if (start > 0) summary.truncated = true;
+    }
+  }
+}
 function reasoningData(summary: ReasoningSummary): EventData['reasoning'] {
-  return { text: reasoningText(summary), ...(summary.content?.size ? { nativeContent:
+  boundReasoning(summary);
+  return { text: reasoningText(summary), ...(summary.truncated ? { truncated: true, incomplete: true } : {}), ...(summary.content?.size ? { nativeContent:
     [...summary.content].sort(([a], [b]) => a - b).map(([index, text]) => ({ index, text })) } : {}) };
 }
 
@@ -1852,7 +1869,7 @@ export class CodexAdapter implements AgentAdapter {
           const key = JSON.stringify([nativeTurnId, itemId]);
           if (runtime.completedReasoning?.has(key)) return;
           const summaries = runtime.reasoningSummaries ??= new Map();
-          const summary = summaries.get(key) ?? {
+          const summary: ReasoningSummary = summaries.get(key) ?? {
             nativeTurnId, started: false, parts: new Map(
               (Array.isArray(item['summary']) ? item['summary'] : []).flatMap((part, index) => typeof part === 'string' ? [[index, part] as const] : [])),
           };
@@ -1922,7 +1939,8 @@ export class CodexAdapter implements AgentAdapter {
           const key = JSON.stringify([this.nativeTurnId(params, runtime) ?? runtime.turnId, itemId]);
           const pending = runtime.reasoningSummaries?.get(key);
           if (pending?.content?.size && (!Array.isArray(item['content']) || item['content'].length === 0)) {
-            data = { ...(data as EventData['reasoning']), nativeContent: reasoningData(pending).nativeContent, incomplete: true };
+            const retained = reasoningData(pending);
+            data = { ...(data as EventData['reasoning']), nativeContent: retained.nativeContent, incomplete: true, ...(retained.truncated ? { truncated: true } : {}) };
           }
           completeReasoning(runtime, key);
         }
@@ -1973,7 +1991,7 @@ export class CodexAdapter implements AgentAdapter {
         }
         beginGeneration(runtime, nativeTurnId ?? undefined, this.now());
         const summaries = runtime.reasoningSummaries ??= new Map();
-        const summary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
+        const summary: ReasoningSummary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
         summaries.set(key, summary);
         const parts = body ? summary.content ??= new Map<number, string>() : summary.parts;
         parts.set(Number(index), `${parts.get(Number(index)) ?? ''}${String(params['delta'] ?? '')}`);
@@ -1996,9 +2014,10 @@ export class CodexAdapter implements AgentAdapter {
         }
         if (!runtime.completedReasoning?.has(key)) {
           const summaries = runtime.reasoningSummaries ??= new Map();
-          const summary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
+          const summary: ReasoningSummary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
           summaries.set(key, summary);
           if (!summary.parts.has(Number(index))) summary.parts.set(Number(index), '');
+          boundReasoning(summary);
           if (summary.started) this.emit(sessionId, { type: 'item.update', itemKey: itemId, nativeTurnId: nativeTurnId ?? undefined,
             data: reasoningData(summary) });
         }

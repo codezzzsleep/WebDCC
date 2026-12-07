@@ -674,6 +674,7 @@ function StepLine({
 
 function StepRow(props: { event: StoredEvent; highlight?: boolean; onOpenDiff: (fileId: string, path: string) => void }): React.ReactElement {
   return <div id={`e-${props.event.seq}`} data-event-seq={props.event.seq} tabIndex={-1} className={props.highlight ? 'event-target highlight' : 'event-target'}>
+    {(props.event.data as { truncated?: boolean }).truncated ? <p className="muted" role="status">流式缓冲达到上限，此处保留末尾片段；完整内容以原生终稿或原件为准。</p> : null}
     <StepContent {...props} />
   </div>;
 }

@@ -25,3 +25,11 @@ export function appendStreamingItem(item: StreamingItem, field: 'text' | 'output
   item.data = { ...data, [key]: (typeof data[key] === 'string' ? data[key] : '') + append };
   boundStreamingItem(item);
 }
+
+/** A native full final remains authoritative; this bounds an adapter's draft only. */
+export function liveTextTail(value: string): { text: string; omitted: number } {
+  if (value.length <= LIVE_FIELD_LIMIT) return { text: value, omitted: 0 };
+  let start = value.length - LIVE_FIELD_LIMIT;
+  const code = value.charCodeAt(start); if (code >= 0xdc00 && code <= 0xdfff) start++;
+  return { text: value.slice(start), omitted: start };
+}
