@@ -678,11 +678,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   app.patch('/api/sessions/:id/queue/:commandId', async request => {
     const { id, commandId } = request.params as { id: string; commandId: string };
-    const body = request.body as { text?: unknown; replacementId?: unknown; expectedRevision?: unknown } | null;
+    const body = request.body as { text?: unknown; replacementId?: unknown; expectedRevision?: unknown; images?: unknown; contentParts?: unknown } | null;
     if (typeof body?.text !== 'string' || body.text.length > 1_000_000 || typeof body.replacementId !== 'string'
       || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.replacementId) || body.replacementId === commandId
       || typeof body.expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(body.expectedRevision)) throw badRequest('需要正文、独立修改编号及已读取的队列版本');
-    return manager.editQueuedText(id, commandId, body.replacementId, body.text, body.expectedRevision);
+    if (body.images !== undefined && (!Array.isArray(body.images) || body.images.length > 32
+      || body.images.some(image => typeof image !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(image))
+      || new Set(body.images).size !== body.images.length)) throw badRequest('图片编号列表无效');
+    if (body.contentParts !== undefined && (!isInputContent(body.contentParts, body.text) || body.images !== undefined)) throw badRequest('结构化消息无效或混合了旧图片字段');
+    return manager.editQueuedText(id, commandId, body.replacementId, body.text, body.expectedRevision, body.images as string[] | undefined, body.contentParts as InputContent | undefined);
   });
 
   app.post('/api/sessions/:id/queue/:commandId/retry', async request => {

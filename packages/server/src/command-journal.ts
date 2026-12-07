@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Command, CommandRecord, CommandState, QueuedInput, UserInput } from '@webdcc/protocol';
+import type { Command, CommandRecord, CommandState, QueuedInput, UserInput, InputContent } from '@webdcc/protocol';
 import { isQueueInputReorderable } from '@webdcc/protocol';
 import type { Db } from './db.js';
 import { commandDigest, compareCommandIdentity, type CommandIdentity } from './command-digest.js';
@@ -88,23 +88,25 @@ export class CommandJournal {
     return payloadHash({ inputs: this.queue(sessionId), changeRevision: change.revision ?? 0 });
   }
 
-  replaceQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, prepared: UserInput, expectedRevision: string): void {
+  replaceQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, prepared: UserInput, expectedRevision: string, images?: string[], contentParts?: InputContent): void {
     this.db.transaction(() => {
       const priorReplacement = this.get(replacementId);
       if (priorReplacement !== undefined) {
         const receipt = this.get(commandId)?.result as { replacedBy?: string } | undefined;
         if (priorReplacement.sessionId === sessionId && priorReplacement.payload?.op === 'send'
-          && priorReplacement.payload.text === text && receipt?.replacedBy === replacementId) return;
+          && priorReplacement.payload.text === text && receipt?.replacedBy === replacementId
+          && (images === undefined || payloadHash(priorReplacement.payload.images ?? []) === payloadHash(images))
+          && payloadHash(priorReplacement.payload.contentParts ?? null) === payloadHash(contentParts ?? null)) return;
         throw Object.assign(new Error('修改请求编号已被其他操作使用'), { statusCode: 409 });
       }
       if (this.orderRevision(sessionId) !== expectedRevision) throw Object.assign(new Error('队列已变化，请重新读取后编辑'), { statusCode: 409 });
       const row = this.queue(sessionId).find(candidate => candidate.commandId === commandId);
       const original = this.get(commandId);
-      if (row === undefined || !isQueueInputReorderable(row) || row.input.contentParts !== undefined || original?.payload?.op !== 'send'
+      if (row === undefined || !isQueueInputReorderable(row) || row.input.contentParts !== undefined && contentParts === undefined || original?.payload?.op !== 'send'
         || this.db.prepare('SELECT 1 FROM native_input_ids WHERE command_id = ?').get(commandId) !== undefined) {
         throw Object.assign(new Error('只能修改尚未进入原生发送的普通队列消息'), { statusCode: 409 });
       }
-      const command: Command = { ...original.payload, clientCommandId: replacementId, text, intent: 'queue' };
+      const command: Command = { ...original.payload, clientCommandId: replacementId, text, ...(images === undefined ? {} : { images }), ...(contentParts === undefined ? {} : { contentParts, images: undefined }), intent: 'queue' };
       if (this.claim(command).created !== true) throw Object.assign(new Error('修改请求编号冲突'), { statusCode: 409 });
       const turnId = randomUUID();
       const updated = this.db.prepare(`UPDATE input_queue SET command_id = ?, turn_id = ?, input = ?, preparation_error = NULL

@@ -988,19 +988,19 @@ export class AppStore {
     await this.refreshQueue(sessionId);
   }
 
-  queuedTextEditor(sessionId: string, commandId: string): { text: string; revision: string } | undefined {
+  queuedTextEditor(sessionId: string, commandId: string): { text: string; revision: string; images: { fileId: string; name?: string }[]; contentParts?: InputContent } | undefined {
     const row = this.durableQueue.get(sessionId)?.find(input => input.commandId === commandId);
     const revision = this.queueOrderRevisions.get(sessionId);
     if (row === undefined || revision === undefined || this.queueOrderMutations.has(sessionId)
-      || !isQueueInputReorderable(row) || row.input.contentParts !== undefined) return undefined;
-    return { text: row.input.text, revision };
+      || !isQueueInputReorderable(row) || row.input.contentParts?.parts.some(part => part.type === 'text' && part.elements?.length)) return undefined;
+    return { text: row.input.text, revision, images: (row.input.images ?? []).map(image => ({ fileId: image.fileId, name: image.name })), ...(row.input.contentParts === undefined ? {} : { contentParts: publicInputContent(row.input.contentParts) }) };
   }
 
-  async editQueuedText(sessionId: string, commandId: string, text: string, replacementId: string, expectedRevision: string): Promise<void> {
+  async editQueuedText(sessionId: string, commandId: string, text: string, replacementId: string, expectedRevision: string, images?: string[], contentParts?: InputContent): Promise<void> {
     if (this.queueOrderMutations.has(sessionId)) throw new Error('队列修改正在提交，请稍后重试');
     this.queueOrderMutations.add(sessionId); this.notify();
     try {
-      const result = await api.editQueuedText(sessionId, commandId, text, replacementId, expectedRevision);
+      const result = await api.editQueuedText(sessionId, commandId, text, replacementId, expectedRevision, images, contentParts);
       // The original immutable command is cancelled by the server. Never
       // replay it from this browser's outbox after its replacement is accepted.
       this.outbox.delete(commandId);

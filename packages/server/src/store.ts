@@ -1003,9 +1003,9 @@ export class Store {
     })();
   }
 
-  replaceQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, prepared: Parameters<CommandJournal['replaceQueuedText']>[4], expectedRevision: string): { snapshot: QueueSnapshot; patch: FeedPatch; feedSeq: number } {
+  replaceQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, prepared: Parameters<CommandJournal['replaceQueuedText']>[4], expectedRevision: string, images?: string[], contentParts?: Parameters<CommandJournal['replaceQueuedText']>[7]): { snapshot: QueueSnapshot; patch: FeedPatch; feedSeq: number } {
     return this.db.transaction(() => {
-      this.journal.replaceQueuedText(sessionId, commandId, replacementId, text, prepared, expectedRevision);
+      this.journal.replaceQueuedText(sessionId, commandId, replacementId, text, prepared, expectedRevision, images, contentParts);
       const patch = { queueRevision: Date.now() };
       const feedSeq = this.appendFeed(sessionId, patch);
       return { snapshot: this.queueSnapshot(sessionId), patch, feedSeq };
