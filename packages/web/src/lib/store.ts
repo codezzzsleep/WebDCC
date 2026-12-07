@@ -1439,6 +1439,7 @@ export class AppStore {
   }
 
   async createSession(input: {
+    agentPreset?: string;
     workspaceId: string;
     agent: string;
     providerId?: string | null;
@@ -1452,6 +1453,7 @@ export class AppStore {
       clientCommandId,
       workspaceId: input.workspaceId,
       agent: input.agent,
+      ...(input.agentPreset === undefined ? {} : { agentPreset: input.agentPreset }),
       ...(input.providerId === undefined ? {} : { providerId: input.providerId }),
       ...(input.model === undefined ? {} : { model: input.model }),
       ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),

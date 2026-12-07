@@ -1448,6 +1448,12 @@ export class DshAdapter implements AgentAdapter {
     });
   }
 
+  async listPresets(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }> {
+    const client = await this.ensureSidecar();
+    requireDshBaseline(await this.hostIdentity());
+    return this.call(client, 'agentPresets/list');
+  }
+
   async create(opts: CreateOpts): Promise<{ nativeId: string }> {
     if (opts.nativeEvents !== undefined) this.nativeSinks.set(opts.sessionId, opts.nativeEvents);
     if (opts.traceSink !== undefined) this.traceSinks.set(opts.sessionId, opts.traceSink);
@@ -1456,8 +1462,12 @@ export class DshAdapter implements AgentAdapter {
     const workspace = await this.call<{ workspace: { workspaceId: string } }>(client, 'workspace/create', {
       request: { path: opts.cwd },
     }, opts.sessionId);
+    if (opts.agentPreset !== undefined) {
+      const catalog = await this.listPresets();
+      if (!catalog.presets.some(preset => preset.id === opts.agentPreset && preset.broken === undefined)) throw dshNativeError('Preset 已失效或不能组合，请重新读取后选择', 409);
+    }
     const created = await this.call<{ sessionId: string }>(client, 'session/create', {
-      request: { workspaceId: workspace.workspace.workspaceId },
+      request: { workspaceId: workspace.workspace.workspaceId, ...(opts.agentPreset === undefined ? {} : { agentPreset: opts.agentPreset }) },
     }, opts.sessionId);
     const runtime: SessionRuntime = {
       nativeId: created.sessionId,

@@ -805,6 +805,7 @@ export class SessionManager {
   // ---------- 生命周期 ----------
 
   async createSession(input: {
+    agentPreset?: string;
     workspaceId: string;
     agent: AgentId;
     providerId?: string | null;
@@ -817,6 +818,7 @@ export class SessionManager {
   }): Promise<SessionDto> {
     const adapter = this.adapters.get(input.agent);
     if (adapter === undefined) throw Object.assign(new Error(`没有可用的 ${input.agent} adapter`), { statusCode: 400 });
+    if (input.agentPreset !== undefined && input.agent !== 'dsh') throw Object.assign(new Error('Preset 仅适用于 DSH'), { statusCode: 400 });
     const accessMode = input.accessMode ?? this.defaultAccessMode(adapter);
     await this.assertAccessMode(adapter, accessMode);
     const workspace = this.store.getWorkspace(input.workspaceId);
@@ -853,6 +855,7 @@ export class SessionManager {
           provider,
           ...(input.model === undefined ? {} : { model: input.model }),
           ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
+          ...(input.agentPreset === undefined ? {} : { agentPreset: input.agentPreset }),
           ...(accessMode === undefined ? {} : { accessMode }),
         }));
         if (typeof created?.nativeId !== 'string') throw new Error('原生会话返回缺少有效身份');

@@ -84,6 +84,7 @@ export interface InterruptCommand extends CommandBase {
 }
 
 export interface CreateSessionCommand extends CommandBase {
+  agentPreset?: string;
   op: 'create-session';
   workspaceId: string;
   agent: string;

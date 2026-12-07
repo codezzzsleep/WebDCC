@@ -153,6 +153,7 @@ export const api = {
   reconciliation: (sessionId: string) => request<{ reconciliation: ReconciliationView | null; capabilities?: NativeRecoveryCapabilities }>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation`),
   reconcile: (sessionId: string) => request<ReconciliationView>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation`, { method: 'POST', body: '{}' }),
   applyReconciliation: (sessionId: string, revision: string) => request<ReconciliationView>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation/apply`, { method: 'POST', body: JSON.stringify({ revision }) }),
+  dshPresets: () => request<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>('/api/dsh/presets'),
   queue: (sessionId: string) => request<QueueSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/queue`),
   reorderQueue: (sessionId: string, commandIds: string[], expectedRevision: string) => request<QueueSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/queue`,
     { method: 'PATCH', body: JSON.stringify({ commandIds, expectedRevision }) }),
