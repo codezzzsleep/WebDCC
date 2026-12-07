@@ -2,14 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { StoredEvent } from '@webdcc/protocol';
 import type { SyncConnectionOptions } from './connection.js';
 
-const mocks = vi.hoisted(() => ({ options: [] as SyncConnectionOptions[], events: vi.fn(), detail: vi.fn(), interaction: vi.fn(), cached: vi.fn(), putEvents: vi.fn(), putOutbox: vi.fn(), deleteOutbox: vi.fn(), getOutbox: vi.fn(), send: vi.fn(), subscribe: vi.fn() }));
+const mocks = vi.hoisted(() => ({ options: [] as SyncConnectionOptions[], resetSessionEvents: vi.fn(), events: vi.fn(), detail: vi.fn(), interaction: vi.fn(), cached: vi.fn(), putEvents: vi.fn(), putOutbox: vi.fn(), deleteOutbox: vi.fn(), getOutbox: vi.fn(), send: vi.fn(), subscribe: vi.fn() }));
 vi.mock('./connection.js', () => ({ SyncConnection: class {
   constructor(options: SyncConnectionOptions) { mocks.options.push(options); }
   subscribe = mocks.subscribe;
+  unsubscribe() {}
   sendCommand = mocks.send;
 } }));
 vi.mock('./api.js', () => ({ api: { queue: vi.fn().mockResolvedValue({ inputs: [], revision: 0 }), session: mocks.detail, events: mocks.events, interaction: mocks.interaction } }));
-vi.mock('./db.js', () => ({ cache: { getEvents: mocks.cached, getMeta: vi.fn().mockResolvedValue(undefined), putSession: vi.fn().mockResolvedValue(undefined), putEvents: mocks.putEvents, setMeta: vi.fn().mockResolvedValue(undefined), putOutbox: mocks.putOutbox, deleteOutbox: mocks.deleteOutbox, getOutbox: mocks.getOutbox } }));
+vi.mock('./db.js', () => ({ cache: { resetSessionEvents: mocks.resetSessionEvents, getEvents: mocks.cached, getMeta: vi.fn().mockResolvedValue(undefined), putSession: vi.fn().mockResolvedValue(undefined), putEvents: mocks.putEvents, setMeta: vi.fn().mockResolvedValue(undefined), putOutbox: mocks.putOutbox, deleteOutbox: mocks.deleteOutbox, getOutbox: mocks.getOutbox } }));
 import { AppStore } from './store.js';
 
 const question = (seq = 1, status?: 'answered' | 'skipped'): StoredEvent => ({ sessionId: 's', seq, turnId: null, itemKey: status === undefined ? 'question-q' : 'resolved-q', kind: 'question', data: { questionId: 'q', prompt: 'Question', ...(status === undefined ? {} : { status }) }, at: new Date(0).toISOString() });
@@ -21,6 +22,7 @@ const flush = async () => { await vi.advanceTimersByTimeAsync(100); for (let i =
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks(); mocks.options.length = 0;
+  mocks.resetSessionEvents.mockReset().mockResolvedValue(undefined);
   mocks.cached.mockResolvedValue([]); mocks.detail.mockResolvedValue({ id: 's', lastSeq: 1 });
   mocks.events.mockResolvedValue({ events: [question()], hasMore: false });
   mocks.interaction.mockRejectedValue(new Error('lookup unavailable'));
@@ -176,4 +178,43 @@ it('older paging bridges a partial cached history instead of stopping at an unre
   const store = await gapped(); mocks.events.mockResolvedValueOnce({ events: Array.from({ length: 7 }, (_, index) => event(index + 2)), hasMore: false });
   expect(await store.loadOlder('s')).toBe(true); expect(mocks.events).toHaveBeenLastCalledWith('s', { before: 9, limit: 200 });
   expect(store.isInteractionSynced('s', 'answer', 'q')).toBe(true);
+});
+
+it.each([0, 2])('replaces stale cached history after an authoritative rollback to %s and becomes ready again', async lastSeq => {
+  mocks.cached.mockResolvedValue([event(1), event(2), event(3), event(4)]);
+  mocks.detail.mockResolvedValue({ id: 's', lastSeq });
+  const replacement = Array.from({ length: lastSeq }, (_, i) => ({ ...event(i + 1), data: { text: 'restored history' } }));
+  mocks.events.mockResolvedValue({ events: replacement, hasMore: false });
+  const store = new AppStore(); connection().onState('online', 0);
+  await store.ensureSession('s');
+  expect(mocks.resetSessionEvents).toHaveBeenCalledWith('s');
+  expect(store.getEvents('s')).toEqual(replacement);
+  snapshot(lastSeq); await flush();
+  expect(store.isSessionSynced('s')).toBe(true);
+  expect(store.isSessionHistoryLoading('s')).toBe(false);
+});
+
+it('waits for an old cache write before deleting rolled-back history and ignores stale frames during reset', async () => {
+  const store = new AppStore(); connection().onState('online', 0);
+  mocks.detail.mockResolvedValue({ id: 's', lastSeq: 1 }); mocks.events.mockResolvedValue({ events: [event(1)], hasMore: false });
+  await store.ensureSession('s'); snapshot(1);
+  let release!: () => void;
+  mocks.putEvents.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+  store.applyEvent(event(9)); await flush();
+  mocks.detail.mockResolvedValue({ id: 's', lastSeq: 1 });
+  const resetting = store.ensureSession('s'); await flush();
+  expect(store.isSessionSynced('s')).toBe(false); expect(mocks.resetSessionEvents).not.toHaveBeenCalled();
+  connection().onMessage({ op: 'event', event: event(10) }); snapshot(10);
+  release(); await resetting; snapshot(1); await flush();
+  expect(store.getEvents('s')).toEqual([event(1)]);
+  expect(store.isSessionSynced('s')).toBe(true);
+});
+
+it('a failed rollback cache reset remains blocked until a successful retry', async () => {
+  mocks.cached.mockResolvedValue([event(4)]); mocks.detail.mockResolvedValue({ id: 's', lastSeq: 0 });
+  mocks.resetSessionEvents.mockRejectedValueOnce(new Error('cache blocked')).mockResolvedValue(undefined);
+  const store = new AppStore(); connection().onState('online', 0);
+  await store.ensureSession('s'); snapshot(0); expect(store.isSessionSynced('s')).toBe(false);
+  await store.ensureSession('s'); snapshot(0); await flush();
+  expect(store.getEvents('s')).toEqual([]); expect(store.isSessionSynced('s')).toBe(true);
 });

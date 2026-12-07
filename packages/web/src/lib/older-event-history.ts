@@ -27,8 +27,13 @@ function completePage(events: StoredEvent[], sessionId: string, before: number):
 export class OlderEventHistory {
   private readonly pending = new Map<string, Promise<boolean>>();
   private readonly states = new Map<string, OlderHistoryState>();
+  private readonly generations = new Map<string, number>();
   constructor(private readonly hooks: Hooks) {}
   state(sessionId: string): OlderHistoryState { return this.states.get(sessionId) ?? { phase: 'idle' }; }
+  reset(sessionId: string): void {
+    this.generations.set(sessionId, (this.generations.get(sessionId) ?? 0) + 1);
+    this.pending.delete(sessionId); this.states.delete(sessionId);
+  }
 
   load(sessionId: string): Promise<boolean> {
     const existing = this.pending.get(sessionId);
@@ -47,24 +52,29 @@ export class OlderEventHistory {
   }
 
   private async read(sessionId: string): Promise<boolean> {
+    const generation = this.generations.get(sessionId);
+    const current = (): boolean => this.generations.get(sessionId) === generation;
     const before = this.hooks.before(sessionId);
     if (before === undefined) return false;
     if (before <= 1) { this.set(sessionId, { phase: 'end' }); return false; }
     this.set(sessionId, { phase: 'loading' });
     let cached: StoredEvent[];
     try { cached = await this.hooks.cached(sessionId, before, LIMIT); } catch { cached = []; }
+    if (!current()) return false;
     const tail = cachedTail(cached, sessionId, before);
     if (tail.length > 0) {
       this.hooks.publish(sessionId, tail); this.set(sessionId, { phase: 'idle' }); return true;
     }
     let page: { events: StoredEvent[]; hasMore: boolean };
     try { page = await this.hooks.fetch(sessionId, before, LIMIT); }
-    catch { this.set(sessionId, { phase: 'error', error: '暂时无法读取更早的记录，请重试。' }); return false; }
+    catch { if (current()) this.set(sessionId, { phase: 'error', error: '暂时无法读取更早的记录，请重试。' }); return false; }
+    if (!current()) return false;
     if (!completePage(page.events, sessionId, before)) {
       this.set(sessionId, { phase: 'error', error: '更早的记录仍有缺口，请重试或核对服务器历史。' }); return false;
     }
     try { await this.hooks.persist(page.events); }
-    catch { this.set(sessionId, { phase: 'error', error: '更早的记录暂时无法保存，请重试。' }); return false; }
+    catch { if (current()) this.set(sessionId, { phase: 'error', error: '更早的记录暂时无法保存，请重试。' }); return false; }
+    if (!current()) return false;
     this.hooks.publish(sessionId, page.events); this.set(sessionId, { phase: 'idle' }); return true;
   }
 }
