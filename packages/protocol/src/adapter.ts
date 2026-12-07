@@ -174,8 +174,8 @@ export interface AgentProcessInfo {
 }
 
 export interface AgentAdapter {
-  listNativeSessionDirectory?(cwd: string, options: { offset: number; limit: number; query?: string }): Promise<NativeSessionDirectory>;
-  previewNativeSession?(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string }): Promise<NativeSessionPreview>;
+  listNativeSessionDirectory?(cwd: string, options: { offset: number; limit: number; query?: string; cursor?: string }): Promise<NativeSessionDirectory>;
+  previewNativeSession?(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string; cursor?: string }): Promise<NativeSessionPreview>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
   kind?: 'real' | 'fake';

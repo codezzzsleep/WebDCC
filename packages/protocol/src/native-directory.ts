@@ -12,12 +12,14 @@ export interface NativeSessionDirectory {
   entries: NativeSessionDirectoryEntry[];
   nextOffset: number;
   hasMore: boolean;
-  searchScope?: 'page';
+  searchScope?: 'page' | 'title';
+  nextCursor?: string | null;
 }
 export interface NativeSessionPreview {
   nativeId: string;
   profileFingerprint: string;
   revision: string;
+  nextCursor?: string | null;
   messages: { type: string; uuid: string; message: unknown }[];
   nextOffset: number;
   hasMore: boolean;

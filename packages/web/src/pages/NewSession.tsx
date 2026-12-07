@@ -304,7 +304,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
           </div>
         </div>
       </div>
-      {agent === 'claude-code' && workspace !== undefined ? <NativeHistoryDirectory key={workspaceId} workspaceId={workspaceId} /> : null}
+      {(agent === 'claude-code' || agent === 'codex') && workspace !== undefined ? <NativeHistoryDirectory key={`${workspaceId}:${agent}`} workspaceId={workspaceId} agent={agent} /> : null}
       <div className="composer-area">
         <Composer
           workspaceId={workspaceId}
