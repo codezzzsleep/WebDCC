@@ -44,7 +44,7 @@ import type {
 } from '@webdcc/protocol';
 import { buildFileChanges, isValidEventData, traceFrame, ulid, normalizeQuestionAnswer, nativeAccessMode, slashCommandFor, parseSlashInput } from '@webdcc/protocol';
 import { dshBaseUrl, DshHostClient, DshRpcError, startSidecar, type Sidecar, type StreamFrame, type DshRpcObservation, type DshBinaryUploadObservation } from './host.js';
-import { validateDshArgs, type DshHistoryRecord, type DshPage, type DshSubagentPrompt, type DshSubagentInterrupt } from './contracts.js';
+import { validateDshResult, validateDshArgs, type DshHistoryRecord, type DshPage, type DshSubagentPrompt, type DshSubagentInterrupt } from './contracts.js';
 import { DshHistoryBridge, type DshOpening } from './history.js';
 import { DshAssistantBridge, failedDshAttemptDetails, type DshAssistantBaseline } from './assistant.js';
 import { DshRetryDisplay } from './retry.js';
@@ -663,6 +663,7 @@ export class DshAdapter implements AgentAdapter {
     if (!terminals.some(terminal => terminal.id === target.terminalId)) throw dshNativeError('终端不在当前会话的原生目录', 404);
     const snapshot = await context.client.snapshot<{ type: 'snapshot'; sequence: number; screen: string; info: NativeRetainedTerminal }>('terminal/attach', { agentId: target.nativeId, id: target.terminalId });
     context.guard();
+    validateDshResult('terminal/attach', snapshot, context.host.version);
     if (snapshot.type !== 'snapshot' || snapshot.info.id !== target.terminalId) throw dshNativeError('原生终端屏幕返回身份不匹配', 502);
     return dshPublicValue({ nativeId: target.nativeId, hostFingerprint: target.hostFingerprint, sequence: snapshot.sequence, screen: snapshot.screen, info: snapshot.info }) as NativeTerminalScreen;
   }
