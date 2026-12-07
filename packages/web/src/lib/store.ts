@@ -122,6 +122,9 @@ export class AppStore {
   private sessionSnapshotEnds = new Map<string, number>();
   private sessionStreamEnds = new Map<string, number>();
   private sessionRollbacks = new Set<string>();
+  private eventWrites: Promise<void> = Promise.resolve();
+  private pendingEventWrites = new Set<Promise<void>>();
+  private historyGeneration = new Map<string, number>();
   private inputHistoryErrors = new Map<string, string>();
   private connectionEpoch = 0;
   private interactionAuthorities = new Map<string, { found: boolean; throughSeq: number }>();
@@ -143,7 +146,7 @@ export class AppStore {
     },
     cached: (sessionId, before, limit) => cache.getEventsBefore(sessionId, before, limit),
     fetch: (sessionId, before, limit) => api.events(sessionId, { before, limit }),
-    persist: events => cache.putEvents(events),
+    persist: events => this.persistEvents(events),
     publish: (sessionId, events) => {
       const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
       for (const event of events) if (!map.has(event.seq)) map.set(event.seq, event);
@@ -267,6 +270,40 @@ export class AppStore {
 
   /** 同一 tick 内合并重渲染（5000 条事件时这是关键） */
   private cacheQueue: StoredEvent[] = [];
+  private eventWrite(write: () => Promise<void>, reset = false): Promise<void> {
+    const ready = reset ? Promise.allSettled([...this.pendingEventWrites]).then(() => undefined) : this.eventWrites.catch(() => undefined);
+    const result = ready.then(write);
+    if (reset) this.eventWrites = result;
+    this.pendingEventWrites.add(result);
+    void result.finally(() => this.pendingEventWrites.delete(result)).catch(() => undefined);
+    return result;
+  }
+  private persistEvents(events: StoredEvent[], coverage?: { sessionId: string; from: number; to: number }): Promise<void> {
+    const generations = new Map(events.map(event => [event.sessionId, this.historyGeneration.get(event.sessionId)]));
+    return this.eventWrite(async () => {
+      const current = events.filter(event => generations.get(event.sessionId) === this.historyGeneration.get(event.sessionId));
+      if (current.length > 0) {
+        if (coverage !== undefined && current.length === events.length) await cache.putEvents(current, coverage);
+        else await cache.putEvents(current);
+      }
+    });
+  }
+
+  private async resetSessionHistory(sessionId: string): Promise<void> {
+    this.sessionRollbacks.add(sessionId);
+    this.historyGeneration.set(sessionId, (this.historyGeneration.get(sessionId) ?? 0) + 1);
+    this.olderHistory.reset(sessionId);
+    this.subscribed.delete(sessionId); this.connection.unsubscribe(sessionId);
+    this.cacheQueue = this.cacheQueue.filter(event => event.sessionId !== sessionId);
+    await this.eventWrite(() => cache.resetSessionEvents(sessionId), true);
+    this.events.set(sessionId, new Map()); this.coverage.reset(sessionId);
+    this.sessionServerEnds.delete(sessionId); this.sessionSnapshotEnds.delete(sessionId); this.sessionStreamEnds.delete(sessionId);
+    this.hot.delete(sessionId); this.hotRecoveries.delete(sessionId); this.completedProjections.delete(sessionId); this.completedRecoveries.delete(sessionId);
+    this.derived.delete(sessionId); this.inputHistoryErrors.delete(sessionId);
+    for (const key of this.interactionAuthorities.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionAuthorities.delete(key);
+    for (const key of this.interactionLookupAttempts.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionLookupAttempts.delete(key);
+    this.sessionRollbacks.delete(sessionId);
+  }
   private cacheFlushTimer: NodeJS.Timeout | null = null;
 
   private queueCache(event: StoredEvent): void {
@@ -276,8 +313,10 @@ export class AppStore {
       const batch = this.cacheQueue.splice(0, this.cacheQueue.length);
       this.cacheFlushTimer = null;
       if (batch.length === 0) return;
-      void cache.putEvents(batch).then(() => {
-        this.coverage.record(batch);
+      const generations = new Map(batch.map(event => [event.sessionId, this.historyGeneration.get(event.sessionId)]));
+      const current = (): StoredEvent[] => batch.filter(event => generations.get(event.sessionId) === this.historyGeneration.get(event.sessionId));
+      void this.persistEvents(batch).then(() => {
+        this.coverage.record(current());
         for (const sessionId of new Set(batch.map(event => event.sessionId))) {
           this.replayInteractionOutbox(sessionId);
           this.refreshInteractionAuthorities(sessionId);
@@ -286,7 +325,7 @@ export class AppStore {
       }, () => {
         // Retain the failed batch for a later event/replay. No automatic
         // retry loop, and a failed write never certifies received coverage.
-        const pending = new Map([...batch, ...this.cacheQueue].map(event => [JSON.stringify([event.sessionId, event.seq]), event]));
+        const pending = new Map([...current(), ...this.cacheQueue].map(event => [JSON.stringify([event.sessionId, event.seq]), event]));
         this.cacheQueue = [...pending.values()];
       });
     }, 100);
@@ -411,6 +450,7 @@ export class AppStore {
         break;
       }
       case 'event': {
+        if (this.sessionRollbacks.has(message.event.sessionId)) break;
         const beforeStream = this.sessionStreamEnds.get(message.event.sessionId) ?? 0;
         const requiredEnd = this.sessionServerEnds.get(message.event.sessionId) ?? 0;
         this.sessionStreamEnds.set(message.event.sessionId, Math.max(this.sessionStreamEnds.get(message.event.sessionId) ?? 0, message.event.seq));
@@ -419,6 +459,11 @@ export class AppStore {
         break;
       }
       case 'snapshot': {
+        if (this.sessionRollbacks.has(message.sessionId)) break;
+        if (Number.isSafeInteger(message.throughSeq) && message.throughSeq! >= 0 && message.throughSeq! < this.maxSeq(message.sessionId)) {
+          void Promise.resolve(this.sessionHydrations.get(message.sessionId)).catch(() => undefined)
+            .then(() => this.ensureSession(message.sessionId)).catch(() => undefined);
+        }
         const map = new Map<string, HotItem>();
         for (const item of message.items) {
           map.set(hotKey(item.turnId, item.itemKey), { ...item });
@@ -732,12 +777,16 @@ export class AppStore {
       this.sessions.set(sessionId, next as SessionMeta);
       serverLastSeq = detail.lastSeq;
       if (Number.isSafeInteger(serverLastSeq) && serverLastSeq! >= 0) {
-        if (serverLastSeq! < beforeDetailEnd) this.sessionRollbacks.add(sessionId);
+        if (serverLastSeq! < beforeDetailEnd || this.sessionRollbacks.has(sessionId)) {
+          await this.resetSessionHistory(sessionId);
+          this.sessions.set(sessionId, detail as SessionMeta);
+        }
         this.sessionServerEnds.set(sessionId, Math.max(serverLastSeq!, this.sessionServerEnds.get(sessionId) ?? 0));
       }
       void cache.putSession(next as CachedSession);
     } catch (error) {
       if (strictRead) throw error;
+      if (this.sessionRollbacks.has(sessionId)) return;
       // 会话可能已删除；保持现状
     }
     performance.mark('wdcc:detail-done');
@@ -752,7 +801,7 @@ export class AppStore {
         const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
         for (const event of page.events) map.set(event.seq, event);
         this.events.set(sessionId, map);
-        persisted = await cache.putEvents(page.events, completeRecentPage ? { sessionId, from: page.events[0]!.seq, to: serverLastSeq } : undefined).then(() => {
+        persisted = await this.persistEvents(page.events, completeRecentPage ? { sessionId, from: page.events[0]!.seq, to: serverLastSeq } : undefined).then(() => {
           this.coverage.record(page.events); return true;
         }, () => false);
       }
@@ -776,7 +825,7 @@ export class AppStore {
         for (const event of inputs.events) if (!map.has(event.seq)) map.set(event.seq, event);
         this.events.set(sessionId, map);
         // Sparse input rows never certify the process records in between.
-        await cache.putEvents(inputs.events);
+        await this.persistEvents(inputs.events);
         this.inputHistoryErrors.delete(sessionId);
       } catch { this.inputHistoryErrors.set(sessionId, '本轮输入记录未完整读取'); }
     }
@@ -1200,10 +1249,12 @@ export class AppStore {
     const watermark = Math.max(this.maxSeq(sessionId), this.sessionServerEnds.get(sessionId) ?? 0, this.sessionStreamEnds.get(sessionId) ?? 0);
     this.interactionLookupAttempts.set(key, `${this.connectionEpoch}:${watermark}`);
     const epoch = this.connectionEpoch;
+    const historyGeneration = this.historyGeneration.get(sessionId);
     const lookup = api.interaction(sessionId, op, id).then(result => {
-      if (epoch !== this.connectionEpoch) return;
+      if (epoch !== this.connectionEpoch || historyGeneration !== this.historyGeneration.get(sessionId)) return;
       if (!Number.isSafeInteger(result.throughSeq) || result.throughSeq < watermark) {
         this.sessionRollbacks.add(sessionId);
+        void Promise.resolve(this.sessionHydrations.get(sessionId)).catch(() => undefined).then(() => this.ensureSession(sessionId)).catch(() => undefined);
         return;
       }
       this.sessionServerEnds.set(sessionId, Math.max(result.throughSeq, this.sessionServerEnds.get(sessionId) ?? 0));

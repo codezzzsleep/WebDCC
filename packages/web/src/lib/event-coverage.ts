@@ -8,6 +8,7 @@ export class CachedEventCoverage {
   private readonly pending = new Map<string, Range[]>();
 
   cursor(sessionId: string): number { return this.ends.get(sessionId) ?? 0; }
+  reset(sessionId: string): void { this.ends.delete(sessionId); this.pending.delete(sessionId); }
 
   record(events: readonly StoredEvent[]): void {
     const added = new Map<string, Range[]>();

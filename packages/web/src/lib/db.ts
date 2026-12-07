@@ -84,6 +84,12 @@ export const cache = {
     return events.sort((a, b) => a.seq - b.seq);
   },
 
+  async resetSessionEvents(sessionId: string): Promise<void> {
+    const database = await db(); const tx = database.transaction(['events', 'meta'], 'readwrite');
+    await Promise.all([tx.objectStore('events').delete(IDBKeyRange.bound([sessionId, 0], [sessionId, Number.MAX_SAFE_INTEGER])),
+      tx.objectStore('meta').delete(`coveredWindow:${sessionId}`), tx.done]);
+  },
+
   async getEventsAfter(sessionId: string, afterSeq: number): Promise<StoredEvent[]> {
     const database = await db();
     const range = IDBKeyRange.bound([sessionId, afterSeq + 1], [sessionId, Number.MAX_SAFE_INTEGER]);
