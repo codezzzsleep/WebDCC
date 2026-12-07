@@ -765,6 +765,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     };
   });
 
+  app.post('/api/dsh/account-view', { bodyLimit: 2048 }, async request => {
+    const body = request.body as { locale?: unknown; timezoneOffsetSeconds?: unknown } | null;
+    if (typeof body?.locale !== 'string' || !/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(body.locale) || body.locale.length > 80
+      || !Number.isSafeInteger(body.timezoneOffsetSeconds) || Math.abs(Number(body.timezoneOffsetSeconds)) > 86400) throw badRequest('账号读取语言或时区无效');
+    const adapter = manager.adaptersList().find(candidate => candidate.id === 'dsh');
+    if (adapter?.readNativeAccount === undefined) throw Object.assign(new Error('当前 DSH 未提供账号读取'), { statusCode: 501 });
+    return store.nativeEvents.redact(await adapter.readNativeAccount({ version: deps.version, locale: body.locale, timezoneOffsetSeconds: Number(body.timezoneOffsetSeconds) }));
+  });
+
   app.post('/api/dsh/connect', async (request) => {
     const body = request.body as { link?: string };
     if (typeof body?.link !== 'string') throw badRequest('需要 link（DSH 的访问链接）');

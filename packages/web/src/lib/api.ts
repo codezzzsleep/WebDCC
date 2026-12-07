@@ -1,3 +1,4 @@
+import type { NativeAccountView } from '@webdcc/protocol';
 import { randomUuid } from './uuid.js';
 /** REST 客户端（同源，Cookie 认证） */
 import type {
@@ -128,6 +129,7 @@ export const api = {
     const filename = /filename="([^"]+)"/u.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'dsh-session.zip';
     return { blob: await response.blob(), filename };
   },
+  dshAccountView: (locale: string, timezoneOffsetSeconds: number) => request<NativeAccountView>('/api/dsh/account-view', { method: 'POST', body: JSON.stringify({ locale, timezoneOffsetSeconds }) }),
   nativeControls: (sessionId: string, catalog = false) => request<NativeControlSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/native${catalog ? '?catalog=1' : ''}`),
   refreshPermissions: (sessionId: string) => request<unknown>(`/api/sessions/${encodeURIComponent(sessionId)}/native/permissions/refresh`, { method: 'POST', body: '{}' }),
   codexSubagentSettings: (sessionId: string) => request<CodexSubagentSettings>(`/api/sessions/${encodeURIComponent(sessionId)}/native/subagent-models`),

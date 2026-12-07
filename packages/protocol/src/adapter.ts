@@ -1,3 +1,4 @@
+import type { NativeAccountView } from './native-account.js';
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
 import type { TraceSink } from './trace.js';
@@ -182,6 +183,7 @@ export interface AgentProcessInfo {
 }
 
 export interface AgentAdapter {
+  readNativeAccount?(client: { version: string; locale: string; timezoneOffsetSeconds: number }): Promise<NativeAccountView>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
   kind?: 'real' | 'fake';

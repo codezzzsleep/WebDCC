@@ -18,6 +18,8 @@ import type {
   TraceSink,
   TraceFrame,
   NativeHistoryRecord,
+  NativeAccountView,
+  NativeAccountBalance,
   NativeForkSession,
   AnswerSubmission,
   AccessModeOption,
@@ -633,6 +635,22 @@ export class DshAdapter implements AgentAdapter {
       const reasonCode = (rejection as { code?: string }).code;
       throw Object.assign(rejection, { code: 'native-control-rejected', ...(reasonCode === undefined ? {} : { reasonCode }) });
     }
+  }
+
+  async readNativeAccount(context: { version: string; locale: string; timezoneOffsetSeconds: number }): Promise<NativeAccountView> {
+    const client = await this.ensureSidecar(); const host = await this.hostIdentity(); requireDshBaseline(host);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const current = (): void => {
+      if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在账号读取期间已变化，请重新读取', 409);
+    };
+    if (!host.fingerprint) throw dshNativeError('DSH Host 身份未确认', 409);
+    const state = await this.call<{ status: 'signed-out' | 'credential-stored' }>(client, 'account/getState'); current();
+    const balance = state.status === 'signed-out' ? null : await this.call<NativeAccountBalance>(client, 'account/getBalance', { client: context }); current();
+    // account/getState may include an active login URL. Keep only its public
+    // credential state; neither login attempts nor tokens enter this view.
+    return { agent: 'dsh', hostFingerprint: host.fingerprint, observedAt: new Date().toISOString(), credentialState: state.status,
+      balance: balance?.status === 'ready' ? { status: 'ready', value: balance.value.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })),
+        bonusWallets: balance.bonusWallets.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })) } : balance === null ? null : { status: 'failed' } };
   }
 
   async listNativeSessions(options: { cursor?: string; query?: string } = {}): Promise<unknown> {
