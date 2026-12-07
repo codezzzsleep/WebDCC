@@ -1,4 +1,4 @@
-import type { NativeTerminalDirectory } from './native-terminals.js';
+import type { NativeTerminalDirectory, NativeTerminalAttachment, NativeTerminalOutput, NativeTerminalTarget } from './native-terminals.js';
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
 import type { TraceSink } from './trace.js';
@@ -183,6 +183,7 @@ export interface AgentProcessInfo {
 }
 
 export interface AgentAdapter {
+  openNativeTerminal?(sessionId: string, target: NativeTerminalTarget, onFrame: (frame: NativeTerminalOutput) => void, signal: AbortSignal): Promise<NativeTerminalAttachment>;
   readNativeTerminalDirectory?(sessionId: string, target: { nativeId: string }): Promise<NativeTerminalDirectory>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */

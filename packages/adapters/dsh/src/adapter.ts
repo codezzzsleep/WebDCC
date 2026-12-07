@@ -1,3 +1,5 @@
+import { attachDshTerminal } from './terminal.js';
+import type { NativeTerminalAttachment, NativeTerminalOutput, NativeTerminalTarget, NativeTerminalEnvironment } from '@webdcc/protocol';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -654,6 +656,24 @@ export class DshAdapter implements AgentAdapter {
     const terminals = await this.call<NativeRetainedTerminal[]>(context.client, 'terminal/list', { sessionId: target.nativeId });
     context.guard();
     return dshPublicValue({ nativeId: target.nativeId, hostFingerprint: context.host.fingerprint!, terminals }) as NativeTerminalDirectory;
+  }
+
+  async openNativeTerminal(sessionId: string, target: NativeTerminalTarget, onFrame: (frame: NativeTerminalOutput) => void, signal: AbortSignal): Promise<NativeTerminalAttachment> {
+    const runtime = this.require(sessionId);
+    const context = await this.terminalReadContext(sessionId, target);
+    if (context.host.version !== '0.2.2-rc.5') throw dshNativeError('此终端输入协议仅接入已核对的 DSH 0.2.2-rc.5', 501);
+    const guard = (): void => {
+      signal.throwIfAborted(); context.guard();
+      if (this.sessions.get(sessionId) !== runtime || runtime.nativeId !== target.nativeId || context.host.fingerprint !== target.hostFingerprint) throw dshNativeError('终端控制的原生会话或 Host 已变化', 409);
+    };
+    guard();
+    const terminals = await this.call<NativeRetainedTerminal[]>(context.client, 'terminal/list', { sessionId: target.nativeId }); guard();
+    if (!terminals.some(terminal => terminal.id === target.terminalId)) throw dshNativeError('终端不在当前会话目录', 404);
+    const environment = await this.call<NativeTerminalEnvironment>(context.client, 'terminal/environment', { agentId: target.nativeId }); guard();
+    for (const key of ['maxInputBytes', 'maxBufferedBytes', 'maxCols', 'maxRows'] as const) {
+      if (!Number.isSafeInteger(environment[key]) || environment[key] <= 0) throw dshNativeError('原生终端容量无效', 502);
+    }
+    return attachDshTerminal(context.client, target, environment, guard, onFrame, signal);
   }
 
   async listNativeSessions(options: { cursor?: string; query?: string } = {}): Promise<unknown> {

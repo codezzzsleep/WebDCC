@@ -1,3 +1,4 @@
+import type { NativeTerminalAttachment, NativeTerminalInput, NativeTerminalOutput, NativeTerminalTarget } from '@webdcc/protocol';
 import { supportsCodexExtensions } from '@webdcc/adapter-codex';
 import type {
   AdapterEvent,
@@ -723,6 +724,38 @@ export class SessionManager {
       return { sessionId: linked.id, nativeId: fork.nativeId, sourceNativeId: source.nativeId!, agent: source.agent as AgentId };
     });
     if (publication !== undefined) this.hooks.onFeed(publication.session.id, publication.patch, publication.seq);
+  }
+
+  async attachNativeTerminal(sessionId: string, commandId: string, target: NativeTerminalTarget,
+    onFrame: (frame: NativeTerminalOutput) => void, signal: AbortSignal): Promise<NativeTerminalAttachment> {
+    let attachment: NativeTerminalAttachment | undefined;
+    await this.store.nativeActions.execute(sessionId, { commandId, action: { type: 'terminal-attach', ...target, runId: commandId } }, () => this.control(sessionId, async () => {
+      const runtime = this.runtimes.get(sessionId);
+      if (runtime === undefined || runtime.adapter.openNativeTerminal === undefined) throw this.nativeControlRejected('请先连接支持终端控制的原生会话', 501);
+      const guard = (): void => {
+        signal.throwIfAborted(); this.assertOwner(runtime);
+        if (this.requireSession(sessionId).nativeId !== target.nativeId) throw this.nativeControlRejected('原生会话身份已变化');
+      };
+      guard();
+      this.store.nativeActions.bind(commandId, runtime.identity, target.nativeId);
+      attachment = await runtime.adapter.openNativeTerminal(sessionId, target, frame => {
+        guard(); onFrame(frame);
+      }, signal);
+      try { guard(); } catch (error) { attachment.close(); throw error; }
+      const current = attachment;
+      const timer = setInterval(() => {
+        try { guard(); }
+        catch { current.close(); clearInterval(timer); try { onFrame({ type: 'closed', reason: '会话写入所有权或运行实例已变化，终端连接已释放' }); } catch { /* disconnected consumer */ } }
+      }, 1000);
+      timer.unref();
+      signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+      attachment = { close: () => { clearInterval(timer); current.close(); }, send: (input: NativeTerminalInput) => { guard(); current.send(input); } };
+      return { attached: true, terminalId: target.terminalId, nativeId: target.nativeId, hostFingerprint: target.hostFingerprint };
+    }));
+    // A replayed receipt proves only a previous attachment. Never reacquire a
+    // native input controller as a side effect of a transport retry.
+    if (attachment === undefined) throw this.nativeControlRejected('此连接命令已使用；请明确重新连接，不会重放原生连接');
+    return attachment;
   }
 
   async readNativeTerminals(sessionId: string) {

@@ -79,7 +79,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
 
   app.addHook('onRequest', async (request, reply) => {
     const path = (request.url.split('?')[0] ?? '/').replace(/\/+$/, '') || '/';
-    const boundaryError = requestBoundaryError(request.headers, request.protocol, request.method, path === '/api/ws', config);
+    const boundaryError = requestBoundaryError(request.headers, request.protocol, request.method, path === '/api/ws' || request.headers.upgrade?.toLowerCase() === 'websocket', config);
     if (boundaryError !== undefined) return reply.status(403).send({ error: boundaryError });
     const protectedPath = path.startsWith('/api/') || path === '/api' || path.startsWith('/files/');
     if (!protectedPath) return;
