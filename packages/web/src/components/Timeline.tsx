@@ -341,12 +341,12 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         <strong>回答问题</strong>
         <button type="button" className="btn ghost" onClick={() => { setAnswering(undefined); requestAnimationFrame(() => questionBarRef.current?.querySelector<HTMLElement>('button')?.focus()); }}>收起回答区</button>
       </div>
+      {pendingQuestions.length > 1 ? <nav className="question-answer-navigation" aria-label="待回答问题">{pendingQuestions.map((event, index) => {
+        const data = event.data as EventData['question'];
+        return <button type="button" className="btn small" key={data.questionId} aria-current={data.questionId === answering?.questionId ? 'true' : undefined}
+          onClick={() => focusAnswer(data.questionId)}>问题 {index + 1}</button>;
+      })}</nav> : null}
       <div ref={answerRef} className="question-answer-body">
-        {pendingQuestions.length > 1 ? <nav aria-label="待回答问题">{pendingQuestions.map((event, index) => {
-          const data = event.data as EventData['question'];
-          return <button type="button" className="btn small" key={data.questionId} aria-current={data.questionId === answering?.questionId ? 'true' : undefined}
-            onClick={() => focusAnswer(data.questionId)}>问题 {index + 1}</button>;
-        })}</nav> : null}
         <QuestionAnswerSurface.Provider value={{ ids: answerIds, inside: true, focus: focusAnswer }}>
           {answeringGroup.map(event => <QuestionCard key={`${sessionId}:${(event.data as EventData['question']).questionId}`} event={event} data={event.data as EventData['question']} />)}
         </QuestionAnswerSurface.Provider>
