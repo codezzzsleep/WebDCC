@@ -184,6 +184,7 @@ export function isAllowedEndpoint(endpoint: string): boolean {
 
 /** Finite unary discovery methods that remain readable after capture loss. */
 const DSH_READ_RPC_ENDPOINTS: ReadonlySet<string> = new Set([
+  'terminal/list', 'terminal/environment',
   'session/list', 'session/search', 'session/state', 'session/projections', 'session/page', 'session/modelCatalog',
   'agentPresets/list', 'agentPresets/read', 'skills/list', 'pluginInventory/list', 'llm/listProviders', 'goals/get',
   'schedule/catalog', 'schedule/list', 'schedule/view', 'schedule/history', 'forgePanel/branches', 'settings/describe',
