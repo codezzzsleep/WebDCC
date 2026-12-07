@@ -14,6 +14,38 @@ function fixture() {
   return { replay, feed, question };
 }
 
+it.each(['acceptWithExecpolicyAmendment', 'applyNetworkPolicyAmendment:0', 'applyNetworkPolicyAmendment:1'])(
+  'preserves the proposed native policy amendment for %s on the original child approval', async optionId => {
+    const { replay, feed } = fixture();
+    const exec = ['git', 'status'];
+    const networks = [{ host: 'allowed.example', action: 'allow' }, { host: 'denied.example', action: 'deny' }];
+    const events = feed('item/commandExecution/requestApproval', { threadId: 'child', turnId: 'child-turn', itemId: 'command',
+      command: 'git status', cwd: '/tmp', environmentId: null, proposedExecpolicyAmendment: exec, proposedNetworkPolicyAmendments: networks }, 'policy-request');
+    const request = events.find(event => event.type === 'item.complete' && event.kind === 'approval.request');
+    if (request?.type !== 'item.complete') throw new Error('Missing approval');
+    const data = request.data as EventData['approval.request'];
+    expect(data.options.map(option => option.id)).toEqual(['accept', 'acceptForSession', 'acceptWithExecpolicyAmendment', 'applyNetworkPolicyAmendment:0', 'applyNetworkPolicyAmendment:1', 'decline']);
+    await expect(replay.adapter.respond('session', { approvalId: data.approvalId, optionId: 'applyNetworkPolicyAmendment:2' })).rejects.toMatchObject({ statusCode: 400 });
+    const expected = optionId === 'acceptWithExecpolicyAmendment'
+      ? { acceptWithExecpolicyAmendment: { execpolicy_amendment: [...exec] } }
+      : { applyNetworkPolicyAmendment: { network_policy_amendment: { ...networks[Number(optionId.split(':')[1])] } } };
+    exec[0] = 'changed'; networks[0]!.host = 'changed.example';
+    await replay.adapter.respond('session', { approvalId: data.approvalId, optionId });
+    expect(replay.replies).toEqual([{ id: 'policy-request', result: { decision: expected } }]);
+  });
+
+it('does not offer or accept policy amendments absent from the original native request', async () => {
+  const { replay, feed } = fixture();
+  const events = feed('item/commandExecution/requestApproval', { threadId: 'child', turnId: 'child-turn', itemId: 'plain',
+    command: 'git status', cwd: '/tmp', environmentId: null }, 'plain');
+  const request = events.find(event => event.type === 'item.complete' && event.kind === 'approval.request');
+  if (request?.type !== 'item.complete') throw new Error('Missing approval');
+  const data = request.data as EventData['approval.request'];
+  expect(data.options.map(option => option.id)).toEqual(['accept', 'acceptForSession', 'decline']);
+  await expect(replay.adapter.respond('session', { approvalId: data.approvalId, optionId: 'acceptWithExecpolicyAmendment' })).rejects.toMatchObject({ statusCode: 400 });
+  expect(replay.replies).toEqual([]);
+});
+
 it('answers a known child through its original request and acknowledges only that child, without creating a parent turn', async () => {
   const { replay, feed, question } = fixture();
   const events = feed('item/tool/requestUserInput', question('child'), 'native-child-request');
