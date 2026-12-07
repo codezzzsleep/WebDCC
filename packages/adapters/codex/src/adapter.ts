@@ -743,6 +743,9 @@ export class CodexAdapter implements AgentAdapter {
       for (let page = 0; page < 5; page++) {
         const result = await nativeRequest(rpc, 'model/list', { limit: 100, ...(cursor === undefined ? {} : { cursor }), includeHidden: false });
         for (const model of result.data) if (!subagents || model.multiAgentVersion !== 'disabled') models.push({ id: model.model, label: model.displayName,
+          description: model.description, ...(model.modelSpecialty === null ? {} : { specialty: model.modelSpecialty }),
+          serviceTiers: model.serviceTiers, ...(model.defaultServiceTier === null ? {} : { defaultServiceTier: model.defaultServiceTier }),
+          ...(model.availabilityNux === null ? {} : { availabilityMessage: model.availabilityNux.message }),
           reasoningEfforts: model.supportedReasoningEfforts.map(option => option.reasoningEffort), defaultReasoningEffort: model.defaultReasoningEffort,
           inputModalities: model.inputModalities, isDefault: model.isDefault, source: `codex:${version}:model/list` });
         if (result.nextCursor === null) return { version, models };
