@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { NativeRetainedTerminal, NativeTerminalEnvironment, NativeTerminalInput, NativeTerminalOutput } from '@webdcc/protocol';
+import { randomUuid } from '../lib/uuid.js';
 
 type Input = { type: 'write'; data: string; typed?: boolean } | { type: 'resize'; cols: number; rows: number };
 const encoder = new TextEncoder();
@@ -98,7 +99,7 @@ export function DshInteractiveTerminal({ sessionId, nativeId, hostFingerprint, t
     };
     socket.onopen = () => {
       if (disposed) { socket.close(); return; }
-      socket.send(JSON.stringify({ type: 'attach', commandId: crypto.randomUUID(), nativeId, hostFingerprint }));
+      socket.send(JSON.stringify({ type: 'attach', commandId: randomUuid(), nativeId, hostFingerprint }));
     };
     socket.onmessage = event => {
       if (disposed || ended) return;
