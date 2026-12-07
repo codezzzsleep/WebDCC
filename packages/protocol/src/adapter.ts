@@ -54,6 +54,15 @@ export interface ProbeResult {
 export interface ModelOption {
   id: string;
   label: string;
+  description?: string;
+  specialty?: string;
+  resolvedModel?: string;
+  serviceTiers?: { id: string; name: string; description: string }[];
+  defaultServiceTier?: string;
+  /** Native catalog copy, not an inferred entitlement or billing guarantee. */
+  availabilityMessage?: string;
+  supportsFastMode?: boolean;
+  supportsAdaptiveThinking?: boolean;
   reasoningEfforts?: string[];
   defaultReasoningEffort?: string;
   inputModalities?: ('text' | 'image' | 'audio')[];

@@ -475,6 +475,9 @@ export class ClaudeAdapter implements AgentAdapter {
   async listModels(providerId: string | null = null): Promise<ModelOption[]> {
     const live = [...this.sessions.values()].find(runtime => runtime.launchOpts.providerId === providerId && runtime.state.transport === 'live');
     const map = (models: Awaited<ReturnType<Query['supportedModels']>>) => models.map(model => ({ id: model.value, label: model.displayName,
+      description: model.description, ...(model.resolvedModel === undefined ? {} : { resolvedModel: model.resolvedModel }),
+      ...(model.supportsFastMode === undefined ? {} : { supportsFastMode: model.supportsFastMode }),
+      ...(model.supportsAdaptiveThinking === undefined ? {} : { supportsAdaptiveThinking: model.supportsAdaptiveThinking }),
       ...(model.supportedEffortLevels === undefined ? {} : { reasoningEfforts: model.supportedEffortLevels }), source: `Claude Query.supportedModels/${PINNED_CLI_VERSION}` }));
     if (live !== undefined) return map(await live.q.supportedModels());
     if (providerId !== null && this.options.catalogOptions === undefined) throw nativeError('需要 Provider 原生配置才能读取 Claude 模型目录', 503);
