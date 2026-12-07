@@ -1034,7 +1034,7 @@ export class SessionManager {
     const session = this.requireSession(sessionId);
     if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先查询并核对原生连接，消息未发送');
     input = await this.prepareInput(sessionId, input);
-    if (this.uncertainSessions.has(sessionId) || this.store.journal.queue(sessionId).some(row => row.state === 'uncertain')) throw Object.assign(new Error('上次原生执行结果待核对，禁止自动重发'), { statusCode: 409 });
+    if (this.uncertainSessions.has(sessionId) || this.store.journal.queue(sessionId).some(row => row.state === 'uncertain')) throw Object.assign(new Error('上次原生执行结果待核对，禁止自动重发'), { statusCode: 409, code: 'uncertain' });
     if (automatic === undefined) {
       this.watchdog.userInput(sessionId);
     }
@@ -2495,12 +2495,34 @@ export class SessionManager {
   }
 
   private fenceRuntime(runtime: Runtime): void {
+    if (runtime.disposing) return;
+    this.uncertainSessions.add(runtime.sessionId);
     if (runtime.ownershipTimer !== null) clearInterval(runtime.ownershipTimer);
+    if (runtime.idleTimer !== null) clearTimeout(runtime.idleTimer);
+    if (runtime.finishTimer !== null) clearTimeout(runtime.finishTimer);
     try { this.store.nativeOwners.release(runtime.sessionId, runtime.identity, false); } catch { /* storage unavailable */ }
     try { this.store.nativeActions.disconnect(runtime.sessionId, runtime.identity); } catch { /* storage unavailable */ }
     runtime.disposing = true;
     runtime.status = 'error';
-    void runtime.adapter.dispose(runtime.sessionId).catch(() => undefined);
+    // Closing the transport does not establish the outcome of accepted input.
+    // Retain the uncertain owner, but let verified reconciliation proceed once
+    // disposal settles (or times out). Reconciliation still verifies native
+    // ownership; a timeout alone never grants a new writer.
+    const forget = (): void => {
+      if (this.runtimes.get(runtime.sessionId) === runtime) this.runtimes.delete(runtime.sessionId);
+    };
+    const timeout = setTimeout(forget, 5_000);
+    timeout.unref?.();
+    void (async () => {
+      const recording = this.options.modelRecording?.close(runtime.sessionId).catch(() => undefined);
+      try {
+        this.closeClaudeTaskRuntime(runtime);
+      } catch { /* The uncertain owner still requires native reconciliation. */ }
+      try { await runtime.adapter.dispose(runtime.sessionId); } catch { /* The transport may already be closed. */ }
+      await recording;
+      clearTimeout(timeout);
+      forget();
+    })();
   }
 
   /** A publication failure leaves the affected runtime uncertain until reconciliation. */
