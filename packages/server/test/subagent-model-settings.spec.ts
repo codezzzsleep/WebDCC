@@ -15,8 +15,9 @@ async function setup() {
   return { ctx, adapter, sessionId, resumes, version(value: string) { version = value; } };
 }
 
-it('optional child defaults and private skill roots survive same-native resume without sending, editing the workspace or changing the parent model', async () => {
+it.each(['0.172.0', '0.173.0'])('optional child defaults and private skill roots survive same-native resume on %s without sending or workspace edits', async version => {
   const h = await setup(); const { ctx, sessionId } = h;
+  h.version(version);
   try {
     const original = ctx.store.getSession(sessionId)!;
     const before = await ctx.manager.codexSubagentSettings(sessionId);
@@ -28,7 +29,7 @@ it('optional child defaults and private skill roots survive same-native resume w
     expect(launch.codexSubagents).toMatchObject({ model: 'child', reasoningEffort: 'high', catalogSkill: true });
     const skill = join(launch.codexSubagents!.skillRoot!, 'webdcc-model-routing');
     expect(await readFile(join(skill, 'SKILL.md'), 'utf8')).toContain('spawn_agent');
-    expect(JSON.parse(await readFile(join(skill, 'catalog.json'), 'utf8'))).toMatchObject({ nativeVersion: '0.172.0', models: [{ id: 'parent' }, { id: 'child' }] });
+    expect(JSON.parse(await readFile(join(skill, 'catalog.json'), 'utf8'))).toMatchObject({ nativeVersion: version, models: [{ id: 'parent' }, { id: 'child' }] });
     expect(await readdir(ctx.store.getWorkspace(original.workspaceId)!.path)).toEqual([]);
     expect(ctx.store.allEvents(sessionId).some(event => event.kind === 'user.message')).toBe(false);
     expect(ctx.store.journal.queue(sessionId)).toEqual([]);
