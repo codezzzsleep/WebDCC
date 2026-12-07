@@ -649,6 +649,7 @@ export class DshAdapter implements AgentAdapter {
     };
     const rows = await client.snapshot<{ jobs: NativeJobView[] }>('job/list', { request: { sessionId: nativeId } });
     current();
+    validateDshResult('job/list', rows, (await this.hostIdentity()).version); current();
     const job = rows.jobs.find(candidate => candidate.id === options.jobId && (candidate.owner === undefined || candidate.owner === nativeId));
     if (job === undefined) throw dshNativeError('任务不存在或不属于当前会话', 404);
     const host = await this.hostIdentity(); requireDshBaseline(host);
