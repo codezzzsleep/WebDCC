@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isClaudeQueryConfiguration, type AgentId, type ClaudeConfigurationRecovery, type NativeActionReceipt, type NativeActionResponse, type NativeControlSnapshot } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { nativeActionFields } from '../lib/native-action-fields.js';
+import { CodexSectionDestination } from './CodexSectionDestination.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
 import { ElicitationForm } from './ElicitationForm.js';
 import { CodexRateLimits } from './CodexRateLimits.js';
@@ -141,6 +142,9 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
           ? <p>enabled 不填写 budgetTokens 时使用自适应思考；固定预算需填写至少 1024 的整数。null 沿用原生设置，disabled 关闭扩展思考。调用返回后，模型实际效果仍需确认。</p> : null}
         {fields.map(([name, definition]) => {
           const schema = object(definition); const options = schema['enum'];
+          if (snapshot.agent === 'codex' && selectedAction.type === 'section-move' && name === 'destination') return <CodexSectionDestination key={name}
+            value={String(values[name] ?? '')} catalog={catalog} nativeId={snapshot.nativeId ?? ''} current={object(state['thread'])['section']} disabled={busy}
+            onChange={value => setValues(previous => ({ ...previous, [name]: value }))} />;
           if (snapshot.agent === 'codex' && selectedAction.type === 'review' && name === 'target') return <CodexReviewTarget key={name}
             value={String(values[name] ?? DEFAULT_CODEX_REVIEW_TARGET)} disabled={busy}
             cwd={typeof object(state['thread'])['cwd'] === 'string' ? object(state['thread'])['cwd'] as string : undefined}

@@ -1,3 +1,4 @@
+import type { ThreadSectionMoveResponse } from './schema/v2/ThreadSectionMoveResponse.js';
 import type { ThreadGoalGetResponse } from './schema/v2/ThreadGoalGetResponse.js';
 import type { CommandExecResponse } from './schema/v2/CommandExecResponse.js';
 import type { CommandExecWriteResponse } from './schema/v2/CommandExecWriteResponse.js';
@@ -23,6 +24,7 @@ import type { FsCreateDirectoryResponse } from './schema/v2/FsCreateDirectoryRes
 import type { FsRemoveResponse } from './schema/v2/FsRemoveResponse.js';
 
 export interface NativeControlResults {
+  'thread/section/move': ThreadSectionMoveResponse;
   'fs/readFile': FsReadFileResponse;
   'fs/writeFile': FsWriteFileResponse;
   'fs/createDirectory': FsCreateDirectoryResponse;
@@ -48,6 +50,7 @@ export interface NativeControlResults {
   'account/rateLimits/read': GetAccountRateLimitsResponse;
 }
 export const nativeControlResultRefs: Record<keyof NativeControlResults, string> = {
+  'thread/section/move': '#/definitions/v2/ThreadSectionMoveResponse',
   'fs/readFile': '#/definitions/v2/FsReadFileResponse',
   'fs/writeFile': '#/definitions/v2/FsWriteFileResponse',
   'fs/createDirectory': '#/definitions/v2/FsCreateDirectoryResponse',

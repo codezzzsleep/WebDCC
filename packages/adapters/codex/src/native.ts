@@ -8,11 +8,16 @@ export type CodexNativeAction =
   | { type: 'goal-set'; objective: string; tokenBudget?: number }
   | { type: 'goal-pause' | 'goal-resume' | 'goal-clear' | 'compact' | 'archive' | 'unarchive' | 'refresh-skills' }
   | { type: 'rename'; title: string }
+  | { type: 'section-move'; destination: { sectionId: string | null; beforeThreadId?: string } }
   | { type: 'fork'; lastTurnId?: string }
   | { type: 'review'; target: { type: 'uncommittedChanges' } | { type: 'baseBranch'; branch: string } | { type: 'commit'; sha: string; title: string | null } };
 
 const string = { type: 'string', minLength: 1, maxLength: 16_384 };
 const variants = [
+  { types: ['section-move'], properties: { destination: { title: '原生分组与顺序', oneOf: [
+    { type: 'object', properties: { sectionId: { type: 'null' } }, required: ['sectionId'], additionalProperties: false },
+    { type: 'object', properties: { sectionId: string, beforeThreadId: string }, required: ['sectionId'], additionalProperties: false },
+  ] } }, required: ['destination'] },
   { types: ['goal-set'], properties: { objective: string, tokenBudget: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, required: ['objective'] },
   { types: ['goal-pause', 'goal-resume', 'goal-clear', 'compact', 'archive', 'unarchive', 'refresh-skills'], properties: {}, required: [] },
   { types: ['rename'], properties: { title: { ...string, maxLength: 200 } }, required: ['title'] },
@@ -33,11 +38,11 @@ export function parseCodexNativeAction(value: unknown): CodexNativeAction {
 
 const labels: Record<CodexNativeAction['type'], string> = {
   'goal-set': '设置原生目标', 'goal-pause': '暂停原生目标', 'goal-resume': '恢复原生目标', 'goal-clear': '清除原生目标',
-  rename: '修改原生标题', fork: '分叉原生会话', compact: '压缩原生上下文', archive: '归档原生会话', unarchive: '恢复原生归档',
+  'section-move': '移动原生会话分组', rename: '修改原生标题', fork: '分叉原生会话', compact: '压缩原生上下文', archive: '归档原生会话', unarchive: '恢复原生归档',
   review: '启动原生 Review', 'refresh-skills': '重新读取原生 Skills',
 };
 export const codexNativeActions = schemas.map(schema => ({ type: schema.properties.type.const, label: labels[schema.properties.type.const as CodexNativeAction['type']],
-  supported: true, scope: 'session', requiresIdle: ['compact', 'archive', 'unarchive', 'fork', 'review'].includes(schema.properties.type.const), schema }));
+  supported: true, scope: 'session', requiresIdle: ['compact', 'archive', 'unarchive', 'fork', 'review', 'section-move'].includes(schema.properties.type.const), schema }));
 
 export async function codexNativeState(rpc: JsonRpcStdio, nativeId: string, current: () => void) {
   const [thread, goal] = await Promise.all([
@@ -57,9 +62,10 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
     nativeRequest(rpc, 'skills/list', { cwds: [cwd], forceReload: false }),
     nativeRequest(rpc, 'account/read', { refreshToken: false }),
     nativeRequest(rpc, 'account/rateLimits/read', {}),
+    nativeRequest(rpc, 'thread/list', { cwd, limit: 100, useStateDbOnly: true }),
   ]);
   current();
-  const names = ['models', 'mcp', 'skills', 'account', 'rateLimits'];
+  const names = ['models', 'mcp', 'skills', 'account', 'rateLimits', 'sectionThreads'];
   return { actions: codexNativeActions, ...Object.fromEntries(results.map((result, index) => [names[index]!,
     result.status === 'fulfilled' ? { available: true, value: result.value } : { available: false, reason: '原生读取失败或当前账号不可用' }])),
     unsupported: { plugins: '原生插件接口仍在开发中；请使用原生 CLI', realtime: '锁定基线没有验证的启动接口',
@@ -68,6 +74,21 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
 
 export async function executeCodexNativeControl(rpc: JsonRpcStdio, nativeId: string, cwd: string, action: CodexNativeAction, current: () => void = () => undefined): Promise<unknown> {
   switch (action.type) {
+    case 'section-move': {
+      current();
+      if (action.destination.sectionId !== null) {
+        const page = await nativeRequest(rpc, 'thread/list', { cwd, limit: 100, useStateDbOnly: true }); current();
+        if (!page.data.some(thread => thread.section?.id === action.destination.sectionId)
+          || action.destination.beforeThreadId !== undefined && (action.destination.beforeThreadId === nativeId
+            || !page.data.some(thread => thread.id === action.destination.beforeThreadId && thread.section?.id === action.destination.sectionId))) {
+          throw Object.assign(new Error('分组或排序目标不在当前原生目录页，请刷新'), { code: 'native-control-rejected', statusCode: 409 });
+        }
+      }
+      await nativeRequest(rpc, 'thread/section/move', { threadId: nativeId, ...action.destination });
+      const result = await nativeRequest(rpc, 'thread/read', { threadId: nativeId, includeTurns: false });
+      if (result.thread.id !== nativeId || (result.thread.section?.id ?? null) !== action.destination.sectionId) throw Object.assign(new Error('原生分组回读未匹配目标，结果待核对'), { code: 'uncertain' });
+      return { nativeId, section: result.thread.section, source: 'thread/read' };
+    }
     case 'goal-set': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', objective: action.objective, ...(action.tokenBudget === undefined ? {} : { tokenBudget: action.tokenBudget }) });
     case 'goal-pause': case 'goal-resume': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', status: action.type === 'goal-pause' ? 'paused' : 'active' });
     case 'goal-clear': return nativeRequest(rpc, 'thread/goal/clear', { threadId: nativeId, origin: 'user' });
