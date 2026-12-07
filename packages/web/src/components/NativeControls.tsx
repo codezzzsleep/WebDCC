@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isClaudeQueryConfiguration, type AgentId, type ClaudeConfigurationRecovery, type NativeActionReceipt, type NativeActionResponse, type NativeControlSnapshot } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { nativeActionFields } from '../lib/native-action-fields.js';
+import { CodexThreadAttachments } from './CodexThreadAttachments.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
 import { ElicitationForm } from './ElicitationForm.js';
 import { CodexRateLimits } from './CodexRateLimits.js';
@@ -169,6 +170,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
       {result === undefined ? null : <details open><summary>本次原生返回</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(result, null, 2)}</pre></details>}
     </> : null}
     {snapshot?.agent === 'codex' || snapshot?.agent === 'claude-code' ? <details open={initialCommand !== undefined}><summary>原生 CLI</summary><NativeSurface sessionId={sessionId} agent={snapshot.agent} initialCommand={initialCommand} /></details> : null}
+    {snapshot?.agent === 'codex' && snapshot.nativeId ? <CodexThreadAttachments key={`${sessionId}:${snapshot.nativeId}`} sessionId={sessionId} nativeId={snapshot.nativeId} /> : null}
     {snapshot?.agent === 'codex' ? <details><summary>原生进程终端</summary><NativeProcessSurface sessionId={sessionId} /></details> : null}
     {snapshot?.agent === 'dsh' ? <details><summary>DSH 原生页面</summary><NativeDshSurface sessionId={sessionId} /></details> : null}
   </section>;

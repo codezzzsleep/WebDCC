@@ -725,6 +725,16 @@ export class SessionManager {
     if (publication !== undefined) this.hooks.onFeed(publication.session.id, publication.patch, publication.seq);
   }
 
+  async readNativeThreadAttachments(sessionId: string, options: { cursor?: string }) {
+    const session = this.requireSession(sessionId); const runtime = this.runtimes.get(sessionId);
+    if (!session.nativeId || runtime?.adapter.readNativeThreadAttachments === undefined) throw this.nativeControlRejected('当前原生连接未提供会话附件目录', 501);
+    this.assertOwner(runtime);
+    const result = await runtime.adapter.readNativeThreadAttachments(sessionId, options);
+    this.assertOwner(runtime);
+    if (result.nativeId !== session.nativeId) throw this.nativeControlRejected('原生附件目录的会话身份已变化');
+    return this.store.nativeEvents.redact(result) as typeof result;
+  }
+
   async readNativeHistory(sessionId: string, options: { cursor?: string; offset?: number; limit: number }): Promise<unknown> {
     const session = this.requireSession(sessionId);
     const runtime = this.runtimes.get(sessionId);

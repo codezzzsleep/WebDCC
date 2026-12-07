@@ -1,3 +1,4 @@
+import type { NativeThreadAttachmentPage } from './native-thread-attachments.js';
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
 import type { TraceSink } from './trace.js';
@@ -182,6 +183,7 @@ export interface AgentProcessInfo {
 }
 
 export interface AgentAdapter {
+  readNativeThreadAttachments?(sessionId: string, options: { cursor?: string }): Promise<NativeThreadAttachmentPage>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
   kind?: 'real' | 'fake';
