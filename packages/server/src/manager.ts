@@ -725,13 +725,11 @@ export class SessionManager {
     if (publication !== undefined) this.hooks.onFeed(publication.session.id, publication.patch, publication.seq);
   }
 
-  async readNativeTerminals(sessionId: string, screen?: { terminalId: string; hostFingerprint: string }) {
+  async readNativeTerminals(sessionId: string) {
     const session = this.requireSession(sessionId); const adapter = this.adapters.get(session.agent);
     if (!session.nativeId || adapter?.readNativeTerminalDirectory === undefined) throw this.nativeControlRejected('此 Agent 未提供原生终端读取', 501);
     const nativeId = session.nativeId;
-    const result = screen === undefined ? await adapter.readNativeTerminalDirectory(sessionId, { nativeId })
-      : adapter.readNativeTerminalScreen === undefined ? undefined : await adapter.readNativeTerminalScreen(sessionId, { nativeId, ...screen });
-    if (result === undefined) throw this.nativeControlRejected('此 Agent 未提供原生屏幕读取', 501);
+    const result = await adapter.readNativeTerminalDirectory(sessionId, { nativeId });
     if (result.nativeId !== nativeId || this.requireSession(sessionId).nativeId !== nativeId) throw this.nativeControlRejected('原生终端所属会话已变化');
     return this.store.nativeEvents.redact(result) as typeof result;
   }

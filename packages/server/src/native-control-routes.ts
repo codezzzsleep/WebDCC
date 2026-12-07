@@ -29,12 +29,6 @@ export function registerNativeControlRoutes(app: FastifyInstance, manager: Sessi
     return value === undefined ? reply.code(404).send({ error: '原生命令不存在' }) : value;
   });
   app.get(`${base}/terminals`, request => manager.readNativeTerminals(id(request)));
-  app.get(`${base}/terminals/:terminalId/screen`, request => {
-    const terminalId = (request.params as { terminalId: string }).terminalId;
-    const { hostFingerprint } = request.query as { hostFingerprint?: unknown };
-    if (!terminalId || terminalId.length > 200 || typeof hostFingerprint !== 'string' || !hostFingerprint || hostFingerprint.length > 256) throw Object.assign(new Error('终端或 Host 身份无效'), { statusCode: 400 });
-    return manager.readNativeTerminals(id(request), { terminalId, hostFingerprint });
-  });
   app.get(`${base}/history`, request => {
     const query = request.query as { cursor?: string; offset?: string; limit?: string };
     const limit = query.limit === undefined ? 50 : Number(query.limit);

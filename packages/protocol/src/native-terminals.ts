@@ -15,10 +15,3 @@ export interface NativeTerminalDirectory {
   hostFingerprint: string;
   terminals: NativeRetainedTerminal[];
 }
-export interface NativeTerminalScreen {
-  nativeId: string;
-  hostFingerprint: string;
-  sequence: number;
-  screen: string;
-  info: NativeRetainedTerminal;
-}
