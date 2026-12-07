@@ -157,6 +157,7 @@ interface SessionRuntime {
   nativeEffort?: string | null;
   observedMode?: CodexInputMode | null;
   turnId: string | null;
+  pendingStart?: { interrupt: boolean };
   observedTurns?: Set<string>;
   completedTurns?: Set<string>;
   reviewRoots?: Map<string, { completed: boolean; executionTurnId?: string; executionTurnIds: Set<string> }>;
@@ -1070,6 +1071,9 @@ export class CodexAdapter implements AgentAdapter {
 
   async send(sessionId: string, input: UserInput): Promise<void> {
     const runtime = this.require(sessionId);
+    const pending = { interrupt: false };
+    runtime.pendingStart = pending;
+    try {
     runtime.started.clear();
     runtime.generationStartedAt = null;
     const startedAt = this.now();
@@ -1092,6 +1096,7 @@ export class CodexAdapter implements AgentAdapter {
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('Codex 运行实例在输入准备期间已替换'), { code: 'uncertain' });
     if (input.nativeRequestId !== undefined) params.clientUserMessageId = input.nativeRequestId;
     const response = await nativeRequest(runtime.rpc, 'turn/start', params);
+    if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('Codex 运行实例在启动轮次期间已替换'), { code: 'uncertain' });
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] turn started', response.turn?.id);
     const notified = runtime.observedTurns?.has(response.turn.id) === true;
     if (!notified) {
@@ -1100,12 +1105,18 @@ export class CodexAdapter implements AgentAdapter {
       runtime.turnStartedAt = startedAt;
       this.emit(sessionId, { type: 'turn.start', nativeTurnId: response.turn.id, native: response });
     }
+    if (pending.interrupt && !runtime.completedTurns?.has(response.turn.id)) {
+      await nativeRequest(runtime.rpc, 'turn/interrupt', { threadId: runtime.nativeId, turnId: response.turn.id });
+    }
     // turn/start acknowledges a turn, not its effective policy. Rejoin the
     // loaded thread without overrides to read the native policy; overrides
     // persist for subsequent turns, including when the user selects inherit.
     try { await this.readPermissions(sessionId, runtime); }
     catch {
       if (this.sessions.get(sessionId) === runtime) this.emit(sessionId, { type: 'permissions', observation: { effective: null, source: 'turn/start:policy-unconfirmed', scope: 'turn' } });
+    }
+    } finally {
+      if (runtime.pendingStart === pending) delete runtime.pendingStart;
     }
   }
 
@@ -1242,7 +1253,10 @@ export class CodexAdapter implements AgentAdapter {
 
   async interrupt(sessionId: string): Promise<void> {
     const runtime = this.sessions.get(sessionId);
-    if (runtime?.turnId === null || runtime?.turnId === undefined) return;
+    if (runtime?.turnId === null || runtime?.turnId === undefined) {
+      if (runtime?.pendingStart !== undefined) runtime.pendingStart.interrupt = true;
+      return;
+    }
     await nativeRequest(runtime.rpc, 'turn/interrupt', { threadId: runtime.nativeId, turnId: this.activeNativeTurnId(runtime)! });
   }
 
