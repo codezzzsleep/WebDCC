@@ -44,6 +44,15 @@ export interface CapabilityRuntime {
   pluginStatus: 'unverified' | 'verified';
   runtimeContext?: NativeRuntimeContext;
 }
+export interface CapabilitySessionObservation {
+  sessionId: string;
+  nativeId: string | null;
+  agent: AgentId;
+  runtime: import('./runtime.js').RuntimeIdentity;
+  revision: string;
+  account: { status: 'observed' | 'unavailable' | 'not-exposed'; value?: unknown };
+  plugins: { status: 'observed' | 'unavailable' | 'not-exposed'; value?: unknown };
+}
 export interface CapabilitySnapshot {
   formatVersion: 1;
   revision: string;
@@ -52,4 +61,5 @@ export interface CapabilitySnapshot {
   runtimes: CapabilityRuntime[];
   capabilities: Capability[];
   inventory: NativeMethodInventoryEntry[];
+  sessionObservation?: CapabilitySessionObservation;
 }
