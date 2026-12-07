@@ -1,0 +1,11 @@
+.panel-resize { position: relative; flex: 0 0 8px; align-self: stretch; min-height: 32px; cursor: col-resize; touch-action: none; outline: none; }
+.panel-resize::before { content: ''; position: absolute; left: 2px; top: calc(50% - 16px); width: 4px; height: 32px; border-radius: 4px; background: var(--border-l2); }
+.panel-resize::after { content: ''; position: absolute; inset: 0 3px; border-radius: 2px; background: var(--text-secondary); opacity: 0; transition: opacity var(--dur-fast); }
+.panel-resize:hover::after, .panel-resize:focus-visible::after, .panel-resize:active::after { opacity: 0.6; }
+.panel-resize:focus-visible { outline: 2px solid var(--text-secondary); outline-offset: -2px; }
+.panel-resizing, .panel-resizing * { cursor: col-resize !important; user-select: none !important; }
+.panel-resizing iframe { pointer-events: none; }
+@media (max-width: 1023px) { .panel-resize:not(.panel-resize-sidebar) { display: none; } }
+@media (max-width: 767px) { .panel-resize-sidebar { display: none; } }
+@media (prefers-reduced-motion: reduce) { .panel-resize::after { transition: none; } }
+@media (forced-colors: active) { .panel-resize::after { background: Highlight; forced-color-adjust: none; } }

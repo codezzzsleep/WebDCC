@@ -31,6 +31,7 @@ import { DiagnosticsPage } from './pages/Diagnostics.js';
 import { WatchdogBar } from './components/WatchdogBar.js';
 import { AppUpdate } from './components/AppUpdate.js';
 import { useModalFocus } from './lib/modal-focus.js';
+import { PanelResizeHandle } from './components/PanelResizeHandle.js';
 
 function initialCollapsed(): boolean {
   // SPEC 9.12：768–1023px 默认收起成窄栏；手机上是抽屉
@@ -74,6 +75,7 @@ function RootLayout(): React.ReactElement {
         onNavigate={() => store.setDrawer(false)}
         settingsActive={pathname.startsWith('/settings/') && pathname !== '/settings/watchdog'}
       />
+      {!collapsed && !mobile ? <PanelResizeHandle panel="sidebar" label="调整会话栏宽度" /> : null}
       {store.drawerOpen ? <div className="drawer-backdrop" data-testid="drawer-backdrop" onClick={() => store.setDrawer(false)} /> : null}
       {pathname.startsWith('/settings/') ? <div className="settings-workspace"><SettingsNavigation /><Outlet /></div> : <Outlet />}
       <AppUpdate />
@@ -424,6 +426,7 @@ function SessionPage(): React.ReactElement {
             </div>
           </ErrorBoundary>
         </main>
+        {agentsOpen && dock === null && !browser ? <PanelResizeHandle key={`info:${mainId}`} panel="info" label="调整会话信息宽度" /> : null}
         <AgentSidePanel key={mainId} sessionId={mainId} mode={panelMode} request={panelRequest} onModeChange={mode => {
           if (mode === 'tasks') showTasks();
           else {
@@ -435,9 +438,10 @@ function SessionPage(): React.ReactElement {
           setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
           window.location.hash = `e-${seq}`;
         }} />
-        {browser ? <ArtifactCatalog key={mainId} sessionId={mainId} resetSeq={session?.conversation?.resetSeq ?? 0} onClose={() => openSession(mainId)} onLocate={locate} /> : null}
+        {browser ? <><PanelResizeHandle key={`artifacts:${mainId}`} panel="artifacts" label="调整成果栏宽度" /><ArtifactCatalog key={mainId} sessionId={mainId} resetSeq={session?.conversation?.resetSeq ?? 0} onClose={() => openSession(mainId)} onLocate={locate} /></> : null}
         {dock !== null ? (
           <ErrorBoundary label="dock">
+            <PanelResizeHandle panel="dock" label="调整停靠区宽度" />
             <Dock
               state={dock}
               mainSessionId={mainId}
