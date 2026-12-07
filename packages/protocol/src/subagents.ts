@@ -1,3 +1,4 @@
+import { recoverCodexChildHistory } from './codex-child-history.js';
 import { observeCodexChildItem, type CodexChildItem } from './codex-child-item.js';
 import type { EventData, StoredEvent } from './events.js';
 import { observeCodexSubagentCommand, type CodexSubagentCommand } from './codex-child-command.js';
@@ -121,6 +122,7 @@ export function currentCodexSubagents(events: readonly StoredEvent[]): CodexSuba
     }
     children.set(identity.childId, child);
   }
+  recoverCodexChildHistory(children, events);
   return [...children.values()];
 }
 
