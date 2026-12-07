@@ -7,3 +7,8 @@ export function isSupportedCodexVersion(version: string | undefined): boolean {
 }
 
 export const CODEX_COMPATIBILITY_LABEL = '0.167.0–0.169.0、0.172.0–0.173.0';
+
+/** Optional extensions and Provider continuation were reviewed from 0.172.0. */
+export function supportsCodexExtensions(version: string | undefined): boolean {
+  return version === '0.172.0' || version === '0.173.0';
+}

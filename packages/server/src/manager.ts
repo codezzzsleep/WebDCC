@@ -1,3 +1,4 @@
+import { supportsCodexExtensions } from '@webdcc/adapter-codex';
 import type {
   AdapterEvent,
   ProviderRuntimeConfig,
@@ -243,7 +244,7 @@ export class SessionManager {
     if (this.store.extensionSettings(`session:${session.id}`).effective[session.agent as 'codex' | 'claude-code' | 'dsh'] && ['codex', 'claude-code'].includes(session.agent)) {
       const adapter = this.adapters.get(session.agent);
       const probe = await adapter?.probe();
-      if (session.agent === 'codex' && probe?.version !== '0.172.0' || session.agent === 'claude-code' && probe?.compatible !== true) throw this.nativeControlRejected('当前原生版本未验证平台扩展，请关闭此会话扩展或使用已验证版本');
+      if (session.agent === 'codex' && !supportsCodexExtensions(probe?.version) || session.agent === 'claude-code' && probe?.compatible !== true) throw this.nativeControlRejected('当前原生版本未验证平台扩展，请关闭此会话扩展或使用已验证版本');
       if (!this.options.watchdogDataDir) throw this.nativeControlRejected('未配置平台扩展存储目录');
       opts = { ...opts, artifactExtension: await prepareArtifactExtension(this.options.watchdogDataDir) };
     }
@@ -253,7 +254,7 @@ export class SessionManager {
       if (preferences.model !== undefined || preferences.catalogSkill) {
         const adapter = this.adapters.get('codex');
         const catalog = await adapter?.codexSubagentModels?.(opts.providerId ?? null, opts.provider);
-        if (catalog?.version !== '0.172.0') throw this.nativeControlRejected('此 Codex 版本尚未验证子模型扩展，请先关闭扩展后恢复');
+        if (catalog === undefined || !supportsCodexExtensions(catalog.version)) throw this.nativeControlRejected('此 Codex 版本尚未验证子模型扩展，请先关闭扩展后恢复');
         const selected = catalog.models.find(model => model.id === preferences.model);
         if (preferences.model !== undefined && !selected || preferences.reasoningEffort !== undefined && !selected?.reasoningEfforts?.includes(preferences.reasoningEffort)) throw this.nativeControlRejected('子 Agent 模型或档位不在当前 Provider 的原生目录中，请重新选择');
         const skillRoot = preferences.catalogSkill && this.options.watchdogDataDir ? await createSubagentSkill(this.options.watchdogDataDir, session.id, opts.providerId ?? null, catalog.version, catalog.models, preferences) : undefined;
@@ -447,7 +448,7 @@ export class SessionManager {
     catch (error) { reason = error instanceof Error ? error.message : '原生子模型目录读取失败'; }
     const current = this.requireSession(sessionId);
     if (current.nativeId !== session.nativeId || current.providerId !== session.providerId || adapter !== this.adapters.get('codex')) throw this.nativeControlRejected('会话或 Provider 已变化，请重新读取');
-    const supported = catalog?.version === '0.172.0';
+    const supported = supportsCodexExtensions(catalog?.version);
     const models = catalog?.models ?? [];
     return { supported, ...(supported ? {} : { reason: reason ?? '当前 Codex 版本尚未验证此扩展，原生子 Agent 照常运行' }),
       nativeVersion: catalog?.version, providerId, preferences, models,
