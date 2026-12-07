@@ -993,7 +993,7 @@ export class CodexAdapter implements AgentAdapter {
             items: turn.items.flatMap(item => [{ itemKey: item.id,
               kind: item.type === 'userMessage' ? 'user.message' : mapItemKind(item.type),
               data: item.type === 'userMessage' ? { text: item.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'), ...(item.clientId === null ? {} : { clientCommandId: item.clientId }) }
-                : item.type === 'reasoning' ? { text: item.summary.join('\n') } : mapItemData(item as unknown as Record<string, unknown>),
+                : mapItemData(item as unknown as Record<string, unknown>),
               native: item }, ...codexAsyncQuestions(item as unknown as Record<string, unknown>, opts.nativeId).map(question => ({ itemKey: `question-${question.questionId}`, kind: 'question' as const, data: question, native: item }))]),
           });
         }
