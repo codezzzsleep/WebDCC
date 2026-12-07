@@ -49,6 +49,7 @@ import { CodexPlanStreams } from './plans.js';
 import type { McpServerElicitationRequestParams } from './schema/v2/McpServerElicitationRequestParams.js';
 import type { PermissionsRequestApprovalParams } from './schema/v2/PermissionsRequestApprovalParams.js';
 import type { PermissionsRequestApprovalResponse } from './schema/v2/PermissionsRequestApprovalResponse.js';
+import type { CommandExecutionApprovalDecision } from './schema/v2/CommandExecutionApprovalDecision.js';
 import type { ThreadStartParams } from './schema/v2/ThreadStartParams.js';
 import type { TurnStartParams } from './schema/v2/TurnStartParams.js';
 import type { ThreadTurnsListResponse } from './schema/v2/ThreadTurnsListResponse.js';
@@ -70,6 +71,7 @@ export interface CodexAdapterOptions {
 }
 
 interface PendingApproval {
+  amendments?: Map<string, CommandExecutionApprovalDecision>;
   requestId: string | number;
   nativeThreadId?: string;
   nativeTurnId?: string;
@@ -1276,11 +1278,12 @@ export class CodexAdapter implements AgentAdapter {
       return { confirmed: false };
     }
     if (pending.kind === 'elicitation') throw Object.assign(new Error('请使用原生表单回应此请求'), { statusCode: 400 });
-    if (!['accept', 'acceptForSession', 'decline', 'cancel'].includes(decision.optionId)) throw Object.assign(new Error('审批选项无效'), { statusCode: 400 });
+    const amendment = pending.amendments?.get(decision.optionId);
+    if (amendment === undefined && !['accept', 'acceptForSession', 'decline', 'cancel'].includes(decision.optionId)) throw Object.assign(new Error('审批选项无效'), { statusCode: 400 });
     const runtimeRpc = runtime.rpc;
     const decisionValue = pending.kind === 'legacyExec' || pending.kind === 'legacyPatch'
       ? (decision.optionId === 'accept' ? 'approved' : decision.optionId === 'acceptForSession' ? 'approved_for_session' : 'denied')
-      : decision.optionId;
+      : amendment ?? decision.optionId;
     pending.submitted = true;
     pending.decision = decision.optionId;
     try { runtimeRpc.respond(pending.requestId, pending.kind === 'userInput' ? { answers: {} } : { decision: decisionValue }); }
@@ -2251,6 +2254,24 @@ export class CodexAdapter implements AgentAdapter {
     const nativeThreadId = params['threadId'] === undefined ? params['conversationId'] : params['threadId'];
     const child = runtime === undefined ? undefined : this.requestChild(runtime, nativeThreadId);
 
+    const amendments = new Map<string, CommandExecutionApprovalDecision>();
+    const amendmentOptions: { id: string; label: string }[] = [];
+    if (method === 'item/commandExecution/requestApproval') {
+      const exec = params['proposedExecpolicyAmendment'];
+      if (Array.isArray(exec) && exec.length > 0 && exec.every(part => typeof part === 'string')) {
+        amendments.set('acceptWithExecpolicyAmendment', { acceptWithExecpolicyAmendment: { execpolicy_amendment: [...exec] } });
+        amendmentOptions.push({ id: 'acceptWithExecpolicyAmendment', label: `允许并记住命令前缀：${exec.join(' ')}` });
+      }
+      const network = params['proposedNetworkPolicyAmendments'];
+      if (Array.isArray(network)) for (const [index, proposed] of network.entries()) {
+        if (proposed === null || typeof proposed !== 'object') continue;
+        const { host, action } = proposed as { host?: unknown; action?: unknown };
+        if (typeof host !== 'string' || host.length === 0 || action !== 'allow' && action !== 'deny') continue;
+        const id = `applyNetworkPolicyAmendment:${index}`;
+        amendments.set(id, { applyNetworkPolicyAmendment: { network_policy_amendment: { host, action } } });
+        amendmentOptions.push({ id, label: `${action === 'allow' ? '允许' : '拒绝'}并记住网络主机：${host}` });
+      }
+    }
     const options = ((): { id: string; label: string }[] => {
       switch (method) {
         case 'item/commandExecution/requestApproval':
@@ -2258,6 +2279,7 @@ export class CodexAdapter implements AgentAdapter {
           return [
             { id: 'accept', label: '允许一次' },
             { id: 'acceptForSession', label: '本会话都允许' },
+            ...amendmentOptions,
             { id: 'decline', label: '拒绝' },
           ];
         case 'execCommandApproval':
@@ -2288,7 +2310,7 @@ export class CodexAdapter implements AgentAdapter {
     const approvalId = `${runtime?.processToken ?? 'p'}:${typeof id}:${id}`;
     if (runtime?.approvals.has(approvalId)) return undefined;
     runtime?.approvals.set(approvalId, { requestId: id, nativeThreadId: typeof nativeThreadId === 'string' ? nativeThreadId : runtime.nativeId,
-      sessionScoped: child !== undefined, kind, nativeTurnId: this.nativeTurnId(params, child === undefined ? runtime : undefined) });
+      sessionScoped: child !== undefined, kind, amendments, nativeTurnId: this.nativeTurnId(params, child === undefined ? runtime : undefined) });
     if (kind === 'userInput' && Array.isArray(params['questions'])) {
       const questions = params['questions'] as { id: string; question?: string; header?: string; options?: { label: string; description?: string }[] | null; isOther?: boolean; isSecret?: boolean }[];
       const items = questions.map(question => ({ questionId: `${approvalId}:${question.id}`, groupId: approvalId, prompt: question.question ?? '请回答',
