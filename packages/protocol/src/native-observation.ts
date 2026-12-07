@@ -24,6 +24,7 @@ export interface NativeObservation {
   history?: NativeHistoryRecord[];
   queuedCommandIds?: string[];
   pendingInput?: string[];
+  passiveState?: { hostFingerprint: string; cursor: number; active?: boolean; running?: boolean; queueNativeRequestIds: string[] };
   notes: string[];
 }
 export interface ReconciliationView {

@@ -18,6 +18,7 @@ import type {
   TraceSink,
   TraceFrame,
   NativeHistoryRecord,
+  NativeObservation,
   NativeForkSession,
   AnswerSubmission,
   AccessModeOption,
@@ -633,6 +634,27 @@ export class DshAdapter implements AgentAdapter {
       const reasonCode = (rejection as { code?: string }).code;
       throw Object.assign(rejection, { code: 'native-control-rejected', ...(reasonCode === undefined ? {} : { reasonCode }) });
     }
+  }
+
+  async observe(opts: CreateOpts & { nativeId: string }): Promise<NativeObservation> {
+    const client = await this.ensureSidecar(); const host = await this.hostIdentity(); requireDshBaseline(host);
+    if (!host.fingerprint || !host.version) throw dshNativeError('原生 Host 身份或版本未确认', 409);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const guard = (): void => {
+      if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在只读恢复观察期间已变化', 409);
+    };
+    const state = await this.call<{ cursor: number; active?: boolean; running?: boolean; queue?: { rpcId?: unknown }[] | null; pendingInput: string[] }>(client, 'session/state', { request: { sessionId: opts.nativeId } }); guard();
+    if (!Number.isSafeInteger(state.cursor) || state.cursor < 0) throw dshNativeError('原生恢复观察水位无效', 502);
+    const final = await this.call<typeof state>(client, 'session/state', { request: { sessionId: opts.nativeId } }); guard();
+    if (JSON.stringify(final) !== JSON.stringify(state)) throw dshNativeError('原生会话在观察期间已变化，请重新读取', 409);
+    const queueNativeRequestIds = [...new Set((state.queue ?? []).flatMap(input => typeof input.rpcId === 'string' ? [input.rpcId] : []))];
+    return { nativeId: opts.nativeId, agent: 'dsh', cwd: null, version: host.version, profilePath: null, capturedAt: new Date().toISOString(),
+      state: state.running === true ? 'running' : state.running === false ? 'idle' : 'unknown', authority: 'native-host', releasePolicy: 'unverified', turns: [],
+      pendingInput: state.pendingInput, passiveState: { hostFingerprint: host.fingerprint, cursor: state.cursor, queueNativeRequestIds,
+        ...(typeof state.active === 'boolean' ? { active: state.active } : {}), ...(typeof state.running === 'boolean' ? { running: state.running } : {}) },
+      notes: ['此快照来自当前 Host 的只读 session/state，未恢复 Agent 或重发输入。',
+        '队列身份是原生 rpcId，不是推测的 Web 命令编号。队列中未找到某个 rpcId 不能证明它从未接收。',
+        'DSH 公开 API 未提供 profile 路径及持久 writer 释放凭证，因此此观察不解锁会话、不自动确认终态。'] };
   }
 
   async listNativeSessions(options: { cursor?: string; query?: string } = {}): Promise<unknown> {
