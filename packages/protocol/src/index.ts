@@ -50,10 +50,11 @@ export * from './native-controls.js';
 export { codexReviewItem, type CodexReviewItem } from './codex-review.js';
 
 export const PROTOCOL_VERSION = 1;
-export { failedFileOperation, fileOperationError, nativeOperationDeclined } from './file-operation.js';
+export { failedFileOperation, fileOperationError, nativeOperationDeclined, nativeFileChanges } from './file-operation.js';
 export * from './codex-tool-call.js';
 export * from './native-terminal-results.js';
 export * from './codex-image-generation.js';
 export * from './codex-child-command.js';
 
 export * from './native-jobs.js';
+export * from './stream-window.js';

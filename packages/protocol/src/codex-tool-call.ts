@@ -2,11 +2,11 @@ import type { EventData } from './events.js';
 
 /** Native call status or explicit item phase; no inference from results or success. */
 export function codexNativeToolStatus(data: EventData['tool.call']): EventData['tool.call']['status'] | undefined {
-  if (data.name !== 'mcpToolCall' && data.name !== 'dynamicToolCall' && data.name !== 'webSearch') return undefined;
+  if (data.name !== 'mcpToolCall' && data.name !== 'dynamicToolCall' && data.name !== 'webSearch' && data.name !== 'sleep') return undefined;
   if (data.input === null || typeof data.input !== 'object' || Array.isArray(data.input)) return undefined;
   const input = data.input as Record<string, unknown>;
   if (input['type'] !== data.name) return undefined;
-  if (data.name === 'webSearch') {
+  if (data.name === 'webSearch' || data.name === 'sleep') {
     if (data.codexItemPhase === 'started') return 'running';
     if (data.codexItemPhase === 'completed') return 'completed';
     if (data.codexItemPhase !== undefined) return 'unknown';
