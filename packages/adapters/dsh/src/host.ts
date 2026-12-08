@@ -213,6 +213,7 @@ interface StreamSubscription {
   endpoint: string;
   args: Record<string, unknown>;
   handler: (frame: StreamFrame) => void;
+  replay?: boolean;
 }
 
 export class DshHostClient {
@@ -439,7 +440,7 @@ export class DshHostClient {
         if (this.ws !== socket || this.closing) { socket.terminate(); reject(new Error('DSH 连接已取消')); return; }
         this.reconnectAttempt = 0;
         this.options.onState?.('online');
-        for (const [id, stream] of this.streams) this.sendOpen(id, stream);
+        for (const [id, stream] of this.streams) if (stream.replay !== false) this.sendOpen(id, stream);
         resolve();
       });
       socket.on('message', data => {
@@ -476,6 +477,7 @@ export class DshHostClient {
         if (!opened) reject(new Error('DSH 连接在打开前关闭'));
         if (this.ws !== socket) return;
         this.ws = null;
+        this.endEphemeralStreams();
         if (!this.closing && !this.authRequired) this.scheduleReconnect();
       });
     });
@@ -505,15 +507,37 @@ export class DshHostClient {
     this.ws?.send(JSON.stringify({ type: 'open', streamId: id, endpoint: stream.endpoint, payload: { args: stream.args } }));
   }
 
-  openStream(endpoint: string, args: Record<string, unknown>, handler: (frame: StreamFrame) => void): string {
+  openStream(endpoint: string, args: Record<string, unknown>, handler: (frame: StreamFrame) => void, replay = true): string {
     if (dshRuntimeContract(this.version).endpoints[endpoint]?.mode === 'unary') throw Object.assign(new Error('DSH unary method requires rpc()'), { nativeAdmission: 'not-submitted' });
     validateDshArgs(endpoint, args, this.version);
     if (!this.isConnected) throw new Error('先调用 connect()');
     const streamId = `s${++this.counter}`;
-    const stream = { endpoint, args: structuredClone(args), handler };
+    const stream: StreamSubscription = { endpoint, args: structuredClone(args), handler, replay };
     this.streams.set(streamId, stream);
-    this.sendOpen(streamId, stream);
+    try { this.sendOpen(streamId, stream); } catch (error) { this.streams.delete(streamId); throw error; }
     return streamId;
+  }
+
+  /** One physical invocation: reconnection never takes control again or replays input. */
+  openEphemeralStream(endpoint: string, args: Record<string, unknown>, handler: (frame: StreamFrame) => void): string {
+    return this.openStream(endpoint, args, handler, false);
+  }
+
+  sendStreamItem(streamId: string, value: unknown): void {
+    const stream = this.streams.get(streamId);
+    if (stream?.replay !== false || !this.isConnected || this.ws === null) throw new Error('Native terminal attachment is no longer connected');
+    const frame = JSON.stringify({ type: 'item', streamId, value });
+    if (this.ws.bufferedAmount + Buffer.byteLength(frame, 'utf8') > 256 * 1024) throw new Error('Native terminal carrier input buffer is full');
+    this.ws.send(frame);
+  }
+
+  private endEphemeralStreams(): void {
+    for (const [id, stream] of this.streams) {
+      if (stream.replay !== false) continue;
+      this.streams.delete(id);
+      // Local lifetime signal, not a fabricated native error frame.
+      try { stream.handler({ type: 'carrier-closed', streamId: id }); } catch { /* the physical attachment is already closed */ }
+    }
   }
 
   updateStreamArgs(streamId: string, args: Record<string, unknown>): void {
@@ -538,6 +562,7 @@ export class DshHostClient {
     // Local cancellation releases promise/timer ownership without inventing
     // an inbound native frame or notifying unrelated stream handlers.
     for (const cancel of this.pendingSnapshots) cancel();
+    this.endEphemeralStreams();
     this.streams.clear();
     const socket = this.ws;
     this.ws = null;

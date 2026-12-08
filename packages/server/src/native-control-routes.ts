@@ -1,3 +1,4 @@
+import { registerDshTerminalRoutes } from './dsh-terminal-routes.js';
 import type { FastifyInstance } from 'fastify';
 import type { NativeActionRequest } from '@webdcc/protocol';
 import type { SessionManager } from './manager.js';
@@ -6,6 +7,7 @@ import { nativeResourceCatalog } from './native-resource-catalog.js';
 
 /** Registered inside buildApp's authenticated request boundary. */
 export function registerNativeControlRoutes(app: FastifyInstance, manager: SessionManager, store: Store): void {
+  registerDshTerminalRoutes(app, manager);
   const base = '/api/sessions/:id/native';
   const id = (request: { params: unknown }): string => (request.params as { id: string }).id;
   app.get(base, request => manager.nativeControls(id(request), (request.query as { catalog?: string }).catalog === '1'));
