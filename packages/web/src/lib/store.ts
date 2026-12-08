@@ -15,6 +15,7 @@ import { SyncedInputDraftStore } from './synced-input-draft-store.js';
 import { DshQuestionWaits } from './dsh-question-waits.js';
 import type { PreparedPart } from './composer-input-controller.js';
 import { CachedEventCoverage } from './event-coverage.js';
+import { boundStreamingItem, appendStreamingItem, type StreamTruncation } from '@webdcc/protocol';
 import { OlderEventHistory, type OlderHistoryState } from './older-event-history.js';
 
 export interface SessionMeta {
@@ -42,6 +43,7 @@ export interface SessionMeta {
 }
 
 export interface HotItem {
+  truncated?: StreamTruncation;
   itemKey: string;
   kind: EventKind;
   data: unknown;
@@ -135,7 +137,15 @@ export class AppStore {
   private interactionRefreshSessions = new Set<string>();
   private interactionRefreshScheduled = false;
   private listeners = new Set<() => void>();
-  private derived = new Map<string, { version: number; turns: TurnModel[] }>();
+  private derived = new Map<string, { version: string; turns: TurnModel[] }>();
+  private projectionEpoch = 0;
+  private projectionVersions = new Map<string, number>();
+  private completedTurnViews = new Map<string, Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>>();
+  private eventVersions = new Map<string, number>();
+  private orderedEvents = new Map<string, { version: number; events: StoredEvent[] }>();
+  private conversationEvents = new Map<string, { version: number; session: SessionMeta | undefined; events: StoredEvent[] }>();
+  private sentCommandIds = new Map<string, { version: number; ids: Set<string | undefined> }>();
+  private groupedTurns = new Map<string, { source: StoredEvent[]; turns: Map<string, TurnModel>; order: string[]; orphans: StoredEvent[] }>();
   /** 每个会话的订阅游标：新浏览器打开大会话时从服务端最新 seq 开始，不整段重拉 */
   private readonly coverage = new CachedEventCoverage();
   private readonly olderHistory = new OlderEventHistory({
@@ -150,8 +160,8 @@ export class AppStore {
     publish: (sessionId, events) => {
       const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
       for (const event of events) if (!map.has(event.seq)) map.set(event.seq, event);
-      this.events.set(sessionId, map); this.coverage.record(events);
-      this.replayInteractionOutbox(sessionId); this.refreshInteractionAuthorities(sessionId); this.notify();
+      this.events.set(sessionId, map); this.eventSetChanged(sessionId); this.coverage.record(events);
+      this.replayInteractionOutbox(sessionId); this.refreshInteractionAuthorities(sessionId); this.notify(sessionId);
     },
     changed: () => this.notify(),
   });
@@ -266,6 +276,10 @@ export class AppStore {
     return this.version;
   }
 
+  getSessionProjectionVersion(sessionId: string): string {
+    return `${this.projectionEpoch}:${this.projectionVersions.get(sessionId) ?? 0}`;
+  }
+
   private notifyScheduled = false;
 
   /** 同一 tick 内合并重渲染（5000 条事件时这是关键） */
@@ -296,10 +310,13 @@ export class AppStore {
     this.subscribed.delete(sessionId); this.connection.unsubscribe(sessionId);
     this.cacheQueue = this.cacheQueue.filter(event => event.sessionId !== sessionId);
     await this.eventWrite(() => cache.resetSessionEvents(sessionId), true);
-    this.events.set(sessionId, new Map()); this.coverage.reset(sessionId);
+    this.events.set(sessionId, new Map()); this.eventSetChanged(sessionId); this.coverage.reset(sessionId);
     this.sessionServerEnds.delete(sessionId); this.sessionSnapshotEnds.delete(sessionId); this.sessionStreamEnds.delete(sessionId);
     this.hot.delete(sessionId); this.hotRecoveries.delete(sessionId); this.completedProjections.delete(sessionId); this.completedRecoveries.delete(sessionId);
-    this.derived.delete(sessionId); this.inputHistoryErrors.delete(sessionId);
+    for (const key of this.groupedTurns.keys()) if (key.startsWith(`${sessionId}:`)) {
+      this.groupedTurns.delete(key); this.completedTurnViews.delete(key); this.derived.delete(key);
+    }
+    this.inputHistoryErrors.delete(sessionId);
     for (const key of this.interactionAuthorities.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionAuthorities.delete(key);
     for (const key of this.interactionLookupAttempts.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionLookupAttempts.delete(key);
     this.sessionRollbacks.delete(sessionId);
@@ -320,8 +337,8 @@ export class AppStore {
         for (const sessionId of new Set(batch.map(event => event.sessionId))) {
           this.replayInteractionOutbox(sessionId);
           this.refreshInteractionAuthorities(sessionId);
+          this.notify(sessionId);
         }
-        this.notify();
       }, () => {
         // Retain the failed batch for a later event/replay. No automatic
         // retry loop, and a failed write never certifies received coverage.
@@ -331,7 +348,9 @@ export class AppStore {
     }, 100);
   }
 
-  private notify(): void {
+  private notify(sessionId?: string): void {
+    if (sessionId === undefined) this.projectionEpoch++;
+    else this.projectionVersions.set(sessionId, (this.projectionVersions.get(sessionId) ?? 0) + 1);
     if (this.notifyScheduled) return;
     this.notifyScheduled = true;
     // Native goals can complete/start turns faster than the browser paints.
@@ -446,7 +465,7 @@ export class AppStore {
         if (patch['created'] === true && this.subscribed.has(message.sessionId)) this.connection.subscribe(message.sessionId, this.coverage.cursor(message.sessionId));
         if (existing !== undefined && !this.subscribed.has(message.sessionId) &&
           (next.status === 'waiting' && existing.status !== 'waiting' || next.status === 'idle' && (existing.status === 'running' || existing.status === 'waiting'))) this.bumpUnread(message.sessionId, next.title ?? '会话');
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'event': {
@@ -466,7 +485,8 @@ export class AppStore {
         }
         const map = new Map<string, HotItem>();
         for (const item of message.items) {
-          map.set(hotKey(item.turnId, item.itemKey), { ...item });
+          const bounded = { ...item }; boundStreamingItem(bounded);
+          map.set(hotKey(item.turnId, item.itemKey), bounded);
         }
         this.hot.set(message.sessionId, map);
         if (message.recovery === undefined) this.hotRecoveries.delete(message.sessionId); else this.hotRecoveries.set(message.sessionId, message.recovery);
@@ -479,7 +499,7 @@ export class AppStore {
         else this.sessionSnapshotEnds.delete(message.sessionId);
         this.replayInteractionOutbox(message.sessionId);
         this.refreshInteractionAuthorities(message.sessionId);
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'delta': {
@@ -489,37 +509,40 @@ export class AppStore {
         // contract. Ignore it; manufacturing a live item makes refresh differ
         // from streaming state and hides the real translator bug.
         if (item === undefined || item.observation?.state === 'lost') break;
-        const data = item.data as { text?: string; outputTail?: string };
-        if (message.field === 'text') data.text = (data.text ?? '') + message.append;
-        else data.outputTail = (data.outputTail ?? '') + message.append;
+        appendStreamingItem(item, message.field, message.append);
         this.hot.set(message.sessionId, map);
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'update': {
         const map = this.hot.get(message.sessionId) ?? new Map<string, HotItem>();
         let item = hotEntry(map, message.itemKey, message.turnId);
-        const payload = message.data as { started?: boolean; kind?: string; data?: unknown };
+        const payload = message.data as { started?: boolean; kind?: string; data?: unknown; truncated?: StreamTruncation };
         if (item?.observation?.state === 'lost') {
           if (payload.started !== true) break;
           map.delete(hotKey(message.turnId, message.itemKey)); item = undefined;
         }
         if (item !== undefined) {
           item.data = payload.data ?? message.data;
+          item.truncated = payload.truncated;
+          boundStreamingItem(item);
         } else if (payload.started === true) {
           const previous = this.events.get(message.sessionId);
           if (previous !== undefined && [...previous.values()].some(event =>
             (event.turnId ?? null) === (message.turnId ?? null) && (event.itemKey === message.itemKey || event.kind === 'turn.completed'))) break;
           // 流式期间新开始的条目：客户端先建热条目，后续 delta 才有地方增长
-          map.set(hotKey(message.turnId, message.itemKey), {
+          const started = {
             itemKey: message.itemKey,
             kind: (payload.kind ?? 'tool.call') as HotItem['kind'],
             data: payload.data ?? {},
+            truncated: payload.truncated,
             ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
-          });
+          };
+          boundStreamingItem(started);
+          map.set(hotKey(message.turnId, message.itemKey), started);
         }
         this.hot.set(message.sessionId, map);
-        this.notify();
+        this.notify(message.sessionId);
         break;
       }
       case 'ack': {
@@ -633,7 +656,7 @@ export class AppStore {
     const map = this.events.get(event.sessionId) ?? new Map<number, StoredEvent>();
     const seen = map.has(event.seq);
     map.set(event.seq, event);
-    this.events.set(event.sessionId, map);
+    this.events.set(event.sessionId, map); this.eventSetChanged(event.sessionId);
     if (event.kind === 'notice') {
       const reset = (event.data as EventData['notice']).contextReset;
       const session = this.sessions.get(event.sessionId);
@@ -682,7 +705,7 @@ export class AppStore {
     this.queueCache(event);
     this.replayInteractionOutbox(event.sessionId);
     if (event.kind === 'question' || event.kind === 'approval.request' || event.kind === 'approval.resolved') this.refreshInteractionAuthorities(event.sessionId);
-    this.notify();
+    this.notify(event.sessionId);
   }
 
   // ---------- 会话加载 ----------
@@ -737,10 +760,10 @@ export class AppStore {
       this.replayInteractionOutbox(sessionId);
       this.refreshInteractionAuthorities(sessionId);
       void this.discoverPendingApprovals(sessionId);
-      this.notify();
+      this.notify(sessionId);
     });
     this.sessionHydrations.set(sessionId, loading);
-    this.notify();
+    this.notify(sessionId);
     return loading;
   }
 
@@ -755,7 +778,7 @@ export class AppStore {
       // 只能合并，不能整张表替换，否则这些事件会丢掉，直到刷新才出现
       const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
       for (const event of cached) if (!map.has(event.seq)) map.set(event.seq, event);
-      this.events.set(sessionId, map);
+      this.events.set(sessionId, map); this.eventSetChanged(sessionId);
       const coverage = await cache.getMeta<{ from: number; to: number }>(`coveredWindow:${sessionId}`).catch(() => undefined);
       if (coverage !== undefined && Number.isSafeInteger(coverage.from) && Number.isSafeInteger(coverage.to) && coverage.from > 0 && coverage.to >= coverage.from &&
         this.contiguousSeq(sessionId, coverage.from - 1) >= coverage.to) this.coverage.useWindow(sessionId, coverage.from, coverage.to);
@@ -800,7 +823,7 @@ export class AppStore {
       if (completeRecentPage) {
         const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
         for (const event of page.events) map.set(event.seq, event);
-        this.events.set(sessionId, map);
+        this.events.set(sessionId, map); this.eventSetChanged(sessionId);
         persisted = await this.persistEvents(page.events, completeRecentPage ? { sessionId, from: page.events[0]!.seq, to: serverLastSeq } : undefined).then(() => {
           this.coverage.record(page.events); return true;
         }, () => false);
@@ -823,14 +846,14 @@ export class AppStore {
           throw new Error('补充输入记录身份不匹配');
         const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
         for (const event of inputs.events) if (!map.has(event.seq)) map.set(event.seq, event);
-        this.events.set(sessionId, map);
+        this.events.set(sessionId, map); this.eventSetChanged(sessionId);
         // Sparse input rows never certify the process records in between.
         await this.persistEvents(inputs.events);
         this.inputHistoryErrors.delete(sessionId);
       } catch { this.inputHistoryErrors.set(sessionId, '本轮输入记录未完整读取'); }
     }
     this.trace['ensureEnd'] = performance.now();
-    this.notify();
+    this.notify(sessionId);
   }
 
   loadOlder(sessionId: string): Promise<boolean> { return this.olderHistory.load(sessionId); }
@@ -899,23 +922,40 @@ export class AppStore {
     for (const event of events) this.applyEvent(event, true);
   }
 
+  private eventSetChanged(sessionId: string): void {
+    this.eventVersions.set(sessionId, (this.eventVersions.get(sessionId) ?? 0) + 1);
+    this.orderedEvents.delete(sessionId); this.sentCommandIds.delete(sessionId);
+    this.conversationEvents.delete(`${sessionId}:current`); this.conversationEvents.delete(`${sessionId}:history`);
+  }
+
   getEvents(sessionId: string): StoredEvent[] {
+    const version = this.eventVersions.get(sessionId) ?? 0;
+    const cached = this.orderedEvents.get(sessionId);
+    if (cached?.version === version) return cached.events;
     const map = this.events.get(sessionId);
-    if (map === undefined) return [];
-    return [...map.values()].sort((a, b) => a.seq - b.seq);
+    const events = map === undefined ? [] : [...map.values()].sort((a, b) => a.seq - b.seq);
+    this.orderedEvents.set(sessionId, { version, events });
+    return events;
   }
 
   private conversationHistory = new Set<string>();
   isViewingConversationHistory(sessionId: string): boolean { return this.conversationHistory.has(sessionId); }
   viewConversationHistory(sessionId: string, history: boolean): void {
     if (history) this.conversationHistory.add(sessionId); else this.conversationHistory.delete(sessionId);
-    this.notify();
+    this.notify(sessionId);
   }
   getConversationEvents(sessionId: string, history = false): StoredEvent[] {
     const events = this.getEvents(sessionId);
     const session = this.sessions.get(sessionId);
+    const version = this.eventVersions.get(sessionId) ?? 0;
+    const key = `${sessionId}:${history ? 'history' : 'current'}`;
+    const cached = this.conversationEvents.get(key);
+    if (cached?.version === version && cached.session === session) return cached.events;
+    const publish = (projected: StoredEvent[]): StoredEvent[] => {
+      this.conversationEvents.set(key, { version, session, events: projected }); return projected;
+    };
     const boundary = session?.conversation;
-    if (boundary === undefined) return history ? [] : events;
+    if (boundary === undefined) return publish(history ? [] : events);
     const interactionKey = (event: StoredEvent): string | undefined => {
       if (event.kind === 'question') {
         const question = event.data as EventData['question'];
@@ -925,18 +965,22 @@ export class AppStore {
       return undefined;
     };
     const priorInteractions = new Set(events.filter(event => event.seq < boundary.resetSeq).map(interactionKey).filter(key => key !== undefined));
-    return events.filter(event => {
+    return publish(events.filter(event => {
       const native = event.native as { session_id?: unknown } | undefined;
       const oldNative = typeof native?.session_id === 'string' && native.session_id === boundary.previousNativeId
         && session?.nativeId !== undefined && session.nativeId !== boundary.previousNativeId;
       const interaction = interactionKey(event);
       const priorRequest = interaction !== undefined && priorInteractions.has(interaction);
       return history ? event.seq < boundary.resetSeq || oldNative || priorRequest : event.seq > boundary.resetSeq && !oldNative && !priorRequest;
-    });
+    }));
   }
 
   getPending(sessionId: string): PendingMessage[] {
-    const sent = new Set(this.getEvents(sessionId).filter(event => event.kind === 'user.message').map(event => (event.data as { clientCommandId?: string }).clientCommandId));
+    const eventVersion = this.eventVersions.get(sessionId) ?? 0;
+    const cachedSent = this.sentCommandIds.get(sessionId);
+    const sent = cachedSent?.version === eventVersion ? cachedSent.ids
+      : new Set(this.getEvents(sessionId).filter(event => event.kind === 'user.message').map(event => (event.data as { clientCommandId?: string }).clientCommandId));
+    if (cachedSent?.version !== eventVersion) this.sentCommandIds.set(sessionId, { version: eventVersion, ids: sent });
     const authoritative = this.durableQueue.get(sessionId);
     const queued = new Set((authoritative ?? []).filter(row => ['queued', 'uncertain'].includes(row.state)).map(row => row.commandId));
     const pending = new Map((this.pending.get(sessionId) ?? []).filter(item => !sent.has(item.clientCommandId) && !(authoritative !== undefined && item.status === 'queued' && !queued.has(item.clientCommandId))).map(item => [item.clientCommandId, item]));
@@ -975,7 +1019,7 @@ export class AppStore {
     this.durableQueue.set(sessionId, result.inputs);
     if (typeof result.orderRevision === 'string') this.queueOrderRevisions.set(sessionId, result.orderRevision);
     else this.queueOrderRevisions.delete(sessionId);
-    this.notify();
+    this.notify(sessionId);
   }
 
   canMoveQueuedInput(sessionId: string, commandId: string, direction: -1 | 1): boolean {
@@ -991,15 +1035,37 @@ export class AppStore {
     const index = ids.indexOf(commandId), target = index + direction;
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     const expectedRevision = this.queueOrderRevisions.get(sessionId)!;
-    this.queueOrderMutations.add(sessionId); this.notify();
+    this.queueOrderMutations.add(sessionId); this.notify(sessionId);
     try { this.applyQueueSnapshot(sessionId, await api.reorderQueue(sessionId, ids, expectedRevision)); }
-    finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(); }
+    finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(sessionId); }
   }
 
   async cancelQueued(sessionId: string, commandId: string): Promise<void> {
     await api.cancelQueued(sessionId, commandId);
     this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(item => item.clientCommandId !== commandId));
     await this.refreshQueue(sessionId);
+  }
+
+  queuedTextEditor(sessionId: string, commandId: string): { text: string; revision: string; images: { fileId: string; name?: string }[]; contentParts?: InputContent } | undefined {
+    const row = this.durableQueue.get(sessionId)?.find(input => input.commandId === commandId);
+    const revision = this.queueOrderRevisions.get(sessionId);
+    if (row === undefined || revision === undefined || this.queueOrderMutations.has(sessionId)
+      || !isQueueInputReorderable(row) || row.input.contentParts?.parts.some(part => part.type === 'text' && part.elements?.length)) return undefined;
+    return { text: row.input.text, revision, images: (row.input.images ?? []).map(image => ({ fileId: image.fileId, name: image.name })), ...(row.input.contentParts === undefined ? {} : { contentParts: publicInputContent(row.input.contentParts) }) };
+  }
+
+  async editQueuedText(sessionId: string, commandId: string, text: string, replacementId: string, expectedRevision: string, images?: string[], contentParts?: InputContent): Promise<void> {
+    if (this.queueOrderMutations.has(sessionId)) throw new Error('队列修改正在提交，请稍后重试');
+    this.queueOrderMutations.add(sessionId); this.notify();
+    try {
+      const result = await api.editQueuedText(sessionId, commandId, text, replacementId, expectedRevision, images, contentParts);
+      // The original immutable command is cancelled by the server. Never
+      // replay it from this browser's outbox after its replacement is accepted.
+      this.outbox.delete(commandId);
+      await cache.deleteOutbox(commandId).catch(() => undefined);
+      this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(item => item.clientCommandId !== commandId));
+      this.applyQueueSnapshot(sessionId, result);
+    } finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(); }
   }
 
   getHot(sessionId: string): HotItem[] {
@@ -1014,32 +1080,47 @@ export class AppStore {
   getTurns(sessionId: string, history = this.isViewingConversationHistory(sessionId)): TurnModel[] {
     const boundary = this.sessions.get(sessionId)?.conversation;
     const cacheKey = `${sessionId}:${history ? 'history' : 'current'}:${boundary?.uuid ?? ''}`;
+    for (const key of this.groupedTurns.keys()) {
+      if (key.startsWith(`${sessionId}:${history ? 'history' : 'current'}:`) && key !== cacheKey) {
+        this.groupedTurns.delete(key); this.completedTurnViews.delete(key); this.derived.delete(key);
+      }
+    }
+    const completedViews = this.completedTurnViews.get(cacheKey) ?? new Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>();
+    this.completedTurnViews.set(cacheKey, completedViews);
     const cached = this.derived.get(cacheKey);
-    if (cached !== undefined && cached.version === this.version) return cached.turns;
+    const version = this.getSessionProjectionVersion(sessionId);
+    if (cached !== undefined && cached.version === version) return cached.turns;
 
     const events = this.getConversationEvents(sessionId, history);
     const hot = history ? [] : this.getHot(sessionId);
     const recovered = history ? [] : this.getCompletedProjection(sessionId);
-    const byTurn = new Map<string, TurnModel>();
-    const order: string[] = [];
-    // 轮次之外的事件（turnId 为 null）不构成一轮。
-    const orphans: StoredEvent[] = [];
-    for (const event of events) {
-      if (event.turnId === null) {
-        orphans.push(event);
-        continue;
+    let grouped = this.groupedTurns.get(cacheKey);
+    if (grouped === undefined || grouped.source !== events) {
+      const byTurn = new Map<string, TurnModel>();
+      const order: string[] = [];
+      // 轮次之外的事件（turnId 为 null）不构成一轮。
+      const orphans: StoredEvent[] = [];
+      for (const event of events) {
+        if (event.turnId === null) {
+          orphans.push(event);
+          continue;
+        }
+        let turn = byTurn.get(event.turnId);
+        if (turn === undefined) {
+          turn = { ...reduceTurn([], []), turnId: event.turnId, events: [], hot: [] };
+          byTurn.set(event.turnId, turn);
+          order.push(event.turnId);
+        }
+        turn.events.push(event);
+        if (event.kind === 'user.message') turn.legacyUser = event;
+        if (event.kind === 'turn.started') turn.started = event;
+        if (event.kind === 'turn.completed') turn.completed = event;
       }
-      let turn = byTurn.get(event.turnId);
-      if (turn === undefined) {
-        turn = { ...reduceTurn([], []), turnId: event.turnId, events: [], hot: [] };
-        byTurn.set(event.turnId, turn);
-        order.push(event.turnId);
-      }
-      turn.events.push(event);
-      if (event.kind === 'user.message') turn.legacyUser = event;
-      if (event.kind === 'turn.started') turn.started = event;
-      if (event.kind === 'turn.completed') turn.completed = event;
+      grouped = { source: events, turns: byTurn, order, orphans };
+      this.groupedTurns.set(cacheKey, grouped);
     }
+    const byTurn = new Map<string, TurnModel>([...grouped.turns].map(([id, turn]) => [id, { ...turn, hot: [] as HotItem[] }]));
+    const order = [...grouped.order]; const orphans = grouped.orphans;
     for (const item of hot) {
       if (item.turnId === null || item.turnId === undefined) {
         continue;
@@ -1082,14 +1163,21 @@ export class AppStore {
     const turns = order.map((turnId) => {
       const turn = byTurn.get(turnId) as TurnModel;
       if (turn.pending !== undefined) return turn;
-      const view = reduceTurn(turn.events, turn.hot as unknown as OpenItem[], turnId === activeTurn ? orphans : [], turnId === activeTurn && this.sessions.get(sessionId)?.status === 'waiting');
+      const prior = completedViews.get(turnId);
+      const stable = turn.completed !== undefined && turn.hot.length === 0 && turn.recovered === undefined && turn.pendingInputs === undefined;
+      const unchanged = stable && prior !== undefined && (prior.events === turn.events || prior.events.length === turn.events.length && prior.events.every((event, index) => event === turn.events[index]));
+      const view = unchanged ? prior.view : reduceTurn(turn.events, turn.hot as unknown as OpenItem[], turnId === activeTurn ? orphans : [], turnId === activeTurn && this.sessions.get(sessionId)?.status === 'waiting');
+      if (stable) completedViews.set(turnId, { events: turn.events, view });
+      else completedViews.delete(turnId);
       const uncertain = (this.durableQueue.get(sessionId) ?? []).some(row => row.turnId === turnId && row.state === 'uncertain');
       const lost = turn.completed === undefined && (turn.recovered?.length ?? 0) > 0 && !view.live.some(item => item.observation === undefined);
       return { ...turn, ...view, turnId, ...(lost ? { observation: 'lost' as const, activity: null } : {}), ...(uncertain ? { commandState: 'uncertain' as const } : {}) };
     });
     const visible = boundary === undefined || history ? turns : turns.filter(turn => turn.legacyUser !== undefined || turn.pending !== undefined
       || turn.answer.length > 0 || turn.steps.length > 0 || turn.live.length > 0 || (turn.recovered?.length ?? 0) > 0 || turn.goal !== undefined || turn.plan !== undefined);
-    this.derived.set(cacheKey, { version: this.version, turns: visible });
+    const present = new Set(order);
+    for (const key of completedViews.keys()) if (!present.has(key)) completedViews.delete(key);
+    this.derived.set(cacheKey, { version, turns: visible });
     return visible;
   }
 
@@ -1453,6 +1541,7 @@ export class AppStore {
   }
 
   async createSession(input: {
+    agentPreset?: string;
     workspaceId: string;
     agent: string;
     providerId?: string | null;
@@ -1466,6 +1555,7 @@ export class AppStore {
       clientCommandId,
       workspaceId: input.workspaceId,
       agent: input.agent,
+      ...(input.agentPreset === undefined ? {} : { agentPreset: input.agentPreset }),
       ...(input.providerId === undefined ? {} : { providerId: input.providerId }),
       ...(input.model === undefined ? {} : { model: input.model }),
       ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
