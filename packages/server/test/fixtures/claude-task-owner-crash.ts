@@ -29,6 +29,7 @@ if (process.argv[2] === '--writer') {
   const workspace = store.createWorkspace('task recovery fixture', directory);
   const session = store.createSession({ workspaceId: workspace.id, agent: 'claude-code' });
   store.updateSession(session.id, { nativeId: 'controlled-native' });
+  store.appendFeed(session.id, { created: true, status: 'idle', agent: session.agent, workspaceId: workspace.id, createdAt: session.createdAt });
   const identity = store.nativeOwners.acquire('controlled-writer', session.id, 'claude-code', 'controlled-native');
   store.nativeOwners.activate(session.id, identity, 'controlled-native');
   seedTaskRecoveryHistory(store, session.id);

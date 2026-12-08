@@ -2,7 +2,6 @@ import { chromium, type Browser } from '@playwright/test';
 import { expect, it, vi } from 'vitest';
 import { ClaudeAdapter } from '../packages/adapters/claude/src/adapter.js';
 import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
-import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 import { createChildActiveOutputFixture } from '../packages/adapters/dsh/test/child-active-output-fixture.js';
 import { bindDshSubagentFixture, childRecord } from '../packages/adapters/dsh/test/subagent-fixture.js';
 import { revealSubagents, createSourceTestApp } from './helpers.js';
@@ -11,9 +10,9 @@ it('hands off the displayed complete final answer while a later turn remains unf
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     ctx.manager.registerAdapter(new FakeAdapter({ id: 'codex' }));
-    const source = await seedWorkspaceAndSession(ctx, 'codex');
-    ctx.store.updateSession(source.sessionId, { title: 'Source answer' });
-    const target = await ctx.manager.createSession({ workspaceId: source.workspaceId, agent: 'codex', title: 'Target input' });
+    const workspace = ctx.store.createWorkspace('Handoff workspace', ctx.dataDir);
+    const source = await ctx.manager.createSession({ workspaceId: workspace.id, agent: 'codex', title: 'Source answer' });
+    const target = await ctx.manager.createSession({ workspaceId: workspace.id, agent: 'codex', title: 'Target input' });
     const first = '  First native part 🐈  ', second = 'Second native part.\n';
     for (const [turnId, itemKey, kind, data] of [
       ['completed-turn', 'user', 'user.message', { text: 'original task' }],
@@ -26,13 +25,13 @@ it('hands off the displayed complete final answer while a later turn remains unf
       ['unfinished-turn', 'later-user', 'user.message', { text: 'later task' }],
       ['unfinished-turn', 'later-start', 'turn.started', {}],
       ['unfinished-turn', 'commentary', 'assistant.message', { text: 'UNFINISHED COMMENTARY', nativePhase: 'commentary' }],
-    ] as const) ctx.store.appendEvent({ sessionId: source.sessionId, turnId, itemKey, kind, data: data as never });
+    ] as const) ctx.store.appendEvent({ sessionId: source.id, turnId, itemKey, kind, data: data as never });
     await ctx.app.listen({ host: '127.0.0.1', port: 0 });
     const address = ctx.app.server.address(); if (!address || typeof address === 'string') throw new Error('Missing listener');
     const base = `http://127.0.0.1:${address.port}`;
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
-    await page.goto(`${base}/s/${source.sessionId}`);
+    await page.goto(`${base}/s/${source.id}`);
     await expect.poll(() => page.locator('body').textContent()).toContain('First native part');
     await expect.poll(() => page.locator('body').textContent()).toContain('输入 未提供 / 输出 16 tok');
     await expect.poll(() => page.getByTestId('session-token-count').textContent()).toBe('已观测 16 tok（部分用量）');
