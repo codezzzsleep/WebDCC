@@ -33,7 +33,7 @@ it('only permits the proven same-event reply after a captured HTTP failure, reta
     const recovery = response.json() as DshApprovalRecoveryView;
     expect(recovery.status).toBe('available'); if (recovery.status !== 'available') throw new Error(recovery.reason);
     expect((await post('http-explicit-retry', recovery.retryOf)).json()).toEqual({ ok: true });
-    await expect(native.native.adapter.interrupt(native.session.id)).rejects.toMatchObject({ code: 'uncertain' });
+    await expect(native.native.adapter.send(native.session.id, { text: 'ordinary write remains blocked' })).rejects.toMatchObject({ code: 'uncertain' });
     expect(requests).toEqual([
       { clientId: 'current-client', eventId: native.approvalId, outcome: { kind: 'result', value: 'allowed-once' } },
       { clientId: 'replacement-client', eventId: native.approvalId, outcome: { kind: 'result', value: 'allowed-once' } },
