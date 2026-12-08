@@ -20,13 +20,14 @@ export function recoverCodexChildHistory(children: Map<string, CodexSubagentView
     const phase = native['method'] === 'item/started' ? 'started' : native['method'] === 'item/completed' ? 'completed' : undefined;
     if (phase === undefined) continue;
     const params = object(native['params']);
-    const threadId = params['threadId']; const turnId = params['turnId']; const item = object(params['item']); const itemId = item['id'];
+    const rawItem = params['item'];
+    const threadId = params['threadId']; const turnId = params['turnId']; const item = object(rawItem); const itemId = item['id'];
     if (typeof threadId !== 'string' || typeof turnId !== 'string' || !turnId || typeof itemId !== 'string' || !itemId) continue;
     const child = children.get(threadId);
     const structured = projected.get(threadId)?.get(key(turnId, itemId));
     if (child === undefined || structured === true || structured === false && phase === 'started') continue;
-    if (validCodexCommandItem(item)) {
-      child.commands = observeCodexSubagentCommand(child.commands ?? [], {}, { nativeTurnId: turnId, itemId, native: item }, phase);
+    if (validCodexCommandItem(rawItem)) {
+      child.commands = [...observeCodexSubagentCommand(child.commands ?? [], {}, { nativeTurnId: turnId, itemId, native: rawItem }, phase)];
       continue;
     }
     let kind: CodexChildItemKind; let data: unknown;
