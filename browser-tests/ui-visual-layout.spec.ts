@@ -1,8 +1,10 @@
 import { chromium, expect as browserExpect, type Browser, type Locator, type Page } from '@playwright/test';
+import type { AgentAdapter } from '@webdcc/protocol';
 import { expect, it } from 'vitest';
 import { join } from 'node:path';
 import { createSourceTestApp } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
+import { FakeAdapter } from '../packages/testing/fake-adapter/src/index.js';
 
 async function screenshot(page: Page, name: string): Promise<void> {
   const directory = process.env['WDCC_VISUAL_LAYOUT_EVIDENCE_DIR'];
@@ -127,6 +129,64 @@ it('groups Watchdog status with its settings on the centred reading column throu
     await screenshot(page, 'watchdog-mobile-recovery');
   } finally { await browser?.close(); await ctx.close(); }
 }, 45_000);
+
+it('opens native history in a right-hand drawer from the aligned new-session column', async () => {
+  const ctx = await createSourceTestApp();
+  let browser: Browser | undefined;
+  try {
+    const workspace = ctx.store.createWorkspace('项目工作区', ctx.dataDir);
+    const adapter: AgentAdapter = new FakeAdapter({ id: 'codex' });
+    const profileFingerprint = 'a'.repeat(64);
+    const revision = 'b'.repeat(64);
+    const nativeId = 'native-history-fixture';
+    const queries: Array<string | undefined> = [];
+    adapter.listNativeSessionDirectory = async (cwd, options) => {
+      expect(cwd).toBe(ctx.dataDir);
+      queries.push(options.query);
+      return { agent: 'codex', profileFingerprint, entries: [{ nativeId, title: '整理工作记录', lastModified: 1, revision }], nextOffset: 0, hasMore: false };
+    };
+    adapter.previewNativeSession = async (cwd, requestedId, options) => {
+      expect(cwd).toBe(ctx.dataDir);
+      expect(requestedId).toBe(nativeId);
+      expect(options.revision).toBe(revision);
+      return { nativeId, profileFingerprint, revision, messages: [{ type: 'user', uuid: 'fixture-message', message: { content: '检查上次的工作记录' } }], nextOffset: 0, hasMore: false };
+    };
+    ctx.manager.registerAdapter(adapter);
+    const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 });
+    browser = await chromium.launch({ headless: true });
+    for (const width of [1440, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 844 } });
+      await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+      const previousRequests = queries.length;
+      await page.goto(base + '/new?w=' + workspace.id + '&agent=codex');
+      const trigger = page.getByRole('button', { name: '会话历史', exact: true });
+      await browserExpect(trigger).toBeVisible();
+      expect(queries).toHaveLength(previousRequests);
+      const cards = (await page.locator('.agent-cards').boundingBox())!;
+      const entry = (await trigger.boundingBox())!;
+      expect(Math.abs(entry.x + entry.width - cards.x - cards.width)).toBeLessThanOrEqual(2);
+
+      await trigger.click();
+      const panel = page.getByRole('dialog', { name: 'Codex 会话历史' });
+      const session = panel.getByRole('button', { name: '整理工作记录' });
+      await browserExpect(session).toBeVisible();
+      const drawer = (await panel.boundingBox())!;
+      expect(drawer.x).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(drawer.x + drawer.width - width)).toBeLessThanOrEqual(1);
+      await panel.getByRole('searchbox').fill('整理');
+      await panel.getByRole('button', { name: '搜索', exact: true }).click();
+      await browserExpect(session).toBeEnabled();
+      expect(queries.slice(previousRequests)).toEqual([undefined, '整理']);
+      await session.click();
+      await browserExpect(panel.getByText('检查上次的工作记录', { exact: true })).toBeVisible();
+      await screenshot(page, 'native-history-drawer-' + width);
+      await page.keyboard.press('Escape');
+      await browserExpect(panel).toBeHidden();
+      await browserExpect(trigger).toBeFocused();
+      await page.close();
+    }
+  } finally { await browser?.close(); await ctx.close(); }
+}, 50_000);
 
 it('aligns the new-session title, Agent choices and composer to the main reading column on wide and narrow screens', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;

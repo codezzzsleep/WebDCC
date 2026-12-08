@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { NativeSessionDirectory, NativeSessionDirectoryEntry, NativeSessionPreview } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
+import { Icon } from './Icon.js';
+import './NativeHistoryDirectory.css';
 
 function messageText(message: unknown): string {
   if (message === null || typeof message !== 'object') return '';
@@ -8,7 +11,16 @@ function messageText(message: unknown): string {
   if (typeof content === 'string') return content;
   return Array.isArray(content) ? content.flatMap(part => part !== null && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n') : '';
 }
-export function NativeHistoryDirectory({ workspaceId, agent }: { workspaceId: string; agent: 'codex' | 'claude-code' }): React.ReactElement {
+export function NativeHistoryDirectory({ workspaceId, workspaceName, agent }: {
+  workspaceId: string;
+  workspaceName: string;
+  agent: 'codex' | 'claude-code';
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const agentName = agent === 'codex' ? 'Codex' : 'Claude Code';
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [page, setPage] = useState<NativeSessionDirectory>();
@@ -19,6 +31,12 @@ export function NativeHistoryDirectory({ workspaceId, agent }: { workspaceId: st
   const [error, setError] = useState('');
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const panel = dialog.current;
+    panel?.showModal();
+    return () => panel?.close();
+  }, [open]);
   const list = async (nextOffset: number, search: string, cursor?: string): Promise<void> => {
     const version = ++generation.current; setBusy(true); setError(''); setSelected(undefined); setPreview(undefined);
     try {
@@ -40,37 +58,88 @@ export function NativeHistoryDirectory({ workspaceId, agent }: { workspaceId: st
     } catch (failure) { if (version === generation.current) setError(failure instanceof Error ? failure.message : String(failure)); }
     finally { if (version === generation.current) setBusy(false); }
   };
-  return <details className="native-history-directory"><summary>查看 {agent === 'codex' ? 'Codex' : 'Claude'} 原生会话</summary>
-    <p>{agent === 'codex' ? '读取原生默认 profile 中、工作目录精确匹配当前工作区的会话。独立 Provider profile 不包含在此目录。' : '读取当前工作区及原生 SDK 范围内的会话目录和历史预览。'}</p>
-    {agent === 'codex' ? <p>目录只读当前原生状态库；未被状态库收录的旧文件不会触发扫描修复。元数据版本用于检测变化，不代表原生提供了不可变历史快照。</p> : null}
-    <form onSubmit={event => { event.preventDefault(); if (!busy) void list(0, query); }}>
-      <label>筛选原生会话标题/摘要<input className="text-input" value={query} maxLength={4096} onChange={event => setQuery(event.target.value)} /></label>
-      <button type="submit" className="btn" disabled={busy}>{busy ? '正在读取' : '读取原生目录'}</button>
-    </form>
-    {error ? <p role="alert">{error}</p> : null}
-    {page === undefined ? null : <>
-      <p>Profile 指纹：<code>{page.profileFingerprint.slice(0, 12)}</code>{agent === 'claude-code' ? ` · 原生目录偏移 ${offset}` : ''}
-        {submitted ? ` · 当前页匹配“${submitted}”` : ''}</p>
-      {page.searchScope === 'title' ? <p>当前筛选由原生执行，仅搜索原生提取的标题。</p> : null}
-      {page.searchScope === 'page' ? <p>筛选仅作用于当前原生目录页；没有匹配时仍可继续读取下一页。</p> : null}
-      {page.entries.length === 0 ? <p>此目录页没有可见匹配。</p> : <ul>{page.entries.map(entry => <li key={entry.nativeId}>
-        <button type="button" className="btn" disabled={busy} onClick={() => void read(entry)}>{entry.title || entry.nativeId}</button>
-        <p><code>{entry.nativeId}</code>{entry.cwd ? ` · ${entry.cwd}` : ''}{entry.tag ? ` · ${entry.tag}` : ''}</p>
-      </li>)}</ul>}
-      {agent === 'claude-code' ? <button type="button" className="btn" disabled={busy || offset === 0} onClick={() => void list(Math.max(0, offset - 50), submitted)}>上一目录页</button> : <button type="button" className="btn" disabled={busy} onClick={() => void list(0, submitted)}>返回目录首页</button>}
-      <button type="button" className="btn" disabled={busy || !page.hasMore} onClick={() => void list(page.nextOffset, submitted, page.nextCursor ?? undefined)}>下一目录页</button>
-    </>}
-    {selected === undefined ? null : <section aria-label="原生会话预览">
-      <h3>{selected.title || selected.nativeId}</h3>
-      {preview === undefined ? null : <>
-        {preview.messages.length === 0 ? <p>此历史页没有可读消息。</p> : preview.messages.map((message, index) => <article key={`${message.uuid}:${index}`}>
-          <strong>{message.type === 'user' ? '用户' : message.type === 'assistant' ? '助手' : '原生系统'} · {message.uuid}</strong>
-          <pre className="output">{messageText(message.message)}</pre>
-          <details><summary>原始消息内容</summary><pre className="output">{JSON.stringify(message.message, null, 2)}</pre></details>
-        </article>)}
-        {agent === 'claude-code' ? <button type="button" className="btn" disabled={busy || preview.nextOffset <= 50} onClick={() => void read(selected, Math.max(0, preview.nextOffset - preview.messages.length - 50))}>上一历史页</button> : null}
-        <button type="button" className="btn" disabled={busy || !preview.hasMore} onClick={() => void read(selected, preview.nextOffset, preview.nextCursor ?? undefined)}>下一历史页</button>
-      </>}
-    </section>}
-  </details>;
+  const close = (): void => {
+    generation.current++;
+    dialog.current?.close();
+    setBusy(false);
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
+
+  return <div className="native-history-entry">
+    <button ref={trigger} type="button" className="btn ghost native-history-trigger" aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => { setOpen(true); void list(0, query); }}>
+      <Icon name="history" size={16} /> 会话历史
+    </button>
+    {open ? createPortal(<dialog ref={dialog} className="native-history-drawer" aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); close(); }}
+      onClick={event => { if (event.target === event.currentTarget) close(); }}>
+      <div className="native-history-panel">
+        <header className="native-history-header">
+          <div>
+            <h2 id={titleId}>{agentName} 会话历史</h2>
+            <p>{workspaceName}{agent === 'codex' ? ' · 默认配置' : ''}</p>
+          </div>
+          <button type="button" className="icon-btn" aria-label="关闭会话历史" onClick={close}>
+            <Icon name="x" size={18} />
+          </button>
+        </header>
+        <div className="native-history-body">
+          <form className="native-history-search" onSubmit={event => { event.preventDefault(); if (!busy) void list(0, query); }}>
+            <input className="text-input" type="search" aria-label="搜索会话标题" placeholder="搜索会话标题"
+              value={query} maxLength={4096} onChange={event => setQuery(event.target.value)} />
+            <button type="submit" className="btn" disabled={busy}>搜索</button>
+          </form>
+          {busy ? <p className="muted" role="status">正在读取…</p> : null}
+          {error ? <p role="alert">{error}</p> : null}
+          {page === undefined ? null : <>
+            {submitted && page.searchScope === 'page' ? <p className="muted">搜索范围为当前目录页。</p> : null}
+            {page.entries.length === 0 ? <p className="muted">{submitted ? '此页没有匹配的会话。' : '当前工作区暂无可预览的会话。'}</p> :
+              <ul className="native-history-list">{page.entries.map(entry => <li key={entry.nativeId}>
+                <button type="button" className="native-history-item" disabled={busy} aria-expanded={selected?.nativeId === entry.nativeId}
+                  onClick={() => {
+                    if (selected?.nativeId === entry.nativeId) { setSelected(undefined); setPreview(undefined); }
+                    else void read(entry);
+                  }}>
+                  <span>{entry.title || '未命名会话'}</span>
+                  <Icon name="chevronRight" size={16} />
+                </button>
+                {selected?.nativeId === entry.nativeId ? <section className="native-history-preview" aria-label="原生会话预览">
+                  {preview?.messages.length === 0 ? <p className="muted">此页没有可预览的消息。</p> : preview?.messages.map((message, index) => (
+                    <article key={message.uuid + ':' + index}>
+                      <strong>{message.type === 'user' ? '用户' : message.type === 'assistant' ? '助手' : '原生系统'}</strong>
+                      <pre>{messageText(message.message)}</pre>
+                      <details>
+                        <summary className="btn ghost small">原始消息内容</summary>
+                        <p><code>{message.uuid}</code></p>
+                        <pre>{JSON.stringify(message.message, null, 2)}</pre>
+                      </details>
+                    </article>
+                  ))}
+                  <details>
+                    <summary className="btn ghost small">会话信息</summary>
+                    <p>会话 ID <code>{entry.nativeId}</code></p>
+                    {entry.cwd ? <p>工作目录 <code>{entry.cwd}</code></p> : null}
+                    {entry.tag ? <p>{entry.tag}</p> : null}
+                    <p>配置指纹 <code>{page.profileFingerprint.slice(0, 12)}</code></p>
+                  </details>
+                  {preview !== undefined ? <div className="row-actions">
+                    {agent === 'claude-code' && preview.nextOffset > 50 ? <button type="button" className="btn small" disabled={busy}
+                      onClick={() => void read(entry, Math.max(0, preview.nextOffset - 100))}>上一页预览</button> : null}
+                    {preview.hasMore ? <button type="button" className="btn small" disabled={busy}
+                      onClick={() => void read(entry, preview.nextOffset, preview.nextCursor ?? undefined)}>下一页预览</button> : null}
+                  </div> : null}
+                </section> : null}
+              </li>)}</ul>}
+            <div className="row-actions">
+              {agent === 'claude-code' && offset > 0 ? <button type="button" className="btn small" disabled={busy}
+                onClick={() => void list(Math.max(0, offset - 50), submitted)}>上一页</button> : null}
+              {page.hasMore ? <button type="button" className="btn small" disabled={busy}
+                onClick={() => void list(page.nextOffset, submitted, page.nextCursor ?? undefined)}>下一页</button> : null}
+            </div>
+          </>}
+        </div>
+      </div>
+    </dialog>, document.body) : null}
+  </div>;
 }
