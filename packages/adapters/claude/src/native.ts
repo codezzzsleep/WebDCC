@@ -179,7 +179,13 @@ const sdkUrl = pathToFileURL(createRequire(import.meta.url).resolve('@anthropic-
 const HISTORY_WORKER = `import { readFileSync } from 'node:fs';
 const sdk = await import(process.argv[1]);
 const request = JSON.parse(readFileSync(0, 'utf8'));
-const methods = {list: sdk.listSessions, info: sdk.getSessionInfo, messages: sdk.getSessionMessages,
+const methods = {policy: async (cwd) => {
+  if (typeof sdk.resolveSettings !== 'function') throw new Error('SDK does not expose resolved settings');
+  const resolved = await sdk.resolveSettings({ cwd, settingSources: ['user', 'project', 'local'] });
+  return { bypassDisabled: resolved.effective.permissions?.disableBypassPermissionsMode === 'disable',
+    autoDisabled: resolved.effective.disableAutoMode === 'disable',
+    machinePolicyIncomplete: resolved.machinePolicy?.didNotLoad !== false && resolved.machinePolicy?.didNotLoad !== undefined };
+}, list: sdk.listSessions, info: sdk.getSessionInfo, messages: sdk.getSessionMessages,
 subagents: sdk.listSubagents, submessages: sdk.getSubagentMessages, rename: sdk.renameSession,
 tag: sdk.tagSession, fork: sdk.forkSession, delete: sdk.deleteSession};
 try { const result = await methods[request.method](...request.args); process.stdout.write(JSON.stringify({result: result ?? null})); }
@@ -201,6 +207,9 @@ export class ClaudeNativeHistory {
       child.stdin?.end(JSON.stringify({ method, args }));
       child.stdin?.on('error', () => reject(nativeError('Claude 原生历史 worker 输入中断', 502)));
     });
+  }
+  async permissionPolicy(cwd: string): Promise<{ bypassDisabled: boolean; autoDisabled: boolean; machinePolicyIncomplete: boolean }> {
+    return this.call('policy', [cwd]);
   }
   async list(cwd: string, offset = 0, limit = 50, query?: string): Promise<ClaudeHistoryPage<SDKSessionInfo & { revision: string }>> {
     pageBounds(offset, limit);

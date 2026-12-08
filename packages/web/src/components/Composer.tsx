@@ -1,6 +1,6 @@
 import { randomUuid } from '../lib/uuid.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CodexInputModeCatalog, InputContent, ModelOption, ProviderDto, SlashCommand, SlashControlRequest, NativeActionResponse } from '@webdcc/protocol';
+import type { AccessModeOption, CodexInputModeCatalog, InputContent, ModelOption, ProviderDto, SlashCommand, SlashControlRequest, NativeActionResponse } from '@webdcc/protocol';
 import { parseSlashInput, slashCommandFor } from '@webdcc/protocol';
 import { object as nativeObject, useClaudeTaskControls } from '../lib/claude-task-controls.js';
 import { api } from '../lib/api.js';
@@ -106,6 +106,20 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const replyRequest = useRef(0);
   const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
   const [menu, setMenu] = useState<MenuName>(null);
+  const [workspaceModes, setWorkspaceModes] = useState<{ key: string; modes: AccessModeOption[] }>();
+  const modeScope = `${workspaceId}:${agent}`;
+  useEffect(() => {
+    if (menu !== 'mode' || workspaceId === '') return;
+    let active = true;
+    setWorkspaceModes(undefined);
+    void api.workspaceAccessModes(workspaceId, agent).then(result => {
+      if (active) setWorkspaceModes({ key: modeScope, modes: result.modes });
+    }).catch(() => {
+      if (active) setWorkspaceModes({ key: modeScope, modes: (agentMeta?.accessModes ?? []).map(option => ({ ...option,
+        ...(option.id === 'inherit' ? {} : { allowed: false, reason: '当前工作区原生权限目录不可读，请重新打开菜单' }) })) });
+    });
+    return () => { active = false; };
+  }, [menu, workspaceId, agent, modeScope, agentMeta]);
   const [readableSessionId, setReadableSessionId] = useState<string>();
   const [sessionModels, setSessionModels] = useState<string[]>([]);
   const [skills, setSkills] = useState<{ skillId: string; name: string; description: string; enabled: boolean }[]>([]);
@@ -308,7 +322,8 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const stopTurnId = !running || sessionId === null ? undefined : store.getTurns(sessionId, false).findLast(turn =>
     turn.pending === undefined && turn.observation !== 'lost' && ['starting', 'running', 'waiting'].includes(turn.state))?.turnId;
   const stopError = sessionId === null ? undefined : store.interruptError(sessionId);
-  const accessModes = agentMeta?.accessModes ?? [];
+  const accessModes = workspaceModes?.key === modeScope ? workspaceModes.modes : (agentMeta?.accessModes ?? []).map(option =>
+    agent === 'claude-code' && menu === 'mode' && option.id !== 'inherit' ? { ...option, allowed: false, reason: '正在读取当前工作区权限限制' } : option);
   const rootBlocked = meta?.runningAsRoot === true && agent === 'claude-code';
   const accessModeId = mode.kind === 'session' ? (session?.permissions?.phase === 'failed' ? session.permissions.effective ?? session.accessMode : session?.accessMode) : mode.accessMode;
   const currentMode = accessModes.find((item) => item.id === accessModeId)
@@ -842,7 +857,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                 className="pill"
                 aria-haspopup="menu"
                 aria-expanded={menu === 'mode'}
-                onClick={() => setMenu(menu === 'mode' ? null : 'mode')}
+                onClick={() => { if (menu !== 'mode') setWorkspaceModes(undefined); setMenu(menu === 'mode' ? null : 'mode'); }}
                 data-testid="access-mode"
                 disabled={mode.kind === 'session' && session === undefined}
               >
