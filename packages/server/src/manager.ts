@@ -236,8 +236,30 @@ export class SessionManager {
     } });
     adapter.onEvent((sessionId, event) => {
       const runtime = this.runtimes.get(sessionId);
-      if (runtime === undefined || runtime.adapter !== adapter) this.handleAdapterEvent(sessionId, event, adapter);
-      else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
+      const stale = runtime !== undefined && event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId
+        || event.runtime.generation !== runtime.identity.generation || event.runtime.hostId !== runtime.identity.hostId);
+      try {
+        if (runtime === undefined || runtime.adapter !== adapter || stale) this.handleAdapterEvent(sessionId, event, adapter);
+        else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
+      } catch {
+        // Native transports invoke this synchronous callback outside HTTP error
+        // boundaries. Contain projection/hook failures at their known owner;
+        // a stale callback must never retire a replacement runtime.
+        if (runtime === undefined || runtime.adapter !== adapter || runtime.disposing || this.runtimes.get(sessionId) !== runtime
+          || event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId || event.runtime.generation !== runtime.identity.generation
+            || event.runtime.hostId !== runtime.identity.hostId)) return;
+        let current = false;
+        try { current = this.store.nativeOwners.current(sessionId, runtime.identity); } catch { /* unavailable storage keeps ownership uncertain */ }
+        this.fenceRuntime(runtime);
+        if (!current) return;
+        try { if (current && runtime.turnId !== null) this.store.journal.inputState(runtime.turnId, 'uncertain'); } catch { /* preserve existing input */ }
+        try { this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error' }); } catch { /* storage or publication may be the failed boundary */ }
+        try {
+          const notice = this.store.appendEvent({ sessionId, turnId: runtime.turnId, itemKey: `adapter-callback-failed-${randomUUID()}`, kind: 'notice',
+            data: { level: 'error', nativeType: 'adapter-callback-failed', text: '此会话的原生事件处理失败，已隔离运行实例；原输入保留，执行结果待核对。' } });
+          this.hooks.onEvent(notice);
+        } catch { /* Never throw back into the native transport while reporting its failure. */ }
+      }
     });
     if (adapter.id === 'codex') this.watchdog.start();
   }
@@ -2516,7 +2538,7 @@ export class SessionManager {
     const timeout = setTimeout(forget, 5_000);
     timeout.unref?.();
     void (async () => {
-      const recording = this.options.modelRecording?.close(runtime.sessionId).catch(() => undefined);
+      const recording = Promise.resolve().then(() => this.options.modelRecording?.close(runtime.sessionId)).catch(() => undefined);
       try {
         this.closeClaudeTaskRuntime(runtime);
       } catch { /* The uncertain owner still requires native reconciliation. */ }
@@ -2525,6 +2547,36 @@ export class SessionManager {
       clearTimeout(timeout);
       forget();
     })();
+  }
+
+  /**
+   * Last-resort process fault boundary. Adapter callbacks should normally be
+   * isolated at their owning runtime, but a fault that escapes an async
+   * callback still must not leave an active native writer running without its
+   * publication fence. Every affected runtime becomes uncertain and is
+   * disposed; no native outcome is inferred from the process-level fault.
+   *
+   * @returns the number of active runtimes fenced by this fault.
+   */
+  handleProcessFault(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): number {
+    const detail = reason instanceof Error ? reason.message : String(reason);
+    const text = `服务捕获 ${kind}；活动原生运行已隔离，执行结果仍需逐会话核对。${detail.slice(0, 240)}`;
+    let fenced = 0;
+    for (const runtime of [...this.runtimes.values()]) {
+      if (runtime.disposing) continue;
+      try {
+        this.uncertainSessions.add(runtime.sessionId);
+        this.fenceRuntime(runtime);
+        try { this.updateSessionAndFeed(runtime.sessionId, { status: 'error' }, { status: 'error', queueRevision: Date.now() }); } catch { /* retain uncertainty when persistence is unavailable */ }
+        try {
+          const event = this.store.appendEvent({ sessionId: runtime.sessionId, turnId: runtime.turnId,
+            itemKey: `process-fault:${ulid()}`, kind: 'notice', data: { level: 'error', text, nativeType: 'process-fault' } });
+          this.hooks.onEvent(event);
+        } catch { /* fencing remains authoritative when the notice cannot persist */ }
+        fenced++;
+      } catch { /* a second fault must not escape the process-level boundary */ }
+    }
+    return fenced;
   }
 
   /** A publication failure leaves the affected runtime uncertain until reconciliation. */

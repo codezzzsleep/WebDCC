@@ -166,7 +166,30 @@ if (isEntrypoint) {
     process.exit(1);
   }
   process.stdout.write(`webdcc: ${server.url}\n`);
+  let handlingProcessFault = false;
+  const reportProcessFault = (kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): void => {
+    if (handlingProcessFault) {
+      process.stderr.write(`webdcc: repeated ${kind} while fencing active runtimes\n`);
+      return;
+    }
+    handlingProcessFault = true;
+    try {
+      const fenced = server.manager.handleProcessFault(kind, reason);
+      const detail = reason instanceof Error ? reason.stack ?? reason.message : String(reason);
+      process.stderr.write(`webdcc: ${kind}; fenced ${fenced} active runtime(s); native outcomes remain uncertain\n${detail.slice(0, 2_000)}\n`);
+    } catch (failure) {
+      process.stderr.write(`webdcc: ${kind} boundary failed; active native outcomes remain uncertain\n${failure instanceof Error ? failure.message : String(failure)}\n`);
+    } finally {
+      handlingProcessFault = false;
+    }
+  };
+  const onUncaughtException = (error: Error): void => reportProcessFault('uncaughtException', error);
+  const onUnhandledRejection = (reason: unknown): void => reportProcessFault('unhandledRejection', reason);
+  process.on('uncaughtException', onUncaughtException);
+  process.on('unhandledRejection', onUnhandledRejection);
   const stop = (): void => {
+    process.removeListener('uncaughtException', onUncaughtException);
+    process.removeListener('unhandledRejection', onUnhandledRejection);
     void server.close().then(() => process.exit(0));
   };
   process.on('SIGINT', stop);

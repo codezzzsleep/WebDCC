@@ -1233,7 +1233,14 @@ export class DshAdapter implements AgentAdapter {
       throw Object.assign(dshNativeError('前台等待结果属于旧连接，原生状态待核对', 503), { code: 'uncertain' });
   }
   private newHost(endpoint: string | number): DshHostClient {
-    const host = new DshHostClient(endpoint, { onState: state => {
+    const host = new DshHostClient(endpoint, { onStreamFailure: streamId => {
+      if (this.client !== host) return;
+      for (const [id, runtime] of this.sessions) if (runtime.followStream === streamId) {
+        runtime.history?.invalidate();
+        this.emit(id, { type: 'transport.closed', reason: 'DSH 原生订阅处理失败，此会话的观察已停止，执行结果待核对',
+          activeWork: true });
+      }
+    }, onState: state => {
       if (this.client !== host) return;
       if (state === 'reconnecting' || state === 'auth-required') {
         this.modelPublicIds.clear();
