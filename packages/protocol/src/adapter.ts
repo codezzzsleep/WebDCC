@@ -195,7 +195,7 @@ export interface AgentAdapter {
   codexSubagentModels?(providerId: string | null, provider?: ProviderRuntimeConfig | null): Promise<{ version: string; models: ModelOption[] }>;
   accessModes(): AccessModeOption[];
   /** 运行时可用的访问模式（Codex 从 permissionProfile/list 读，MODE-codex-01） */
-  listAccessModes?(): Promise<AccessModeOption[]>;
+  listAccessModes?(context?: { cwd?: string; sessionId?: string }): Promise<AccessModeOption[]>;
   buildLaunchSpec(opts: CreateOpts): LaunchSpec;
   create(opts: CreateOpts): Promise<{ nativeId: string }>;
   resume(opts: CreateOpts & { nativeId: string }): Promise<void>;

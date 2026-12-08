@@ -1,3 +1,4 @@
+import type { AccessModeOption } from '@webdcc/protocol';
 import { randomUuid } from './uuid.js';
 /** REST 客户端（同源，Cookie 认证） */
 import type {
@@ -164,6 +165,7 @@ export const api = {
   cancelWatchdog: (id: string) => request<WatchdogView>(`/api/watchdog/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' }),
   meta: () => request<MetaResponse>('/api/meta'),
   systemMetrics: () => request<SystemMetrics>('/api/system/metrics'),
+  workspaceAccessModes: (workspaceId: string, agent: string) => request<{ modes: AccessModeOption[] }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/access-modes/${encodeURIComponent(agent)}`),
   workspaces: () => request<WorkspaceDto[]>('/api/workspaces'),
   archiveWorkspace: (id: string, archived: boolean) => request<WorkspaceDto>(`/api/workspaces/${encodeURIComponent(id)}`,
     { method: 'PATCH', body: JSON.stringify({ archived }) }),

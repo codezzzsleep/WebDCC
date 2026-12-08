@@ -217,6 +217,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/system/metrics', async () => metrics.read());
 
   // ---------- workspaces ----------
+  app.get('/api/workspaces/:id/access-modes/:agent', async request => {
+    const { id, agent } = request.params as { id: string; agent: string };
+    const workspace = store.getWorkspace(id); if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+    const adapter = manager.adaptersList().find(candidate => candidate.id === agent);
+    if (adapter === undefined) throw badRequest('Agent 不存在');
+    const modes = adapter.listAccessModes === undefined ? adapter.accessModes() : await adapter.listAccessModes({ cwd: workspace.path });
+    return { modes: adapter.kind === 'fake' ? modes : [{ id: 'inherit', label: '沿用原生权限', allowed: true, implemented: true, source: 'native', reason: '不覆盖原生权限' }, ...modes] };
+  });
+
   app.get('/api/workspaces', async (): Promise<WorkspaceDto[]> => store.listWorkspaces());
 
   app.post('/api/workspaces', async (request) => {
