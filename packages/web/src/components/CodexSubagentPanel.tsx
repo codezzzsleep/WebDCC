@@ -2,6 +2,7 @@ import { codexSubagentRecoveryText, codexSubagentSnapshotKey, codexSubagentStatu
 import { Icon } from './Icon.js';
 import { Markdown, MarkdownWorkspace } from './Markdown.js';
 import { CodexChildItem } from './CodexChildItem.js';
+import { CodexChildStop } from './CodexChildStop.js';
 import { CodexChildCommand } from './CodexChildCommand.js';
 import { SubagentTabs, subagentGroup, subagentGroups, subagentPreview, useSubagentReader, type SubagentTab } from './SubagentReader.js';
 import type { SubagentSelection } from '../lib/subagent-navigation.js';
@@ -74,7 +75,7 @@ export function CodexSubagentPanel({ sessionId, workspaceId, children, parentSta
                 {!open && preview ? <span className="agent-task-preview">{subagentPreview(preview)}</span> : null}
                 {child.model === undefined ? null : <span className="agent-task-model" title={child.model}>{child.model}</span>}
               </summary>
-              {open ? <div className="codex-child-body"><SubagentTabs value={reader.tab} onChange={reader.setTab}>{tab => <ChildContent sessionId={sessionId} child={child} tab={tab} />}</SubagentTabs></div> : null}
+              {open ? <div className="codex-child-body"><CodexChildStop key={JSON.stringify([sessionId, child.parentThreadId, child.childId, child.nativeTurnId, child.rootTurnId])} sessionId={sessionId} child={child} /><SubagentTabs value={reader.tab} onChange={reader.setTab}>{tab => <ChildContent sessionId={sessionId} child={child} tab={tab} />}</SubagentTabs></div> : null}
             </details>;
           })}
         </section>;
