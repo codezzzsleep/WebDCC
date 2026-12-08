@@ -1518,6 +1518,13 @@ export class CodexAdapter implements AgentAdapter {
     });
   }
 
+  async readNativeThreadAttachments(sessionId: string, options: { cursor?: string }) {
+    const runtime = this.require(sessionId); await runtime.ready;
+    const result = await nativeRequest(runtime.rpc, 'thread/attachment/list', { threadId: runtime.nativeId, limit: 100, ...(options.cursor === undefined ? {} : { cursor: options.cursor }) });
+    if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('原生实例在读取附件期间已变化'), { statusCode: 409 });
+    return { nativeId: runtime.nativeId, data: result.data, nextCursor: result.nextCursor };
+  }
+
   async readNativeHistory(sessionId: string, options: { cursor?: string; offset?: number; limit: number }) {
     const runtime = this.require(sessionId);
     await runtime.ready;

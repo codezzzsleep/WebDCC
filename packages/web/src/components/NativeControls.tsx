@@ -4,6 +4,7 @@ import { isClaudeQueryConfiguration, type AgentId, type ClaudeConfigurationRecov
 import { api } from '../lib/api.js';
 import { nativeActionFields } from '../lib/native-action-fields.js';
 import { CodexRevertTarget } from './CodexRevertTarget.js';
+import { CodexThreadAttachments } from './CodexThreadAttachments.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
 import { CodexGitMetadataEditor } from './CodexGitMetadataEditor.js';
 import { ElicitationForm } from './ElicitationForm.js';
@@ -185,6 +186,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
     {snapshot?.agent === 'claude-code' ? <ClaudeRateLimits value={state['rateLimit']} /> : null}
     {snapshot?.agent === 'codex' ? <CodexNativeQueue value={state['nativeQueue']} /> : null}
     {snapshot?.agent === 'codex' || snapshot?.agent === 'claude-code' ? <details open={initialCommand !== undefined}><summary>原生 CLI</summary><NativeSurface sessionId={sessionId} agent={snapshot.agent} initialCommand={initialCommand} /></details> : null}
+    {snapshot?.agent === 'codex' && snapshot.nativeId ? <CodexThreadAttachments key={`${sessionId}:${snapshot.nativeId}`} sessionId={sessionId} nativeId={snapshot.nativeId} /> : null}
     {snapshot?.agent === 'codex' ? <details><summary>原生进程终端</summary><NativeProcessSurface sessionId={sessionId} /></details> : null}
     {snapshot?.agent === 'dsh' ? <DshHistorySearch key={sessionId} /> : null}
     {snapshot?.agent === 'dsh' ? <DshJobs key={sessionId} sessionId={sessionId} jobs={catalog['jobs']} host={catalog['host']} /> : null}

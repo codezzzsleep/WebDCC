@@ -1,4 +1,5 @@
 import type { ThreadRevertResponse } from './schema/v2/ThreadRevertResponse.js';
+import type { ThreadAttachmentListResponse } from './schema/v2/ThreadAttachmentListResponse.js';
 import type { ThreadMetadataUpdateResponse } from './schema/v2/ThreadMetadataUpdateResponse.js';
 import type { ThreadGoalGetResponse } from './schema/v2/ThreadGoalGetResponse.js';
 import type { HooksListResponse } from './schema/v2/HooksListResponse.js';
@@ -27,6 +28,7 @@ import type { FsRemoveResponse } from './schema/v2/FsRemoveResponse.js';
 
 export interface NativeControlResults {
   'thread/revert': ThreadRevertResponse;
+  'thread/attachment/list': ThreadAttachmentListResponse;
   'hooks/list': HooksListResponse;
   'thread/metadata/update': ThreadMetadataUpdateResponse;
   'fs/readFile': FsReadFileResponse;
@@ -55,6 +57,7 @@ export interface NativeControlResults {
 }
 export const nativeControlResultRefs: Record<keyof NativeControlResults, string> = {
   'thread/revert': '#/definitions/v2/ThreadRevertResponse',
+  'thread/attachment/list': '#/definitions/v2/ThreadAttachmentListResponse',
   'hooks/list': '#/definitions/v2/HooksListResponse',
   'thread/metadata/update': '#/definitions/v2/ThreadMetadataUpdateResponse',
   'fs/readFile': '#/definitions/v2/FsReadFileResponse',

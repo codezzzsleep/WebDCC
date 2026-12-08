@@ -1,5 +1,6 @@
 import type { NativeJobOutput } from './native-jobs.js';
 import type { NativeSessionDirectory, NativeSessionPreview } from './native-directory.js';
+import type { NativeThreadAttachmentPage } from './native-thread-attachments.js';
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
 import type { TraceSink } from './trace.js';
@@ -198,6 +199,7 @@ export interface AgentAdapter {
   readNativeJobOutput?(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }, target?: { nativeId: string }): Promise<NativeJobOutput>;
   listNativeSessionDirectory?(cwd: string, options: { offset: number; limit: number; query?: string; cursor?: string }): Promise<NativeSessionDirectory>;
   previewNativeSession?(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string; cursor?: string }): Promise<NativeSessionPreview>;
+  readNativeThreadAttachments?(sessionId: string, options: { cursor?: string }): Promise<NativeThreadAttachmentPage>;
   listPresets?(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
