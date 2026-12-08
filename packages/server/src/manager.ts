@@ -1209,6 +1209,31 @@ export class SessionManager {
     });
   }
 
+  async editQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, expectedRevision: string, images?: string[], contentParts?: InputContent): Promise<QueueSnapshot> {
+    if (this.queuePreparations.has(sessionId)) throw Object.assign(new Error('队列正在准备发送，请稍后重新读取'), { statusCode: 409 });
+    return this.control(sessionId, async () => {
+      this.requireSession(sessionId);
+      if (this.queuePreparations.has(sessionId)) throw Object.assign(new Error('队列正在准备发送，请稍后重新读取'), { statusCode: 409 });
+      const previous = this.store.journal.get(replacementId);
+      const receipt = this.store.journal.get(commandId)?.result as { replacedBy?: string } | undefined;
+      if (previous?.sessionId === sessionId && previous.payload?.op === 'send' && previous.payload.text === text && receipt?.replacedBy === replacementId
+        && (images === undefined || payloadHash(previous.payload.images ?? []) === payloadHash(images))
+        && payloadHash(previous.payload.contentParts ?? null) === payloadHash(contentParts ?? null)) return this.store.queueSnapshot(sessionId);
+      const row = this.store.journal.queue(sessionId).find(candidate => candidate.commandId === commandId);
+      const original = this.store.journal.get(commandId);
+      if (row?.state !== 'queued' || row.input.delivery === 'steer' || row.input.contentParts !== undefined && contentParts === undefined || original?.op !== 'send') throw Object.assign(new Error('只能修改尚未发送的普通队列消息'), { statusCode: 409 });
+      if (this.store.journal.orderRevision(sessionId) !== expectedRevision) throw Object.assign(new Error('队列已变化，请重新读取后编辑'), { statusCode: 409 });
+      // Re-resolve selected attachments through current session grants and adapter
+      // validation. Never retain browser-supplied paths or mutate the old command.
+      const selectedImages = images ?? row.input.images?.map(image => image.fileId) ?? [];
+      if (!text.trim() && (contentParts === undefined ? selectedImages.length === 0 : !contentParts.parts.some(part => part.type !== 'text'))) throw Object.assign(new Error('消息正文和附件不能同时为空'), { statusCode: 400 });
+      const prepared = await this.prepareInput(sessionId, { ...row.input, text, images: contentParts === undefined ? selectedImages.map(fileId => ({ fileId })) : undefined, contentParts }, false);
+      const result = this.store.replaceQueuedText(sessionId, commandId, replacementId, text, prepared, expectedRevision, images, contentParts);
+      this.hooks.onFeed(sessionId, result.patch, result.feedSeq);
+      return result.snapshot;
+    });
+  }
+
   /** A live echo from the already-owned writer can release accepted queue
    * work. Read-only historical imports never activate or drain a runtime. */
   confirmInputEcho(sessionId: string, nativeRequestId: string, text: string, nativeTurnId?: string): boolean {

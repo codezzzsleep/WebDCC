@@ -1055,6 +1055,10 @@ button.step-line:hover {
   gap: 6px;
 }
 .question-pending-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--border-l2); background: var(--bg); font-size: 13px; }
+.queued-text-editor { flex-basis: 100%; min-width: 0; padding: 12px; border: 1px solid var(--border-l2); border-radius: 10px; }
+.queued-text-editor label { display: block; }
+.queued-text-editor textarea { display: block; width: 100%; margin-block: 8px; resize: vertical; }
+.queued-text-editor p { white-space: normal; overflow-wrap: anywhere; }
 .question-answer-surface { flex: 0 1 auto; min-height: 0; min-width: 0; max-height: min(50dvh, 460px); display: flex; flex-direction: column; overflow: hidden; border-top: 1px solid var(--border-l2); background: var(--bg); }
 .question-answer-heading { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 8px 14px; gap: 12px; }
 .question-answer-body { flex: 1 1 auto; overflow: auto; min-height: 0; min-width: 0; overscroll-behavior: contain; padding: 0 14px 12px; }

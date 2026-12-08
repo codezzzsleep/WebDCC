@@ -159,6 +159,9 @@ export const api = {
   reorderQueue: (sessionId: string, commandIds: string[], expectedRevision: string) => request<QueueSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/queue`,
     { method: 'PATCH', body: JSON.stringify({ commandIds, expectedRevision }) }),
   cancelQueued: (sessionId: string, commandId: string) => request<void>(`/api/sessions/${encodeURIComponent(sessionId)}/queue/${encodeURIComponent(commandId)}`, { method: 'DELETE' }),
+  editQueuedText: (sessionId: string, commandId: string, text: string, replacementId: string, expectedRevision: string, images?: string[], contentParts?: InputContent) => request<QueueSnapshot>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/queue/${encodeURIComponent(commandId)}`,
+    { method: 'PATCH', body: JSON.stringify({ text, replacementId, expectedRevision, images, contentParts }) }),
   capabilities: (workspaceId?: string, sessionId?: string) => request<CapabilitySnapshot>(`/api/capabilities?${new URLSearchParams({ ...(workspaceId === undefined ? {} : { workspaceId }), ...(sessionId === undefined ? {} : { sessionId }) })}`),
   watchdog: () => request<WatchdogView>('/api/watchdog'),
   updateWatchdog: (settings: Partial<WatchdogSettings>) => request<WatchdogView>('/api/watchdog', { method: 'PATCH', body: JSON.stringify(settings) }),
