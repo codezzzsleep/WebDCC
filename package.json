@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "licenses:generate": "tsx scripts/third-party-notices.ts",
     "typecheck": "pnpm -r --parallel typecheck && tsc -p tsconfig.scripts.json",
     "lint": "eslint .",
     "test": "vitest run",
