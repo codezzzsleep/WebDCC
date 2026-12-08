@@ -521,6 +521,7 @@ export function mapItemData(item: Record<string, unknown>, codexItemPhase?: Even
       const data: EventData['tool.call'] = { name: type, input: item, status: 'unknown' };
       return { ...data, status: codexNativeToolStatus(data) ?? 'unknown' };
     }
+    case 'sleep':
     case 'webSearch': {
       const data: EventData['tool.call'] = { name: type, input: item, status: 'unknown',
         ...(codexItemPhase === undefined ? {} : { codexItemPhase }) };
