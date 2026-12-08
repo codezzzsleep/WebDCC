@@ -13,7 +13,10 @@ export function claudeSystemEvent(message: Extract<SDKMessage, { type: 'system' 
     case 'hook_progress':
     case 'hook_response': {
       const status = message.subtype !== 'hook_response' ? 'running'
-        : message.outcome === 'success' ? 'completed' : message.outcome === 'cancelled' ? 'stopped' : 'failed';
+        : message.outcome === 'success' ? 'completed'
+        : message.outcome === 'cancelled' ? 'stopped'
+        : message.outcome === 'error' ? 'failed' : undefined;
+      if (status === undefined) break;
       return { type: 'item.complete', itemKey: `claude-hook:${JSON.stringify([message.session_id, message.hook_id])}`, kind: 'tool.call', scope: 'session',
         data: { name: 'claude-hook', label: message.hook_name, status,
           input: { hookId: message.hook_id, hookEvent: message.hook_event, nativeSessionId: message.session_id, source: `system/${message.subtype}` },
@@ -32,6 +35,7 @@ export function claudeSystemEvent(message: Extract<SDKMessage, { type: 'system' 
             parentTaskId: task?.parentTaskId, toolUseId: task?.toolUseId, nativeStatus: task?.nativeStatus ?? (message.subtype === 'task_notification' ? message.status : undefined),
             outputFile: task?.outputFile }, ...(task?.summary === undefined ? {} : { output: task.summary }) }, native: message, scope: 'session' };
     }
-    default: return { type: 'item.complete', itemKey: key, kind: 'unknown', data: { nativeType: `system/${message.subtype}` }, native: message };
+    default: break;
   }
+  return { type: 'item.complete', itemKey: key, kind: 'unknown', data: { nativeType: `system/${message.subtype}` }, native: message };
 }
