@@ -1,4 +1,5 @@
 import type { NativeThreadAttachmentPage } from '@webdcc/protocol';
+import type { AccessModeOption } from '@webdcc/protocol';
 import { randomUuid } from './uuid.js';
 /** REST 客户端（同源，Cookie 认证） */
 import type {
@@ -155,16 +156,21 @@ export const api = {
   reconciliation: (sessionId: string) => request<{ reconciliation: ReconciliationView | null; capabilities?: NativeRecoveryCapabilities }>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation`),
   reconcile: (sessionId: string) => request<ReconciliationView>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation`, { method: 'POST', body: '{}' }),
   applyReconciliation: (sessionId: string, revision: string) => request<ReconciliationView>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation/apply`, { method: 'POST', body: JSON.stringify({ revision }) }),
+  dshPresets: () => request<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>('/api/dsh/presets'),
   queue: (sessionId: string) => request<QueueSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/queue`),
   reorderQueue: (sessionId: string, commandIds: string[], expectedRevision: string) => request<QueueSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/queue`,
     { method: 'PATCH', body: JSON.stringify({ commandIds, expectedRevision }) }),
   cancelQueued: (sessionId: string, commandId: string) => request<void>(`/api/sessions/${encodeURIComponent(sessionId)}/queue/${encodeURIComponent(commandId)}`, { method: 'DELETE' }),
-  capabilities: (workspaceId?: string) => request<CapabilitySnapshot>(`/api/capabilities${workspaceId === undefined ? '' : `?workspaceId=${encodeURIComponent(workspaceId)}`}`),
+  editQueuedText: (sessionId: string, commandId: string, text: string, replacementId: string, expectedRevision: string, images?: string[], contentParts?: InputContent) => request<QueueSnapshot>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/queue/${encodeURIComponent(commandId)}`,
+    { method: 'PATCH', body: JSON.stringify({ text, replacementId, expectedRevision, images, contentParts }) }),
+  capabilities: (workspaceId?: string, sessionId?: string) => request<CapabilitySnapshot>(`/api/capabilities?${new URLSearchParams({ ...(workspaceId === undefined ? {} : { workspaceId }), ...(sessionId === undefined ? {} : { sessionId }) })}`),
   watchdog: () => request<WatchdogView>('/api/watchdog'),
   updateWatchdog: (settings: Partial<WatchdogSettings>) => request<WatchdogView>('/api/watchdog', { method: 'PATCH', body: JSON.stringify(settings) }),
   cancelWatchdog: (id: string) => request<WatchdogView>(`/api/watchdog/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' }),
   meta: () => request<MetaResponse>('/api/meta'),
   systemMetrics: () => request<SystemMetrics>('/api/system/metrics'),
+  workspaceAccessModes: (workspaceId: string, agent: string) => request<{ modes: AccessModeOption[] }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/access-modes/${encodeURIComponent(agent)}`),
   workspaces: () => request<WorkspaceDto[]>('/api/workspaces'),
   archiveWorkspace: (id: string, archived: boolean) => request<WorkspaceDto>(`/api/workspaces/${encodeURIComponent(id)}`,
     { method: 'PATCH', body: JSON.stringify({ archived }) }),

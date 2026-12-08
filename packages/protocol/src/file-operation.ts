@@ -1,4 +1,4 @@
-import type { StoredEvent } from './events.js';
+import type { EventData, StoredEvent } from './events.js';
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -36,4 +36,33 @@ export function fileOperationError(event: StoredEvent): string | undefined {
   const block = Array.isArray(content) ? content.map(record).find(part => event.itemKey === `tool-${String(part['tool_use_id'])}`) : undefined;
   if (typeof block?.['content'] === 'string') return block['content'];
   return undefined;
+}
+
+/** Recover native rename identity for older projections without changing the
+ * retained event or treating missing text diffs as a save failure. */
+export function nativeFileChanges(event: Pick<StoredEvent, 'kind' | 'data' | 'native' | 'itemKey'>): EventData['file.change']['changes'] {
+  if (event.kind !== 'file.change' && event.kind !== 'turn.diff') return [];
+  const changes = (event.data as EventData['file.change']).changes ?? [];
+  const source = record(event.native);
+  if (event.kind === 'turn.diff' && typeof source['diff'] === 'string') {
+    const renames = new Map<string, string>(); let from: string | undefined;
+    for (const line of source['diff'].split('\n')) {
+      if (line.startsWith('diff --git ')) from = undefined;
+      else if (line.startsWith('rename from ')) from = line.slice('rename from '.length);
+      else if (line.startsWith('rename to ') && from !== undefined) renames.set(line.slice('rename to '.length), from);
+    }
+    return changes.map(change => change.previousPath !== undefined || !renames.has(change.path) ? change : { ...change, previousPath: renames.get(change.path)! });
+  }
+  const original = source['type'] === 'fileChange' ? source : record(record(source['params'])['item']);
+  const item = original['type'] === 'fileChange' ? original
+    : Array.isArray(source['items']) ? source['items'].map(record).find(candidate => candidate['type'] === 'fileChange' && candidate['id'] === event.itemKey) ?? {} : {};
+  const native = Array.isArray(item['changes']) ? item['changes'].map(record) : [];
+  return changes.map(change => {
+    const raw = native.find(candidate => candidate['path'] === (change.previousPath ?? change.path)
+      || record(candidate['kind'])['move_path'] === change.path);
+    const kind = record(raw?.['kind']); const target = kind['move_path'];
+    const moved = kind['type'] === 'update' && typeof target === 'string' && target !== '' && typeof raw?.['path'] === 'string' && target !== raw['path'];
+    return { ...change, ...(moved ? { path: target as string, previousPath: raw?.['path'] as string } : {}),
+      ...(change.diff === undefined && change.diffFileId === undefined && change.note === undefined ? { note: '原生未提供可显示的文本差异' } : {}) };
+  });
 }

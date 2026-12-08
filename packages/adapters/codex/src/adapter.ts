@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { LIVE_FIELD_LIMIT } from '@webdcc/protocol';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -88,6 +89,7 @@ interface PendingApproval {
 }
 
 interface ReasoningSummary {
+  truncated?: boolean;
   nativeTurnId: string | null;
   parts: Map<number, string>;
   started: boolean;
@@ -99,8 +101,23 @@ function reasoningText(summary: ReasoningSummary): string {
   return [...summary.parts].sort(([a], [b]) => a - b).map(([, text]) => text).join('\n');
 }
 
+function boundReasoning(summary: ReasoningSummary): void {
+  for (const parts of [summary.parts, summary.content]) {
+    if (parts === undefined) continue;
+    const sorted = [...parts].sort(([a], [b]) => a - b);
+    let remaining = LIVE_FIELD_LIMIT;
+    for (let position = sorted.length - 1; position >= 0; position--) {
+      const [index, text] = sorted[position]!;
+      if (position < sorted.length - 128 || remaining === 0) { parts.delete(index); summary.truncated = true; continue; }
+      let start = Math.max(0, text.length - remaining); const code = text.charCodeAt(start);
+      if (start > 0 && code >= 0xdc00 && code <= 0xdfff) start++;
+      parts.set(index, text.slice(start)); remaining -= text.length - start; if (start > 0) summary.truncated = true;
+    }
+  }
+}
 function reasoningData(summary: ReasoningSummary): EventData['reasoning'] {
-  return { text: reasoningText(summary), ...(summary.content?.size ? { nativeContent:
+  boundReasoning(summary);
+  return { text: reasoningText(summary), ...(summary.truncated ? { truncated: true, incomplete: true } : {}), ...(summary.content?.size ? { nativeContent:
     [...summary.content].sort(([a], [b]) => a - b).map(([index, text]) => ({ index, text })) } : {}) };
 }
 
@@ -130,6 +147,7 @@ function endGeneration(runtime: SessionRuntime, turnId: string | undefined, at: 
 }
 
 interface SessionRuntime {
+  nativeQueueChangedAt?: string;
   peer?: { directory: string; socketPath: string; record(direction: 'in' | 'out', channel: string, frame: Frame): boolean };
   asyncQuestions?: Map<string, EventData['question']>;
   asyncAnswered?: Set<string>;
@@ -450,8 +468,8 @@ export function mapPlanItems(params: Record<string, unknown>): { text: string; s
 /** 解析 `turn/diff/updated` 的 git diff 文本，得到每个文件的增删行数（C2 第 1 级） */
 export function parseUnifiedDiff(
   diff: string,
-): { path: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] {
-  const files: { path: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] = [];
+): { path: string; previousPath?: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] {
+  const files: { path: string; previousPath?: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diff: string }[] = [];
   let current: (typeof files)[number] | null = null;
   for (const raw of diff.split('\n')) {
     const header = /^diff --git a\/(.+?) b\/(.+)$/.exec(raw);
@@ -462,6 +480,8 @@ export function parseUnifiedDiff(
     }
     if (current !== null) current.diff += `${raw}\n`;
     if (current === null) continue;
+    if (raw.startsWith('rename from ')) { current.previousPath = raw.slice('rename from '.length); continue; }
+    if (raw.startsWith('rename to ')) { current.path = raw.slice('rename to '.length); continue; }
     if (raw.startsWith('new file mode')) {
       current.kind = 'add';
       continue;
@@ -504,6 +524,7 @@ export function mapItemData(item: Record<string, unknown>, codexItemPhase?: Even
       const data: EventData['tool.call'] = { name: type, input: item, status: 'unknown' };
       return { ...data, status: codexNativeToolStatus(data) ?? 'unknown' };
     }
+    case 'sleep':
     case 'webSearch': {
       const data: EventData['tool.call'] = { name: type, input: item, status: 'unknown',
         ...(codexItemPhase === undefined ? {} : { codexItemPhase }) };
@@ -528,18 +549,22 @@ export function mapItemData(item: Record<string, unknown>, codexItemPhase?: Even
           const rawKind = change['kind'];
           const kindType = typeof rawKind === 'object' && rawKind !== null ? String((rawKind as { type?: string }).type ?? '') : String(rawKind ?? '');
           const kind = kindType === 'add' ? 'add' : kindType === 'delete' ? 'delete' : 'modify';
+          const originalPath = String(change['path'] ?? '');
+          const movedTo = kindType === 'update' && typeof rawKind === 'object' && rawKind !== null ? (rawKind as { move_path?: unknown }).move_path : undefined;
+          const path = typeof movedTo === 'string' && movedTo !== '' ? movedTo : originalPath;
           const diffText = typeof change['diff'] === 'string' ? change['diff'] : '';
           const added = diffText.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++')).length;
           const removed = diffText.split('\n').filter((line) => line.startsWith('-') && !line.startsWith('---')).length;
           // add 的 diff 是整段新内容（没有 + 前缀）
           const addLines = kind === 'add' && added === 0 ? diffText.replace(/\n$/, '').split('\n').filter((line) => line !== '').length : added;
           return {
-            path: String(change['path'] ?? ''),
+            path,
+            ...(path === originalPath ? {} : { previousPath: originalPath }),
             kind,
             added: addLines,
             removed,
             ...(diffText === '' ? {} : { diff: kind === 'add' ? `--- /dev/null\n+++ b/${String(change['path'] ?? '')}\n${diffText.split('\n').map((line) => `+${line}`).join('\n')}\n` : diffText }),
-            ...(kind === 'add' ? { note: '整文件写入，未取得原内容' } : {}),
+            ...(kind === 'add' ? { note: '整文件写入，未取得原内容' } : diffText === '' ? { note: '原生未提供可显示的文本差异' } : {}),
           };
         }),
         status: item['status'] === 'failed' || item['status'] === 'declined' ? 'failed' : item['status'] === 'inProgress' ? 'running' : 'completed',
@@ -901,6 +926,10 @@ export class CodexAdapter implements AgentAdapter {
         traceFrame(this.options.traceSink ?? opts.traceSink, observation);
         return receipt?.accepted !== false;
       },
+      onCallbackFailure: () => {
+        const runtime = this.sessions.get(sessionId); if (runtime === undefined || runtime !== runtimeRef.current) return;
+        this.emit(sessionId, { type: 'transport.closed', activeWork: true, reason: 'Codex 原生回调处理失败，连接已停止，执行结果待核对' });
+      },
       onExit: () => {
         if (directory !== undefined) rmSync(directory, { recursive: true, force: true });
         if (this.sessions.get(sessionId) !== runtimeRef.current) return;
@@ -996,7 +1025,7 @@ export class CodexAdapter implements AgentAdapter {
             items: turn.items.flatMap(item => [{ itemKey: item.id,
               kind: item.type === 'userMessage' ? 'user.message' : mapItemKind(item.type),
               data: item.type === 'userMessage' ? { text: item.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'), ...(item.clientId === null ? {} : { clientCommandId: item.clientId }) }
-                : item.type === 'reasoning' ? { text: item.summary.join('\n') } : mapItemData(item as unknown as Record<string, unknown>),
+                : mapItemData(item as unknown as Record<string, unknown>),
               native: item }, ...codexAsyncQuestions(item as unknown as Record<string, unknown>, opts.nativeId).map(question => ({ itemKey: `question-${question.questionId}`, kind: 'question' as const, data: question, native: item }))]),
           });
         }
@@ -1379,6 +1408,9 @@ export class CodexAdapter implements AgentAdapter {
       review: runtime.activeReviewRoot === undefined ? null : { rootTurnId: runtime.activeReviewRoot,
         executionTurnId: runtime.reviewRoots?.get(runtime.activeReviewRoot)?.executionTurnId ?? null,
         executionTurnIds: [...runtime.reviewRoots?.get(runtime.activeReviewRoot)?.executionTurnIds ?? []] },
+      nativeQueue: { status: 'unavailable-in-api', source: 'thread/queue/changed',
+        ...(runtime.nativeQueueChangedAt === undefined ? {} : { lastChangedAt: runtime.nativeQueueChangedAt }),
+        reason: '锁定公开协议只有队列变更通知，没有读取队列内容或编辑队列的接口' },
       interactions: [...runtime.approvals].map(([id, pending]) => ({ id, kind: pending.kind, submitted: pending.submitted === true })) };
   }
   nativeTerminalEnvironment(): Record<string, string | undefined> { return { ...(this.options.env ?? process.env) }; }
@@ -1394,7 +1426,7 @@ export class CodexAdapter implements AgentAdapter {
     const action = parseCodexNativeAction(value);
     const runtime = this.require(sessionId);
     await runtime.ready;
-    if (['compact', 'archive', 'unarchive', 'fork', 'review'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
+    if (['compact', 'archive', 'unarchive', 'fork', 'review', 'metadata-update'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
     if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('原生实例已断开'), { statusCode: 409, code: 'native-control-rejected' });
     const result = await executeCodexNativeControl(runtime.rpc, runtime.nativeId, runtime.cwd, action, () => {
       if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || runtime.turnId !== null || runtime.approvals.size > 0) throw Object.assign(new Error('原生 Review 实例或运行状态已变化，Review 未提交'), { statusCode: 409, code: 'native-control-rejected' });
@@ -1717,6 +1749,7 @@ export class CodexAdapter implements AgentAdapter {
     runtime.frameSeq += 1;
     const frameKey = `${method.replace(/[^a-zA-Z0-9]+/g, '-')}-${runtime.frameSeq}`;
 
+    if (method === 'thread/queue/changed' && params['threadId'] === runtime.nativeId) runtime.nativeQueueChangedAt = new Date(this.now()).toISOString();
     this.observeSubagent(sessionId, runtime, frame);
     const thread = (params['thread'] ?? {}) as { id?: unknown };
     const nativeThreadId = params['threadId'] ?? params['conversationId'] ?? thread.id;
@@ -1862,7 +1895,7 @@ export class CodexAdapter implements AgentAdapter {
           const key = JSON.stringify([nativeTurnId, itemId]);
           if (runtime.completedReasoning?.has(key)) return;
           const summaries = runtime.reasoningSummaries ??= new Map();
-          const summary = summaries.get(key) ?? {
+          const summary: ReasoningSummary = summaries.get(key) ?? {
             nativeTurnId, started: false, parts: new Map(
               (Array.isArray(item['summary']) ? item['summary'] : []).flatMap((part, index) => typeof part === 'string' ? [[index, part] as const] : [])),
           };
@@ -1932,7 +1965,8 @@ export class CodexAdapter implements AgentAdapter {
           const key = JSON.stringify([this.nativeTurnId(params, runtime) ?? runtime.turnId, itemId]);
           const pending = runtime.reasoningSummaries?.get(key);
           if (pending?.content?.size && (!Array.isArray(item['content']) || item['content'].length === 0)) {
-            data = { ...(data as EventData['reasoning']), nativeContent: reasoningData(pending).nativeContent, incomplete: true };
+            const retained = reasoningData(pending);
+            data = { ...(data as EventData['reasoning']), nativeContent: retained.nativeContent, incomplete: true, ...(retained.truncated ? { truncated: true } : {}) };
           }
           completeReasoning(runtime, key);
         }
@@ -1983,7 +2017,7 @@ export class CodexAdapter implements AgentAdapter {
         }
         beginGeneration(runtime, nativeTurnId ?? undefined, this.now());
         const summaries = runtime.reasoningSummaries ??= new Map();
-        const summary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
+        const summary: ReasoningSummary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
         summaries.set(key, summary);
         const parts = body ? summary.content ??= new Map<number, string>() : summary.parts;
         parts.set(Number(index), `${parts.get(Number(index)) ?? ''}${String(params['delta'] ?? '')}`);
@@ -2006,9 +2040,10 @@ export class CodexAdapter implements AgentAdapter {
         }
         if (!runtime.completedReasoning?.has(key)) {
           const summaries = runtime.reasoningSummaries ??= new Map();
-          const summary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
+          const summary: ReasoningSummary = summaries.get(key) ?? { nativeTurnId, started: false, parts: new Map<number, string>() };
           summaries.set(key, summary);
           if (!summary.parts.has(Number(index))) summary.parts.set(Number(index), '');
+          boundReasoning(summary);
           if (summary.started) this.emit(sessionId, { type: 'item.update', itemKey: itemId, nativeTurnId: nativeTurnId ?? undefined,
             data: reasoningData(summary) });
         }
@@ -2157,6 +2192,7 @@ export class CodexAdapter implements AgentAdapter {
         const diff = String(params['diff'] ?? '');
         const changes = parseUnifiedDiff(diff).map((change) => ({
           path: change.path,
+          ...(change.previousPath === undefined ? {} : { previousPath: change.previousPath }),
           kind: change.kind,
           added: change.added,
           removed: change.removed,
