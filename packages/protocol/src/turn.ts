@@ -1,12 +1,13 @@
 import type { EventData, EventKind, StoredEvent, UsageData } from './events.js';
 import { isBlockingQuestion } from './events.js';
-import { failedFileOperation, nativeOperationDeclined } from './file-operation.js';
+import { failedFileOperation, nativeOperationDeclined, nativeFileChanges } from './file-operation.js';
 import type { InputContent } from './input.js';
 import { claudeOutputOrigin } from './claude-tasks.js';
 import { codexReviewItem } from './codex-review.js';
 import { nativePlanText } from './plans.js';
 import { claudeStructuredOutputs, type ClaudeStructuredOutputView } from './claude-output.js';
 import type { HotObservation } from './hot-recovery.js';
+import type { StreamTruncation } from './stream-window.js';
 import type { RecoveredCompletion } from './completed-recovery.js';
 import { isIncompleteClaudeOutput } from './claude-content.js';
 import { presentClaudeOperationalEvent } from './claude-operational-events.js';
@@ -14,6 +15,7 @@ import { observeUsage, selectTurnUsage, type CodexUsageHistory } from './usage.j
 
 /** A live item is the in-memory counterpart of an item.start event. */
 export interface OpenItem {
+  truncated?: StreamTruncation;
   itemKey: string;
   kind: EventKind;
   data: EventData[EventKind];
@@ -46,7 +48,7 @@ export interface TurnView {
   live: LiveItem[];
   answer: { itemKey: string; text: string }[];
   structuredOutputs?: ClaudeStructuredOutputView[];
-  changes: { path: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diffFileId?: string; note?: string }[];
+  changes: { path: string; previousPath?: string; kind: 'add' | 'modify' | 'delete'; added: number; removed: number; diffFileId?: string; note?: string }[];
   summary: { commands: number; reads: number; edits: number; tools: number };
   plan?: EventData['plan']['items'];
   goal?: EventData['goal'];
@@ -82,7 +84,7 @@ function nativePhase(event: StoredEvent): string | undefined {
 
 function assistantText(event: StoredEvent): string {
   const data = event.data as Partial<EventData['assistant.message']>;
-  return typeof data.text === 'string' ? data.text : '';
+  return data.truncated === true ? '' : typeof data.text === 'string' ? data.text : '';
 }
 
 function currentItems(events: readonly StoredEvent[]): StoredEvent[] {
@@ -142,14 +144,15 @@ function changesFor(events: readonly StoredEvent[]): TurnView['changes'] {
   const cumulative = [...events].filter((event) => event.kind === 'turn.diff' && !failedFileOperation(event));
   const source = cumulative.length > 0 ? cumulative[cumulative.length - 1] : undefined;
   const lists: EventData['file.change']['changes'][] = source !== undefined
-    ? [(source.data as EventData['turn.diff']).changes ?? []]
+    ? [nativeFileChanges(source)]
     : events
         .filter((event) => event.kind === 'file.change' && !failedFileOperation(event))
-        .map((event) => (event.data as EventData['file.change']).changes ?? []);
+        .map(nativeFileChanges);
   const byPath = new Map<string, TurnView['changes'][number]>();
   for (const list of lists) {
     for (const change of list) byPath.set(change.path, {
       path: change.path,
+      ...(change.previousPath === undefined ? {} : { previousPath: change.previousPath }),
       kind: change.kind,
       added: change.added,
       removed: change.removed,

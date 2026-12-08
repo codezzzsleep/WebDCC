@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { hostname, platform } from 'node:os';
-import type { Capability, CapabilityRuntime, CapabilitySnapshot, NativeMethodInventoryEntry, ProbeResult } from '@webdcc/protocol';
+import type { Capability, CapabilityRuntime, CapabilitySnapshot, CapabilitySessionObservation, NativeMethodInventoryEntry, ProbeResult } from '@webdcc/protocol';
 import nativeInventory from './native-inventory.json' with { type: 'json' };
 import { dshRuntimeSummary, isSupportedDshVersion } from '@webdcc/adapter-dsh';
 import type { SessionManager } from './manager.js';
 import type { Store } from './store.js';
+import { capabilityMethodImplementation } from './capability-implementations.js';
 
+const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const fingerprint = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function runtimeCompatibility(probe: ProbeResult, kind: CapabilityRuntime['adapterKind'], expected: string): CapabilityRuntime['compatibility'] {
   if (kind === 'fake') return 'test-only';
@@ -26,7 +28,12 @@ export const frozenNativeInventory = nativeInventory.entries as NativeMethodInve
 export class CapabilityRegistry {
   constructor(private readonly store: Store, private readonly manager: SessionManager) {}
 
-  async snapshot(workspaceId: string | null = null): Promise<CapabilitySnapshot> {
+  async snapshot(workspaceId: string | null = null, sessionId?: string): Promise<CapabilitySnapshot> {
+    if (sessionId !== undefined) {
+      const session = this.manager.requireSession(sessionId);
+      if (workspaceId !== null && workspaceId !== session.workspaceId) throw Object.assign(new Error('会话不属于所选工作区'), { statusCode: 400 });
+      workspaceId = session.workspaceId;
+    }
     if (workspaceId !== null && this.store.getWorkspace(workspaceId) === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
     const runtimes: CapabilityRuntime[] = [];
     const capabilities: Capability[] = [];
@@ -67,23 +74,41 @@ export class CapabilityRegistry {
       for (const [id, entries] of groups) {
         const surface = id.endsWith('.native-cli') || id.endsWith('.native-web');
         const suffix = id.split('.').slice(1).join('.');
+        const methodImplementations = entries.map(entry => capabilityMethodImplementation(adapter.id, entry.method));
+        const implemented = methodImplementations.filter(method => method.structuredImplemented).length;
+        const implementationStatus = implemented === entries.length ? 'complete' : implemented > 0 ? 'partial' : 'unmapped';
+        const sourceSummary = `源码接入 ${implemented}/${entries.length} 个库存方法；原生行为与回退尚未验收，账号和插件有效状态仍待核实`;
         capabilities.push({ id, agent: adapter.id, title: titles[suffix] ?? `原生 ${suffix} 能力`, methods: entries.map(entry => entry.method),
           nativeAvailability: !probe.installed || probe.auth === 'missing' ? 'environment-blocked' : compatibility === 'compatible' ? 'available' : 'unknown',
           apiExposure: surface ? 'unsupported-in-api' : compatibility === 'compatible' ? dshProtocol?.experimental === true ? 'experimental' : 'public' : 'unverified',
-          structuredImplemented: false, structuredVerified: false, fallbackVerified: false,
-          reason: compatibility === 'incompatible' ? [`实际原生运行时未通过兼容检查（探测版本 ${probe.version}，协议基线 ${expected}）`, ...(probe.notes ?? [])].join('；') : surface ? '原生入口待实现与同会话验证' : '已列入原生库存；结构化操作与配置/插件状态须逐项验证', evidence: [],
+          structuredImplemented: implementationStatus === 'complete', implementationStatus, methodImplementations,
+          structuredVerified: false, fallbackVerified: false,
+          reason: compatibility === 'incompatible' ? [`实际原生运行时未通过兼容检查（探测版本 ${probe.version}，协议基线 ${expected}）`, ...(probe.notes ?? [])].join('；') : surface ? '原生入口待实现与同会话验证' : sourceSummary, evidence: [],
         });
       }
     }
     inventory.sort((a, b) => `${a.agent}:${a.method}`.localeCompare(`${b.agent}:${b.method}`));
-    const content = { formatVersion: 1 as const, workspaceId, runtimes, capabilities, inventory };
+    let sessionObservation: CapabilitySessionObservation | undefined;
+    if (sessionId !== undefined) {
+      const native = await this.manager.nativeControls(sessionId, true);
+      const catalog = object(native.catalog);
+      const observed = (value: unknown, codex = false): CapabilitySessionObservation['account'] => {
+        const record = object(value);
+        if (value === undefined) return { status: 'not-exposed' };
+        if (record['unavailable'] === true || codex && record['available'] !== true) return { status: 'unavailable' };
+        return { status: 'observed', value: this.store.nativeEvents.redact(codex ? record['value'] : value) };
+      };
+      sessionObservation = { sessionId, nativeId: native.nativeId, agent: native.agent, runtime: native.runtime, revision: native.revision,
+        account: observed(catalog['account'], native.agent === 'codex'), plugins: observed(catalog['plugins']) };
+    }
+    const content = { ...(sessionObservation === undefined ? {} : { sessionObservation }), formatVersion: 1 as const, workspaceId, runtimes, capabilities, inventory };
     const snapshot = { ...content, revision: fingerprint(content), observedAt: new Date().toISOString() };
-    this.store.saveCapabilitySnapshot(workspaceId ?? '*', snapshot.revision, snapshot);
+    this.store.saveCapabilitySnapshot(sessionId === undefined ? workspaceId ?? '*' : `session:${sessionId}`, snapshot.revision, snapshot);
     return snapshot;
   }
 
-  async assertRevision(revision: string, workspaceId: string | null = null): Promise<CapabilitySnapshot> {
-    const snapshot = await this.snapshot(workspaceId);
+  async assertRevision(revision: string, workspaceId: string | null = null, sessionId?: string): Promise<CapabilitySnapshot> {
+    const snapshot = await this.snapshot(workspaceId, sessionId);
     if (snapshot.revision !== revision) throw Object.assign(new Error('原生能力或配置已变化，请刷新后重试'), { statusCode: 409, code: 'capability-stale' });
     return snapshot;
   }
