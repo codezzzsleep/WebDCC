@@ -87,6 +87,13 @@ it('shows passive child output, refreshes its prefix and settles to one committe
     const base = `http://127.0.0.1:${address.port}`;
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    const detail = `${base}/api/sessions/${session.id}`;
+    await page.route(detail, async route => {
+      const response = await route.fetch();
+      const sessionDetail = await response.json();
+      delete sessionDetail.nativeId;
+      await route.fulfill({ response, json: sessionDetail });
+    });
     await page.goto(`${base}/s/${session.id}`);
     await revealSubagents(page); const panel = page.getByTestId('dsh-subagents-panel');
 
@@ -103,8 +110,9 @@ it('shows passive child output, refreshes its prefix and settles to one committe
     await expect.poll(() => active.count(), { timeout: 10_000 }).toBe(0);
     const history = page.getByTestId('dsh-child-history');
     expect(await history.locator('[data-native-seq="8"]').count()).toBe(1);
+    await page.unroute(detail);
     await page.reload();
-    await expect.poll(() => history.textContent()).toContain('CHILD COMMITTED FINAL');
+    await history.getByText('CHILD COMMITTED FINAL', { exact: true }).waitFor({ timeout: 12_000 });
     expect(await history.locator('[data-native-seq="8"]').count()).toBe(1);
     expect(ctx.store.allEvents(session.id).some(event => ['user.message', 'assistant.message'].includes(event.kind))).toBe(false);
     expect(native.calls.some(call => /prompt|cancel|interrupt/.test(call.method))).toBe(false);
