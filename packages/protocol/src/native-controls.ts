@@ -1,3 +1,4 @@
+import type { NativeHistoryRecord } from './adapter.js';
 import type { AgentId } from './adapter.js';
 import type { RuntimeIdentity } from './runtime.js';
 import type { DshSubagentInputReference } from './dsh-subagents.js';
@@ -38,6 +39,13 @@ export interface CodexChildStopTarget {
   childId: string;
   turnId: string;
   rootTurnId?: string;
+}
+
+export interface NativeHistoryReplacement {
+  nativeId: string;
+  beforeTurnId: string;
+  removedNativeTurnIds: string[];
+  records: NativeHistoryRecord[];
 }
 
 export interface NativeActionRequest {

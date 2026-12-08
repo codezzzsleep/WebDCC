@@ -1429,8 +1429,22 @@ export class CodexAdapter implements AgentAdapter {
     const action = parseCodexNativeAction(value);
     const runtime = this.require(sessionId);
     await runtime.ready;
-    if (['compact', 'archive', 'unarchive', 'fork', 'review', 'metadata-update'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
+    if (['compact', 'archive', 'unarchive', 'fork', 'review', 'revert', 'metadata-update'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
     if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('原生实例已断开'), { statusCode: 409, code: 'native-control-rejected' });
+    let retainedIds: string[] | undefined; let removedNativeTurnIds: string[] | undefined;
+    if (action.type === 'revert') {
+      const state = await codexNativeState(runtime.rpc, runtime.nativeId, () => {
+        if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('回退前原生实例已变化'), { code: 'native-control-rejected', statusCode: 409 });
+      }).catch(failure => { throw Object.assign(new Error('回退前原生状态未确认，操作未提交', { cause: failure }), { code: 'native-control-rejected', statusCode: 409 }); });
+      if (state.thread.status.type !== 'idle' || state.goal?.status === 'active') throw Object.assign(new Error('请等待原生轮次和自主目标停止后回退'), { code: 'native-control-rejected', statusCode: 409 });
+      const before = await this.readHistoryRecords(sessionId, runtime).catch(failure => {
+        throw Object.assign(new Error('回退前未能取得完整原生历史，操作未提交', { cause: failure }), { code: 'native-control-rejected', statusCode: 409 });
+      });
+      const target = before.findIndex(record => record.nativeTurnId === action.beforeTurnId);
+      if (target < 0) throw Object.assign(new Error('回退目标已变化，请刷新原生历史'), { code: 'native-control-rejected', statusCode: 409 });
+      retainedIds = before.slice(0, target).map(record => record.nativeTurnId!);
+      removedNativeTurnIds = before.slice(target).map(record => record.nativeTurnId!);
+    }
     const result = await executeCodexNativeControl(runtime.rpc, runtime.nativeId, runtime.cwd, action, () => {
       if (action.type === 'codex-child-stop') {
         const child = runtime.subagents?.get(action.childId);
@@ -1452,6 +1466,13 @@ export class CodexAdapter implements AgentAdapter {
     // change while awaiting it. The manager still fences publication/receipt.
     if (action.type === 'codex-child-stop') return result;
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('原生运行实例已变化，结果需核对'), { statusCode: 409 });
+    if (action.type === 'revert') {
+      const response = result as { thread?: { id?: string } };
+      if (response.thread?.id !== runtime.nativeId) throw Object.assign(new Error('回退返回了不同原生会话，结果待核对'), { code: 'uncertain' });
+      const records = await this.readHistoryRecords(sessionId, runtime);
+      if (JSON.stringify(records.map(record => record.nativeTurnId)) !== JSON.stringify(retainedIds)) throw Object.assign(new Error('回退后原生历史与所选前缀不一致，结果待核对'), { code: 'uncertain' });
+      return { historyReplacement: { nativeId: runtime.nativeId, beforeTurnId: action.beforeTurnId, removedNativeTurnIds: removedNativeTurnIds!, records } };
+    }
     if (action.type === 'review') this.acceptReview(sessionId, runtime, result);
     return result;
   }
@@ -1506,12 +1527,15 @@ export class CodexAdapter implements AgentAdapter {
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('原生运行实例已变化'), { statusCode: 409 });
     return result;
   }
-  private async restoreHistory(sessionId: string, runtime: SessionRuntime): Promise<void> {
+  private async readHistoryRecords(sessionId: string, runtime: SessionRuntime): Promise<NativeHistoryRecord[]> {
     const turns: Awaited<ReturnType<typeof nativeRequest<'thread/turns/list'>>>['data'] = [];
-    let cursor: string | undefined;
+    let cursor: string | undefined; const cursors = new Set<string>();
     do {
       const page = await nativeRequest(runtime.rpc, 'thread/turns/list', { threadId: runtime.nativeId, limit: 100, sortDirection: 'asc', itemsView: 'full', ...(cursor ? { cursor } : {}) });
       turns.push(...page.data); cursor = page.nextCursor ?? undefined;
+      if (cursor !== undefined && cursors.has(cursor)) throw Object.assign(new Error('原生历史分页游标重复'), { code: 'uncertain' });
+      if (cursor !== undefined) cursors.add(cursor);
+      if (new Set(turns.map(turn => turn.id)).size !== turns.length) throw Object.assign(new Error('原生历史轮次重复'), { code: 'uncertain' });
       if (turns.length > 500 || turns.some(turn => turn.itemsView !== 'full' || turn.status === 'inProgress')) throw Object.assign(new Error('原生历史未完整结束，返回状态需核对'), { code: 'uncertain' });
     } while (cursor);
     const records: NativeHistoryRecord[] = turns.map((turn, index) => ({ nativeSeq: index, nativeTurnId: turn.id,
@@ -1523,6 +1547,11 @@ export class CodexAdapter implements AgentAdapter {
         return [...codexAsyncQuestionEvents(item as unknown as Record<string, unknown>, runtime.nativeId), { type: 'item.complete' as const, itemKey: item.id, kind, data, native: item }];
       }), { type: 'turn.end' as const, nativeTurnId: turn.id, status: turn.status === 'failed' ? 'failed' as const : turn.status === 'interrupted' ? 'interrupted' as const : 'completed' as const }] }));
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('原生返回实例已变化'), { code: 'uncertain' });
+    return records;
+  }
+
+  private async restoreHistory(sessionId: string, runtime: SessionRuntime): Promise<void> {
+    const records = await this.readHistoryRecords(sessionId, runtime);
     this.emit(sessionId, { type: 'history', nativeId: runtime.nativeId, records });
     const observation = runtime.goalObservation ?? 0;
     const goal = await nativeRequest(runtime.rpc, 'thread/goal/get', { threadId: runtime.nativeId });
