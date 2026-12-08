@@ -73,10 +73,11 @@ WDCC_TOKEN=<至少 32 字节的随机串> \
 WDCC_HOST=0.0.0.0 WDCC_PORT=8787 \
 WDCC_DATA_DIR=~/.webdcc \
 node packages/server/dist/main.js
-# 启动后终端会打印：webdcc: http://<host>:8787/?token=<token>
+# 启动后终端会打印：webdcc: http://127.0.0.1:8787/?token=<token>
 ```
 
 - 首次打开用带 token 的链接，服务端换 HttpOnly Cookie 后跳到 `/`。
+- 默认监听所有网卡，启动时会在终端提示。其他设备可使用服务器 IP 和实际监听端口访问，需要 token。仅需本机访问时设置 `WDCC_HOST=127.0.0.1`。
 - **HTTPS**：Service Worker 只在安全上下文可用。纯 HTTP 时离线外壳自动不生效（其余同步能力不受影响）；需要离线能力就把服务放在 HTTPS 反向代理后面（代理必须支持 WebSocket upgrade），或在本机用 `--tls-cert/--tls-key` 由 DSH 侧车之外的代理终结 TLS。
 
 ## systemd unit 示例

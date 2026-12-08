@@ -196,11 +196,16 @@ const isEntrypoint = ((): boolean => {
 
 if (isEntrypoint) {
   let server: RunningServer;
+  let config: Config;
   try {
-    server = await start(loadConfig());
+    config = loadConfig();
+    server = await start(config);
   } catch (error) {
     process.stderr.write(`webdcc: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
+  }
+  if (config.host === '0.0.0.0' || config.host === '::') {
+    process.stderr.write(`webdcc: 正在所有网卡上监听 ${config.host}（端口 ${config.port}）。其他设备可使用本机 IP 和端口访问，需要 token。仅需本机访问时，设置 WDCC_HOST=127.0.0.1。\n`);
   }
   process.stdout.write(`webdcc: ${server.url}\n`);
   const stop = (): void => { void server.close().then(() => process.exit(0)); };
