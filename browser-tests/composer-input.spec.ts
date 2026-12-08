@@ -508,8 +508,9 @@ it('two same-origin pages reject an old cloud baseline without partially adoptin
     const bundle = await build({ stdin: { resolveDir: process.cwd(), sourcefile: 'atomic-preparation.ts', loader: 'ts', contents:
       `import { InputPreparationStore } from './packages/web/src/lib/input-preparation-store.ts'; Object.assign(window,{atomicPreparation:new InputPreparationStore('atomic-baseline-race')});` },
       bundle: true, platform: 'browser', format: 'iife', write: false });
-    const script = bundle.outputFiles[0]!.text;
-    await page.addScriptTag({ content: script }); await other.addScriptTag({ content: script });
+    const probe = `${base}/atomic-preparation-test.js`;
+    await page.context().route(probe, route => route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0]!.text }));
+    await Promise.all([page.addScriptTag({ url: probe }), other.addScriptTag({ url: probe })]);
     const original = await page.evaluate(async () => {
       const store = (window as unknown as { atomicPreparation: { putDraft(draft: unknown, expected: number): Promise<void>; putRemoteDraft(baseline: unknown): Promise<void>; getRemoteDraft(id: string): Promise<unknown> } }).atomicPreparation;
       await store.putDraft({ sessionId: 'A', revision: 3, text: 'keep local', contentParts: { version: 1, parts: [] }, updatedAt: 1 }, 0);
