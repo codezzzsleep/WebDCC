@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -22,6 +23,25 @@ import { registerNativeSurfaces } from './native-surfaces-integration.js';
 import { createDshNativeSurface, type DshSurfaceConnection } from './dsh-native-surface.js';
 import { payloadHash } from './command-journal.js';
 import { registerWorkspacePreview } from './workspace-preview.js';
+
+const APP_SHELL_POLICY = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "frame-ancestors 'self'",
+  "object-src 'none'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
+  "img-src 'self' data: blob: http: https:",
+  "connect-src 'self' ws: wss:",
+].join('; ');
+
+function appShellHeaders(reply: FastifyReply, nonce?: string): FastifyReply {
+  const policy = nonce === undefined ? APP_SHELL_POLICY : `${APP_SHELL_POLICY}; script-src 'self' 'nonce-${nonce}'`;
+  return reply.header('cache-control', 'no-store')
+    .header('referrer-policy', 'no-referrer')
+    .header('x-content-type-options', 'nosniff')
+    .header('content-security-policy', policy);
+}
 
 export interface BuildAppOptions {
   config: Config;
@@ -92,6 +112,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
 
   // 用 token 换 Cookie（SPEC 12.1）
   app.get('/', async (request, reply) => {
+    appShellHeaders(reply);
     const query = request.query as { token?: string };
     const authority = authorityOf(request.headers, config.host, config.port);
     if (typeof query.token === 'string' && query.token !== '') {
@@ -102,7 +123,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     if (options.webDist !== undefined && existsSync(join(options.webDist, 'index.html'))) {
       if (!isAuthenticated(config.token, request.headers.cookie, authority)) return reply.status(401).type('text/html').send(UNAUTHORIZED_HTML);
       reissueIfLegacy(config.token, request, reply, authority);
-      return reply.header('cache-control', 'no-store').type('text/html').sendFile('index.html');
+      return reply.type('text/html').sendFile('index.html');
     }
     if (!isAuthenticated(config.token, request.headers.cookie, authority)) return reply.status(401).type('text/html').send(UNAUTHORIZED_HTML);
     reissueIfLegacy(config.token, request, reply, authority);
@@ -121,9 +142,10 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
       || new URL(to, 'http://webdcc.invalid').origin !== 'http://webdcc.invalid'
       || /^\/api(?:\/|$)/.test(new URL(to, 'http://webdcc.invalid').pathname))) return reply.status(400).send({ error: '页面地址无效' });
     const target = JSON.stringify(to ?? '/').replaceAll('<', '\\u003c');
-    const bootstrap = `<script>window.__wdccAppRecovery=(async()=>{history.replaceState(null,'',${target});try{if('serviceWorker' in navigator){const rows=await navigator.serviceWorker.getRegistrations();await Promise.all(rows.filter(r=>{const worker=r.active||r.waiting||r.installing;return r.scope===location.origin+'/'&&worker&&new URL(worker.scriptURL).pathname==='/sw.js'}).map(r=>r.unregister()));}}catch{/* Storage restrictions must not prevent the current page from opening. */}})();</script>`;
+    const nonce = randomBytes(18).toString('base64');
+    const bootstrap = `<script nonce="${nonce}">window.__wdccAppRecovery=(async()=>{history.replaceState(null,'',${target});try{if('serviceWorker' in navigator){const rows=await navigator.serviceWorker.getRegistrations();await Promise.all(rows.filter(r=>{const worker=r.active||r.waiting||r.installing;return r.scope===location.origin+'/'&&worker&&new URL(worker.scriptURL).pathname==='/sw.js'}).map(r=>r.unregister()));}}catch{/* Storage restrictions must not prevent the current page from opening. */}})();</script>`;
     const html = await readFile(join(options.webDist, 'index.html'), 'utf8');
-    return reply.header('cache-control', 'no-store').header('referrer-policy', 'no-referrer').type('text/html').send(html.replace('<head>', '<head>' + bootstrap));
+    return appShellHeaders(reply, nonce).type('text/html').send(html.replace('<head>', '<head>' + bootstrap));
   });
 
   if (options.webDist !== undefined && existsSync(options.webDist)) {
@@ -133,7 +155,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
       wildcard: false,
       index: false,
       setHeaders: (response, path) => {
-        if (/[/\\](?:index\.html|sw\.js|registerSW\.js)$/.test(path)) response.header('cache-control', 'no-store');
+        if (/[/\\]index\.html$/.test(path)) {
+          appShellHeaders(response);
+          return;
+        }
+        response.header('x-content-type-options', 'nosniff');
+        if (/[/\\](?:sw\.js|registerSW\.js)$/.test(path)) response.header('cache-control', 'no-store');
       },
     });
   }
@@ -200,7 +227,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
       if (!isAuthenticated(config.token, request.headers.cookie, authorityOf(request.headers, config.host, config.port))) {
         return reply.status(401).send({ error: 'unauthorized' });
       }
-      return reply.header('cache-control', 'no-store').type('text/html').sendFile('index.html');
+      return appShellHeaders(reply).type('text/html').sendFile('index.html');
     }
     return reply.status(404).send({ error: 'not found' });
   });
