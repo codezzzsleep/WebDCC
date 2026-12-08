@@ -4,8 +4,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 export function useMenuNavigation<T extends string>(barRef: RefObject<HTMLDivElement | null>, menu: T | null, setMenu: (menu: T | null) => void) {
   const opener = useRef<HTMLElement | null>(null);
   const close = () => {
+    if (opener.current?.isConnected) opener.current.focus();
     setMenu(null);
-    requestAnimationFrame(() => { if (opener.current?.isConnected) opener.current.focus(); });
   };
   useLayoutEffect(() => {
     const bar = barRef.current;
