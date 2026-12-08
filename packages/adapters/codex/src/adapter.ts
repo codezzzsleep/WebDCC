@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import type {
   AdapterEvent,
+  NativeSessionDirectory,
+  NativeSessionPreview,
   AgentAdapter,
   ApprovalDecision,
   CreateOpts,
@@ -1452,6 +1454,47 @@ export class CodexAdapter implements AgentAdapter {
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('原生运行实例已变化，结果需核对'), { statusCode: 409 });
     if (action.type === 'review') this.acceptReview(sessionId, runtime, result);
     return result;
+  }
+
+  private async withNativeDirectory<T>(cwd: string, read: (rpc: JsonRpcStdio, profileFingerprint: string) => Promise<T>): Promise<T> {
+    const nativeVersion = await this.requireCompatibleVersion();
+    // Native-default profile only. Provider-specific managed sessions keep
+    // their own separate profile and are not silently included here.
+    const spec = this.buildLaunchSpec({ sessionId: 'history-directory', cwd, providerId: null });
+    const rpc = JsonRpcStdio.start({ command: spec.command ?? 'codex', nativeVersion, args: spec.args, cwd, env: { ...(this.options.env ?? process.env), ...spec.env } });
+    try {
+      const initialized = await this.handshake(rpc);
+      const profileFingerprint = createHash('sha256').update(JSON.stringify([initialized.codexHome, resolve(cwd), nativeVersion])).digest('hex');
+      return await read(rpc, profileFingerprint);
+    } finally { await rpc.kill(); }
+  }
+  async listNativeSessionDirectory(cwd: string, options: { offset: number; limit: number; query?: string; cursor?: string }): Promise<NativeSessionDirectory> {
+    if (options.offset !== 0) throw Object.assign(new Error('Codex 原生目录使用不透明游标'), { statusCode: 400 });
+    return this.withNativeDirectory(cwd, async (rpc, profileFingerprint) => {
+      const page = await nativeRequest(rpc, 'thread/list', { cwd: resolve(cwd), limit: options.limit, useStateDbOnly: true,
+        ...(options.cursor === undefined ? {} : { cursor: options.cursor }), ...(options.query === undefined ? {} : { searchTerm: options.query }) });
+      return { agent: 'codex', profileFingerprint, entries: page.data.map(thread => ({ nativeId: thread.id, title: thread.name ?? thread.preview,
+        lastModified: thread.updatedAt * 1000, cwd: thread.cwd, revision: this.nativeDirectoryRevision(thread) })),
+        nextOffset: 0, nextCursor: page.nextCursor, hasMore: page.nextCursor !== null, ...(options.query === undefined ? {} : { searchScope: 'title' as const }) };
+    });
+  }
+  private nativeDirectoryRevision(thread: { id: string; updatedAt: number; cwd: string; path: string | null; name: string | null }): string {
+    return createHash('sha256').update(JSON.stringify([thread.id, thread.updatedAt, thread.cwd, thread.path, thread.name])).digest('hex');
+  }
+  async previewNativeSession(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string; cursor?: string }): Promise<NativeSessionPreview> {
+    if (options.offset !== 0) throw Object.assign(new Error('Codex 原生历史使用不透明游标'), { statusCode: 400 });
+    return this.withNativeDirectory(cwd, async (rpc, profileFingerprint) => {
+      if (profileFingerprint !== options.profileFingerprint) throw Object.assign(new Error('原生目录 profile 已变化'), { statusCode: 409 });
+      const { thread } = await nativeRequest(rpc, 'thread/read', { threadId: nativeId, includeTurns: false });
+      if (thread.id !== nativeId || resolve(thread.cwd) !== resolve(cwd) || this.nativeDirectoryRevision(thread) !== options.revision) throw Object.assign(new Error('原生会话范围或元数据已变化，请刷新目录'), { statusCode: 409 });
+      const page = await nativeRequest(rpc, 'thread/turns/list', { threadId: nativeId, limit: options.limit, sortDirection: 'desc', itemsView: 'full', ...(options.cursor === undefined ? {} : { cursor: options.cursor }) });
+      const after = await nativeRequest(rpc, 'thread/read', { threadId: nativeId, includeTurns: false });
+      if (this.nativeDirectoryRevision(after.thread) !== options.revision) throw Object.assign(new Error('原生会话在预览期间已变化，请刷新目录'), { statusCode: 409 });
+      return { nativeId, profileFingerprint, revision: options.revision, messages: page.data.flatMap(turn => turn.items.map(item => ({
+        type: item.type === 'userMessage' ? 'user' : item.type === 'agentMessage' ? 'assistant' : 'system', uuid: `${turn.id}:${item.id}`,
+        message: item.type === 'userMessage' ? { content: item.content } : item.type === 'agentMessage' ? { content: item.text } : item,
+      }))), nextOffset: 0, nextCursor: page.nextCursor, hasMore: page.nextCursor !== null };
+    });
   }
 
   async readNativeHistory(sessionId: string, options: { cursor?: string; offset?: number; limit: number }) {

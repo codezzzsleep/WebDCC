@@ -59,4 +59,6 @@ export * from './codex-child-command.js';
 export * from './codex-child-item.js';
 
 export * from './native-jobs.js';
+
+export * from './native-directory.js';
 export * from './stream-window.js';
