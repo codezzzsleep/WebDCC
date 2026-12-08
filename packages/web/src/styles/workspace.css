@@ -136,7 +136,8 @@
 .modal { border-radius: 16px; padding: 26px; }
 .modal h2 { font-size: 20px; }
 .text-input { border-radius: 8px; }
-.new-session-page .home { max-width: none; padding-inline: 30px; }
+.new-session-page .home { max-width: none; }
+.new-session-page .home, .new-session-page .composer-area { padding-inline: 24px; }
 .new-session-page .home-inner { max-width: 780px; }
 .new-session-page .home-title { letter-spacing: -.7px; }
 .new-session-page .home-title h1 { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
@@ -169,7 +170,7 @@
   .watchdog-bar { width: calc(100% - 48px); }
   .composer-controls .permission-control, .composer-controls .composer-delivery-mode { max-width: 100%; }
   .timeline { padding-inline: 24px; }
-  .composer-area { padding-inline: 22px; }
+  .composer-area, .new-session-page .home, .new-session-page .composer-area { padding-inline: 22px; }
 }
 @media (min-width: 768px) and (max-width: 1100px) {
   .dock-artifact { flex-basis: var(--panel-width, 55%); }
@@ -203,7 +204,7 @@
   .turn { padding-bottom: 30px; gap: 16px; }
   .user-bubble { padding: 11px 14px; max-width: 95%; font-size: 14px; }
   .composer-area { padding: 8px 12px 14px; }
-  .new-session-page .home { padding-inline: 12px; }
+  .new-session-page .home, .new-session-page .composer-area { padding-inline: 12px; }
   .composer { border-radius: 18px; }
   .dock-artifact { flex-basis: 100%; }
   .dock-head { min-height: 54px; padding: 9px 16px; }
