@@ -1,0 +1,72 @@
+.native-history-entry {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: 8px;
+}
+
+.native-history-trigger { gap: 6px; color: var(--text-secondary); }
+
+.native-history-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(440px, 100%);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-inline-start: 1px solid var(--border-l2);
+  color: var(--text);
+  background: var(--bg);
+}
+
+.native-history-drawer::backdrop { background: rgb(0 0 0 / 28%); }
+
+.native-history-panel { display: flex; flex-direction: column; height: 100%; }
+.native-history-header, .native-history-search { display: flex; align-items: center; gap: 10px; }
+
+.native-history-header {
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid var(--border-l2);
+}
+
+.native-history-header h2 { margin: 0; font-size: 16px; }
+.native-history-header p { margin: 4px 0 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.native-history-header .icon-btn { flex-shrink: 0; }
+.native-history-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+.native-history-search input { flex: 1; min-width: 0; }
+.native-history-list { list-style: none; margin: 12px 0; padding: 0; }
+.native-history-list li { border-bottom: 1px solid var(--border-l2); }
+
+.native-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.native-history-item:hover:not(:disabled) { background: var(--hover); }
+.native-history-item[aria-expanded="true"] { background: var(--border-l2); }
+.native-history-item span { min-width: 0; overflow-wrap: anywhere; }
+.native-history-item svg { flex-shrink: 0; }
+.native-history-item[aria-expanded="true"] svg { transform: rotate(90deg); }
+.native-history-preview { padding: 10px 8px; overflow-wrap: anywhere; }
+.native-history-preview article + article { margin-block-start: 12px; }
+.native-history-preview pre { margin: 5px 0; white-space: pre-wrap; font: inherit; }
+.native-history-preview details pre { font-family: var(--font-mono, monospace); }
+.native-history-preview summary.btn { display: inline-flex; cursor: pointer; }
+.native-history-preview .row-actions { margin-block-start: 8px; }

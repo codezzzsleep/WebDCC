@@ -307,9 +307,9 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
               </button>
             ))}
           </div>
+          {(agent === 'claude-code' || agent === 'codex') && workspace !== undefined ? <NativeHistoryDirectory key={`${workspaceId}:${agent}`} workspaceId={workspaceId} workspaceName={workspace.name} agent={agent} /> : null}
         </div>
       </div>
-      {(agent === 'claude-code' || agent === 'codex') && workspace !== undefined ? <NativeHistoryDirectory key={`${workspaceId}:${agent}`} workspaceId={workspaceId} agent={agent} /> : null}
       <div className="composer-area">
         {agent === 'dsh' ? <div className="dsh-create-preset" data-testid="dsh-create-preset">
           <label>原生 Preset<select className="text-input" value={preset} onChange={event => setPreset(event.target.value)}>
