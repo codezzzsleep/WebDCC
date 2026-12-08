@@ -1,10 +1,11 @@
+import { liveTextTail } from '@webdcc/protocol';
 import { createHash } from 'node:crypto';
 import type { SDKAssistantMessage, SDKPartialAssistantMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AdapterEvent, ClaudeBlockOrigin, ClaudeOutputOrigin } from '@webdcc/protocol';
 
 type ContentEvent = Exclude<AdapterEvent, { type: 'history' }>;
 type Kind = 'assistant.message' | 'reasoning';
-interface Block { itemKey: string; kind: Kind; text: string; completed: boolean; incomplete?: boolean }
+interface Block { itemKey: string; kind: Kind; text: string; completed: boolean; incomplete?: boolean; truncated?: boolean }
 interface Slot { type: string; toolId?: string; completed: boolean }
 export interface ClaudeBlockIdentity { itemKey: string; blockIndex: number; claudeBlock: ClaudeBlockOrigin; claudeActor?: ClaudeOutputOrigin }
 interface Message {
@@ -50,8 +51,8 @@ export class ClaudeContentReducer {
   }
 
   private key(message: Message, index: number): string { return `msg-${this.generation}-${message.key}-${index}`; }
-  private data(message: Message, index: number, text: string): { text: string; claudeBlock: ClaudeBlockOrigin; claudeActor?: ClaudeOutputOrigin } {
-    return { text, claudeBlock: { agent: 'claude-code', nativeSessionId: message.nativeSessionId, parentToolUseId: message.parentToolUseId,
+  private data(message: Message, index: number, text: string): { text: string; truncated?: boolean; claudeBlock: ClaudeBlockOrigin; claudeActor?: ClaudeOutputOrigin } {
+    return { text, ...(message.blocks.get(index)?.truncated ? { truncated: true } : {}), claudeBlock: { agent: 'claude-code', nativeSessionId: message.nativeSessionId, parentToolUseId: message.parentToolUseId,
       ...(message.nativeId === undefined ? {} : { nativeMessageId: message.nativeId }), blockIndex: index },
     ...(message.origin === undefined ? {} : { claudeActor: { ...message.origin,
       ...(message.nativeId === undefined ? {} : { nativeMessageId: message.nativeId }), blockIndex: index } }) };
@@ -87,7 +88,8 @@ export class ClaudeContentReducer {
       if (existing !== undefined) return [];
       const kind: Kind = raw.type === 'thinking' ? 'reasoning' : 'assistant.message';
       const text = kind === 'reasoning' ? raw.thinking ?? '' : raw.text ?? '';
-      const block = { itemKey: this.key(state, index), kind, text, completed: false };
+      const retained = liveTextTail(text);
+      const block: Block = { itemKey: this.key(state, index), kind, text: retained.text, completed: false, truncated: retained.omitted > 0 };
       state.blocks.set(index, block);
       return [{ type: 'item.start', itemKey: block.itemKey, kind, data: this.data(state, index, text), native: message, ...(state.origin === undefined ? {} : { scope: 'session' as const }) }];
     }
@@ -105,7 +107,8 @@ export class ClaudeContentReducer {
     }
     if (block.completed) return events;
     const append = delta.type === 'thinking_delta' ? delta.thinking ?? '' : delta.text ?? '';
-    block.text += append;
+    const retained = liveTextTail(block.text + append); block.text = retained.text;
+    block.truncated = block.truncated || retained.omitted > 0;
     events.push({ type: 'item.delta', itemKey: block.itemKey, field: 'text', append, ...(state.origin === undefined ? {} : { scope: 'session' as const }) });
     return events;
   }

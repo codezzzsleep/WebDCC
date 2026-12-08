@@ -57,7 +57,7 @@ export function NativeRecovery({ sessionId, refreshRevision, onApplied }: { sess
       <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(history, null, 2)}</pre>
       {nextPage === undefined ? null : <button className="btn" disabled={busy} onClick={() => { void readHistory(nextPage); }}>读取下一页原生历史</button>}
     </details>}
-    {capabilities?.canObserve === false ? <div>
+    {capabilities !== undefined && (capabilities.canObserve === false || view?.observation.releasePolicy === 'unverified') ? <div>
       {capabilities.agent === 'dsh' ? <NativeDshSurface sessionId={sessionId} /> : capabilities.agent === 'codex' || capabilities.agent === 'claude-code' ? <NativeSurface sessionId={sessionId} agent={capabilities.agent} /> : null}
       <p>请先在原生入口核对旧任务。独立新会话与旧任务分开，原输入和队列仍保留。</p>
       <Link to="/new" search={{ w: capabilities.workspaceId, agent: capabilities.agent }} className="btn">新建独立会话</Link>
@@ -67,6 +67,12 @@ export function NativeRecovery({ sessionId, refreshRevision, onApplied }: { sess
     {view === null ? null : <div>
       <p>读取时间：{view.observedAt}；托管进程：{view.writer === 'exited' ? '已退出' : view.writer === 'running' ? '运行中' : '未确认'}</p>
       <p>原生会话：{view.observation.nativeId}；工作区：{view.observation.cwd ?? '未确认'}</p>
+      {view.observation.passiveState === undefined ? null : <div>
+        <p>当前 Host {view.observation.passiveState.hostFingerprint.slice(0, 12)} · 原生水位 {view.observation.passiveState.cursor}</p>
+        <p>原生执行状态：{view.observation.passiveState.running === true ? '运行中' : view.observation.passiveState.running === false ? '当前没有运行中的轮次' : '未确认'}；Agent 实例：{view.observation.passiveState.active === true ? '当前活动' : view.observation.passiveState.active === false ? '当前未活动' : '未确认'}</p>
+        <p>等待交互：{view.observation.pendingInput?.length ? view.observation.pendingInput.join('、') : '本次采样未报告'}</p>
+        {view.observation.passiveState.queueNativeRequestIds.length ? <details><summary>原生队列请求身份</summary><ul>{view.observation.passiveState.queueNativeRequestIds.map(id => <li key={id}><code>{id}</code></li>)}</ul></details> : <p>本次队列采样未报告 rpcId；不能据此判断旧输入是否被接收。</p>}
+      </div>}
       {view.observation.notes.map((note, index) => <p key={index}>{note}</p>)}
       {view.outcomes.length > 0 ? <ul>{view.outcomes.map(outcome => <li key={outcome.turnId}>轮次 {outcome.nativeTurnId}：{outcome.status}</li>)}</ul> : null}
       {view.reasons.map((reason, index) => <p key={index}>{reason}</p>)}

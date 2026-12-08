@@ -155,12 +155,15 @@ export class InteractionRecorder {
         rows.push({ line, record }); seen.add(`${record.runId}:${record.seq}`);
       }
     }
-    return rows.sort((a, b) => a.record.at.localeCompare(b.record.at) || (a.record.runId === b.record.runId ? a.record.seq - b.record.seq : 0)).map(row => row.line + '\n').join('');
+    // Model rows were stored already masked by the controlled observer; see
+    // recordModel. Re-sanitizing their Base64 on read would corrupt the payload.
+    return rows.sort((a, b) => a.record.at.localeCompare(b.record.at) || (a.record.runId === b.record.runId ? a.record.seq - b.record.seq : 0))
+      .map(row => (row.record.source === 'model-http' ? row.line : JSON.stringify(this.sanitize(row.record))) + '\n').join('');
   }
   async summary(sessionId: string, nativeId?: string, workspaceId?: string): Promise<RecordingSummary> {
     let rows: InteractionRecord[];
     try { rows = (await this.read(sessionId, nativeId, workspaceId)).split('\n').filter(Boolean).map(line => JSON.parse(line) as InteractionRecord); }
-    catch { return { records: 0, nativeFrames: 0, modelRequests: 0, fileOperations: 0, incomplete: true, errors: [...new Set([...this.summaryFor(sessionId).errors, 'Diagnostic recording read failed; counters are incomplete'])].slice(0, 16) }; }
+    catch { return this.sanitize({ records: 0, nativeFrames: 0, modelRequests: 0, fileOperations: 0, incomplete: true, errors: [...new Set([...this.summaryFor(sessionId).errors, 'Diagnostic recording read failed; counters are incomplete'])].slice(0, 16) }) as RecordingSummary; }
     // read() waits for pending writes and their coverage callbacks. Snapshot
     // after that wait so the first response includes failures just observed.
     const latest = this.summaryFor(sessionId);
@@ -198,6 +201,6 @@ export class InteractionRecorder {
       return value.coverage?.truncated === true || value.value?.coverage?.truncated === true;
     }).map(row => (row.value as { requestId?: string }).requestId ?? String(row.seq))).size;
     if (truncated > 0) { summary.incomplete = true; summary.errors.push(`${truncated} model payloads exceed diagnostic capture limits`); }
-    return summary;
+    return this.sanitize(summary) as RecordingSummary;
   }
 }
