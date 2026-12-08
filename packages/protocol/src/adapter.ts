@@ -84,6 +84,7 @@ export interface ProviderRuntimeConfig {
 }
 
 export interface CreateOpts {
+  agentPreset?: string;
   /** Claude-only accepted startup overrides; never a replay of a user action. */
   restoreClaudeConfiguration?: ClaudeQueryConfiguration;
   /** Retain source acceptance provenance until the new fork query accepts these overrides. */
@@ -182,6 +183,7 @@ export interface AgentProcessInfo {
 }
 
 export interface AgentAdapter {
+  listPresets?(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
   kind?: 'real' | 'fake';

@@ -790,6 +790,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   // Native settings writes are scoped to one namespace and the editor's revision.
   const nativeSettings = new DshSettingsService(dshConnections);
+  app.get('/api/dsh/presets', async () => {
+    const adapter = manager.adaptersList().find(candidate => candidate.id === 'dsh');
+    if (adapter?.listPresets === undefined) throw Object.assign(new Error('当前 DSH 未提供原生 Preset 目录'), { statusCode: 501 });
+    return adapter.listPresets();
+  });
+
   app.get('/api/dsh/provider', request => nativeSettings.read((request.query as { providerKey?: string }).providerKey));
   app.post('/api/dsh/provider/create-preview', request => nativeSettings.previewCreateProvider(request.body));
   app.post('/api/dsh/provider', request => nativeSettings.createProvider(request.body));
