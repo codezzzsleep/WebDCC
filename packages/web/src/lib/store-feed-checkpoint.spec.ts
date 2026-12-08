@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import type { SyncConnectionOptions } from './connection.js';
-const mocks = vi.hoisted(() => ({ options: [] as SyncConnectionOptions[], resetFeed: vi.fn(), putSession: vi.fn(), setMeta: vi.fn(), putFeedCheckpoint: vi.fn(), getSessions: vi.fn(), getMeta: vi.fn(), start: vi.fn() }));
+const mocks = vi.hoisted(() => ({ options: [] as SyncConnectionOptions[], resetFeed: vi.fn(), putSession: vi.fn(), setMeta: vi.fn(), putFeedCheckpoint: vi.fn(), getSessions: vi.fn(), getMeta: vi.fn(), getEvents: vi.fn().mockResolvedValue([]), session: vi.fn(), start: vi.fn() }));
 vi.mock('./connection.js', () => ({ SyncConnection: class {
   constructor(options: SyncConnectionOptions) { mocks.options.push(options); } start = mocks.start; subscribe() {} unsubscribe() {} sendCommand() {}
 } }));
-vi.mock('./api.js', () => ({ api: {} }));
-vi.mock('./db.js', () => ({ cache: { resetFeed: mocks.resetFeed, putSession: mocks.putSession, setMeta: mocks.setMeta, putFeedCheckpoint: mocks.putFeedCheckpoint, getSessions: mocks.getSessions, getMeta: mocks.getMeta,
+vi.mock('./api.js', () => ({ api: { session: mocks.session, queue: vi.fn().mockResolvedValue(undefined) } }));
+vi.mock('./db.js', () => ({ cache: { resetFeed: mocks.resetFeed, putSession: mocks.putSession, setMeta: mocks.setMeta, putFeedCheckpoint: mocks.putFeedCheckpoint, getSessions: mocks.getSessions, getMeta: mocks.getMeta, getEvents: mocks.getEvents,
   getFeedCheckpoint: async () => ({ sessions: await mocks.getSessions(), feedSeq: await mocks.getMeta('feedSeq'), checkpoint: await mocks.getMeta('feedCheckpoint') }) } }));
 import { AppStore } from './store.js';
 
@@ -92,4 +92,27 @@ it.each(['codex', 'claude-code', 'dsh'] as const)('%s replay preserves current p
   expect(store.getSession(agent)).toMatchObject({ agent, status: 'running', model: 'current', nativeId: 'current-native', permissions: currentPermissions });
   expect(store.unread.get(agent)).toBe(1); expect(connection.getFeedAfter()).toBe(3);
   expect(mocks.putFeedCheckpoint).toHaveBeenLastCalledWith([expect.objectContaining({ id: agent, nativeId: 'current-native', permissions: currentPermissions })], 3);
+});
+
+it('re-reads the open session detail after sparse feed replay discards an earlier hydration', async () => {
+  mocks.getMeta.mockReset().mockResolvedValue(undefined);
+  mocks.resetFeed.mockReset().mockResolvedValue(undefined);
+  mocks.putFeedCheckpoint.mockReset().mockResolvedValue(undefined);
+  mocks.session.mockReset().mockResolvedValue({
+    id: 'open-session', workspaceId: 'workspace', agent: 'codex', status: 'idle',
+    title: 'Current title', nativeId: 'current-native', lastSeq: 0,
+  });
+  const store = new AppStore();
+  const connection = mocks.options.at(-1)!;
+  store.setCurrentSession('open-session');
+  await store.ensureSession('open-session');
+  expect(store.getSession('open-session')?.nativeId).toBe('current-native');
+
+  connection.onMessage({ op: 'feed-reset', epoch: 'new-feed' });
+  connection.onMessage({ op: 'feed', feedSeq: 1, sessionId: 'open-session', patch: { status: 'idle', agent: 'codex' } });
+
+  await vi.waitFor(() => expect(store.getSession('open-session')).toMatchObject({
+    nativeId: 'current-native', title: 'Current title',
+  }));
+  expect(mocks.session).toHaveBeenCalledTimes(2);
 });
