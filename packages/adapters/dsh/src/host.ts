@@ -165,6 +165,8 @@ export interface DshHostOptions {
   onRpcFrame?: DshRpcFrameObserver;
   /** Explicit synchronous persistence admission, separate from observation. */
   admitRpc?: DshRpcAdmission;
+  /** Local consumer failure, never an invented native stream frame. */
+  onStreamFailure?: (streamId: string) => void;
   onState?: (state: 'online' | 'reconnecting' | 'auth-required' | 'closed') => void;
 }
 
@@ -453,7 +455,12 @@ export class DshHostClient {
         if (typeof frame.streamId === 'string') {
           const stream = this.streams.get(frame.streamId);
           if (frame.type === 'end' || frame.type === 'error') this.streams.delete(frame.streamId);
-          stream?.handler(frame);
+          try { stream?.handler(frame); } catch {
+            // Stop this consumer before reporting. Other subscriptions share
+            // the Host transport and must not receive a synthetic error frame.
+            try { this.closeStream(frame.streamId); } catch { this.streams.delete(frame.streamId); }
+            try { this.options.onStreamFailure?.(frame.streamId); } catch { /* The owner callback is itself an isolated failure boundary. */ }
+          }
         }
       });
       socket.on('error', error => { clearTimeout(timer); if (!opened) reject(error); });

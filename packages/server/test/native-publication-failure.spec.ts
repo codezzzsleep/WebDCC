@@ -122,11 +122,14 @@ it('a SQLite error inside the actual deferred completion action is isolated at t
   } finally { await ctx.close(); }
 });
 
-it('non-SQLite failures keep the existing Adapter error path', async () => {
+it('non-SQLite adapter callback failures are isolated instead of escaping into the native transport', async () => {
   const ctx = await fixture(); const error = new Error('original non-storage error');
   try {
     ctx.manager.setHooks({ onFeed: () => undefined, onStatus: () => undefined, onDelta: () => undefined, onUpdate: () => undefined, onEvent: () => { throw error; } });
-    expect(() => ctx.emit(complete)).toThrow(error); expect(ctx.runtime.disposing).toBe(false); expect(ctx.disposed).not.toHaveBeenCalled();
+    expect(() => ctx.emit(complete)).not.toThrow();
+    expect(ctx.runtime.disposing).toBe(true);
+    expect(ctx.store.allEvents(ctx.session.id).some(event => event.kind === 'notice'
+      && (event.data as { nativeType?: string }).nativeType === 'adapter-callback-failed')).toBe(true);
   } finally { ctx.manager.setHooks({ onFeed: () => undefined, onStatus: () => undefined, onDelta: () => undefined, onUpdate: () => undefined, onEvent: () => undefined }); await ctx.close(); }
 });
 

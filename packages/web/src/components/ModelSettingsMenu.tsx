@@ -49,8 +49,17 @@ export function ModelSettingsMenu(props: Props): React.ReactElement {
           {!group.disabled && group.models.length === 0 && group.providerId === null ? <button type="button" role="menuitemradio" aria-checked={props.providerId === null && props.model === ''} className="menu-item" disabled={props.blocked} onClick={() => props.onPick(null, '')} data-testid="model-option" data-provider-name="" data-model="">使用 {agentText(props.agent).name} 自己的默认模型</button> : null}
           {group.models.map(model => {
             const checked = group.providerId === props.providerId && model === props.model;
+            const details = group.providerId === props.providerId || props.agent === 'dsh' ? props.options.find(option => option.id === model) : undefined;
             return <button key={model} type="button" role="menuitemradio" aria-checked={checked} className="menu-item" disabled={group.disabled || props.blocked || props.crossProviderBlocked && group.providerId !== props.providerId} onClick={() => props.onPick(group.providerId, model)} data-testid="model-option" data-provider-name={group.providerId === null ? '' : group.title} data-model={model}>
-              <span className="menu-item-body">{label(model, group.providerId)}{label(model, group.providerId) !== model && !model.startsWith('dsh:') ? <span className="menu-item-sub">{model}</span> : null}</span>
+              <span className="menu-item-body">{label(model, group.providerId)}{label(model, group.providerId) !== model && !model.startsWith('dsh:') ? <span className="menu-item-sub">{model}</span> : null}
+                {details?.description ? <span className="menu-item-sub">{details.description}</span> : null}
+                {details?.specialty ? <span className="menu-item-sub">{details.specialty}</span> : null}
+                {details?.resolvedModel && details.resolvedModel !== model ? <span className="menu-item-sub">原生解析为 {details.resolvedModel}</span> : null}
+                {details?.serviceTiers?.length ? <span className="menu-item-sub">服务档位：{details.serviceTiers.map(tier => `${tier.name}${tier.id === details.defaultServiceTier ? '（默认）' : ''}`).join('、')}</span> : null}
+                {details?.availabilityMessage ? <span className="menu-item-sub">{details.availabilityMessage}</span> : null}
+                {details?.supportsFastMode === true ? <span className="menu-item-sub">原生支持快速模式</span> : null}
+                {details?.supportsAdaptiveThinking === true ? <span className="menu-item-sub">原生支持自适应思考</span> : null}
+              </span>
               {checked ? <Icon name="check" size={15} className="check" /> : null}
             </button>;
           })}

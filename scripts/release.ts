@@ -77,6 +77,7 @@ try {
   execFileSync('git', ['clone', '--quiet', '--no-local', '.', checkout], { stdio: 'inherit' });
   execFileSync('git', ['checkout', '--quiet', commit], { cwd: checkout, stdio: 'inherit' });
   execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: checkout, stdio: 'inherit' });
+  execFileSync('pnpm', ['licenses:generate'], { cwd: checkout, stdio: 'inherit' });
   execFileSync('pnpm', ['build'], { cwd: checkout, stdio: 'inherit', env: { ...process.env, WDCC_COMMIT: commit, WDCC_BUILT_AT: new Date().toISOString() } });
   const manifest = JSON.parse(await readFile(join(checkout, 'packages/server/dist/build-manifest.json'), 'utf8')) as { commit: string; sourceFingerprint: string; schemaFingerprint: string; database: { minimum: number; maximum: number } };
   if (manifest.commit !== commit || !/^[a-f0-9]{64}$/.test(manifest.sourceFingerprint) || !/^[a-f0-9]{64}$/.test(manifest.schemaFingerprint) || !Number.isSafeInteger(manifest.database.maximum)) throw new Error('构建清单不完整或提交不匹配');
@@ -127,6 +128,7 @@ try {
   await cp(join(checkout, 'packages/server/node_modules/node-pty'), join(target, 'node_modules/node-pty'), { recursive: true, dereference: true });
   await cp(join(checkout, 'package.json'), join(target, 'package.json'));
   await cp(join(checkout, 'pnpm-lock.yaml'), join(target, 'pnpm-lock.yaml'));
+  await cp(join(checkout, 'THIRD_PARTY_NOTICES.md'), join(target, 'THIRD_PARTY_NOTICES.md'));
   await writeFile(join(target, 'release.env'), `WDCC_COMMIT=${commit}\nWDCC_BUILT_AT=${builtAt}\n`);
   const activeBeforeSwitch = activeTurnCount();
   if (activeBeforeSwitch > 0) throw new Error(`当前有 ${activeBeforeSwitch} 个活动会话，发布已取消以避免中断执行`);
