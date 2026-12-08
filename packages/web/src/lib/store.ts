@@ -908,6 +908,20 @@ export class AppStore {
     });
   }
 
+  /** Sparse navigation reads do not certify a complete replay window. */
+  async ensureEventWindow(sessionId: string, seq: number): Promise<void> {
+    if (!Number.isSafeInteger(seq) || seq < 1 || seq >= Number.MAX_SAFE_INTEGER) throw new Error('消息序号无效');
+    await this.ensureSession(sessionId);
+    if (this.sessionRollbacks.has(sessionId)) throw new Error('会话正在同步，请稍后重试定位');
+    const generation = this.historyGeneration.get(sessionId) ?? 0;
+    const epoch = this.feedEpoch;
+    const [before, after] = await Promise.all([api.events(sessionId, { before: seq + 1, limit: 100 }), api.events(sessionId, { after: seq, limit: 100 })]);
+    if ((this.historyGeneration.get(sessionId) ?? 0) !== generation || this.feedEpoch !== epoch || this.sessionRollbacks.has(sessionId)) throw new Error('历史在定位期间已变化，请重试');
+    const events = [...before.events, ...after.events];
+    if (!events.every(event => event.sessionId === sessionId && Number.isSafeInteger(event.seq) && event.seq > 0) || !before.events.some(event => event.seq === seq)) throw new Error('未找到此消息，请核对链接或重新读取记录');
+    for (const event of events) this.applyEvent(event, true);
+  }
+
   private eventSetChanged(sessionId: string): void {
     this.eventVersions.set(sessionId, (this.eventVersions.get(sessionId) ?? 0) + 1);
     this.orderedEvents.delete(sessionId); this.sentCommandIds.delete(sessionId);

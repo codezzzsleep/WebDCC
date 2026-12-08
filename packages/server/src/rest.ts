@@ -812,6 +812,14 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     };
   });
 
+  app.post('/api/dsh/history-search', { bodyLimit: 20_000 }, async request => {
+    const { query } = (request.body ?? {}) as { query?: unknown };
+    if (typeof query !== 'string' || !query.trim() || query.length > 4_096) throw badRequest('请输入 1–4096 字符的原生历史搜索内容');
+    const adapter = manager.adaptersList().find(candidate => candidate.id === 'dsh');
+    if (adapter?.searchNativeSessions === undefined) throw Object.assign(new Error('当前 DSH 未提供原生历史搜索'), { statusCode: 501 });
+    return adapter.searchNativeSessions(query);
+  });
+
   app.post('/api/dsh/connect', async (request) => {
     const body = request.body as { link?: string };
     if (typeof body?.link !== 'string') throw badRequest('需要 link（DSH 的访问链接）');

@@ -46,6 +46,6 @@ WebDCC 的交付单位是一个具体用户能力，以及它实际运行的原�
 
 ## 第三方来源和独立发布范围
 
-项目自身许可证与第三方依赖声明是两件事。项目许可证由维护者选择，不能从依赖许可证推断。Node/Web 依赖以锁文件、准确 package 版本和随发布产物提供的 notices 为准；声明生成不代替许可证选择。原生 Agent/SDK/Host 的许可与分发条款分别核对官方来源。
+WebDCC 自身采用 [MIT License](../LICENSE)，发布产物携带根目录 `LICENSE`。第三方组件保留各自的许可证；Node/Web 依赖以锁文件、准确 package 版本和随发布产物提供的 notices 为准。原生 Agent/SDK/Host 的许可与分发条款分别核对官方来源。
 
 Android 应用有独立源码/版本和发布产物，Web/server 的实现、Node notices 或接受不能自动代表 Android 已完成。APK 的依赖/许可证文本与实际源码对应关系需要在该 Android 项目单独处理。
