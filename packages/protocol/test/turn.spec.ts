@@ -95,7 +95,7 @@ describe('M9 unified turn model', () => {
       { itemKey: 'c', kind: 'command', data: { command: 'ls', status: 'running' }, turnId: 't' },
     ]);
     expect(view.activity).toEqual({ kind: 'running' });
-    expect(view.changes).toEqual([{ path: 'new', kind: 'add', added: 2, removed: 0 }]);
+    expect(view.changes).toEqual([{ path: 'new', kind: 'add', added: 2, removed: 0, note: '原生未提供可显示的文本差异' }]);
   });
 
   it('prefers Claude result.result as the stable final answer', () => {

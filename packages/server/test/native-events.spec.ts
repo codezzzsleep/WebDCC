@@ -61,7 +61,7 @@ it('retains the audited runtime binding even when native payloads are restricted
       dshTransport: { endpoint: 'credentials/describe', rpcId: 'bound-request', coverage: 'complete', hostEpoch: 2, muxGeneration: 3,
         verifiedHostFingerprint: 'a'.repeat(64), nativeVersion: '0.2.3-alpha.2', contractHash },
     } }, true);
-    expect(ctx.store.nativeEvents.get(id)).toMatchObject({ payloadCoverage: 'restricted', payload: { dshTransport: { nativeVersion: '0.2.3-alpha.2', contractHash } } });
+    expect(ctx.store.nativeEvents.get(id)).toMatchObject({ payloadCoverage: 'restricted', readRedacted: true, payload: { omitted: 'sensitive-session-native-payload' } });
     expect(JSON.stringify(ctx.store.nativeEvents.get(id))).not.toContain('keep restricted');
   } finally { await ctx.close(); }
 });
@@ -74,8 +74,8 @@ it('NP-05 SDK stdio associates native control request IDs and declares undecodab
       frame: { type: 'control_request', request_id: 'sdk-request', request: { subtype: 'elicitation', requested_schema: { properties: { password: { writeOnly: true } } } } },
       stdio: { stream: 'stdout', line: 1, byteLength: 128, coverage: 'complete', terminated: true },
     } }, true);
-    expect(store.nativeEvents.get(request)).toMatchObject({ nativeRequestId: 'sdk-request', payloadCoverage: 'restricted' });
-    expect(store.nativeEvents.get(request)?.payload).toMatchObject({ stdio: { byteLength: 128, coverage: 'complete' } });
+    expect(store.nativeEvents.get(request)).toMatchObject({ nativeRequestId: 'sdk-request', payloadCoverage: 'restricted', readRedacted: true });
+    expect(store.nativeEvents.get(request)?.payload).toEqual({ omitted: 'sensitive-session-native-payload' });
     const response = store.nativeEvents.frame(context, { i: 2, t: 0, dir: 'out', ch: 'claude-stdio:stdin', frame: {
       frame: { type: 'control_response', response: { request_id: 'sdk-request', subtype: 'success', response: { content: 'never-store-secret' } } },
       stdio: { stream: 'stdin', line: 2, byteLength: 128, coverage: 'complete', terminated: true },

@@ -55,6 +55,15 @@ export interface ProbeResult {
 export interface ModelOption {
   id: string;
   label: string;
+  description?: string;
+  specialty?: string;
+  resolvedModel?: string;
+  serviceTiers?: { id: string; name: string; description: string }[];
+  defaultServiceTier?: string;
+  /** Native catalog copy, not an inferred entitlement or billing guarantee. */
+  availabilityMessage?: string;
+  supportsFastMode?: boolean;
+  supportsAdaptiveThinking?: boolean;
   reasoningEfforts?: string[];
   defaultReasoningEffort?: string;
   inputModalities?: ('text' | 'image' | 'audio')[];
@@ -76,6 +85,7 @@ export interface ProviderRuntimeConfig {
 }
 
 export interface CreateOpts {
+  agentPreset?: string;
   /** Claude-only accepted startup overrides; never a replay of a user action. */
   restoreClaudeConfiguration?: ClaudeQueryConfiguration;
   /** Retain source acceptance provenance until the new fork query accepts these overrides. */
@@ -176,6 +186,7 @@ export interface AgentProcessInfo {
 export interface AgentAdapter {
   listNativeSessionDirectory?(cwd: string, options: { offset: number; limit: number; query?: string; cursor?: string }): Promise<NativeSessionDirectory>;
   previewNativeSession?(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string; cursor?: string }): Promise<NativeSessionPreview>;
+  listPresets?(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */
   kind?: 'real' | 'fake';
@@ -187,7 +198,7 @@ export interface AgentAdapter {
   codexSubagentModels?(providerId: string | null, provider?: ProviderRuntimeConfig | null): Promise<{ version: string; models: ModelOption[] }>;
   accessModes(): AccessModeOption[];
   /** 运行时可用的访问模式（Codex 从 permissionProfile/list 读，MODE-codex-01） */
-  listAccessModes?(): Promise<AccessModeOption[]>;
+  listAccessModes?(context?: { cwd?: string; sessionId?: string }): Promise<AccessModeOption[]>;
   buildLaunchSpec(opts: CreateOpts): LaunchSpec;
   create(opts: CreateOpts): Promise<{ nativeId: string }>;
   resume(opts: CreateOpts & { nativeId: string }): Promise<void>;

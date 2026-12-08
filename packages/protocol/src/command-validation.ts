@@ -34,7 +34,7 @@ export function isCommand(value: unknown): value is Command {
     case 'set-access-mode': return id(value['accessMode']);
     case 'set-model': return id(value['model']);
     case 'set-reasoning-effort': return id(value['reasoningEffort']);
-    case 'create-session': return id(value['workspaceId']) && ['codex', 'claude-code', 'dsh'].includes(String(value['agent']))
+    case 'create-session': return (value['agentPreset'] === undefined || value['agent'] === 'dsh' && id(value['agentPreset'])) && id(value['workspaceId']) && ['codex', 'claude-code', 'dsh'].includes(String(value['agent']))
       && ['model', 'reasoningEffort', 'accessMode', 'parentId'].every(key => value[key] === undefined || id(value[key]))
       && (value['providerId'] === undefined || value['providerId'] === null || id(value['providerId']))
       && (value['draftText'] === undefined || typeof value['draftText'] === 'string');

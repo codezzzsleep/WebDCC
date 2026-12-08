@@ -10,6 +10,7 @@ import type {
   NativeSessionPreview,
   AgentAdapter,
   ApprovalDecision,
+  AccessModeOption,
   CreateOpts,
   EventData,
   EventKind,
@@ -477,6 +478,9 @@ export class ClaudeAdapter implements AgentAdapter {
   async listModels(providerId: string | null = null): Promise<ModelOption[]> {
     const live = [...this.sessions.values()].find(runtime => runtime.launchOpts.providerId === providerId && runtime.state.transport === 'live');
     const map = (models: Awaited<ReturnType<Query['supportedModels']>>) => models.map(model => ({ id: model.value, label: model.displayName,
+      description: model.description, ...(model.resolvedModel === undefined ? {} : { resolvedModel: model.resolvedModel }),
+      ...(model.supportsFastMode === undefined ? {} : { supportsFastMode: model.supportsFastMode }),
+      ...(model.supportsAdaptiveThinking === undefined ? {} : { supportsAdaptiveThinking: model.supportsAdaptiveThinking }),
       ...(model.supportedEffortLevels === undefined ? {} : { reasoningEfforts: model.supportedEffortLevels }), source: `Claude Query.supportedModels/${PINNED_CLI_VERSION}` }));
     if (live !== undefined) return map(await live.q.supportedModels());
     if (providerId !== null && this.options.catalogOptions === undefined) throw nativeError('需要 Provider 原生配置才能读取 Claude 模型目录', 503);
@@ -488,6 +492,17 @@ export class ClaudeAdapter implements AgentAdapter {
 
   accessModes(): { id: string; label: string }[] {
     return ACCESS_MODES;
+  }
+
+  async listAccessModes(context: { cwd?: string; sessionId?: string } = {}): Promise<AccessModeOption[]> {
+    const cwd = context.cwd ?? (context.sessionId === undefined ? undefined : this.sessions.get(context.sessionId)?.launchOpts.cwd) ?? process.cwd();
+    const policy = await this.nativeHistory.permissionPolicy(cwd);
+    return ACCESS_MODES.map(mode => {
+      const denied = policy.machinePolicyIncomplete || mode.id === 'bypassPermissions' && policy.bypassDisabled || mode.id === 'auto' && policy.autoDisabled;
+      return { ...mode, allowed: !denied, implemented: true, source: 'SDK.resolveSettings:workspace-preview', scope: 'query',
+        reason: policy.machinePolicyIncomplete ? '原生机器策略未完整读取，显式切换暂不可用' : denied ? '当前工作区解析设置禁止此权限模式'
+          : '工作区设置未报告此禁止项；仍由原生策略裁决，不表示当前会话已生效' };
+    });
   }
 
   buildLaunchSpec(opts: CreateOpts): LaunchSpec {

@@ -210,8 +210,8 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   const capabilities = new CapabilityRegistry(store, manager);
   app.get('/api/capabilities', async request => {
-    const query = request.query as { workspaceId?: string; revision?: string };
-    return query.revision === undefined ? capabilities.snapshot(query.workspaceId ?? null) : capabilities.assertRevision(query.revision, query.workspaceId ?? null);
+    const query = request.query as { workspaceId?: string; revision?: string; sessionId?: string };
+    return query.revision === undefined ? capabilities.snapshot(query.workspaceId ?? null, query.sessionId) : capabilities.assertRevision(query.revision, query.workspaceId ?? null, query.sessionId);
   });
 
   app.get('/api/system/metrics', async () => metrics.read());
@@ -240,6 +240,13 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (adapter?.previewNativeSession === undefined) throw Object.assign(new Error('此 Agent 未提供只读原生会话预览'), { statusCode: 501 });
     return store.nativeEvents.redact(await adapter.previewNativeSession(workspace.path, body.nativeId,
       { offset: Number(body.offset), limit: 50, revision: body.revision, profileFingerprint: body.profileFingerprint, ...(typeof body.cursor === 'string' ? { cursor: body.cursor } : {}) }));
+  app.get('/api/workspaces/:id/access-modes/:agent', async request => {
+    const { id, agent } = request.params as { id: string; agent: string };
+    const workspace = store.getWorkspace(id); if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+    const adapter = manager.adaptersList().find(candidate => candidate.id === agent);
+    if (adapter === undefined) throw badRequest('Agent 不存在');
+    const modes = adapter.listAccessModes === undefined ? adapter.accessModes() : await adapter.listAccessModes({ cwd: workspace.path });
+    return { modes: adapter.kind === 'fake' ? modes : [{ id: 'inherit', label: '沿用原生权限', allowed: true, implemented: true, source: 'native', reason: '不覆盖原生权限' }, ...modes] };
   });
 
   app.get('/api/workspaces', async (): Promise<WorkspaceDto[]> => store.listWorkspaces());
@@ -701,6 +708,19 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return reply.status(204).send();
   });
 
+  app.patch('/api/sessions/:id/queue/:commandId', async request => {
+    const { id, commandId } = request.params as { id: string; commandId: string };
+    const body = request.body as { text?: unknown; replacementId?: unknown; expectedRevision?: unknown; images?: unknown; contentParts?: unknown } | null;
+    if (typeof body?.text !== 'string' || body.text.length > 1_000_000 || typeof body.replacementId !== 'string'
+      || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.replacementId) || body.replacementId === commandId
+      || typeof body.expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(body.expectedRevision)) throw badRequest('需要正文、独立修改编号及已读取的队列版本');
+    if (body.images !== undefined && (!Array.isArray(body.images) || body.images.length > 32
+      || body.images.some(image => typeof image !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(image))
+      || new Set(body.images).size !== body.images.length)) throw badRequest('图片编号列表无效');
+    if (body.contentParts !== undefined && (!isInputContent(body.contentParts, body.text) || body.images !== undefined)) throw badRequest('结构化消息无效或混合了旧图片字段');
+    return manager.editQueuedText(id, commandId, body.replacementId, body.text, body.expectedRevision, body.images as string[] | undefined, body.contentParts as InputContent | undefined);
+  });
+
   app.post('/api/sessions/:id/queue/:commandId/retry', async request => {
     const { id, commandId } = request.params as { id: string; commandId: string };
     await manager.retryQueuedInput(id, commandId); return { accepted: true };
@@ -815,6 +835,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   // Native settings writes are scoped to one namespace and the editor's revision.
   const nativeSettings = new DshSettingsService(dshConnections);
+  app.get('/api/dsh/presets', async () => {
+    const adapter = manager.adaptersList().find(candidate => candidate.id === 'dsh');
+    if (adapter?.listPresets === undefined) throw Object.assign(new Error('当前 DSH 未提供原生 Preset 目录'), { statusCode: 501 });
+    return adapter.listPresets();
+  });
+
   app.get('/api/dsh/provider', request => nativeSettings.read((request.query as { providerKey?: string }).providerKey));
   app.post('/api/dsh/provider/create-preview', request => nativeSettings.previewCreateProvider(request.body));
   app.post('/api/dsh/provider', request => nativeSettings.createProvider(request.body));

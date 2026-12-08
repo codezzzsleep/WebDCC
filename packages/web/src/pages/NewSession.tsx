@@ -106,6 +106,10 @@ function lastAgent(): string | null {
 
 /** 新会话：先选由谁来做，再在同一个输入框里说要做什么 */
 export function NewSession({ initial }: NewSessionProps): React.ReactElement {
+  const [preset, setPreset] = useState('');
+  const [presets, setPresets] = useState<Awaited<ReturnType<typeof api.dshPresets>>['presets']>();
+  const [presetError, setPresetError] = useState('');
+  const [presetReading, setPresetReading] = useState(false);
   const navigate = useNavigate();
   const { meta, providers, workspaces: allWorkspaces, dsh, loaded } = useAppData();
   const workspaces = useMemo(() => allWorkspaces.filter(workspace => !workspace.archived), [allWorkspaces]);
@@ -158,6 +162,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
     const options = {
       workspaceId,
       agent,
+      ...(agent === 'dsh' && preset !== '' ? { agentPreset: preset } : {}),
       providerId: choice.providerId,
       ...(choice.model === '' ? {} : { model: choice.model }),
       ...(choice.reasoningEffort === undefined ? {} : { reasoningEffort: choice.reasoningEffort }),
@@ -306,6 +311,23 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
       </div>
       {(agent === 'claude-code' || agent === 'codex') && workspace !== undefined ? <NativeHistoryDirectory key={`${workspaceId}:${agent}`} workspaceId={workspaceId} agent={agent} /> : null}
       <div className="composer-area">
+        {agent === 'dsh' ? <div className="dsh-create-preset" data-testid="dsh-create-preset">
+          <label>原生 Preset<select className="text-input" value={preset} onChange={event => setPreset(event.target.value)}>
+            <option value="">沿用原生默认</option>
+            {presets?.map(item => <option key={item.id} value={item.id} disabled={item.broken !== undefined}>
+              {item.name ?? item.id}{item.isDefault ? '（当前默认）' : ''}{item.broken === undefined ? '' : `（不可用：${item.broken}）`}
+            </option>)}
+          </select></label>
+          <button type="button" className="btn" disabled={presetReading} onClick={() => {
+            setPresetReading(true); setPresetError('');
+            void api.dshPresets().then(result => {
+              setPresets(result.presets);
+              if (preset && !result.presets.some(item => item.id === preset && item.broken === undefined)) setPreset('');
+            }).catch(error => setPresetError(error instanceof Error ? error.message : String(error))).finally(() => setPresetReading(false));
+          }}>{presetReading ? '正在读取…' : '读取原生 Preset'}</button>
+          {presetError ? <p role="alert">{presetError}</p> : null}
+          <p>在第一条输入前选择，留空沿用原生默认。</p>
+        </div> : null}
         <Composer
           workspaceId={workspaceId}
           mode={{
