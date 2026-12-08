@@ -1196,7 +1196,9 @@ export class AppStore {
       if (stable) completedViews.set(turnId, { events: turn.events, view });
       else completedViews.delete(turnId);
       const uncertain = (this.durableQueue.get(sessionId) ?? []).some(row => row.turnId === turnId && row.state === 'uncertain');
-      const lost = turn.completed === undefined && (turn.recovered?.length ?? 0) > 0 && !view.live.some(item => item.observation === undefined);
+      const recoveryIncomplete = turnId === activeTurn && this.hotRecoveries.get(sessionId)?.coverage === 'partial';
+      const lost = turn.completed === undefined && (recoveryIncomplete || (turn.recovered?.length ?? 0) > 0)
+        && !view.live.some(item => item.observation === undefined);
       return { ...turn, ...view, turnId, ...(lost ? { observation: 'lost' as const, activity: null } : {}), ...(uncertain ? { commandState: 'uncertain' as const } : {}) };
     });
     const visible = boundary === undefined || history ? turns : turns.filter(turn => turn.legacyUser !== undefined || turn.pending !== undefined
