@@ -9,6 +9,7 @@ import { AGENT_IDS, agentAvailable, agentStatusLine, agentText, defaultAccessMod
 import { refreshDsh, useAppData } from '../lib/appData.js';
 import { sha256Bytes } from '../lib/input-digest.js';
 import { AgentMark } from '../components/AgentMark.js';
+import { NativeHistoryDirectory } from '../components/NativeHistoryDirectory.js';
 import { Composer } from '../components/Composer.js';
 import { Icon } from '../components/Icon.js';
 
@@ -308,6 +309,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
           </div>
         </div>
       </div>
+      {(agent === 'claude-code' || agent === 'codex') && workspace !== undefined ? <NativeHistoryDirectory key={`${workspaceId}:${agent}`} workspaceId={workspaceId} agent={agent} /> : null}
       <div className="composer-area">
         {agent === 'dsh' ? <div className="dsh-create-preset" data-testid="dsh-create-preset">
           <label>原生 Preset<select className="text-input" value={preset} onChange={event => setPreset(event.target.value)}>
