@@ -1,6 +1,7 @@
 import type { NativeJobOutput } from '@webdcc/protocol';
 import type { NativeSessionDirectory, NativeSessionPreview } from '@webdcc/protocol';
 import type { NativeThreadAttachmentPage } from '@webdcc/protocol';
+import type { NativeAccountView } from '@webdcc/protocol';
 import type { AccessModeOption } from '@webdcc/protocol';
 import { randomUuid } from './uuid.js';
 /** REST 客户端（同源，Cookie 认证） */
@@ -134,6 +135,7 @@ export const api = {
     return { blob: await response.blob(), filename };
   },
   dshHistorySearch: (query: string) => request<NativeSessionSearchResult>('/api/dsh/history-search', { method: 'POST', body: JSON.stringify({ query }) }),
+  dshAccountView: (locale: string, timezoneOffsetSeconds: number) => request<NativeAccountView>('/api/dsh/account-view', { method: 'POST', body: JSON.stringify({ locale, timezoneOffsetSeconds }) }),
   nativeControls: (sessionId: string, catalog = false) => request<NativeControlSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/native${catalog ? '?catalog=1' : ''}`),
   refreshPermissions: (sessionId: string) => request<unknown>(`/api/sessions/${encodeURIComponent(sessionId)}/native/permissions/refresh`, { method: 'POST', body: '{}' }),
   codexSubagentSettings: (sessionId: string) => request<CodexSubagentSettings>(`/api/sessions/${encodeURIComponent(sessionId)}/native/subagent-models`),
