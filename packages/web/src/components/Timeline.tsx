@@ -1,3 +1,4 @@
+import { ClaudeHookCard } from './ClaudeHookCard.js';
 import { createContext, memo, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from '@tanstack/react-router';
@@ -824,6 +825,7 @@ function StepContent({
       );
     }
     case 'tool.call': {
+      if ((event.data as EventData['tool.call']).name === 'claude-hook') return <div className={className}><ClaudeHookCard data={event.data as EventData['tool.call']} /></div>;
       const review = codexReviewItem(event);
       if (review !== undefined) return <div className={className}>
         <StepLine icon="listChecks" label={review.phase === 'started' ? '开始原生 Review' : '原生 Review 结果'} detail={review.phase === 'started' ? review.text : undefined} />

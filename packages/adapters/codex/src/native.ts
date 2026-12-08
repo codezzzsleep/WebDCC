@@ -2,10 +2,11 @@ import { Ajv } from 'ajv';
 import { nativeRequest } from './controls.js';
 import { resolve } from 'node:path';
 import { NativeRpcResponseError, type JsonRpcStdio } from './rpc.js';
+import type { CodexChildStopTarget, NativeForkSession } from '@webdcc/protocol';
 import type { ThreadMetadataGitInfoUpdateParams } from './schema/v2/ThreadMetadataGitInfoUpdateParams.js';
-import type { NativeForkSession } from '@webdcc/protocol';
 
 export type CodexNativeAction =
+  | ({ type: 'codex-child-stop' } & CodexChildStopTarget)
   | { type: 'goal-set'; objective: string; tokenBudget?: number }
   | { type: 'goal-pause' | 'goal-resume' | 'goal-clear' | 'compact' | 'archive' | 'unarchive' | 'refresh-skills' }
   | { type: 'metadata-update'; gitInfo: ThreadMetadataGitInfoUpdateParams | null }
@@ -16,6 +17,7 @@ export type CodexNativeAction =
 
 const string = { type: 'string', minLength: 1, maxLength: 16_384 };
 const variants = [
+  { types: ['codex-child-stop'], properties: { rootThreadId: string, parentThreadId: string, childId: string, turnId: string, rootTurnId: string }, required: ['rootThreadId', 'parentThreadId', 'childId', 'turnId'] },
   { types: ['revert'], properties: { beforeTurnId: { ...string, title: '从此原生轮次之前回退' } }, required: ['beforeTurnId'] },
   { types: ['metadata-update'], properties: { gitInfo: { title: '会话 Git 元数据', type: ['object', 'null'], minProperties: 1,
     properties: { sha: { type: ['string', 'null'], minLength: 1, maxLength: 16_384 }, branch: { type: ['string', 'null'], minLength: 1, maxLength: 16_384 }, originUrl: { type: ['string', 'null'], minLength: 1, maxLength: 16_384 } }, additionalProperties: false } }, required: ['gitInfo'] },
@@ -38,6 +40,7 @@ export function parseCodexNativeAction(value: unknown): CodexNativeAction {
 }
 
 const labels: Record<CodexNativeAction['type'], string> = {
+  'codex-child-stop': '停止子任务当前轮次',
   'goal-set': '设置原生目标', 'goal-pause': '暂停原生目标', 'goal-resume': '恢复原生目标', 'goal-clear': '清除原生目标',
   revert: '回退原生对话历史', 'metadata-update': '修改会话 Git 元数据', rename: '修改原生标题', fork: '分叉原生会话', compact: '压缩原生上下文', archive: '归档原生会话', unarchive: '恢复原生归档',
   review: '启动原生 Review', 'refresh-skills': '重新读取原生 Skills',
@@ -76,6 +79,12 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
 
 export async function executeCodexNativeControl(rpc: JsonRpcStdio, nativeId: string, cwd: string, action: CodexNativeAction, current: () => void = () => undefined): Promise<unknown> {
   switch (action.type) {
+    case 'codex-child-stop': {
+      current();
+      const { type: _type, ...target } = action;
+      await nativeRequest(rpc, 'turn/interrupt', { threadId: target.childId, turnId: target.turnId });
+      return { id: target.childId, codexChild: target, callReturnedAt: new Date().toISOString(), confirmed: false };
+    }
     case 'revert': current(); return nativeRequest(rpc, 'thread/revert', { threadId: nativeId, beforeTurnId: action.beforeTurnId });
     case 'goal-set': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', objective: action.objective, ...(action.tokenBudget === undefined ? {} : { tokenBudget: action.tokenBudget }) });
     case 'goal-pause': case 'goal-resume': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', status: action.type === 'goal-pause' ? 'paused' : 'active' });

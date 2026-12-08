@@ -177,7 +177,9 @@ if (isEntrypoint) {
     handlingProcessFault = true;
     try {
       const fenced = server.manager.handleProcessFault(kind, reason);
-      const detail = reason instanceof Error ? reason.stack ?? reason.message : String(reason);
+      let detail: string;
+      try { detail = String(reason instanceof Error ? reason.stack ?? reason.message : reason); }
+      catch { detail = '异常详情无法格式化'; }
       process.stderr.write(`webdcc: ${kind}; fenced ${fenced} active runtime(s); native outcomes remain uncertain\n${detail.slice(0, 2_000)}\n`);
     } catch (failure) {
       process.stderr.write(`webdcc: ${kind} boundary failed; active native outcomes remain uncertain\n${failure instanceof Error ? failure.message : String(failure)}\n`);
