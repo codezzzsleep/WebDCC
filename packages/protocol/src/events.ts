@@ -119,9 +119,9 @@ export interface EventData {
   'user.message': { text: string; images?: string[]; contentParts?: InputContent; intent?: InputIntent; clientCommandId?: string };
   /** `phase` is retained for old rows. New translations preserve the native
    * phase in `nativePhase`; the turn reducer is the sole final-answer authority. */
-  'assistant.message': { text: string; phase?: 'interim' | 'final'; nativePhase?: string; claudeActor?: ClaudeOutputOrigin; claudeBlock?: ClaudeBlockOrigin; incomplete?: boolean };
+  'assistant.message': { text: string; truncated?: boolean; phase?: 'interim' | 'final'; nativePhase?: string; claudeActor?: ClaudeOutputOrigin; claudeBlock?: ClaudeBlockOrigin; incomplete?: boolean };
   'structured.output': ClaudeStructuredOutput;
-  reasoning: { text: string; summary?: boolean; claudeActor?: ClaudeOutputOrigin; claudeBlock?: ClaudeBlockOrigin; incomplete?: boolean;
+  reasoning: { text: string; truncated?: boolean; summary?: boolean; claudeActor?: ClaudeOutputOrigin; claudeBlock?: ClaudeBlockOrigin; incomplete?: boolean;
     nativeContent?: NativeReasoningPart[] };
   command: {
     command: string;
@@ -156,7 +156,7 @@ export interface EventData {
     codexItemPhase?: 'started' | 'completed' };
   /** Structured task steps and native Markdown plans have distinct content.
    * incomplete preserves a draft without claiming a native final document. */
-  plan: { items: PlanItem[]; text?: string; incomplete?: boolean };
+  plan: { items: PlanItem[]; text?: string; truncated?: boolean; incomplete?: boolean };
   /** Native session goal, including Codex notifications and DSH durable projections. */
   goal: {
     objective: string; status: 'active' | 'completed' | 'paused' | 'cleared' | 'blocked' | 'usageLimited' | 'budgetLimited' | 'unknown';

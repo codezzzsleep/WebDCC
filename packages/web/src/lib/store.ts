@@ -15,6 +15,7 @@ import { SyncedInputDraftStore } from './synced-input-draft-store.js';
 import { DshQuestionWaits } from './dsh-question-waits.js';
 import type { PreparedPart } from './composer-input-controller.js';
 import { CachedEventCoverage } from './event-coverage.js';
+import { boundStreamingItem, appendStreamingItem, type StreamTruncation } from '@webdcc/protocol';
 import { OlderEventHistory, type OlderHistoryState } from './older-event-history.js';
 
 export interface SessionMeta {
@@ -42,6 +43,7 @@ export interface SessionMeta {
 }
 
 export interface HotItem {
+  truncated?: StreamTruncation;
   itemKey: string;
   kind: EventKind;
   data: unknown;
@@ -466,7 +468,8 @@ export class AppStore {
         }
         const map = new Map<string, HotItem>();
         for (const item of message.items) {
-          map.set(hotKey(item.turnId, item.itemKey), { ...item });
+          const bounded = { ...item }; boundStreamingItem(bounded);
+          map.set(hotKey(item.turnId, item.itemKey), bounded);
         }
         this.hot.set(message.sessionId, map);
         if (message.recovery === undefined) this.hotRecoveries.delete(message.sessionId); else this.hotRecoveries.set(message.sessionId, message.recovery);
@@ -489,9 +492,7 @@ export class AppStore {
         // contract. Ignore it; manufacturing a live item makes refresh differ
         // from streaming state and hides the real translator bug.
         if (item === undefined || item.observation?.state === 'lost') break;
-        const data = item.data as { text?: string; outputTail?: string };
-        if (message.field === 'text') data.text = (data.text ?? '') + message.append;
-        else data.outputTail = (data.outputTail ?? '') + message.append;
+        appendStreamingItem(item, message.field, message.append);
         this.hot.set(message.sessionId, map);
         this.notify();
         break;
@@ -499,24 +500,29 @@ export class AppStore {
       case 'update': {
         const map = this.hot.get(message.sessionId) ?? new Map<string, HotItem>();
         let item = hotEntry(map, message.itemKey, message.turnId);
-        const payload = message.data as { started?: boolean; kind?: string; data?: unknown };
+        const payload = message.data as { started?: boolean; kind?: string; data?: unknown; truncated?: StreamTruncation };
         if (item?.observation?.state === 'lost') {
           if (payload.started !== true) break;
           map.delete(hotKey(message.turnId, message.itemKey)); item = undefined;
         }
         if (item !== undefined) {
           item.data = payload.data ?? message.data;
+          item.truncated = payload.truncated;
+          boundStreamingItem(item);
         } else if (payload.started === true) {
           const previous = this.events.get(message.sessionId);
           if (previous !== undefined && [...previous.values()].some(event =>
             (event.turnId ?? null) === (message.turnId ?? null) && (event.itemKey === message.itemKey || event.kind === 'turn.completed'))) break;
           // 流式期间新开始的条目：客户端先建热条目，后续 delta 才有地方增长
-          map.set(hotKey(message.turnId, message.itemKey), {
+          const started = {
             itemKey: message.itemKey,
             kind: (payload.kind ?? 'tool.call') as HotItem['kind'],
             data: payload.data ?? {},
+            truncated: payload.truncated,
             ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
-          });
+          };
+          boundStreamingItem(started);
+          map.set(hotKey(message.turnId, message.itemKey), started);
         }
         this.hot.set(message.sessionId, map);
         this.notify();

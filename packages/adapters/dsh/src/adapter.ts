@@ -39,7 +39,7 @@ import type {
   DshSubagentInputObservation,
   DshQuestionWaitOpening,
 } from '@webdcc/protocol';
-import { buildFileChanges, isValidEventData, traceFrame, ulid, normalizeQuestionAnswer, nativeAccessMode, slashCommandFor, parseSlashInput } from '@webdcc/protocol';
+import { buildFileChanges, liveTextTail, isValidEventData, traceFrame, ulid, normalizeQuestionAnswer, nativeAccessMode, slashCommandFor, parseSlashInput } from '@webdcc/protocol';
 import { dshBaseUrl, DshHostClient, DshRpcError, startSidecar, type Sidecar, type StreamFrame, type DshRpcObservation, type DshBinaryUploadObservation } from './host.js';
 import { validateDshArgs, type DshHistoryRecord, type DshPage, type DshSubagentPrompt, type DshSubagentInterrupt } from './contracts.js';
 import { DshHistoryBridge, type DshOpening } from './history.js';
@@ -292,8 +292,10 @@ interface SessionRuntime {
   toolInputs: Map<string, Record<string, unknown>>;
   assistantKey: string;
   assistantText: string;
+  assistantTruncated?: boolean;
   reasoningKey: string;
   reasoningText: string;
+  reasoningTruncated?: boolean;
   streamedAssistant: boolean;
   streamedReasoning: boolean;
   generationStartedAt: number | null;
@@ -1570,7 +1572,7 @@ export class DshAdapter implements AgentAdapter {
         const previousAttempt = runtime.assistantBridge.attemptId;
         const chunks = runtime.assistantBridge.baseline(opening.assistantStream);
         if (previousAttempt !== runtime.assistantBridge.attemptId) this.cancelAssistantAttempt(sessionId, runtime);
-        runtime.assistantKey = ''; runtime.assistantText = ''; runtime.reasoningKey = ''; runtime.reasoningText = '';
+        runtime.assistantKey = ''; runtime.assistantText = ''; runtime.assistantTruncated = false; runtime.reasoningKey = ''; runtime.reasoningText = ''; runtime.reasoningTruncated = false;
         runtime.streamedAssistant = false; runtime.streamedReasoning = false;
         for (const chunk of chunks) this.onAssistantChunk(sessionId, { frame: { type: 'chunk', chunk } });
         // A stream gap may have advanced the durable cursor while holding its
@@ -2173,9 +2175,9 @@ export class DshAdapter implements AgentAdapter {
       }
       case 'turn/start': {
         runtime.assistantKey = '';
-        runtime.assistantText = '';
+        runtime.assistantText = ''; runtime.assistantTruncated = false;
         runtime.reasoningKey = '';
-        runtime.reasoningText = '';
+        runtime.reasoningText = ''; runtime.reasoningTruncated = false;
         runtime.streamedAssistant = false;
         runtime.streamedReasoning = false;
         runtime.generationStartedAt = null;
@@ -2453,7 +2455,7 @@ export class DshAdapter implements AgentAdapter {
   private cancelAssistantAttempt(sessionId: string, runtime: SessionRuntime): void {
     for (const itemKey of runtime.assistantKeys ?? []) this.emit(sessionId, { type: 'item.cancel', itemKey });
     runtime.assistantKeys = new Set();
-    runtime.assistantKey = ''; runtime.assistantText = ''; runtime.reasoningKey = ''; runtime.reasoningText = '';
+    runtime.assistantKey = ''; runtime.assistantText = ''; runtime.assistantTruncated = false; runtime.reasoningKey = ''; runtime.reasoningText = ''; runtime.reasoningTruncated = false;
     runtime.streamedAssistant = false; runtime.streamedReasoning = false;
   }
   private assistantItemKey(runtime: SessionRuntime, kind: string, chunk: Record<string, unknown>): string {
@@ -2476,13 +2478,13 @@ export class DshAdapter implements AgentAdapter {
         this.finishLiveAssistant(sessionId, runtime);
         this.finishLiveReasoning(sessionId, runtime);
         runtime.reasoningKey = this.assistantItemKey(runtime, 'reasoning', chunk);
-        runtime.reasoningText = '';
+        runtime.reasoningText = ''; runtime.reasoningTruncated = false;
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.reasoningKey, kind: 'reasoning', data: { text: '' } });
       } else {
         this.finishLiveReasoning(sessionId, runtime);
         this.finishLiveAssistant(sessionId, runtime);
         runtime.assistantKey = this.assistantItemKey(runtime, 'msg', chunk);
-        runtime.assistantText = '';
+        runtime.assistantText = ''; runtime.assistantTruncated = false;
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.assistantKey, kind: 'assistant.message', data: { text: '' } });
       }
       return;
@@ -2501,7 +2503,8 @@ export class DshAdapter implements AgentAdapter {
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.assistantKey, kind: 'assistant.message', data: { text: '' } });
       }
       const text = String(chunk['text'] ?? '');
-      runtime.assistantText += text;
+      const retained = liveTextTail(runtime.assistantText + text); runtime.assistantText = retained.text;
+      runtime.assistantTruncated = runtime.assistantTruncated || retained.omitted > 0;
       this.emit(sessionId, { type: 'item.delta', itemKey: runtime.assistantKey, field: 'text', append: text });
       return;
     }
@@ -2511,7 +2514,8 @@ export class DshAdapter implements AgentAdapter {
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.reasoningKey, kind: 'reasoning', data: { text: '' } });
       }
       const text = String(chunk['text'] ?? '');
-      runtime.reasoningText += text;
+      const retained = liveTextTail(runtime.reasoningText + text); runtime.reasoningText = retained.text;
+      runtime.reasoningTruncated = runtime.reasoningTruncated || retained.omitted > 0;
       this.emit(sessionId, { type: 'item.delta', itemKey: runtime.reasoningKey, field: 'text', append: text });
       return;
     }
@@ -2532,21 +2536,23 @@ export class DshAdapter implements AgentAdapter {
   private finishLiveAssistant(sessionId: string, runtime: SessionRuntime, finalText?: string): void {
     if (runtime.assistantKey === '') return;
     const text = finalText ?? runtime.assistantText;
+    const truncated = finalText === undefined && runtime.assistantTruncated === true;
     const itemKey = runtime.assistantKey;
     runtime.assistantKey = '';
-    runtime.assistantText = '';
+    runtime.assistantText = ''; runtime.assistantTruncated = false;
     runtime.streamedAssistant = true;
-    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'assistant.message', data: { text } });
+    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'assistant.message', data: { text, ...(truncated ? { truncated: true, incomplete: true } : {}) } });
   }
 
   private finishLiveReasoning(sessionId: string, runtime: SessionRuntime, finalText?: string): void {
     if (runtime.reasoningKey === '') return;
     const text = finalText ?? runtime.reasoningText;
+    const truncated = finalText === undefined && runtime.reasoningTruncated === true;
     const itemKey = runtime.reasoningKey;
     runtime.reasoningKey = '';
-    runtime.reasoningText = '';
+    runtime.reasoningText = ''; runtime.reasoningTruncated = false;
     runtime.streamedReasoning = true;
-    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'reasoning', data: { text, summary: true } });
+    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'reasoning', data: { text, summary: true, ...(truncated ? { truncated: true, incomplete: true } : {}) } });
   }
 
   private onWaterfall(sessionId: string, value: Record<string, unknown>): void {

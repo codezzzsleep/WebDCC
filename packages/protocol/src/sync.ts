@@ -7,6 +7,7 @@ import type { DshApprovalRetry } from './dsh-interactions.js';
 import type { DshQuestionRetry } from './dsh-question-replies.js';
 import type { HotObservation, HotRecovery } from './hot-recovery.js';
 import type { CompletedRecovery, RecoveredCompletion } from './completed-recovery.js';
+import type { StreamTruncation } from './stream-window.js';
 
 export interface SubscribeItem {
   sessionId: string;
@@ -194,6 +195,7 @@ export interface EventMessage {
 }
 
 export interface SnapshotItem {
+  truncated?: StreamTruncation;
   itemKey: string;
   kind: EventKind;
   data: EventData[EventKind];
