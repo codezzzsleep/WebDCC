@@ -275,11 +275,9 @@ function SessionPage(): React.ReactElement {
   };
   const locate = async (seq: number): Promise<void> => {
     const run = ++locateGeneration.current;
-    const [before, after] = await Promise.all([api.events(mainId, { before: seq + 1, limit: 100 }), api.events(mainId, { after: seq, limit: 100 })]);
+    await store.ensureEventWindow(mainId, seq);
     if (locateGeneration.current !== run) return;
-    if (![...before.events, ...after.events].every(event => event.sessionId === mainId) || !before.events.some(event => event.seq === seq)) throw new Error('未找到此消息，请重新打开成果后重试');
-    for (const event of [...before.events, ...after.events]) store.applyEvent(event, true);
-    store.viewConversationHistory(mainId, seq < (store.getSession(mainId)?.conversation?.resetSeq ?? 0));
+    store.viewConversationHistory(mainId, store.getConversationEvents(mainId, true).some(event => event.seq === seq));
     setLocated(seq);
     setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
     await navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} });
@@ -289,16 +287,25 @@ function SessionPage(): React.ReactElement {
     setLocated(undefined); setJump(undefined); reading.current = undefined; store.viewConversationHistory(mainId, false);
     void navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} }).then(() => requestAnimationFrame(() => timeline.current?.latest()));
   };
+  const [hashError, setHashError] = useState('');
+  const [hashRetry, setHashRetry] = useState(0);
   useEffect(() => {
+    let active = true;
     const locate = (): void => {
       const seq = /^#e-(\d+)$/.exec(window.location.hash)?.[1];
-      if (seq !== undefined && Number.isSafeInteger(Number(seq)) && Number(seq) > 0) {
+      const run = ++locateGeneration.current;
+      setHashError('');
+      if (seq === undefined || !Number.isSafeInteger(Number(seq)) || Number(seq) <= 0) { setJump(undefined); return; }
+      void store.ensureEventWindow(mainId, Number(seq)).then(() => {
+        if (!active || locateGeneration.current !== run) return;
+        store.viewConversationHistory(mainId, store.getConversationEvents(mainId, true).some(event => event.seq === Number(seq)));
+        setLocated(Number(seq));
         setJump(previous => ({ sessionId: mainId, seq: Number(seq), revision: (previous?.revision ?? 0) + 1 }));
-      } else setJump(undefined);
+      }).catch(failure => { if (active && locateGeneration.current === run) setHashError(failure instanceof Error ? failure.message : String(failure)); });
     };
     locate(); window.addEventListener('hashchange', locate);
-    return () => window.removeEventListener('hashchange', locate);
-  }, [mainId]);
+    return () => { active = false; window.removeEventListener('hashchange', locate); };
+  }, [mainId, hashRetry]);
 
   useEffect(() => {
     store.setCurrentSession(mainId, dockSessionId);
@@ -417,6 +424,7 @@ function SessionPage(): React.ReactElement {
               window.history.replaceState(null, '', `${location.pathname}${location.search}`);
               if (previous?.sessionId === mainId) { store.viewConversationHistory(mainId, previous.position.history); requestAnimationFrame(() => timeline.current?.restore(previous.position)); }
             }}>返回原位置</button><button type="button" className="link-button" onClick={latest}>回到最新</button></div>}
+            {hashError ? <div className="history-sync-status" role="alert">{hashError}<button type="button" className="btn" onClick={() => setHashRetry(value => value + 1)}>重试定位消息</button></div> : null}
             <Timeline navigationRef={timeline} sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={text => setHandoffText({ text })} />
             <div className="composer-area">
               <div className="composer-wrap" style={{ gap: 8 }}>
