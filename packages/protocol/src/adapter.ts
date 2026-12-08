@@ -1,3 +1,4 @@
+import type { NativeJobOutput } from './native-jobs.js';
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
 import type { TraceSink } from './trace.js';
@@ -193,6 +194,7 @@ export interface NativeSessionSearchResult {
 
 export interface AgentAdapter {
   searchNativeSessions?(query: string): Promise<NativeSessionSearchResult>;
+  readNativeJobOutput?(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }, target?: { nativeId: string }): Promise<NativeJobOutput>;
   listPresets?(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>;
   id: AgentId;
   /** real = 原生 Agent；fake = 假 adapter（只在快速 e2e 里出现） */

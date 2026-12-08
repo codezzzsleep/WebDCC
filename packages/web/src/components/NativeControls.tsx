@@ -12,6 +12,7 @@ import { CodexNativeQueue } from './CodexNativeQueue.js';
 import { CodexRateLimits } from './CodexRateLimits.js';
 import { NativeSurface, NativeProcessSurface } from './NativeSurface.js';
 import { DshHistorySearch } from './DshHistorySearch.js';
+import { DshJobs } from './DshJobs.js';
 import { DshSettingsProvenance } from './DshSettingsProvenance.js';
 import { NativeDshSurface } from './NativeDshSurface.js';
 
@@ -183,6 +184,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
     {snapshot?.agent === 'codex' || snapshot?.agent === 'claude-code' ? <details open={initialCommand !== undefined}><summary>原生 CLI</summary><NativeSurface sessionId={sessionId} agent={snapshot.agent} initialCommand={initialCommand} /></details> : null}
     {snapshot?.agent === 'codex' ? <details><summary>原生进程终端</summary><NativeProcessSurface sessionId={sessionId} /></details> : null}
     {snapshot?.agent === 'dsh' ? <DshHistorySearch key={sessionId} /> : null}
+    {snapshot?.agent === 'dsh' ? <DshJobs key={sessionId} sessionId={sessionId} jobs={catalog['jobs']} host={catalog['host']} /> : null}
     {snapshot?.agent === 'dsh' ? <DshSettingsProvenance settings={catalog['settings']} /> : null}
     {snapshot?.agent === 'dsh' ? <details><summary>DSH 原生页面</summary><NativeDshSurface sessionId={sessionId} /></details> : null}
   </section>;

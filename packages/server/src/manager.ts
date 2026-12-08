@@ -751,6 +751,16 @@ export class SessionManager {
     if (publication !== undefined) this.hooks.onFeed(publication.session.id, publication.patch, publication.seq);
   }
 
+  async readNativeJobOutput(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }) {
+    const session = this.requireSession(sessionId);
+    const adapter = this.adapters.get(session.agent);
+    if (!session.nativeId || adapter?.readNativeJobOutput === undefined) throw this.nativeControlRejected('此 Agent 未提供原生任务日志读取', 501);
+    const nativeId = session.nativeId;
+    const result = await adapter.readNativeJobOutput(sessionId, options, { nativeId });
+    if (this.requireSession(sessionId).nativeId !== nativeId || result.nativeId !== nativeId) throw this.nativeControlRejected('原生会话在任务日志读取期间已变化');
+    return this.store.nativeEvents.redact(result) as typeof result;
+  }
+
   async readNativeHistory(sessionId: string, options: { cursor?: string; offset?: number; limit: number }): Promise<unknown> {
     const session = this.requireSession(sessionId);
     const runtime = this.runtimes.get(sessionId);
