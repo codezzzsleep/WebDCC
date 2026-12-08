@@ -948,7 +948,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { s -> s.copy(pending = s.pending.map { if (it.id == p.id) it.copy(status = "sending", error = "") else it }) }; save(true)
             try {
                 persistBeforeSending()
-                val result = active.command(obj("op" to "send", "clientCommandId" to p.id, "sessionId" to p.sessionId, "text" to p.text, "images" to JSONArray(p.images)))
+                val result = active.sendMessage(obj("op" to "send", "clientCommandId" to p.id, "sessionId" to p.sessionId, "text" to p.text, "images" to JSONArray(p.images))) { generation == epoch }
                 if (generation != epoch) break
                 _state.update { s -> s.copy(pending = s.pending.map { if (it.id == p.id) it.copy(status = if (result.optBoolean("queued")) "queued" else "sent", turnId = result.str("turnId")) else it }) }
                 // Backfill also reconciles an ack whose event arrived before the local optimistic row.
