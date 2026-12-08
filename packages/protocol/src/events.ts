@@ -66,6 +66,8 @@ export interface ConversationState extends ConversationReset {
 
 export interface FileChangeEntry {
   path: string;
+  /** Native source path when this update moves the file to path. */
+  previousPath?: string;
   kind: 'add' | 'modify' | 'delete';
   added: number;
   removed: number;
