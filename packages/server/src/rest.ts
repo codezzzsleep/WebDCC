@@ -210,8 +210,8 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   const capabilities = new CapabilityRegistry(store, manager);
   app.get('/api/capabilities', async request => {
-    const query = request.query as { workspaceId?: string; revision?: string };
-    return query.revision === undefined ? capabilities.snapshot(query.workspaceId ?? null) : capabilities.assertRevision(query.revision, query.workspaceId ?? null);
+    const query = request.query as { workspaceId?: string; revision?: string; sessionId?: string };
+    return query.revision === undefined ? capabilities.snapshot(query.workspaceId ?? null, query.sessionId) : capabilities.assertRevision(query.revision, query.workspaceId ?? null, query.sessionId);
   });
 
   app.get('/api/system/metrics', async () => metrics.read());

@@ -9,6 +9,12 @@ export interface NativeMethodInventoryEntry {
   capabilityId: string;
   reason?: string;
 }
+export interface CapabilityMethodImplementation {
+  method: string;
+  /** Source wiring; acceptance and runtime availability are independent. */
+  structuredImplemented: boolean;
+  sourceRefs: string[];
+}
 export interface Capability {
   id: string;
   agent: AgentId;
@@ -17,6 +23,9 @@ export interface Capability {
   nativeAvailability: NativeAvailability;
   apiExposure: ApiExposure;
   structuredImplemented: boolean;
+  /** Optional for snapshots persisted before method-level source coverage. */
+  implementationStatus?: 'complete' | 'partial' | 'unmapped';
+  methodImplementations?: CapabilityMethodImplementation[];
   structuredVerified: boolean;
   fallbackVerified: boolean;
   reason: string;
@@ -35,6 +44,15 @@ export interface CapabilityRuntime {
   pluginStatus: 'unverified' | 'verified';
   runtimeContext?: NativeRuntimeContext;
 }
+export interface CapabilitySessionObservation {
+  sessionId: string;
+  nativeId: string | null;
+  agent: AgentId;
+  runtime: import('./runtime.js').RuntimeIdentity;
+  revision: string;
+  account: { status: 'observed' | 'unavailable' | 'not-exposed'; value?: unknown };
+  plugins: { status: 'observed' | 'unavailable' | 'not-exposed'; value?: unknown };
+}
 export interface CapabilitySnapshot {
   formatVersion: 1;
   revision: string;
@@ -43,4 +61,5 @@ export interface CapabilitySnapshot {
   runtimes: CapabilityRuntime[];
   capabilities: Capability[];
   inventory: NativeMethodInventoryEntry[];
+  sessionObservation?: CapabilitySessionObservation;
 }
