@@ -115,7 +115,7 @@ pnpm build
 
 原生协议库存可用 `pnpm native:inventory` 核对。浏览器安全验收单独运行：先执行 `pnpm exec playwright install --with-deps chromium`，再执行 `pnpm test:browser`。单元测试和构建通过不代表真实原生能力验收完成。
 
-GitHub Actions 的 `CI` 工作流在 PR 创建或更新、向 `main` 推送时运行，也可从 Actions 页面手动触发。工作流使用 Node.js 24 和 `packageManager` 锁定的 pnpm，安装 Chromium 后执行 `pnpm check:source`，依次核对固定原生测试基线、类型、Lint、原生协议清单、单元测试、浏览器测试和构建。`source-checks` artifact 保存本次报告和各项日志，保留 7 天；真实 Agent 验收仍按各自验收流程执行。
+GitHub Actions 的 `CI` 工作流在 PR 创建或更新、向 `main` 推送时运行，也可从 Actions 页面手动触发。工作流使用 Node.js 24 和 `packageManager` 锁定的 pnpm，独立显示类型、Lint、原生协议清单和构建结果；单元测试和浏览器测试各分为 4 组并行运行，覆盖完整测试集。浏览器检查先安装 Chromium 并校验固定原生测试基线。各组的测试日志和生成的 `web_review/evidence` 报告作为 artifact 保留 7 天；真实 Agent 验收仍按各自验收流程执行。
 
 本轮修复合同和 48 项进度见 [实施 SPEC](web_review/WebDCC_NATIVE_PARITY_SPEC.md) 和 [修复进度](web_review/IMPLEMENTATION_PROGRESS.md)。该合同替代旧 SPEC 中与原生历史、PTY 和 DSH 原生入口冲突的范围条款。
 

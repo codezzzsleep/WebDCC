@@ -9,15 +9,61 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  source-checks:
-    name: Source checks
+  static-checks:
+    name: Static checks and build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: pnpm lint
+
+      - name: Check native inventory
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: pnpm native:inventory
+
+      - name: Build
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: pnpm build
+
+  tests:
+    name: ${{ matrix.suite }} tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Unit, Browser]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,16 +82,51 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Chromium
+        if: matrix.suite == 'Browser'
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Run source checks
-        run: pnpm check:source
+      - name: Prepare fixed native test baseline
+        if: matrix.suite == 'Browser'
+        run: pnpm setup:native-baseline
 
-      - name: Upload source check report and logs
+      - name: Run unit tests
+        if: matrix.suite == 'Unit'
+        timeout-minutes: 15
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
+        run: |
+          pnpm test --shard="$TEST_SHARD" 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      - name: Run browser tests
+        if: matrix.suite == 'Browser'
+        timeout-minutes: 15
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
+        run: |
+          pnpm test:browser --shard="$TEST_SHARD" 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      - name: Upload test logs and evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: source-checks-${{ github.run_id }}-${{ github.run_attempt }}
-          path: web_review/evidence/
+          name: tests-${{ matrix.suite }}-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/tests.log
+            web_review/evidence/
           if-no-files-found: warn
           retention-days: 7
+
+  ci:
+    name: CI checks
+    if: always()
+    needs: [static-checks, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to pass
+        env:
+          STATIC_RESULT: ${{ needs.static-checks.result }}
+          TEST_RESULT: ${{ needs.tests.result }}
+        run: |
+          test "$STATIC_RESULT" = success
+          test "$TEST_RESULT" = success
