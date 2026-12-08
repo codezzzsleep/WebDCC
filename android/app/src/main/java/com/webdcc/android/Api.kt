@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -49,6 +50,21 @@ class MobileApi(val address: String, val cookie: String) {
         val value = result.optJSONObject("value") ?: JSONObject()
         if (value.str("state") in setOf("received", "dispatching", "uncertain")) throw ApiError("原命令仍待确认，请保留原请求编号。", "uncertain")
         return value
+    }
+    suspend fun sendMessage(message: JSONObject, stillCurrent: () -> Boolean = { true }): JSONObject {
+        if (message.str("op") != "send" || message.str("sessionId").isBlank()) throw ApiError("发送消息缺少会话身份。")
+        val session = java.net.URLEncoder.encode(message.str("sessionId"), "UTF-8").replace("+", "%20")
+        val images = message.optJSONArray("images") ?: JSONArray()
+        val files = (0 until images.length()).map { index ->
+            (images.opt(index) as? String)?.takeIf { it.isNotBlank() } ?: throw ApiError("图片引用无效。")
+        }.distinct()
+        for (fileId in files) {
+            if (!stillCurrent()) throw CancellationException("服务器连接已变化。")
+            try { json("/api/sessions/$session/attachments", "POST", obj("fileId" to fileId)) }
+            catch (error: ApiError) { throw ApiError("图片关联失败，消息尚未发送：${error.message.orEmpty()}", error.code, false) }
+        }
+        if (!stillCurrent()) throw CancellationException("服务器连接已变化。")
+        return command(message)
     }
     suspend fun events(session: String, before: Long? = null, after: Long? = null, initialLimit: Int = 100): MobileEventPage {
         var limit = initialLimit.coerceIn(1, 500)

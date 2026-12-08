@@ -36,7 +36,7 @@ it('durably captures the full batch before HTTP and only bypasses the ordinary w
     expect(view.status).toBe('available'); if (view.status !== 'available') throw new Error(view.reason);
     const answers = view.items.map(({ id, selected, custom }) => ({ id, selected, custom }));
     expect((await post('http-explicit-retry', group.ids[1]!, { answers }, view.retryOf)).json()).toMatchObject({ ok: true, value: { confirmed: false } });
-    await expect(group.native.adapter.interrupt(group.session.id)).rejects.toMatchObject({ code: 'uncertain' });
+    await expect(group.native.adapter.send(group.session.id, { text: 'ordinary write remains blocked' })).rejects.toMatchObject({ code: 'uncertain' });
     expect(requests).toEqual([{ clientId: 'current-client', eventId: group.eventId, outcome: { kind: 'result', value: { answers } } },
       { clientId: 'replacement-question-client', eventId: group.eventId, outcome: { kind: 'result', value: { answers } } }]);
     expect(captures.filter(frame => frame.ch === 'rpc:$events/result' && frame.dir === 'out')).toHaveLength(2);

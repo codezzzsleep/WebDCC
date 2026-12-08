@@ -18,6 +18,7 @@ import type {
   ReconciliationView,
   NativeObservation,
   NativeControlSnapshot,
+  NativeHistoryReplacement,
   NativeActionRequest,
   NativeActionResponse,
   NativeForkSession,
@@ -49,7 +50,7 @@ import type {
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isAbsolute, resolve } from 'node:path';
-import { initialPermissions, isCodexSubagentPreferences, isBlockingQuestion, isInputContent, isValidEventData, nativeAccessMode, normalizeQuestionAnswer, observePermissions, publicInputContent, ulid, parseSlashInput, slashCommandFor, formatCodexAsyncReply, parseCodexAsyncReplies } from '@webdcc/protocol';
+import { initialPermissions, codexSubagentIdentity, isCodexSubagentPreferences, isBlockingQuestion, isInputContent, isValidEventData, nativeAccessMode, normalizeQuestionAnswer, observePermissions, publicInputContent, ulid, parseSlashInput, slashCommandFor, formatCodexAsyncReply, parseCodexAsyncReplies } from '@webdcc/protocol';
 import { createSubagentSkill } from './codex-subagent-skill.js';
 import { prepareArtifactExtension } from './platform-extensions.js';
 import { preparePortableReference } from './session-reference.js';
@@ -491,7 +492,7 @@ export class SessionManager {
       const provider = this.options.resolveProvider?.(action['providerId']);
       if (!provider?.protocols.includes('openai-responses')) throw this.nativeControlRejected('目标 Provider 不支持 Codex', 400);
       if (['running', 'waiting'].includes(source.status) || this.runtimes.get(sessionId)?.turnId != null
-        || this.store.journal.queue(sessionId).length || this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('请先结束当前轮次或核对未完成的切换');
+        || this.store.journal.queue(sessionId).length || (this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('请先结束当前轮次或核对未完成的切换');
       const reference = await preparePortableReference(this.store, sessionId);
       const current = this.requireSession(sessionId);
       if (current.archived || current.nativeId !== source.nativeId || current.providerId !== source.providerId) throw this.nativeControlRejected('来源会话已切换或归档，请重新准备接续');
@@ -534,7 +535,7 @@ export class SessionManager {
       const model = snapshot.models.find(model => model.id === preferences.model);
       if (preferences.model !== undefined && !model || preferences.reasoningEffort !== undefined && !model?.reasoningEfforts?.includes(preferences.reasoningEffort)) throw this.nativeControlRejected('请从当前原生目录选择子模型和思考强度', 400);
       const session = this.requireSession(sessionId);
-      if (session.archived || this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.uncertainSessions.has(sessionId)
+      if (session.archived || (this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId)) || this.uncertainSessions.has(sessionId)
         || this.store.journal.queue(sessionId).length > 0 || (this.queuePreparations.get(sessionId) ?? 0) > 0) throw this.nativeControlRejected('请先结束队列或核对原生状态');
       if (disabling && this.runtimes.get(sessionId) === undefined) {
         // Removing an optional startup preference needs no native activation,
@@ -597,6 +598,7 @@ export class SessionManager {
     if (request?.action?.type === 'provider-switch') return this.switchProvider(sessionId, request);
     this.requireSession(sessionId);
     return this.store.nativeActions.execute(sessionId, request, () => this.control(sessionId, async () => {
+      if (this.store.nativeActions.unsettledHistoryReplacement(sessionId) && request.action.type !== 'revert' && !['interrupt', 'stop-task'].includes(request.action.type)) throw this.nativeControlRejected('原生历史回退结果待核对，暂不能提交其他原生操作');
       if (this.store.nativeActions.unsettledProviderSwitch(sessionId) && !['stop-task', 'interrupt', 'cancel'].includes(request.action.type)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
       if (!request.revision) throw this.nativeControlRejected('缺少已读取的原生状态版本', 400);
       const snapshot = await this.nativeControls(sessionId);
@@ -609,6 +611,12 @@ export class SessionManager {
       if (runtime.adapter.executeNativeControl === undefined) throw this.nativeControlRejected('此 Agent 未公开该控制', 501);
       const state = snapshot.state as { revision?: string };
       const action = runtime.adapter.id === 'dsh' ? { ...request.action, revision: state.revision } : request.action;
+      if (request.action.type === 'revert') {
+        if (runtime.adapter.id !== 'codex' || runtime.turnId !== null || runtime.hot.size > 0 || this.uncertainSessions.has(sessionId)
+          || this.store.journal.queue(sessionId).length > 0 || this.queuePreparations.has(sessionId) || this.pendingApprovalIds(sessionId).length > 0
+          || currentCodexSubagents(this.store.eventsOfKinds(sessionId, ['tool.call'])).some(child => !['completed', 'failed', 'errored', 'interrupted', 'shutdown', 'notFound'].includes(child.nativeStatus))) throw this.nativeControlRejected('请等待原生轮次、队列、交互和子任务结束后回退');
+        this.store.nativeHistory.assertReplaceable(sessionId);
+      }
       this.store.nativeActions.bind(request.commandId, runtime.identity, snapshot.nativeId ?? runtime.nativeId);
       // Interactive reply bodies stay ephemeral; disable native body capture
       // before resolving an SDK/Host callback that can echo a split secret.
@@ -621,11 +629,22 @@ export class SessionManager {
         };
         secrets(action['content'] ?? action['result']);
       }
+      if (action.type === 'codex-child-stop') this.store.nativeActions.bindCodexChildStop(request.commandId, action);
       const result = await runtime.adapter.executeNativeControl(sessionId, action);
+      if (action.type === 'codex-child-stop' && runtime.adapter.id === 'codex') this.store.nativeActions.recordCodexChildStopReturn(request.commandId);
       if (action.type === 'stop-task' && runtime.adapter.id === 'claude-code') this.store.nativeActions.recordStopReturn(request.commandId, result);
       // Native delete may intentionally dispose the runtime. Other operations
       // must still belong to the same writer after the awaited native result.
       if (action.type !== 'delete' && action.type !== 'archive') this.assertOwner(runtime);
+      if (action.type === 'revert') {
+        const replacement = (result as { historyReplacement?: NativeHistoryReplacement } | undefined)?.historyReplacement;
+        if (replacement === undefined || replacement.nativeId !== runtime.nativeId || replacement.beforeTurnId !== action['beforeTurnId']) throw Object.assign(new Error('原生回退历史未确认'), { code: 'uncertain' });
+        const published = this.store.nativeActions.recordHistoryReplacement(request.commandId, sessionId, runtime.identity, runtime.nativeId, () => this.store.nativeHistory.replace(sessionId, request.commandId, replacement));
+        runtime.hot.clear();
+        this.hooks.onFeed(sessionId, published.patch, published.feedSeq);
+        for (const event of published.events) this.hooks.onEvent(event);
+        return { nativeId: runtime.nativeId, beforeTurnId: replacement.beforeTurnId, filesReverted: false, excludedTurns: published.excludedTurns };
+      }
       if (action.type === 'fork') this.linkNativeFork(source, sourceCwd, runtime, request.commandId, result);
       if (action.type === 'delete' || action.type === 'archive') {
         await this.dispose(sessionId);
@@ -641,6 +660,7 @@ export class SessionManager {
    * runtime requires it. The provider binding and receipt publish atomically. */
   async switchProvider(sessionId: string, request: NativeActionRequest): Promise<NativeActionResponse> {
     this.requireSession(sessionId);
+    if (this.store.nativeActions.unsettledHistoryReplacement(sessionId)) throw this.nativeControlRejected('原生历史回退结果待核对，暂不能切换 Provider');
     return this.store.nativeActions.execute(sessionId, request, () => this.control(sessionId, async () => {
       const source = this.requireSession(sessionId), action = request.action;
       if (action.type !== 'provider-switch' || Object.keys(action).some(key => !['type', 'providerId', 'model', 'sourceNativeId'].includes(key))
@@ -748,6 +768,26 @@ export class SessionManager {
       return { sessionId: linked.id, nativeId: fork.nativeId, sourceNativeId: source.nativeId!, agent: source.agent as AgentId };
     });
     if (publication !== undefined) this.hooks.onFeed(publication.session.id, publication.patch, publication.seq);
+  }
+
+  async readNativeJobOutput(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }) {
+    const session = this.requireSession(sessionId);
+    const adapter = this.adapters.get(session.agent);
+    if (!session.nativeId || adapter?.readNativeJobOutput === undefined) throw this.nativeControlRejected('此 Agent 未提供原生任务日志读取', 501);
+    const nativeId = session.nativeId;
+    const result = await adapter.readNativeJobOutput(sessionId, options, { nativeId });
+    if (this.requireSession(sessionId).nativeId !== nativeId || result.nativeId !== nativeId) throw this.nativeControlRejected('原生会话在任务日志读取期间已变化');
+    return this.store.nativeEvents.redact(result) as typeof result;
+  }
+
+  async readNativeThreadAttachments(sessionId: string, options: { cursor?: string }) {
+    const session = this.requireSession(sessionId); const runtime = this.runtimes.get(sessionId);
+    if (!session.nativeId || runtime?.adapter.readNativeThreadAttachments === undefined) throw this.nativeControlRejected('当前原生连接未提供会话附件目录', 501);
+    this.assertOwner(runtime);
+    const result = await runtime.adapter.readNativeThreadAttachments(sessionId, options);
+    this.assertOwner(runtime);
+    if (result.nativeId !== session.nativeId) throw this.nativeControlRejected('原生附件目录的会话身份已变化');
+    return this.store.nativeEvents.redact(result) as typeof result;
   }
 
   async attachNativeTerminal(sessionId: string, commandId: string, target: NativeTerminalTarget,
@@ -1062,6 +1102,7 @@ export class SessionManager {
    * Only current server CAS/catalog identities determine native paths. */
   async prepareInput(sessionId: string, input: { text: string; images?: { fileId: string; mime?: string }[]; contentParts?: InputContent | UserInput['contentParts']; delivery?: UserInput['delivery']; expectedTurnId?: string }, checkIntent = true, validateAdapter = true): Promise<UserInput> {
     const session = this.requireSession(sessionId); const adapter = this.adapters.get(session.agent);
+    if (this.store.nativeActions.unsettledHistoryReplacement(sessionId)) throw this.nativeControlRejected('原生历史回退结果待核对，输入未提交');
     if (typeof input.text !== 'string' || input.delivery !== undefined && !['send', 'queue', 'steer'].includes(input.delivery)) throw Object.assign(new Error('输入格式无效'), { statusCode: 400 });
     const current = this.runtimes.get(sessionId);
     if (checkIntent && input.delivery === 'send' && (current?.turnId != null || this.store.journal.queue(sessionId).length > 0)) throw Object.assign(new Error('会话正在执行或队列仍有已接受输入，请明确选择排队或介入'), { statusCode: 409 });
@@ -1102,7 +1143,7 @@ export class SessionManager {
 
   private async sendAccepted(sessionId: string, input: UserInput, clientCommandId?: string, automatic?: () => boolean): Promise<SendResult> {
     const session = this.requireSession(sessionId);
-    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先查询并核对原生连接，消息未发送');
+    if ((this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('Provider 切换结果待确认，请先查询并核对原生连接，消息未发送');
     input = await this.prepareInput(sessionId, input);
     if (this.uncertainSessions.has(sessionId) || this.store.journal.queue(sessionId).some(row => row.state === 'uncertain')) throw Object.assign(new Error('上次原生执行结果待核对，禁止自动重发'), { statusCode: 409, code: 'uncertain' });
     if (automatic === undefined) {
@@ -1696,7 +1737,7 @@ export class SessionManager {
   }
 
   private async applyModel(sessionId: string, model: string): Promise<void> {
-    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
+    if ((this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
@@ -1784,7 +1825,7 @@ export class SessionManager {
     const response = await this.store.nativeActions.execute(sessionId, { commandId: request.commandId, revision: request.revision,
       action: { type, line: request.line, ...(request.replaceGoal === undefined ? {} : { replaceGoal: request.replaceGoal }), ...(request.editGoal === undefined ? {} : { editGoal: request.editGoal }),
         ...(request.contentParts === undefined ? {} : { contentParts: request.contentParts }) } }, () => this.control(sessionId, async () => {
-      if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，原生指令未提交');
+      if ((this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('Provider 切换结果待确认，原生指令未提交');
       const catalog = await this.slashCommandCatalog(sessionId);
       if (catalog.status !== 'ready' || catalog.revision !== request.revision) throw this.nativeControlRejected('指令目录已变化或未读取，请重新核对');
       const command = slashCommandFor(catalog.commands, request.line);
@@ -1822,7 +1863,7 @@ export class SessionManager {
 
   async sendSubagent(sessionId: string, childSessionId: string, text: string, input?: Omit<DshSubagentInputRequest, 'text'>): Promise<void | NativeActionResponse> {
     const session = this.requireSession(sessionId);
-    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，子 Agent 输入未提交');
+    if ((this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('Provider 切换结果待确认，子 Agent 输入未提交');
     if (session.agent === 'dsh') {
       if (input === undefined) throw this.nativeControlRejected('子消息需要独立命令身份', 400);
       const action = { type: 'dsh-child-prompt', childSessionId, text, requestId: input.commandId, delivery: input.delivery,
@@ -1848,7 +1889,7 @@ export class SessionManager {
     }
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
-    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，子 Agent 输入未提交');
+    if ((this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('Provider 切换结果待确认，子 Agent 输入未提交');
     if (runtime.adapter.sendSubagent === undefined) throw Object.assign(new Error('该 Agent 不支持继续子 Agent'), { statusCode: 400 });
     await runtime.adapter.sendSubagent(sessionId, childSessionId, text);
     this.assertOwner(runtime);
@@ -1924,7 +1965,7 @@ export class SessionManager {
   }
 
   private async applyReasoningEffort(sessionId: string, reasoningEffort: string): Promise<void> {
-    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
+    if ((this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
@@ -1939,7 +1980,7 @@ export class SessionManager {
   }
 
   private async applyAccessMode(sessionId: string, mode: string): Promise<string> {
-    if (this.store.nativeActions.unsettledProviderSwitch(sessionId)) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
+    if ((this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId))) throw this.nativeControlRejected('Provider 切换结果待确认，请先核对原生连接');
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
@@ -2137,6 +2178,14 @@ export class SessionManager {
       const native = event.native as Record<string, unknown>;
       const params = native['params'] !== null && typeof native['params'] === 'object' ? native['params'] as Record<string, unknown> : {};
       const item = params['item'] !== null && typeof params['item'] === 'object' ? params['item'] as Record<string, unknown> : {};
+      if (runtime.adapter.id === 'codex' && !envelope.unverified && !envelope.duplicate && native['method'] === 'turn/completed' && event.type === 'item.complete'
+        && event.kind === 'tool.call' && isValidEventData('tool.call', event.data)) {
+        const child = codexSubagentIdentity(event.data);
+        const turn = params['turn'] as { id?: unknown; status?: unknown } | undefined;
+        if (child !== undefined && params['threadId'] === child.childId && typeof turn?.id === 'string' && typeof turn.status === 'string') {
+          this.store.nativeActions.codexChildTurnEnded(sessionId, runtime.identity, runtime.nativeId, child.childId, child.parentThreadId, turn.id, turn.status);
+        }
+      }
       if (runtime.adapter.id === 'codex' && params['threadId'] === runtime.nativeId
         && (native['method'] === 'thread/compacted' || native['method'] === 'item/completed' && item['type'] === 'contextCompaction')) {
         this.store.nativeActions.confirm(sessionId, runtime.identity, runtime.nativeId, { type: 'compact' });
@@ -2298,7 +2347,7 @@ export class SessionManager {
         item.data = event.data as EventData[EventKind];
         delete item.truncated;
         boundStreamingItem(item);
-        this.hooks.onUpdate(sessionId, event.itemKey, event.data, item?.turnId ?? turnId);
+        this.hooks.onUpdate(sessionId, event.itemKey, { data: item.data, truncated: item.truncated }, item.turnId ?? turnId);
         break;
       }
       case 'item.cancel': {
@@ -2629,7 +2678,9 @@ export class SessionManager {
    * @returns the number of active runtimes fenced by this fault.
    */
   handleProcessFault(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): number {
-    const detail = reason instanceof Error ? reason.message : String(reason);
+    let detail: string;
+    try { detail = String(reason instanceof Error ? reason.message : reason); }
+    catch { detail = '异常详情无法格式化'; }
     const text = `服务捕获 ${kind}；活动原生运行已隔离，执行结果仍需逐会话核对。${detail.slice(0, 240)}`;
     let fenced = 0;
     for (const runtime of [...this.runtimes.values()]) {

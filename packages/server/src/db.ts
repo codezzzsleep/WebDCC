@@ -8,7 +8,7 @@ export type Db = Database.Database;
 // shared content bytes, without changing any existing file ID.
 // v16 records whether native capture redaction changed each saved payload.
 // v17 adds local workspace organization without changing native metadata.
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 /** Optional indexes must not hold the shared writer lock over a large scan
  * while another executor still needs to publish native output. Unknown process
@@ -129,6 +129,10 @@ export function openDb(file: string): Db {
   if (schemaVersion >= 17 && !(db.prepare('PRAGMA table_info(workspaces)').all() as { name: string }[]).some(column => column.name === 'archived')) {
     db.close(); throw new Error('数据库 schema v17 的工作区归档状态不完整，拒绝启动');
   }
+  if (schemaVersion >= 18 && (!(db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).some(column => column.name === 'history_projection')
+    || db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'native_history_archives'").get() === undefined)) {
+    db.close(); throw new Error('数据库 schema v18 的原生历史回退状态不完整，拒绝启动');
+  }
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('synchronous = FULL');
@@ -188,6 +192,7 @@ export function openDb(file: string): Db {
     ); CREATE INDEX IF NOT EXISTS interactions_group ON interactions(session_id, kind, group_id, state);`);
     if (schemaVersion < 5) db.prepare('DELETE FROM app_settings WHERE key = ?').run('interaction-index-v5');
     const columns = db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[];
+    if (!columns.some(column => column.name === 'history_projection')) db.exec('ALTER TABLE sessions ADD COLUMN history_projection TEXT');
     if (!columns.some(column => column.name === 'permission_state')) db.exec('ALTER TABLE sessions ADD COLUMN permission_state TEXT');
     db.exec(`UPDATE sessions SET permission_state = json_object(
       'requested', CASE WHEN access_mode IS NULL OR access_mode = 'inherit' THEN NULL ELSE access_mode END,
@@ -199,6 +204,11 @@ export function openDb(file: string): Db {
       session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
       native_turn_id TEXT NOT NULL, turn_id TEXT NOT NULL,
       PRIMARY KEY (session_id, native_turn_id)
+    );
+    CREATE TABLE IF NOT EXISTS native_history_archives (
+      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, replacement_id TEXT NOT NULL,
+      native_id TEXT NOT NULL, native_seq INTEGER NOT NULL, at TEXT NOT NULL, native TEXT NOT NULL,
+      PRIMARY KEY (session_id, replacement_id, native_id, native_seq)
     );
     CREATE TABLE IF NOT EXISTS native_history_records (
       session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,

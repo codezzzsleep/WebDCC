@@ -20,6 +20,11 @@ import type {
   TraceSink,
   TraceFrame,
   NativeHistoryRecord,
+  NativeSessionSearchResult,
+  NativeJobOutput,
+  NativeJobView,
+  NativeAccountView,
+  NativeAccountBalance,
   NativeTerminalDirectory,
   NativeRetainedTerminal,
   NativeObservation,
@@ -644,6 +649,91 @@ export class DshAdapter implements AgentAdapter {
       const reasonCode = (rejection as { code?: string }).code;
       throw Object.assign(rejection, { code: 'native-control-rejected', ...(reasonCode === undefined ? {} : { reasonCode }) });
     }
+  }
+
+  async searchNativeSessions(query: string): Promise<NativeSessionSearchResult> {
+    const client = await this.ensureSidecar();
+    const host = await this.hostIdentity();
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const result = await this.call<{ items: { sessionId: string; snippet: string }[]; hasMore: boolean }>(client, 'session/search', { request: { query } });
+    if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在搜索期间已变化，请重新搜索', 409);
+    const visible = dshPublicValue(result) as typeof result;
+    return { agent: 'dsh', host: { status: host.status, ...(host.fingerprint === undefined ? {} : { fingerprint: host.fingerprint }),
+      ...(host.version === undefined ? {} : { version: host.version }) },
+      items: visible.items.map(item => ({ sessionId: item.sessionId, snippet: item.snippet })), hasMore: visible.hasMore, scope: 'message-content' };
+  }
+
+  async readNativeJobOutput(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }, target?: { nativeId: string }): Promise<NativeJobOutput> {
+    const runtime = this.sessions.get(sessionId);
+    const nativeId = runtime?.nativeId ?? target?.nativeId;
+    if (!nativeId || target !== undefined && target.nativeId !== nativeId) throw dshNativeError('任务没有可确认的原生会话身份', 409);
+    const client = await this.ensureSidecar();
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const current = (): void => {
+      if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation
+        || runtime !== undefined && this.sessions.get(sessionId) !== runtime) throw dshNativeError('DSH Host 或会话在任务读取期间已变化', 409);
+    };
+    const rows = await client.snapshot<{ jobs: NativeJobView[] }>('job/list', { request: { sessionId: nativeId } });
+    current();
+    validateDshResult('job/list', rows, (await this.hostIdentity()).version); current();
+    const job = rows.jobs.find(candidate => candidate.id === options.jobId && (candidate.owner === undefined || candidate.owner === nativeId));
+    if (job === undefined) throw dshNativeError('任务不存在或不属于当前会话', 404);
+    const host = await this.hostIdentity(); requireDshBaseline(host);
+    if (!host.fingerprint || host.fingerprint !== options.hostFingerprint) throw dshNativeError('任务所属 Host 已变化，请刷新原生目录', 409);
+    const version = host.version;
+    current();
+    const read = await new Promise<NativeJobOutput>((resolve, reject) => {
+      let stream: string | undefined; let timer: ReturnType<typeof setTimeout> | undefined; let settled = false;
+      const output: NativeJobOutput = { nativeId, hostFingerprint: options.hostFingerprint, job, chunks: [], ...(options.from === undefined ? {} : { next: options.from }), drained: false };
+      const finish = (failure?: unknown): void => {
+        if (settled) return; settled = true; clearTimeout(timer);
+        if (stream !== undefined) client.closeStream(stream);
+        if (failure !== undefined) reject(failure); else resolve(output);
+      };
+      timer = setTimeout(() => finish(dshNativeError('原生任务日志读取超时，请按原偏移重试', 504)), 10_000);
+      try {
+        stream = client.openStream('job/follow', { request: { sessionId: nativeId, jobId: options.jobId, ...(options.from === undefined ? {} : { from: options.from }) } }, frame => {
+          if (settled) return;
+          try {
+            current();
+            if (frame.type === 'error' || frame.type === 'end') throw dshNativeError('原生任务日志流在结果前结束，请按原偏移重试', 502);
+            if (frame.type !== 'item') return;
+            validateDshResult('job/follow', frame.value, version);
+            const value = frame.value as { type: string; job?: NativeJobView; chunks?: NativeJobOutput['chunks']; next?: number; lossy?: true };
+            if (value.job !== undefined) {
+              if (value.job.id !== options.jobId || value.job.owner !== undefined && value.job.owner !== nativeId) throw dshNativeError('原生任务输出身份不匹配', 409);
+              output.job = value.job;
+            }
+            if (value.type === 'opened') {
+              clearTimeout(timer);
+              // Return a bounded passive read even while the producer is idle.
+              timer = setTimeout(() => finish(), 150);
+            } else if (value.type === 'output') {
+              if (!Number.isSafeInteger(value.next) || value.next! < 0 || options.from !== undefined && value.next! < options.from) throw dshNativeError('原生任务日志游标无效', 502);
+              output.chunks = value.chunks ?? []; output.next = value.next; output.lossy = value.lossy === true; finish();
+            } else if (value.type === 'status') { output.drained = true; finish(); }
+          } catch (failure) { finish(failure); }
+        });
+      } catch (failure) { finish(failure); }
+    });
+    current();
+    return dshPublicValue(read) as NativeJobOutput;
+  }
+
+  async readNativeAccount(context: { version: string; locale: string; timezoneOffsetSeconds: number }): Promise<NativeAccountView> {
+    const client = await this.ensureSidecar(); const host = await this.hostIdentity(); requireDshBaseline(host);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const current = (): void => {
+      if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在账号读取期间已变化，请重新读取', 409);
+    };
+    if (!host.fingerprint) throw dshNativeError('DSH Host 身份未确认', 409);
+    const state = await this.call<{ status: 'signed-out' | 'credential-stored' }>(client, 'account/getState'); current();
+    const balance = state.status === 'signed-out' ? null : await this.call<NativeAccountBalance>(client, 'account/getBalance', { client: context }); current();
+    // account/getState may include an active login URL. Keep only its public
+    // credential state; neither login attempts nor tokens enter this view.
+    return { agent: 'dsh', hostFingerprint: host.fingerprint, observedAt: new Date().toISOString(), credentialState: state.status,
+      balance: balance?.status === 'ready' ? { status: 'ready', value: balance.value.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })),
+        bonusWallets: balance.bonusWallets.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })) } : balance === null ? null : { status: 'failed' } };
   }
 
   private async terminalReadContext(sessionId: string, target: { nativeId: string }) {
