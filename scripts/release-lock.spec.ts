@@ -50,6 +50,7 @@ async function overlappingRelease(independentRoot = false) {
       await writeFile(join(fixture, 'packages/server/dist/build-manifest.json'), manifest(commits[label]));
       await writeFile(join(fixture, 'package.json'), '{"type":"module"}');
       await writeFile(join(fixture, 'pnpm-lock.yaml'), 'controlled fixture');
+      await writeFile(join(fixture, 'THIRD_PARTY_NOTICES.md'), 'controlled fixture notices\n');
     }
     const db = new Database(join(data, 'webdcc.db'));
     db.exec('CREATE TABLE sessions (status TEXT)'); db.pragma('user_version=14'); db.close();

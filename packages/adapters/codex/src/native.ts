@@ -2,17 +2,21 @@ import { Ajv } from 'ajv';
 import { nativeRequest } from './controls.js';
 import { resolve } from 'node:path';
 import { NativeRpcResponseError, type JsonRpcStdio } from './rpc.js';
+import type { ThreadMetadataGitInfoUpdateParams } from './schema/v2/ThreadMetadataGitInfoUpdateParams.js';
 import type { NativeForkSession } from '@webdcc/protocol';
 
 export type CodexNativeAction =
   | { type: 'goal-set'; objective: string; tokenBudget?: number }
   | { type: 'goal-pause' | 'goal-resume' | 'goal-clear' | 'compact' | 'archive' | 'unarchive' | 'refresh-skills' }
+  | { type: 'metadata-update'; gitInfo: ThreadMetadataGitInfoUpdateParams | null }
   | { type: 'rename'; title: string }
   | { type: 'fork'; lastTurnId?: string }
   | { type: 'review'; target: { type: 'uncommittedChanges' } | { type: 'baseBranch'; branch: string } | { type: 'commit'; sha: string; title: string | null } };
 
 const string = { type: 'string', minLength: 1, maxLength: 16_384 };
 const variants = [
+  { types: ['metadata-update'], properties: { gitInfo: { title: '会话 Git 元数据', type: ['object', 'null'], minProperties: 1,
+    properties: { sha: { type: ['string', 'null'], minLength: 1, maxLength: 16_384 }, branch: { type: ['string', 'null'], minLength: 1, maxLength: 16_384 }, originUrl: { type: ['string', 'null'], minLength: 1, maxLength: 16_384 } }, additionalProperties: false } }, required: ['gitInfo'] },
   { types: ['goal-set'], properties: { objective: string, tokenBudget: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, required: ['objective'] },
   { types: ['goal-pause', 'goal-resume', 'goal-clear', 'compact', 'archive', 'unarchive', 'refresh-skills'], properties: {}, required: [] },
   { types: ['rename'], properties: { title: { ...string, maxLength: 200 } }, required: ['title'] },
@@ -33,11 +37,11 @@ export function parseCodexNativeAction(value: unknown): CodexNativeAction {
 
 const labels: Record<CodexNativeAction['type'], string> = {
   'goal-set': '设置原生目标', 'goal-pause': '暂停原生目标', 'goal-resume': '恢复原生目标', 'goal-clear': '清除原生目标',
-  rename: '修改原生标题', fork: '分叉原生会话', compact: '压缩原生上下文', archive: '归档原生会话', unarchive: '恢复原生归档',
+  'metadata-update': '修改会话 Git 元数据', rename: '修改原生标题', fork: '分叉原生会话', compact: '压缩原生上下文', archive: '归档原生会话', unarchive: '恢复原生归档',
   review: '启动原生 Review', 'refresh-skills': '重新读取原生 Skills',
 };
 export const codexNativeActions = schemas.map(schema => ({ type: schema.properties.type.const, label: labels[schema.properties.type.const as CodexNativeAction['type']],
-  supported: true, scope: 'session', requiresIdle: ['compact', 'archive', 'unarchive', 'fork', 'review'].includes(schema.properties.type.const), schema }));
+  supported: true, scope: 'session', requiresIdle: ['compact', 'archive', 'unarchive', 'fork', 'review', 'metadata-update'].includes(schema.properties.type.const), schema }));
 
 export async function codexNativeState(rpc: JsonRpcStdio, nativeId: string, current: () => void) {
   const [thread, goal] = await Promise.all([
@@ -64,7 +68,7 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
   return { actions: codexNativeActions, ...Object.fromEntries(results.map((result, index) => [names[index]!,
     result.status === 'fulfilled' ? { available: true, value: result.value } : { available: false, reason: '原生读取失败或当前账号不可用' }])),
     unsupported: { plugins: '原生插件接口仍在开发中；请使用原生 CLI', realtime: '锁定基线没有验证的启动接口',
-      login: '账号只读状态；交互登录使用原生 CLI', queue: '原生队列管理尚未验证，Web 队列保持独立' } };
+      login: '账号只读状态；交互登录使用原生 CLI', queue: '锁定公开协议仅提供 thread/queue/changed 通知，未提供队列内容读取或编辑接口；Web 队列保持独立' } };
 }
 
 export async function executeCodexNativeControl(rpc: JsonRpcStdio, nativeId: string, cwd: string, action: CodexNativeAction, current: () => void = () => undefined): Promise<unknown> {
@@ -72,6 +76,16 @@ export async function executeCodexNativeControl(rpc: JsonRpcStdio, nativeId: str
     case 'goal-set': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', objective: action.objective, ...(action.tokenBudget === undefined ? {} : { tokenBudget: action.tokenBudget }) });
     case 'goal-pause': case 'goal-resume': return nativeRequest(rpc, 'thread/goal/set', { threadId: nativeId, origin: 'user', status: action.type === 'goal-pause' ? 'paused' : 'active' });
     case 'goal-clear': return nativeRequest(rpc, 'thread/goal/clear', { threadId: nativeId, origin: 'user' });
+    case 'metadata-update': {
+      current();
+      const updated = await nativeRequest(rpc, 'thread/metadata/update', { threadId: nativeId, gitInfo: action.gitInfo });
+      current();
+      if (updated.thread.id !== nativeId) throw Object.assign(new Error('原生元数据返回了不同会话，结果需核对'), { code: 'uncertain' });
+      const observed = await nativeRequest(rpc, 'thread/read', { threadId: nativeId, includeTurns: false });
+      current();
+      if (observed.thread.id !== nativeId) throw Object.assign(new Error('原生元数据回读了不同会话，结果需核对'), { code: 'uncertain' });
+      return { nativeId, gitInfo: observed.thread.gitInfo, source: 'thread/read' };
+    }
     case 'rename': return nativeRequest(rpc, 'thread/name/set', { threadId: nativeId, name: action.title });
     case 'archive': return nativeRequest(rpc, 'thread/archive', { threadId: nativeId });
     case 'unarchive': return nativeRequest(rpc, 'thread/unarchive', { threadId: nativeId });

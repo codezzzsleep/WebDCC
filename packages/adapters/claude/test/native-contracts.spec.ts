@@ -45,7 +45,7 @@ it('uses native catalog sources and never returns MCP credential-bearing transpo
   const h = harness();
   try {
     await h.adapter.create({ sessionId: 's', cwd: '/tmp', providerId: null });
-    expect(await h.adapter.listModels()).toEqual([{ id: 'native-alias', label: 'Native model', reasoningEfforts: ['low', 'high'], source: 'Claude Query.supportedModels/2.1.335' }]);
+    expect(await h.adapter.listModels()).toEqual([{ id: 'native-alias', label: 'Native model', description: 'Native catalog', resolvedModel: 'native-wire-id', supportsAdaptiveThinking: true, reasoningEfforts: ['low', 'high'], source: 'Claude Query.supportedModels/2.1.335' }]);
     const catalog = await h.adapter.nativeCatalog('s');
     expect(catalog.commands[0]).toMatchObject({ argumentHint: '<file>', builtin: false });
     expect(JSON.stringify(catalog.mcp)).not.toContain('SECRET');

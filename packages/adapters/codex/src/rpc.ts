@@ -31,6 +31,7 @@ export interface StartOptions {
   /** 每一帧（收/发）都会回调，用于录制 fixtures */
   onFrame?: (direction: 'in' | 'out', frame: Frame) => void | boolean;
   onStderr?: (line: string) => void;
+  onCallbackFailure?: () => void;
   onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** Raw diagnostic retention is opt-in and bounded. onFrame remains a stream. */
   maxFrames?: number;
@@ -67,18 +68,18 @@ export class JsonRpcStdio {
   private constructor(child: ChildProcessWithoutNullStreams, private readonly options: StartOptions) {
     this.child = child;
     this.output = createInterface({ input: child.stdout });
-    this.output.on('line', (line) => { if (options.unixSocketPath === undefined) this.onLine(line); });
+    this.output.on('line', (line) => { if (options.unixSocketPath === undefined) this.inCallback(() => this.onLine(line)); });
     this.errors = createInterface({ input: child.stderr });
-    this.errors.on('line', (line) => this.options.onStderr?.(line));
+    this.errors.on('line', (line) => this.inCallback(() => this.options.onStderr?.(line)));
     // 没装 codex（ENOENT）等启动失败：不能让未处理的 'error' 事件拖垮整个服务进程
     child.on('error', (error) => {
-      this.options.onStderr?.(`无法启动 ${options.command}：${error.message}`);
+      this.inCallback(() => this.options.onStderr?.(`无法启动 ${options.command}：${error.message}`));
       this.closePending(new Error(`无法启动 ${options.command}：${error.message}`));
     });
     child.stdin.on('error', () => undefined);
     child.on('exit', (code, signal) => {
       this.closePending(new Error(`子进程退出（code=${String(code)}, signal=${String(signal)}）`));
-      this.options.onExit?.(code, signal);
+      this.inCallback(() => this.options.onExit?.(code, signal));
     });
     if (options.unixSocketPath !== undefined) this.connectSocket(Date.now());
   }
@@ -93,7 +94,7 @@ export class JsonRpcStdio {
       opened = true;
       for (const frame of this.queued.splice(0)) socket.send(frame);
     });
-    socket.on('message', data => this.onLine(data.toString()));
+    socket.on('message', data => this.inCallback(() => this.onLine(data.toString())));
     socket.on('error', () => undefined);
     socket.once('close', () => {
       if (this.closed || this.socket !== socket) return;
@@ -102,13 +103,25 @@ export class JsonRpcStdio {
     });
   }
 
+  /** Synchronous native callback errors own this RPC transport only. Close
+   * admission and its child; never resume an unknown partially mapped frame. */
+  private inCallback(run: () => void): void {
+    try { run(); } catch (failure) {
+      const error = new Error('Codex 原生回调处理失败；此连接已关闭，执行结果待核对', { cause: failure });
+      this.closePending(error);
+      try { this.options.onCallbackFailure?.(); } catch { /* Do not re-enter a failed reporting callback. */ }
+      try { if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill('SIGTERM'); } catch { /* Ownership remains uncertain until process exit is observed. */ }
+      try { this.options.onStderr?.(error.message); } catch { /* The diagnostic callback may be the failed boundary. */ }
+    }
+  }
+
   private closePending(error: Error): void {
     this.closed = true;
     if (this.connecting !== undefined) clearTimeout(this.connecting);
     this.socket?.terminate(); this.socket = undefined; this.queued.length = 0;
     for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(error); }
     this.pending.clear();
-    for (const reject of [...this.waiters]) reject(error);
+    for (const reject of [...this.waiters]) { try { reject(error); } catch { /* Continue rejecting other owned waiters. */ } }
     this.waiters.clear();
     this.notificationHandlers.clear();
     this.serverRequestHandlers.clear();
@@ -143,6 +156,7 @@ export class JsonRpcStdio {
   }
 
   private onLine(line: string): void {
+    if (this.closed) return;
     const trimmed = line.trim();
     if (trimmed === '') return;
     let frame: Frame;
