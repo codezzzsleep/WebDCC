@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DshSubagentCatalog, DshSubagentHistory, DshSubagentRecord, DshSubagentSummary } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { Spinner } from './Icon.js';
@@ -27,21 +27,26 @@ function restore(key: string): { selected?: string } {
 
 /** One read surface for native direct children, independent of parent answers. */
 export function DshSubagentPanel({ sessionId, nativeId, active }: { sessionId: string; nativeId?: string; active: boolean }): React.ReactElement {
-  const storageKey = `wdcc:dsh-children:${sessionId}:${nativeId ?? ''}`;
-  const [selected, setSelected] = useState<string | undefined>(() => restore(storageKey).selected);
+  const [selection, setSelection] = useState<{ parentId: string; childId: string | undefined }>();
   const [catalog, setCatalog] = useState<DshSubagentCatalog>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const parentId = nativeId ?? catalog?.nativeId;
+  const storageKey = parentId === undefined ? undefined : `wdcc:dsh-children:${sessionId}:${parentId}`;
+  const savedSelection = useMemo(() => storageKey === undefined ? undefined : restore(storageKey).selected, [storageKey]);
+  const selected = selection !== undefined && selection.parentId === parentId ? selection.childId : savedSelection;
+  const selectChild = useCallback((parent: string, childId?: string): void => {
+    setSelection({ parentId: parent, childId });
+    try { sessionStorage.setItem(`wdcc:dsh-children:${sessionId}:${parent}`, JSON.stringify({ selected: childId })); }
+    catch { /* Native reads still work without browser storage. */ }
+  }, [sessionId]);
 
   useEffect(() => onDshSubagentOpen(target => {
-    if (target.sessionId !== sessionId || target.parentSessionId !== nativeId) return;
-    setSelected(target.childSessionId); setRefresh(value => value + 1);
-  }), [sessionId, nativeId]);
-
-  useEffect(() => {
-    try { sessionStorage.setItem(storageKey, JSON.stringify({ selected })); } catch { /* Native reads still work without browser storage. */ }
-  }, [storageKey, selected]);
+    if (target.sessionId !== sessionId || target.parentSessionId !== parentId) return;
+    selectChild(target.parentSessionId, target.childSessionId);
+    setRefresh(value => value + 1);
+  }), [sessionId, parentId, selectChild]);
 
   useEffect(() => {
     if (!active) return;
@@ -79,10 +84,10 @@ export function DshSubagentPanel({ sessionId, nativeId, active }: { sessionId: s
         {item.error === undefined ? null : <p role="alert">{item.error}</p>}
         {item.lastTurn !== undefined && item.status === 'failed' ? <pre className="output">{JSON.stringify(item.lastTurn.reason, null, 2)}</pre> : null}
         <details><summary>原生身份</summary><p>子会话：{item.childId}<br />直接父会话：{item.parentSessionId}</p></details>
-        {item.mode === 'external' ? null : <button type="button" className="btn small" disabled={error !== undefined} onClick={() => setSelected(item.childId)}>查看子会话 · {item.name ?? item.label ?? item.childId}</button>}
+        {item.mode === 'external' ? null : <button type="button" className="btn small" disabled={error !== undefined} onClick={() => selectChild(item.parentSessionId, item.childId)}>查看子会话 · {item.name ?? item.label ?? item.childId}</button>}
       </article>)}
       {selected !== undefined && catalog !== undefined && child === undefined ? <p role="alert">当前原生目录没有此子 Agent，无法确认其父子关系。</p> : null}
-      {child !== undefined && child.mode !== 'external' && error === undefined ? <DshChildHistory key={`${sessionId}:${child.parentSessionId}:${child.childId}:${child.mode}`} sessionId={sessionId} child={child} onClose={() => setSelected(undefined)} /> : null}
+      {child !== undefined && child.mode !== 'external' && error === undefined ? <DshChildHistory key={`${sessionId}:${child.parentSessionId}:${child.childId}:${child.mode}`} sessionId={sessionId} child={child} onClose={() => selectChild(child.parentSessionId)} /> : null}
     </div> : null}
   </section>;
 }
