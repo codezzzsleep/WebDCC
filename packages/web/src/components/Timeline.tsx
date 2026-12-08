@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from '@tanstack/react-router';
 import type { EventData, InteractionKind, LiveItem, StoredEvent, SubmittedQuestionAnswer, TurnView as ProtocolTurnView, UsageData } from '@webdcc/protocol';
@@ -52,6 +52,14 @@ interface TimelineProps {
   navigationRef?: Ref<TimelineNavigation>;
 }
 
+const QuestionAnswerSurface = createContext<{ ids: ReadonlySet<string>; inside: boolean; focus: (questionId: string) => void } | undefined>(undefined);
+const canMoveQuestion = (event: StoredEvent): boolean => {
+  const data = event.data as EventData['question'];
+  // Secret inputs, native forms and DSH foreground claims keep their original
+  // mounted surface and state. Plain text/choice drafts already survive moves.
+  return data.isSecret !== true && data.elicitation === undefined && data.dshQuestion === undefined;
+};
+
 export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onHandoff, compact = false, navigationRef }: TimelineProps): React.ReactElement {
   const turns = useTurns(sessionId);
   const conversation = store.getSession(sessionId)?.conversation;
@@ -83,6 +91,9 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const toggleTurn = useCallback((turnId: string) => setExpanded(previous => ({ ...previous, [turnId]: !previous[turnId] })), []);
   const [stickToBottom, setStickToBottom] = useState(true);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [answering, setAnswering] = useState<{ sessionId: string; questionId: string }>();
+  const answerRef = useRef<HTMLDivElement>(null);
+  const questionBarRef = useRef<HTMLDivElement>(null);
   const [unlocatedSeq, setUnlocatedSeq] = useState<number>();
   const editingQuestion = (): boolean => {
     const active = document.activeElement;
@@ -175,7 +186,27 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     element?.scrollIntoView({ block: 'center' }); element?.focus({ preventScroll: true });
   }, [unlocatedSeq, highlightSeq]);
   useSyncExternalStore(subscribeQuestionDrafts, questionDraftVersion);
-  const pendingQuestions = latestQuestions(store.getConversationEvents(sessionId, history)).filter(needsQuestionAnswer);
+  const questions = latestQuestions(store.getConversationEvents(sessionId, history));
+  const pendingQuestions = questions.filter(needsQuestionAnswer);
+  const answeringQuestion = !history && answering?.sessionId === sessionId
+    ? questions.find(event => (event.data as EventData['question']).questionId === answering.questionId) : undefined;
+  const answeringData = answeringQuestion?.data as EventData['question'] | undefined;
+  const answeringGroup = answeringQuestion === undefined ? [] : answeringData?.groupId === undefined ? [answeringQuestion]
+    : questions.filter(event => canMoveQuestion(event) && event.turnId === answeringQuestion.turnId && (event.data as EventData['question']).groupId === answeringData.groupId);
+  const answerIds = new Set(answeringGroup.map(event => (event.data as EventData['question']).questionId));
+  const focusAnswer = (questionId: string): void => {
+    const question = questions.find(event => (event.data as EventData['question']).questionId === questionId);
+    if (question === undefined) return;
+    if (!canMoveQuestion(question)) { setAnswering(undefined); requestAnimationFrame(() => goToQuestion(question)); return; }
+    setAnswering({ sessionId, questionId });
+    requestAnimationFrame(() => {
+      const card = [...answerRef.current?.querySelectorAll<HTMLElement>('[data-question-id]') ?? []].find(element => element.dataset.questionId === questionId);
+      card?.scrollIntoView({ block: 'nearest' });
+      // Keep focus on the original card/controls, without sending a message or
+      // claiming native foreground waiting just by opening the answer surface.
+      card?.focus({ preventScroll: true });
+    });
+  };
   const latestVisibleTurnId = executionTurnId ?? turns.findLast(turn => turn.pending === undefined)?.turnId;
   const latestSteer = store.getConversationEvents(sessionId, history).findLast(event => event.turnId === latestVisibleTurnId && event.kind === 'user.message' && (event.data as EventData['user.message']).intent === 'steer');
   const goToQuestion = (question: StoredEvent): void => {
@@ -239,10 +270,12 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     {pendingApprovals.size > 0 && approvalsOpen && !history ? <div role="region" aria-label="待处理审批" className="pending-approval-panel">
       {[...pendingApprovals.values()].map(event => <ApprovalCard key={event.itemKey} event={event} data={event.data as EventData['approval.request']} />)}
     </div> : null}
-    {pendingQuestions.length && !history ? <div className="question-pending-bar" data-testid="question-pending-bar">
+    {pendingQuestions.length && !history ? <div ref={questionBarRef} className="question-pending-bar" data-testid="question-pending-bar">
       <span>{pendingQuestions.length} 个问题待回答</span>
-      <button type="button" className="btn" onClick={() => goToQuestion(pendingQuestions[0]!)}>去回答</button>
+      <button type="button" className="btn" aria-expanded={answeringQuestion !== undefined}
+        onClick={() => focusAnswer((pendingQuestions[0]!.data as EventData['question']).questionId)}>在这里回答</button>
     </div> : null}
+    <QuestionAnswerSurface.Provider value={{ ids: answerIds, inside: false, focus: focusAnswer }}>
     <div className="timeline" ref={scrollRef} onScroll={onScroll} onFocusCapture={() => { if (editingQuestion()) setStickToBottom(false); }} data-testid="timeline">
       {targetEvent !== undefined && (!targetHasRow || unlocatedSeq === highlightSeq) ? <div className="timeline-inner trajectory-event-detail highlight" tabIndex={-1} data-testid="trajectory-event-detail">
         <p>事件 {targetEvent.seq} · {targetEvent.kind}：{targetHasRow ? '尚未在对话中定位到此记录' : '此记录没有独立的对话卡片'}，原始内容如下。</p>
@@ -302,6 +335,24 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         })}
       </div>
     </div>
+    </QuestionAnswerSurface.Provider>
+    {answeringQuestion === undefined ? null : <section className="question-answer-surface" aria-label="回答问题" data-testid="question-answer-surface">
+      <div className="question-answer-heading">
+        <strong>回答问题</strong>
+        <button type="button" className="btn ghost" onClick={() => { setAnswering(undefined); requestAnimationFrame(() => questionBarRef.current?.querySelector<HTMLElement>('button')?.focus()); }}>收起回答区</button>
+      </div>
+      {pendingQuestions.length > 1 ? <nav className="question-answer-navigation" aria-label="待回答问题">{pendingQuestions.map((event, index) => {
+        const data = event.data as EventData['question'];
+        return <button type="button" className="btn small" key={data.questionId} aria-current={data.questionId === answering?.questionId ? 'true' : undefined}
+          onClick={() => focusAnswer(data.questionId)}>问题 {index + 1}</button>;
+      })}</nav> : null}
+      <div ref={answerRef} className="question-answer-body">
+        <QuestionAnswerSurface.Provider value={{ ids: answerIds, inside: true, focus: focusAnswer }}>
+          {answeringGroup.map(event => <QuestionCard key={`${sessionId}:${(event.data as EventData['question']).questionId}`} event={event} data={event.data as EventData['question']} />)}
+        </QuestionAnswerSurface.Provider>
+        <button type="button" className="btn ghost" onClick={() => { setAnswering(undefined); requestAnimationFrame(() => goToQuestion(answeringQuestion)); }}>查看问题原位置</button>
+      </div>
+    </section>}
     </MarkdownWorkspace.Provider></MarkdownSession.Provider>
   );
 }
@@ -1059,6 +1110,15 @@ function InteractionSyncStatus({ sessionId, kind, id }: { sessionId: string; kin
 }
 
 function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['question'] }): React.ReactElement {
+  const surface = useContext(QuestionAnswerSurface);
+  if (surface !== undefined && !surface.inside && surface.ids.has(data.questionId)) return <div className="question-answer-placeholder">
+    <span>{data.prompt}</span><button type="button" className="btn small" onClick={() => surface.focus(data.questionId)}>在回答区查看</button>
+  </div>;
+  return <QuestionCardContent event={event} data={data} />;
+}
+
+function QuestionCardContent({ event, data }: { event: StoredEvent; data: EventData['question'] }): React.ReactElement {
+  const answerSurface = useContext(QuestionAnswerSurface);
   useSyncExternalStore(subscribeQuestionDrafts, questionDraftVersion);
   const identity = store.getSession(event.sessionId)?.agent === 'dsh' ? data.dshQuestion : undefined;
   const generalDraftKey = questionDraftKey(event, data);
@@ -1167,6 +1227,9 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
     if (data.isSecret) setText('');
   };
   const blocking = data.isBlocking !== false;
+  const waitingText = data.asyncReply
+    ? '这个问题还在等你回答，Agent 可以继续做其他工作。请在本题填写并提交；普通聊天消息不会自动标记本题已答。'
+    : blocking ? '当前原生步骤正在等待你回答。请在本题填写并提交。' : '你仍可以回答本题，Agent 不会因此暂停。';
   const nonblockingLabel = blocking ? null : <span className="what">非阻塞提问</span>;
   const nativeDshCancelled = store.getSession(event.sessionId)?.agent === 'dsh' && data.status === 'skipped' && data.outcome === 'cancel';
   if (data.status === 'answered' || data.status === 'skipped') {
@@ -1183,7 +1246,7 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
   }
   if (data.elicitation !== undefined) return <div className="question-card" data-testid="question-card" data-question-id={data.questionId} tabIndex={-1} data-state="pending" data-sync={synchronized ? 'ready' : 'loading'} data-blocking={blocking}>
     <div className="approval-title">{data.header ?? '原生交互'}</div><p>{data.prompt}</p>
-    {blocking ? null : <p>原生标记为非阻塞，你仍可以回答。</p>}
+    <p role="status">{waitingText}</p>
     {data.isSecret ? <p>敏感表单内容只在本页面保留，刷新后需要重新输入。</p> : null}
     {synchronized ? <InteractionStatus submission={submission} /> : <InteractionSyncStatus sessionId={event.sessionId} kind="answer" id={data.questionId} />}
     <ElicitationForm form={data.elicitation} busy={busy} submit={answer => store.answer(event.sessionId, data.questionId, answer)} />
@@ -1192,10 +1255,10 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
     <div className="question-card" data-testid="question-card" data-question-id={data.questionId} tabIndex={-1} data-state="pending" data-sync={synchronized ? 'ready' : 'loading'} data-blocking={blocking}>
       <div className="approval-title">
         <Icon name="help" size={16} />
-        {data.header ?? (blocking ? '需要你回答' : '非阻塞提问')}
+        {data.header ?? '需要你回答'}
       </div>
       <div className="question-progress">{groupLabel ? <span>{groupLabel}</span> : null}<span>{data.options?.length ? data.multiSelect ? '可多选' : '请选择一项' : '文字回答'}</span></div>
-      {blocking || identity?.phase === 'continued' ? null : <p>{data.asyncReply ? 'Codex 会继续执行。提交回答会送入当前对话；也可以排队等本轮结束。' : '原生标记为非阻塞，你仍可以回答。'}</p>}
+      {identity?.phase === 'continued' ? null : <p role="status">{waitingText}</p>}
       <div className="question-prompt">{data.prompt}</div>
       {wait !== undefined && identity?.timed ? <DshQuestionWait entry={wait} /> : null}
       {identity === undefined ? null : <button type="button" className="btn ghost" onClick={() => { if (wait === undefined) setHidden(!hidden); else store.dshQuestionWaits.toggleSurface(wait); }}>{collapsed ? '展开回答' : '收起回答'}</button>}
@@ -1228,7 +1291,7 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
       {submission?.status === 'collected' ? answerPreview : null}
       {otherEdits.length ? <div className="question-unsaved-warning" role="status" data-testid="question-group-unsaved">
         <span>其他题还有未保存的修改，请先更新：</span>
-        {otherEdits.map(item => <button key={(item.data as EventData['question']).questionId} type="button" className="btn" onClick={event_ => focusQuestion(event_.currentTarget.closest('.timeline'), (item.data as EventData['question']).questionId)}>返回第 {group.indexOf(item) + 1} 题修改</button>)}
+        {otherEdits.map(item => <button key={(item.data as EventData['question']).questionId} type="button" className="btn" onClick={event_ => answerSurface?.inside ? answerSurface.focus((item.data as EventData['question']).questionId) : focusQuestion(event_.currentTarget.closest('.timeline'), (item.data as EventData['question']).questionId)}>返回第 {group.indexOf(item) + 1} 题修改</button>)}
       </div> : null}
       {groupError ? <p role="alert">{groupError}</p> : null}
       {synchronized && (submission?.status === 'uncertain' || isRetry) && store.getSession(event.sessionId)?.agent === 'dsh'
@@ -1242,7 +1305,7 @@ function QuestionCard({ event, data }: { event: StoredEvent; data: EventData['qu
         >
           {checkingGroup ? '正在核对本组答案…' : group.length > 1 ? submission?.status === 'collected' ? '更新本题答案' : completesGroup ? '提交本组回答' : '保存本题答案' : '提交'}
         </button>
-        {next ? <button type="button" className="btn" onClick={event_ => focusQuestion(event_.currentTarget.closest('.timeline'), (next.data as EventData['question']).questionId)}>回答下一题</button> : null}
+        {next ? <button type="button" className="btn" onClick={event_ => answerSurface?.inside ? answerSurface.focus((next.data as EventData['question']).questionId) : focusQuestion(event_.currentTarget.closest('.timeline'), (next.data as EventData['question']).questionId)}>回答下一题</button> : null}
         {data.asyncReply && ['running', 'waiting'].includes(store.getSession(event.sessionId)?.status ?? '') ? <button type="button" className="btn" data-testid="question-queue-answer" disabled={busy || otherEdits.length > 0 || selected.length === 0 && text.trim() === ''}
           onClick={() => void submitAnswer('queue')}>排队回答</button> : null}
       </div>

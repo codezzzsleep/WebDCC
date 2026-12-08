@@ -1055,6 +1055,13 @@ button.step-line:hover {
   gap: 6px;
 }
 .question-pending-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--border-l2); background: var(--bg); font-size: 13px; }
+.question-answer-surface { flex: 0 1 auto; min-height: 0; min-width: 0; max-height: min(50dvh, 460px); display: flex; flex-direction: column; overflow: hidden; border-top: 1px solid var(--border-l2); background: var(--bg); }
+.question-answer-heading { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 8px 14px; gap: 12px; }
+.question-answer-body { flex: 1 1 auto; overflow: auto; min-height: 0; min-width: 0; overscroll-behavior: contain; padding: 0 14px 12px; }
+.question-answer-navigation { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
+.question-answer-body .question-card { margin-block: 8px; }
+.question-answer-placeholder { display: flex; gap: 12px; align-items: center; padding: 10px 0; }
+.question-answer-placeholder > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .question-progress { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text-secondary); }
 .question-prompt, .question-answer-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .question-prompt { font-size: 14px; }
