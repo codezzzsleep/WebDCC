@@ -89,6 +89,10 @@ jobs:
         if: matrix.suite == 'Browser'
         run: pnpm setup:native-baseline
 
+      - name: Enable isolated device fixture
+        if: matrix.suite == 'Unit'
+        run: sudo setcap cap_mknod=ep "$(readlink -f "$(command -v mknod)")"
+
       - name: Run unit tests
         if: matrix.suite == 'Unit'
         timeout-minutes: 15
