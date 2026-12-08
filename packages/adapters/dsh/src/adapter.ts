@@ -23,6 +23,8 @@ import type {
   NativeJobView,
   NativeAccountView,
   NativeAccountBalance,
+  NativeTerminalDirectory,
+  NativeRetainedTerminal,
   NativeObservation,
   NativeForkSession,
   AnswerSubmission,
@@ -146,6 +148,9 @@ export const ALLOWED_ENDPOINTS: ReadonlySet<string> = new Set([
   'schedule/run',
   'job/list',
   'job/kill',
+  'terminal/list',
+  'terminal/environment',
+  'terminal/attach',
   'actionCards/act',
   'forgePanel/follow',
   'forgePanel/branches',
@@ -726,6 +731,25 @@ export class DshAdapter implements AgentAdapter {
     return { agent: 'dsh', hostFingerprint: host.fingerprint, observedAt: new Date().toISOString(), credentialState: state.status,
       balance: balance?.status === 'ready' ? { status: 'ready', value: balance.value.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })),
         bonusWallets: balance.bonusWallets.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })) } : balance === null ? null : { status: 'failed' } };
+  }
+
+  private async terminalReadContext(sessionId: string, target: { nativeId: string }) {
+    const runtime = this.sessions.get(sessionId);
+    if (!target.nativeId || runtime !== undefined && runtime.nativeId !== target.nativeId) throw dshNativeError('原生终端的会话身份已变化', 409);
+    const client = await this.ensureSidecar(); const host = await this.hostIdentity(); requireDshBaseline(host);
+    if (!host.fingerprint) throw dshNativeError('原生 Host 身份未确认', 409);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const guard = (): void => {
+      if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation
+        || runtime !== undefined && this.sessions.get(sessionId) !== runtime) throw dshNativeError('原生终端读取期间 Host 或会话已变化', 409);
+    };
+    guard(); return { client, host, guard };
+  }
+  async readNativeTerminalDirectory(sessionId: string, target: { nativeId: string }): Promise<NativeTerminalDirectory> {
+    const context = await this.terminalReadContext(sessionId, target);
+    const terminals = await this.call<NativeRetainedTerminal[]>(context.client, 'terminal/list', { sessionId: target.nativeId });
+    context.guard();
+    return dshPublicValue({ nativeId: target.nativeId, hostFingerprint: context.host.fingerprint!, terminals }) as NativeTerminalDirectory;
   }
 
   async observe(opts: CreateOpts & { nativeId: string }): Promise<NativeObservation> {

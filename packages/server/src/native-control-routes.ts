@@ -40,6 +40,7 @@ export function registerNativeControlRoutes(app: FastifyInstance, manager: Sessi
     if (cursor !== undefined && (typeof cursor !== 'string' || !cursor || cursor.length > 4096)) throw Object.assign(new Error('原生附件游标无效'), { statusCode: 400 });
     return manager.readNativeThreadAttachments(id(request), typeof cursor === 'string' ? { cursor } : {});
   });
+  app.get(`${base}/terminals`, request => manager.readNativeTerminals(id(request)));
   app.get(`${base}/history`, request => {
     const query = request.query as { cursor?: string; offset?: string; limit?: string };
     const limit = query.limit === undefined ? 50 : Number(query.limit);

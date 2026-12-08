@@ -16,6 +16,7 @@ import { NativeSurface, NativeProcessSurface } from './NativeSurface.js';
 import { DshHistorySearch } from './DshHistorySearch.js';
 import { DshJobs } from './DshJobs.js';
 import { DshAccountView } from './DshAccountView.js';
+import { DshRetainedTerminals } from './DshRetainedTerminals.js';
 import { DshSettingsProvenance } from './DshSettingsProvenance.js';
 import { NativeDshSurface } from './NativeDshSurface.js';
 
@@ -192,6 +193,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
     {snapshot?.agent === 'dsh' ? <DshHistorySearch key={sessionId} /> : null}
     {snapshot?.agent === 'dsh' ? <DshJobs key={sessionId} sessionId={sessionId} jobs={catalog['jobs']} host={catalog['host']} /> : null}
     {snapshot?.agent === 'dsh' ? <DshAccountView key={sessionId} /> : null}
+    {snapshot?.agent === 'dsh' && snapshot.nativeId ? <DshRetainedTerminals key={`${sessionId}:${snapshot.nativeId}`} sessionId={sessionId} nativeId={snapshot.nativeId} /> : null}
     {snapshot?.agent === 'dsh' ? <DshSettingsProvenance settings={catalog['settings']} /> : null}
     {snapshot?.agent === 'dsh' ? <details><summary>DSH 原生页面</summary><NativeDshSurface sessionId={sessionId} /></details> : null}
   </section>;

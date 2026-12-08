@@ -65,4 +65,6 @@ export * from './native-directory.js';
 export * from './native-thread-attachments.js';
 
 export * from './native-account.js';
+
+export * from './native-terminals.js';
 export * from './stream-window.js';

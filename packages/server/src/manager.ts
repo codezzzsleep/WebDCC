@@ -789,6 +789,15 @@ export class SessionManager {
     return this.store.nativeEvents.redact(result) as typeof result;
   }
 
+  async readNativeTerminals(sessionId: string) {
+    const session = this.requireSession(sessionId); const adapter = this.adapters.get(session.agent);
+    if (!session.nativeId || adapter?.readNativeTerminalDirectory === undefined) throw this.nativeControlRejected('此 Agent 未提供原生终端读取', 501);
+    const nativeId = session.nativeId;
+    const result = await adapter.readNativeTerminalDirectory(sessionId, { nativeId });
+    if (result.nativeId !== nativeId || this.requireSession(sessionId).nativeId !== nativeId) throw this.nativeControlRejected('原生终端所属会话已变化');
+    return this.store.nativeEvents.redact(result) as typeof result;
+  }
+
   async readNativeHistory(sessionId: string, options: { cursor?: string; offset?: number; limit: number }): Promise<unknown> {
     const session = this.requireSession(sessionId);
     const runtime = this.runtimes.get(sessionId);
