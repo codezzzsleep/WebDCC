@@ -256,7 +256,7 @@ export class SessionManager {
         try { this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error' }); } catch { /* storage or publication may be the failed boundary */ }
         try {
           const notice = this.store.appendEvent({ sessionId, turnId: runtime.turnId, itemKey: `adapter-callback-failed-${randomUUID()}`, kind: 'notice',
-            data: { level: 'error', nativeType: 'adapter-callback-failed', text: '此会话的原生事件处理失败，已隔离运行实例；原输入保留，执行结果待核对。' } });
+            data: { level: 'warning', nativeType: 'adapter-callback-failed', text: '此会话的原生事件处理失败，已隔离运行实例；原输入保留，执行结果待核对。' } });
           this.hooks.onEvent(notice);
         } catch { /* Never throw back into the native transport while reporting its failure. */ }
       }
@@ -2573,7 +2573,7 @@ export class SessionManager {
         try { this.updateSessionAndFeed(runtime.sessionId, { status: 'error' }, { status: 'error', queueRevision: Date.now() }); } catch { /* retain uncertainty when persistence is unavailable */ }
         try {
           const event = this.store.appendEvent({ sessionId: runtime.sessionId, turnId: runtime.turnId,
-            itemKey: `process-fault:${ulid()}`, kind: 'notice', data: { level: 'error', text, nativeType: 'process-fault' } });
+            itemKey: `process-fault:${ulid()}`, kind: 'notice', data: { level: 'warning', text, nativeType: 'process-fault' } });
           this.hooks.onEvent(event);
         } catch { /* fencing remains authoritative when the notice cannot persist */ }
         fenced++;
