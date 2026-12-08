@@ -57,7 +57,7 @@ it('buffered deltas are delivered before an authoritative item update', async ()
     const relevant = ctx.received.filter(message => message.op === 'delta' || message.op === 'update' && !(message.data as { started?: boolean }).started);
     expect(relevant).toEqual([
       { op: 'delta', sessionId: ctx.sessionId, turnId: turn.turnId, itemKey: 'shared', field: 'text', append: 'partial' },
-      { op: 'update', sessionId: ctx.sessionId, turnId: turn.turnId, itemKey: 'shared', data: { text: 'authoritative snapshot' } },
+      { op: 'update', sessionId: ctx.sessionId, turnId: turn.turnId, itemKey: 'shared', data: { data: { text: 'authoritative snapshot' } } },
     ]);
   } finally { await ctx.close(); }
 });

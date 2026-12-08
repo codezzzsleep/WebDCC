@@ -28,6 +28,19 @@ export function registerNativeControlRoutes(app: FastifyInstance, manager: Sessi
     const value = store.nativeActions.get((request.params as { commandId: string }).commandId, id(request));
     return value === undefined ? reply.code(404).send({ error: '原生命令不存在' }) : value;
   });
+  app.get(`${base}/jobs/:jobId/output`, request => {
+    const jobId = (request.params as { jobId: string }).jobId;
+    const { from: raw, hostFingerprint } = request.query as { from?: unknown; hostFingerprint?: unknown };
+    const from = raw === undefined ? undefined : Number(raw);
+    if (!jobId || jobId.length > 200 || typeof hostFingerprint !== 'string' || !hostFingerprint || hostFingerprint.length > 256 || from !== undefined && (!Number.isSafeInteger(from) || from < 0)) throw Object.assign(new Error('任务身份或字节偏移无效'), { statusCode: 400 });
+    return manager.readNativeJobOutput(id(request), { jobId, hostFingerprint, ...(from === undefined ? {} : { from }) });
+  });
+  app.get(`${base}/attachments`, request => {
+    const { cursor } = request.query as { cursor?: unknown };
+    if (cursor !== undefined && (typeof cursor !== 'string' || !cursor || cursor.length > 4096)) throw Object.assign(new Error('原生附件游标无效'), { statusCode: 400 });
+    return manager.readNativeThreadAttachments(id(request), typeof cursor === 'string' ? { cursor } : {});
+  });
+  app.get(`${base}/terminals`, request => manager.readNativeTerminals(id(request)));
   app.get(`${base}/history`, request => {
     const query = request.query as { cursor?: string; offset?: string; limit?: string };
     const limit = query.limit === undefined ? 50 : Number(query.limit);

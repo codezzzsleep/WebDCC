@@ -1,3 +1,5 @@
+import type { ThreadRevertResponse } from './schema/v2/ThreadRevertResponse.js';
+import type { ThreadAttachmentListResponse } from './schema/v2/ThreadAttachmentListResponse.js';
 import type { ThreadSectionMoveResponse } from './schema/v2/ThreadSectionMoveResponse.js';
 import type { ThreadMetadataUpdateResponse } from './schema/v2/ThreadMetadataUpdateResponse.js';
 import type { ThreadGoalGetResponse } from './schema/v2/ThreadGoalGetResponse.js';
@@ -26,6 +28,8 @@ import type { FsCreateDirectoryResponse } from './schema/v2/FsCreateDirectoryRes
 import type { FsRemoveResponse } from './schema/v2/FsRemoveResponse.js';
 
 export interface NativeControlResults {
+  'thread/revert': ThreadRevertResponse;
+  'thread/attachment/list': ThreadAttachmentListResponse;
   'thread/section/move': ThreadSectionMoveResponse;
   'hooks/list': HooksListResponse;
   'thread/metadata/update': ThreadMetadataUpdateResponse;
@@ -54,6 +58,8 @@ export interface NativeControlResults {
   'account/rateLimits/read': GetAccountRateLimitsResponse;
 }
 export const nativeControlResultRefs: Record<keyof NativeControlResults, string> = {
+  'thread/revert': '#/definitions/v2/ThreadRevertResponse',
+  'thread/attachment/list': '#/definitions/v2/ThreadAttachmentListResponse',
   'thread/section/move': '#/definitions/v2/ThreadSectionMoveResponse',
   'hooks/list': '#/definitions/v2/HooksListResponse',
   'thread/metadata/update': '#/definitions/v2/ThreadMetadataUpdateResponse',

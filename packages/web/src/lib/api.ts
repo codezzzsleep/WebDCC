@@ -1,3 +1,8 @@
+import type { NativeJobOutput } from '@webdcc/protocol';
+import type { NativeSessionDirectory, NativeSessionPreview } from '@webdcc/protocol';
+import type { NativeThreadAttachmentPage } from '@webdcc/protocol';
+import type { NativeAccountView } from '@webdcc/protocol';
+import type { NativeTerminalDirectory } from '@webdcc/protocol';
 import type { AccessModeOption } from '@webdcc/protocol';
 import { randomUuid } from './uuid.js';
 /** REST 客户端（同源，Cookie 认证） */
@@ -53,6 +58,7 @@ import type {
   StoredEvent,
   ReconciliationView,
   NativeControlSnapshot,
+  NativeSessionSearchResult,
   NativeActionRequest,
   NativeActionResponse,
   DshSubagentInputRequest,
@@ -129,6 +135,8 @@ export const api = {
     const filename = /filename="([^"]+)"/u.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'dsh-session.zip';
     return { blob: await response.blob(), filename };
   },
+  dshHistorySearch: (query: string) => request<NativeSessionSearchResult>('/api/dsh/history-search', { method: 'POST', body: JSON.stringify({ query }) }),
+  dshAccountView: (locale: string, timezoneOffsetSeconds: number) => request<NativeAccountView>('/api/dsh/account-view', { method: 'POST', body: JSON.stringify({ locale, timezoneOffsetSeconds }) }),
   nativeControls: (sessionId: string, catalog = false) => request<NativeControlSnapshot>(`/api/sessions/${encodeURIComponent(sessionId)}/native${catalog ? '?catalog=1' : ''}`),
   refreshPermissions: (sessionId: string) => request<unknown>(`/api/sessions/${encodeURIComponent(sessionId)}/native/permissions/refresh`, { method: 'POST', body: '{}' }),
   codexSubagentSettings: (sessionId: string) => request<CodexSubagentSettings>(`/api/sessions/${encodeURIComponent(sessionId)}/native/subagent-models`),
@@ -142,6 +150,9 @@ export const api = {
   connectNativeControls: (sessionId: string, commandId: string) => request<NativeActionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/native/connect`, { method: 'POST', body: JSON.stringify({ commandId, action: { type: 'connect' } }) }),
   nativeAction: (sessionId: string, value: NativeActionRequest) => request<NativeActionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/native/actions`, { method: 'POST', body: JSON.stringify(value) }),
   nativeActionReceipt: (sessionId: string, commandId: string) => request<NativeActionReceipt>(`/api/sessions/${encodeURIComponent(sessionId)}/native/actions/${encodeURIComponent(commandId)}`),
+  nativeJobOutput: (sessionId: string, jobId: string, hostFingerprint: string, from?: number) => request<NativeJobOutput>(`/api/sessions/${encodeURIComponent(sessionId)}/native/jobs/${encodeURIComponent(jobId)}/output?${new URLSearchParams({ hostFingerprint, ...(from === undefined ? {} : { from: String(from) }) })}`),
+  nativeThreadAttachments: (sessionId: string, cursor?: string) => request<NativeThreadAttachmentPage>(`/api/sessions/${encodeURIComponent(sessionId)}/native/attachments${cursor === undefined ? '' : `?${new URLSearchParams({ cursor })}`}`),
+  nativeRetainedTerminals: (sessionId: string) => request<NativeTerminalDirectory>(`/api/sessions/${encodeURIComponent(sessionId)}/native/terminals`),
   nativeHistory: (sessionId: string, options: { cursor?: string; offset?: number } = {}) => {
     const query = new URLSearchParams({ limit: '50', ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
       ...(options.offset === undefined ? {} : { offset: String(options.offset) }) });
@@ -168,6 +179,9 @@ export const api = {
   cancelWatchdog: (id: string) => request<WatchdogView>(`/api/watchdog/sessions/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' }),
   meta: () => request<MetaResponse>('/api/meta'),
   systemMetrics: () => request<SystemMetrics>('/api/system/metrics'),
+  nativeSessionDirectory: (workspaceId: string, agent: string, offset = 0, query = '', cursor?: string) => request<NativeSessionDirectory>(`/api/workspaces/${encodeURIComponent(workspaceId)}/native-directory/${encodeURIComponent(agent)}`, { method: 'POST', body: JSON.stringify({ offset, query, cursor }) }),
+  nativeSessionPreview: (workspaceId: string, agent: string, nativeId: string, offset: number, revision: string, profileFingerprint: string, cursor?: string) => request<NativeSessionPreview>(`/api/workspaces/${encodeURIComponent(workspaceId)}/native-directory/${encodeURIComponent(agent)}/preview`,
+    { method: 'POST', body: JSON.stringify({ nativeId, offset, revision, profileFingerprint, cursor }) }),
   workspaceAccessModes: (workspaceId: string, agent: string) => request<{ modes: AccessModeOption[] }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/access-modes/${encodeURIComponent(agent)}`),
   workspaces: () => request<WorkspaceDto[]>('/api/workspaces'),
   archiveWorkspace: (id: string, archived: boolean) => request<WorkspaceDto>(`/api/workspaces/${encodeURIComponent(id)}`,

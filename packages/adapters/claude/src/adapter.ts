@@ -6,6 +6,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import type {
   AdapterEvent,
+  NativeSessionDirectory,
+  NativeSessionPreview,
   AgentAdapter,
   ApprovalDecision,
   AccessModeOption,
@@ -1026,6 +1028,30 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   readonly detachedNativeHistory = true;
+  private nativeDirectoryProfile(cwd: string): string {
+    const env = { ...process.env, ...this.options.env };
+    const profile = resolve(env['CLAUDE_CONFIG_DIR'] ?? resolve(env['HOME'] ?? homedir(), '.claude'));
+    return createHash('sha256').update(JSON.stringify([profile, resolve(cwd), PINNED_CLI_VERSION])).digest('hex');
+  }
+  async listNativeSessionDirectory(cwd: string, options: { offset: number; limit: number; query?: string }): Promise<NativeSessionDirectory> {
+    const profileFingerprint = this.nativeDirectoryProfile(cwd);
+    const page = await this.nativeHistory.list(cwd, options.offset, options.limit, options.query);
+    if (this.nativeDirectoryProfile(cwd) !== profileFingerprint) throw nativeError('原生历史 profile 已变化，请重新读取目录', 409);
+    return { agent: 'claude-code', profileFingerprint, entries: page.entries.map(entry => ({ nativeId: entry.sessionId,
+      title: entry.customTitle ?? entry.summary, lastModified: entry.lastModified, revision: entry.revision,
+      ...(entry.cwd === undefined ? {} : { cwd: entry.cwd }), ...(entry.tag === undefined ? {} : { tag: entry.tag }) })),
+      nextOffset: page.nextOffset, hasMore: page.hasMore, ...(page.searchScope === undefined ? {} : { searchScope: page.searchScope }) };
+  }
+  async previewNativeSession(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string }): Promise<NativeSessionPreview> {
+    if (this.nativeDirectoryProfile(cwd) !== options.profileFingerprint) throw nativeError('原生历史 profile 已变化，请重新读取目录', 409);
+    const info = await this.nativeHistory.info(cwd, nativeId);
+    if (info.revision !== options.revision) throw nativeError('原生会话已变化，请重新读取目录后预览', 409);
+    const page = await this.nativeHistory.messages(cwd, nativeId, options.offset, options.limit);
+    if (this.nativeDirectoryProfile(cwd) !== options.profileFingerprint || page.revision !== options.revision) throw nativeError('原生历史在预览期间已变化，请刷新目录', 409);
+    return { nativeId, profileFingerprint: options.profileFingerprint, revision: options.revision,
+      messages: page.entries.map(message => ({ type: message.type, uuid: message.uuid, message: message.message })), nextOffset: page.nextOffset, hasMore: page.hasMore };
+  }
+
   async readNativeHistory(sessionId: string, options: { cursor?: string; offset?: number; limit: number }, target?: { nativeId: string; cwd: string }): Promise<unknown> {
     const runtime = this.sessions.get(sessionId);
     const nativeId = runtime?.nativeId || target?.nativeId;
