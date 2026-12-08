@@ -6,6 +6,7 @@ import { nativeActionFields } from '../lib/native-action-fields.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
 import { CodexGitMetadataEditor } from './CodexGitMetadataEditor.js';
 import { ElicitationForm } from './ElicitationForm.js';
+import { CodexNativeQueue } from './CodexNativeQueue.js';
 import { CodexRateLimits } from './CodexRateLimits.js';
 import { NativeSurface, NativeProcessSurface } from './NativeSurface.js';
 import { DshSettingsProvenance } from './DshSettingsProvenance.js';
@@ -173,6 +174,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
       {history === undefined ? null : <details open><summary>原生历史（当前页）</summary><pre style={{ whiteSpace: 'pre-wrap', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(history, null, 2)}</pre></details>}
       {result === undefined ? null : <details open><summary>本次原生返回</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(result, null, 2)}</pre></details>}
     </> : null}
+    {snapshot?.agent === 'codex' ? <CodexNativeQueue value={state['nativeQueue']} /> : null}
     {snapshot?.agent === 'codex' || snapshot?.agent === 'claude-code' ? <details open={initialCommand !== undefined}><summary>原生 CLI</summary><NativeSurface sessionId={sessionId} agent={snapshot.agent} initialCommand={initialCommand} /></details> : null}
     {snapshot?.agent === 'codex' ? <details><summary>原生进程终端</summary><NativeProcessSurface sessionId={sessionId} /></details> : null}
     {snapshot?.agent === 'dsh' ? <DshSettingsProvenance settings={catalog['settings']} /> : null}

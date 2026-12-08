@@ -147,6 +147,7 @@ function endGeneration(runtime: SessionRuntime, turnId: string | undefined, at: 
 }
 
 interface SessionRuntime {
+  nativeQueueChangedAt?: string;
   peer?: { directory: string; socketPath: string; record(direction: 'in' | 'out', channel: string, frame: Frame): boolean };
   asyncQuestions?: Map<string, EventData['question']>;
   asyncAnswered?: Set<string>;
@@ -1401,6 +1402,9 @@ export class CodexAdapter implements AgentAdapter {
       review: runtime.activeReviewRoot === undefined ? null : { rootTurnId: runtime.activeReviewRoot,
         executionTurnId: runtime.reviewRoots?.get(runtime.activeReviewRoot)?.executionTurnId ?? null,
         executionTurnIds: [...runtime.reviewRoots?.get(runtime.activeReviewRoot)?.executionTurnIds ?? []] },
+      nativeQueue: { status: 'unavailable-in-api', source: 'thread/queue/changed',
+        ...(runtime.nativeQueueChangedAt === undefined ? {} : { lastChangedAt: runtime.nativeQueueChangedAt }),
+        reason: '锁定公开协议只有队列变更通知，没有读取队列内容或编辑队列的接口' },
       interactions: [...runtime.approvals].map(([id, pending]) => ({ id, kind: pending.kind, submitted: pending.submitted === true })) };
   }
   nativeTerminalEnvironment(): Record<string, string | undefined> { return { ...(this.options.env ?? process.env) }; }
@@ -1732,6 +1736,7 @@ export class CodexAdapter implements AgentAdapter {
     runtime.frameSeq += 1;
     const frameKey = `${method.replace(/[^a-zA-Z0-9]+/g, '-')}-${runtime.frameSeq}`;
 
+    if (method === 'thread/queue/changed' && params['threadId'] === runtime.nativeId) runtime.nativeQueueChangedAt = new Date(this.now()).toISOString();
     this.observeSubagent(sessionId, runtime, frame);
     const thread = (params['thread'] ?? {}) as { id?: unknown };
     const nativeThreadId = params['threadId'] ?? params['conversationId'] ?? thread.id;
