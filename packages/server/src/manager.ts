@@ -2256,7 +2256,7 @@ export class SessionManager {
         item.data = event.data as EventData[EventKind];
         delete item.truncated;
         boundStreamingItem(item);
-        this.hooks.onUpdate(sessionId, event.itemKey, event.data, item?.turnId ?? turnId);
+        this.hooks.onUpdate(sessionId, event.itemKey, { data: item.data, truncated: item.truncated }, item.turnId ?? turnId);
         break;
       }
       case 'item.cancel': {
