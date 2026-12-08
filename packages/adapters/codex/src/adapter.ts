@@ -1415,7 +1415,7 @@ export class CodexAdapter implements AgentAdapter {
     const action = parseCodexNativeAction(value);
     const runtime = this.require(sessionId);
     await runtime.ready;
-    if (['compact', 'archive', 'unarchive', 'fork', 'review'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
+    if (['compact', 'archive', 'unarchive', 'fork', 'review', 'metadata-update'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
     if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('原生实例已断开'), { statusCode: 409, code: 'native-control-rejected' });
     const result = await executeCodexNativeControl(runtime.rpc, runtime.nativeId, runtime.cwd, action, () => {
       if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || runtime.turnId !== null || runtime.approvals.size > 0) throw Object.assign(new Error('原生 Review 实例或运行状态已变化，Review 未提交'), { statusCode: 409, code: 'native-control-rejected' });
