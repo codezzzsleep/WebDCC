@@ -126,6 +126,7 @@ export class CommandDispatcher {
           const session = await this.manager.createSession({
             workspaceId: command.workspaceId,
             agent: command.agent as never,
+            ...(command.agentPreset === undefined ? {} : { agentPreset: command.agentPreset }),
             providerId: command.providerId ?? null,
             ...(command.model === undefined ? {} : { model: command.model }),
             ...(command.reasoningEffort === undefined ? {} : { reasoningEffort: command.reasoningEffort }),
