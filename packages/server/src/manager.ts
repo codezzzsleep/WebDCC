@@ -1,4 +1,5 @@
 import { supportsCodexExtensions } from '@webdcc/adapter-codex';
+import { boundStreamingItem, appendStreamingItem, type StreamTruncation } from '@webdcc/protocol';
 import type {
   AdapterEvent,
   ProviderRuntimeConfig,
@@ -74,6 +75,7 @@ const isSqliteFailure = (error: unknown): boolean => error !== null && typeof er
   && typeof (error as { code?: unknown }).code === 'string' && String((error as { code: string }).code).startsWith('SQLITE_');
 
 export interface HotItem {
+  truncated?: StreamTruncation;
   itemKey: string;
   kind: EventKind;
   data: EventData[EventKind];
@@ -234,8 +236,30 @@ export class SessionManager {
     } });
     adapter.onEvent((sessionId, event) => {
       const runtime = this.runtimes.get(sessionId);
-      if (runtime === undefined || runtime.adapter !== adapter) this.handleAdapterEvent(sessionId, event, adapter);
-      else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
+      const stale = runtime !== undefined && event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId
+        || event.runtime.generation !== runtime.identity.generation || event.runtime.hostId !== runtime.identity.hostId);
+      try {
+        if (runtime === undefined || runtime.adapter !== adapter || stale) this.handleAdapterEvent(sessionId, event, adapter);
+        else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
+      } catch {
+        // Native transports invoke this synchronous callback outside HTTP error
+        // boundaries. Contain projection/hook failures at their known owner;
+        // a stale callback must never retire a replacement runtime.
+        if (runtime === undefined || runtime.adapter !== adapter || runtime.disposing || this.runtimes.get(sessionId) !== runtime
+          || event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId || event.runtime.generation !== runtime.identity.generation
+            || event.runtime.hostId !== runtime.identity.hostId)) return;
+        let current = false;
+        try { current = this.store.nativeOwners.current(sessionId, runtime.identity); } catch { /* unavailable storage keeps ownership uncertain */ }
+        this.fenceRuntime(runtime);
+        if (!current) return;
+        try { if (current && runtime.turnId !== null) this.store.journal.inputState(runtime.turnId, 'uncertain'); } catch { /* preserve existing input */ }
+        try { this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error' }); } catch { /* storage or publication may be the failed boundary */ }
+        try {
+          const notice = this.store.appendEvent({ sessionId, turnId: runtime.turnId, itemKey: `adapter-callback-failed-${randomUUID()}`, kind: 'notice',
+            data: { level: 'warning', nativeType: 'adapter-callback-failed', text: '此会话的原生事件处理失败，已隔离运行实例；原输入保留，执行结果待核对。' } });
+          this.hooks.onEvent(notice);
+        } catch { /* Never throw back into the native transport while reporting its failure. */ }
+      }
     });
     if (adapter.id === 'codex') this.watchdog.start();
   }
@@ -344,9 +368,9 @@ export class SessionManager {
     return adapter.kind === 'fake' ? adapter.accessModes()[0]?.id : undefined;
   }
 
-  private async assertAccessMode(adapter: AgentAdapter, mode: string | undefined): Promise<void> {
+  private async assertAccessMode(adapter: AgentAdapter, mode: string | undefined, context?: { cwd?: string; sessionId?: string }): Promise<void> {
     if (mode === undefined || mode === '' || mode === 'inherit') return;
-    const options = adapter.listAccessModes === undefined ? adapter.accessModes() : await adapter.listAccessModes();
+    const options = adapter.listAccessModes === undefined ? adapter.accessModes() : await adapter.listAccessModes(context);
     const allowed = new Set(options.filter(option => option.allowed !== false && option.implemented !== false).map((item) => item.id));
     // Codex 的原生 permissionProfile/list 返回带冒号的 id，而旧版配置
     // 与下一轮参数仍接受无冒号别名。
@@ -814,6 +838,7 @@ export class SessionManager {
   // ---------- 生命周期 ----------
 
   async createSession(input: {
+    agentPreset?: string;
     workspaceId: string;
     agent: AgentId;
     providerId?: string | null;
@@ -826,11 +851,12 @@ export class SessionManager {
   }): Promise<SessionDto> {
     const adapter = this.adapters.get(input.agent);
     if (adapter === undefined) throw Object.assign(new Error(`没有可用的 ${input.agent} adapter`), { statusCode: 400 });
+    if (input.agentPreset !== undefined && input.agent !== 'dsh') throw Object.assign(new Error('Preset 仅适用于 DSH'), { statusCode: 400 });
     const accessMode = input.accessMode ?? this.defaultAccessMode(adapter);
-    await this.assertAccessMode(adapter, accessMode);
     const workspace = this.store.getWorkspace(input.workspaceId);
     if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
     if (workspace.archived === true) throw Object.assign(new Error('工作区已归档，请先恢复后再新建会话'), { statusCode: 409 });
+    await this.assertAccessMode(adapter, accessMode, { cwd: workspace.path });
     if (input.providerId != null) {
       const selected = this.store.getProvider(input.providerId);
       if (selected === undefined) throw this.nativeControlRejected('Provider 不存在', 404);
@@ -862,6 +888,7 @@ export class SessionManager {
           provider,
           ...(input.model === undefined ? {} : { model: input.model }),
           ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
+          ...(input.agentPreset === undefined ? {} : { agentPreset: input.agentPreset }),
           ...(accessMode === undefined ? {} : { accessMode }),
         }));
         if (typeof created?.nativeId !== 'string') throw new Error('原生会话返回缺少有效身份');
@@ -961,7 +988,7 @@ export class SessionManager {
     if (adapter === undefined) throw Object.assign(new Error(`没有可用的 ${session.agent} adapter`), { statusCode: 400 });
     const returningFromCli = this.store.nativeOwners.get(session.id)?.ownerId.startsWith('pty:') === true;
     const accessMode = returningFromCli ? 'inherit' : session.accessMode ?? this.defaultAccessMode(adapter);
-    await this.assertAccessMode(adapter, accessMode);
+    await this.assertAccessMode(adapter, accessMode, { cwd: workspacePath, sessionId: session.id });
     const existing = this.runtimes.get(session.id);
     if (existing !== undefined) return existing;
     if (session.nativeId === undefined) throw Object.assign(new Error('会话缺少原生 id，无法恢复'), { statusCode: 500 });
@@ -1188,6 +1215,31 @@ export class SessionManager {
       const { snapshot, patch, feedSeq } = this.store.reorderQueue(sessionId, commandIds, expectedRevision);
       this.hooks.onFeed(sessionId, patch, feedSeq);
       return snapshot;
+    });
+  }
+
+  async editQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, expectedRevision: string, images?: string[], contentParts?: InputContent): Promise<QueueSnapshot> {
+    if (this.queuePreparations.has(sessionId)) throw Object.assign(new Error('队列正在准备发送，请稍后重新读取'), { statusCode: 409 });
+    return this.control(sessionId, async () => {
+      this.requireSession(sessionId);
+      if (this.queuePreparations.has(sessionId)) throw Object.assign(new Error('队列正在准备发送，请稍后重新读取'), { statusCode: 409 });
+      const previous = this.store.journal.get(replacementId);
+      const receipt = this.store.journal.get(commandId)?.result as { replacedBy?: string } | undefined;
+      if (previous?.sessionId === sessionId && previous.payload?.op === 'send' && previous.payload.text === text && receipt?.replacedBy === replacementId
+        && (images === undefined || payloadHash(previous.payload.images ?? []) === payloadHash(images))
+        && payloadHash(previous.payload.contentParts ?? null) === payloadHash(contentParts ?? null)) return this.store.queueSnapshot(sessionId);
+      const row = this.store.journal.queue(sessionId).find(candidate => candidate.commandId === commandId);
+      const original = this.store.journal.get(commandId);
+      if (row?.state !== 'queued' || row.input.delivery === 'steer' || row.input.contentParts !== undefined && contentParts === undefined || original?.op !== 'send') throw Object.assign(new Error('只能修改尚未发送的普通队列消息'), { statusCode: 409 });
+      if (this.store.journal.orderRevision(sessionId) !== expectedRevision) throw Object.assign(new Error('队列已变化，请重新读取后编辑'), { statusCode: 409 });
+      // Re-resolve selected attachments through current session grants and adapter
+      // validation. Never retain browser-supplied paths or mutate the old command.
+      const selectedImages = images ?? row.input.images?.map(image => image.fileId) ?? [];
+      if (!text.trim() && (contentParts === undefined ? selectedImages.length === 0 : !contentParts.parts.some(part => part.type !== 'text'))) throw Object.assign(new Error('消息正文和附件不能同时为空'), { statusCode: 400 });
+      const prepared = await this.prepareInput(sessionId, { ...row.input, text, images: contentParts === undefined ? selectedImages.map(fileId => ({ fileId })) : undefined, contentParts }, false);
+      const result = this.store.replaceQueuedText(sessionId, commandId, replacementId, text, prepared, expectedRevision, images, contentParts);
+      this.hooks.onFeed(sessionId, result.patch, result.feedSeq);
+      return result.snapshot;
     });
   }
 
@@ -1858,7 +1910,7 @@ export class SessionManager {
     const session = this.requireSession(sessionId);
     const workspace = this.requireWorkspace(session.workspaceId);
     const runtime = await this.ensureReady(session, workspace.path);
-    await this.assertAccessMode(runtime.adapter, mode);
+    await this.assertAccessMode(runtime.adapter, mode, { cwd: workspace.path, sessionId });
     this.assertOwner(runtime);
     const previous = this.requireSession(sessionId).permissions ?? initialPermissions(session.accessMode);
     const requested = { ...previous, requested: nativeAccessMode(mode) ?? null, phase: 'pending' as const, error: undefined, revision: previous.revision + 1 };
@@ -2195,25 +2247,24 @@ export class SessionManager {
           data: event.data as EventData[EventKind],
           turnId,
         };
+        boundStreamingItem(item);
         runtime.hot.set(key, item);
-        this.hooks.onUpdate(sessionId, event.itemKey, { started: true, kind: event.kind, data: item.data }, turnId);
+        this.hooks.onUpdate(sessionId, event.itemKey, { started: true, kind: event.kind, data: item.data, truncated: item.truncated }, turnId);
         break;
       }
       case 'item.delta': {
         const item = runtime.hot.get(hotKey(turnId, event.itemKey));
         if (item === undefined) break;
-        if (item !== undefined) {
-          const data = item.data as { text?: string; outputTail?: string };
-          if (event.field === 'text') data.text = (data.text ?? '') + event.append;
-          else data.outputTail = (data.outputTail ?? '') + event.append;
-        }
+        appendStreamingItem(item, event.field, event.append);
         this.hooks.onDelta(sessionId, event.itemKey, event.field, event.append, turnId);
         break;
       }
       case 'item.update': {
         const item = runtime.hot.get(hotKey(turnId, event.itemKey));
         if (item === undefined) break;
-        if (item !== undefined) item.data = event.data as EventData[EventKind];
+        item.data = event.data as EventData[EventKind];
+        delete item.truncated;
+        boundStreamingItem(item);
         this.hooks.onUpdate(sessionId, event.itemKey, event.data, item?.turnId ?? turnId);
         break;
       }
@@ -2524,7 +2575,7 @@ export class SessionManager {
     const timeout = setTimeout(forget, 5_000);
     timeout.unref?.();
     void (async () => {
-      const recording = this.options.modelRecording?.close(runtime.sessionId).catch(() => undefined);
+      const recording = Promise.resolve().then(() => this.options.modelRecording?.close(runtime.sessionId)).catch(() => undefined);
       try {
         this.closeClaudeTaskRuntime(runtime);
       } catch { /* The uncertain owner still requires native reconciliation. */ }
@@ -2533,6 +2584,36 @@ export class SessionManager {
       clearTimeout(timeout);
       forget();
     })();
+  }
+
+  /**
+   * Last-resort process fault boundary. Adapter callbacks should normally be
+   * isolated at their owning runtime, but a fault that escapes an async
+   * callback still must not leave an active native writer running without its
+   * publication fence. Every affected runtime becomes uncertain and is
+   * disposed; no native outcome is inferred from the process-level fault.
+   *
+   * @returns the number of active runtimes fenced by this fault.
+   */
+  handleProcessFault(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): number {
+    const detail = reason instanceof Error ? reason.message : String(reason);
+    const text = `服务捕获 ${kind}；活动原生运行已隔离，执行结果仍需逐会话核对。${detail.slice(0, 240)}`;
+    let fenced = 0;
+    for (const runtime of [...this.runtimes.values()]) {
+      if (runtime.disposing) continue;
+      try {
+        this.uncertainSessions.add(runtime.sessionId);
+        this.fenceRuntime(runtime);
+        try { this.updateSessionAndFeed(runtime.sessionId, { status: 'error' }, { status: 'error', queueRevision: Date.now() }); } catch { /* retain uncertainty when persistence is unavailable */ }
+        try {
+          const event = this.store.appendEvent({ sessionId: runtime.sessionId, turnId: runtime.turnId,
+            itemKey: `process-fault:${ulid()}`, kind: 'notice', data: { level: 'warning', text, nativeType: 'process-fault' } });
+          this.hooks.onEvent(event);
+        } catch { /* fencing remains authoritative when the notice cannot persist */ }
+        fenced++;
+      } catch { /* a second fault must not escape the process-level boundary */ }
+    }
+    return fenced;
   }
 
   /** A publication failure leaves the affected runtime uncertain until reconciliation. */
