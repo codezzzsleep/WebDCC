@@ -2587,7 +2587,9 @@ export class SessionManager {
    * @returns the number of active runtimes fenced by this fault.
    */
   handleProcessFault(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): number {
-    const detail = reason instanceof Error ? reason.message : String(reason);
+    let detail: string;
+    try { detail = String(reason instanceof Error ? reason.message : reason); }
+    catch { detail = '异常详情无法格式化'; }
     const text = `服务捕获 ${kind}；活动原生运行已隔离，执行结果仍需逐会话核对。${detail.slice(0, 240)}`;
     let fenced = 0;
     for (const runtime of [...this.runtimes.values()]) {
