@@ -61,9 +61,10 @@ export async function codexNativeCatalog(rpc: JsonRpcStdio, nativeId: string, cw
     nativeRequest(rpc, 'skills/list', { cwds: [cwd], forceReload: false }),
     nativeRequest(rpc, 'account/read', { refreshToken: false }),
     nativeRequest(rpc, 'account/rateLimits/read', {}),
+    nativeRequest(rpc, 'hooks/list', { threadId: nativeId }),
   ]);
   current();
-  const names = ['models', 'mcp', 'skills', 'account', 'rateLimits'];
+  const names = ['models', 'mcp', 'skills', 'account', 'rateLimits', 'hooks'];
   return { actions: codexNativeActions, ...Object.fromEntries(results.map((result, index) => [names[index]!,
     result.status === 'fulfilled' ? { available: true, value: result.value } : { available: false, reason: '原生读取失败或当前账号不可用' }])),
     unsupported: { plugins: '原生插件接口仍在开发中；请使用原生 CLI', realtime: '锁定基线没有验证的启动接口',
