@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { nativeActionFields } from '../lib/native-action-fields.js';
 import { CodexRevertTarget } from './CodexRevertTarget.js';
 import { CodexThreadAttachments } from './CodexThreadAttachments.js';
+import { CodexSectionDestination } from './CodexSectionDestination.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
 import { CodexGitMetadataEditor } from './CodexGitMetadataEditor.js';
 import { ElicitationForm } from './ElicitationForm.js';
@@ -154,6 +155,9 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
           const schema = object(definition); const options = schema['enum'];
           if (snapshot.agent === 'codex' && selectedAction.type === 'revert' && name === 'beforeTurnId') return <CodexRevertTarget key={name}
             value={String(values[name] ?? '')} catalog={catalog} disabled={busy} onChange={value => setValues(previous => ({ ...previous, [name]: value }))} />;
+          if (snapshot.agent === 'codex' && selectedAction.type === 'section-move' && name === 'destination') return <CodexSectionDestination key={name}
+            value={String(values[name] ?? '')} catalog={catalog} nativeId={snapshot.nativeId ?? ''} current={object(state['thread'])['section']} disabled={busy}
+            onChange={value => setValues(previous => ({ ...previous, [name]: value }))} />;
           if (snapshot.agent === 'codex' && selectedAction.type === 'metadata-update' && name === 'gitInfo') return <CodexGitMetadataEditor key={name}
             value={String(values[name] ?? '{}')} current={object(state['thread'])['gitInfo']} disabled={busy}
             onChange={value => setValues(previous => ({ ...previous, [name]: value }))} />;

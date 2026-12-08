@@ -1429,7 +1429,7 @@ export class CodexAdapter implements AgentAdapter {
     const action = parseCodexNativeAction(value);
     const runtime = this.require(sessionId);
     await runtime.ready;
-    if (['compact', 'archive', 'unarchive', 'fork', 'review', 'revert', 'metadata-update'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
+    if (['compact', 'archive', 'unarchive', 'fork', 'review', 'revert', 'section-move', 'metadata-update'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
     if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('原生实例已断开'), { statusCode: 409, code: 'native-control-rejected' });
     let retainedIds: string[] | undefined; let removedNativeTurnIds: string[] | undefined;
     if (action.type === 'revert') {
