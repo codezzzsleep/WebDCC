@@ -48,7 +48,7 @@ import type {
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isAbsolute, resolve } from 'node:path';
-import { initialPermissions, isCodexSubagentPreferences, isBlockingQuestion, isInputContent, isValidEventData, nativeAccessMode, normalizeQuestionAnswer, observePermissions, publicInputContent, ulid, parseSlashInput, slashCommandFor, formatCodexAsyncReply, parseCodexAsyncReplies } from '@webdcc/protocol';
+import { initialPermissions, codexSubagentIdentity, isCodexSubagentPreferences, isBlockingQuestion, isInputContent, isValidEventData, nativeAccessMode, normalizeQuestionAnswer, observePermissions, publicInputContent, ulid, parseSlashInput, slashCommandFor, formatCodexAsyncReply, parseCodexAsyncReplies } from '@webdcc/protocol';
 import { createSubagentSkill } from './codex-subagent-skill.js';
 import { prepareArtifactExtension } from './platform-extensions.js';
 import { preparePortableReference } from './session-reference.js';
@@ -620,7 +620,9 @@ export class SessionManager {
         };
         secrets(action['content'] ?? action['result']);
       }
+      if (action.type === 'codex-child-stop') this.store.nativeActions.bindCodexChildStop(request.commandId, action);
       const result = await runtime.adapter.executeNativeControl(sessionId, action);
+      if (action.type === 'codex-child-stop' && runtime.adapter.id === 'codex') this.store.nativeActions.recordCodexChildStopReturn(request.commandId);
       if (action.type === 'stop-task' && runtime.adapter.id === 'claude-code') this.store.nativeActions.recordStopReturn(request.commandId, result);
       // Native delete may intentionally dispose the runtime. Other operations
       // must still belong to the same writer after the awaited native result.
@@ -2095,6 +2097,14 @@ export class SessionManager {
       const native = event.native as Record<string, unknown>;
       const params = native['params'] !== null && typeof native['params'] === 'object' ? native['params'] as Record<string, unknown> : {};
       const item = params['item'] !== null && typeof params['item'] === 'object' ? params['item'] as Record<string, unknown> : {};
+      if (runtime.adapter.id === 'codex' && !envelope.unverified && !envelope.duplicate && native['method'] === 'turn/completed' && event.type === 'item.complete'
+        && event.kind === 'tool.call' && isValidEventData('tool.call', event.data)) {
+        const child = codexSubagentIdentity(event.data);
+        const turn = params['turn'] as { id?: unknown; status?: unknown } | undefined;
+        if (child !== undefined && params['threadId'] === child.childId && typeof turn?.id === 'string' && typeof turn.status === 'string') {
+          this.store.nativeActions.codexChildTurnEnded(sessionId, runtime.identity, runtime.nativeId, child.childId, child.parentThreadId, turn.id, turn.status);
+        }
+      }
       if (runtime.adapter.id === 'codex' && params['threadId'] === runtime.nativeId
         && (native['method'] === 'thread/compacted' || native['method'] === 'item/completed' && item['type'] === 'contextCompaction')) {
         this.store.nativeActions.confirm(sessionId, runtime.identity, runtime.nativeId, { type: 'compact' });
