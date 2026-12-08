@@ -178,6 +178,10 @@ pnpm accept:m9                 # 含快速 e2e、L1 黄金比对和 L2 Playwrigh
 
 2026-12-01 已审核的[完整 UI 图稿](docs/design/ui-review-20261130/README.md)落实为全页面布局、按用户输入分页搜索的对话目录、会话成果目录和宽预览、表单/记录切页及原生扩展入口。改版前的源码基线为 [`v1.2.0`](https://github.com/codezzzsleep/WebDCC/tree/v1.2.0)。[实现与验收范围](docs/ui-redesign-implementation.md)分别记录源码与原生发现、目标部署状态。
 
+## 许可证
+
+WebDCC 使用 [MIT License](LICENSE)。第三方组件和字体保留各自的许可证，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和[声明生成说明](docs/third-party-notices.md)。
+
 ## 安全
 
 - 不要把 API Key、Cookie、访问 token 或服务器地址提交到仓库。
