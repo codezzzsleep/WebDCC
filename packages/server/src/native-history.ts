@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { EventData, NativeHistoryRecord, StoredEvent } from '@webdcc/protocol';
+import type { EventData, NativeHistoryRecord, NativeHistoryReplacement, StoredEvent } from '@webdcc/protocol';
 import { findUserEcho, resolveAnswer, ulid } from '@webdcc/protocol';
 import type { Db } from './db.js';
 import type { Store } from './store.js';
@@ -21,6 +21,41 @@ export class NativeHistoryStore {
     const previous = this.turn(sessionId, nativeTurnId);
     if (previous !== undefined && previous !== turnId) throw new Error('原生轮次已关联不同的 Web 轮次');
     this.db.prepare('INSERT OR IGNORE INTO native_turns (session_id, native_turn_id, turn_id) VALUES (?, ?, ?)').run(sessionId, nativeTurnId, turnId);
+  }
+
+  assertReplaceable(sessionId: string): void {
+    const session = this.store.getSession(sessionId);
+    const excluded = new Set(session?.historyProjection?.excludedTurnIds ?? []);
+    const mapped = new Set((this.db.prepare('SELECT turn_id FROM native_turns WHERE session_id = ?').all(sessionId) as { turn_id: string }[]).map(row => row.turn_id));
+    const local = this.db.prepare('SELECT DISTINCT turn_id FROM events WHERE session_id = ? AND turn_id IS NOT NULL').all(sessionId) as { turn_id: string }[];
+    if (local.some(row => !excluded.has(row.turn_id) && !mapped.has(row.turn_id))) throw Object.assign(new Error('已有 Web 轮次缺少原生身份映射，暂不能安全替换历史'), { code: 'native-control-rejected', statusCode: 409 });
+  }
+
+  replace(sessionId: string, replacementId: string, value: NativeHistoryReplacement) {
+    return this.db.transaction(() => {
+      const session = this.store.getSession(sessionId);
+      if (session?.agent !== 'codex' || session.nativeId !== value.nativeId) throw new Error('原生历史替换不属于当前会话');
+      try { this.assertReplaceable(sessionId); } catch (failure) { throw Object.assign(new Error('原生回退已返回，但本地历史身份不足以发布投影', { cause: failure }), { code: 'uncertain' }); }
+      const kept = new Set(value.records.map(record => record.nativeTurnId));
+      const removed = new Set(value.removedNativeTurnIds);
+      if (!removed.has(value.beforeTurnId) || [...removed].some(id => kept.has(id)) || value.records.some(record => !record.nativeTurnId)) throw new Error('回退历史包含已删除的目标轮次');
+      const mappings = this.db.prepare('SELECT native_turn_id, turn_id FROM native_turns WHERE session_id = ?').all(sessionId) as { native_turn_id: string; turn_id: string }[];
+      const excluded = new Set(session.historyProjection?.excludedTurnIds ?? []);
+      for (const mapping of mappings) if (removed.has(mapping.native_turn_id)) excluded.add(mapping.turn_id);
+      // Retain original raw rows before reusing Codex's index-based history
+      // sequence in the replacement prefix. Public events are never deleted.
+      this.db.prepare(`INSERT INTO native_history_archives (session_id, replacement_id, native_id, native_seq, at, native)
+        SELECT session_id, ?, native_id, native_seq, at, native FROM native_history_records WHERE session_id = ? AND native_id = ?`)
+        .run(replacementId, sessionId, value.nativeId);
+      this.db.prepare('DELETE FROM native_history_records WHERE session_id = ? AND native_id = ?').run(sessionId, value.nativeId);
+      const events = this.import(sessionId, value.nativeId, value.records);
+      const historyProjection = { revision: (session.historyProjection?.revision ?? 0) + 1, excludedTurnIds: [...excluded] };
+      this.db.prepare('UPDATE sessions SET history_projection = ? WHERE id = ?').run(JSON.stringify(historyProjection), sessionId);
+      const notice = this.store.appendEvent({ sessionId, turnId: null, itemKey: `native-history-revert:${replacementId}`, kind: 'notice',
+        data: { level: 'info', text: '原生对话已回退；本地文件与外部操作未回滚。被移除的轮次保留为历史记录。', nativeType: 'thread/revert' } });
+      const patch = { historyProjection }; const feedSeq = this.store.appendFeed(sessionId, patch);
+      return { events: [...events, notice], patch, feedSeq, excludedTurns: historyProjection.excludedTurnIds.length };
+    }).immediate();
   }
 
   import(sessionId: string, nativeId: string, records: NativeHistoryRecord[]): StoredEvent[] {

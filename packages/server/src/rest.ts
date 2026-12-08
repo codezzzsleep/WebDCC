@@ -217,6 +217,31 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/system/metrics', async () => metrics.read());
 
   // ---------- workspaces ----------
+  app.post('/api/workspaces/:id/native-directory/:agent', { bodyLimit: 20_000 }, async request => {
+    const { id, agent } = request.params as { id: string; agent: string };
+    const workspace = store.getWorkspace(id); if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+    const query = (request.body ?? {}) as { offset?: unknown; query?: unknown; cursor?: unknown };
+    const offset = query.offset === undefined ? 0 : Number(query.offset);
+    if (query.cursor !== undefined && (typeof query.cursor !== 'string' || !query.cursor || query.cursor.length > 4096)) throw badRequest('原生目录游标无效');
+    if (!Number.isSafeInteger(offset) || offset < 0 || query.query !== undefined && (typeof query.query !== 'string' || query.query.length > 4096)) throw badRequest('原生目录分页或搜索参数无效');
+    const adapter = manager.adaptersList().find(candidate => candidate.id === agent);
+    if (adapter?.listNativeSessionDirectory === undefined) throw Object.assign(new Error('此 Agent 未提供只读原生会话目录'), { statusCode: 501 });
+    return store.nativeEvents.redact(await adapter.listNativeSessionDirectory(workspace.path, { offset, limit: 50, ...(typeof query.cursor === 'string' ? { cursor: query.cursor } : {}), ...(typeof query.query === 'string' && query.query ? { query: query.query } : {}) }));
+  });
+  app.post('/api/workspaces/:id/native-directory/:agent/preview', { bodyLimit: 4096 }, async request => {
+    const { id, agent } = request.params as { id: string; agent: string };
+    const workspace = store.getWorkspace(id); if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+    const body = request.body as { nativeId?: unknown; offset?: unknown; revision?: unknown; profileFingerprint?: unknown; cursor?: unknown } | null;
+    if (body?.cursor !== undefined && (typeof body.cursor !== 'string' || !body.cursor || body.cursor.length > 4096)) throw badRequest('原生预览游标无效');
+    if (typeof body?.nativeId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(body.nativeId)
+      || !Number.isSafeInteger(body.offset) || Number(body.offset) < 0 || typeof body.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision)
+      || typeof body.profileFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(body.profileFingerprint)) throw badRequest('原生预览身份或版本无效');
+    const adapter = manager.adaptersList().find(candidate => candidate.id === agent);
+    if (adapter?.previewNativeSession === undefined) throw Object.assign(new Error('此 Agent 未提供只读原生会话预览'), { statusCode: 501 });
+    return store.nativeEvents.redact(await adapter.previewNativeSession(workspace.path, body.nativeId,
+      { offset: Number(body.offset), limit: 50, revision: body.revision, profileFingerprint: body.profileFingerprint, ...(typeof body.cursor === 'string' ? { cursor: body.cursor } : {}) }));
+  });
+
   app.get('/api/workspaces/:id/access-modes/:agent', async request => {
     const { id, agent } = request.params as { id: string; agent: string };
     const workspace = store.getWorkspace(id); if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
@@ -785,6 +810,14 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
       ...(connection?.connectedAt === undefined ? {} : { connectedAt: connection.connectedAt }),
       ...(version === undefined ? {} : { version }),
     };
+  });
+
+  app.post('/api/dsh/history-search', { bodyLimit: 20_000 }, async request => {
+    const { query } = (request.body ?? {}) as { query?: unknown };
+    if (typeof query !== 'string' || !query.trim() || query.length > 4_096) throw badRequest('请输入 1–4096 字符的原生历史搜索内容');
+    const adapter = manager.adaptersList().find(candidate => candidate.id === 'dsh');
+    if (adapter?.searchNativeSessions === undefined) throw Object.assign(new Error('当前 DSH 未提供原生历史搜索'), { statusCode: 501 });
+    return adapter.searchNativeSessions(query);
   });
 
   app.post('/api/dsh/connect', async (request) => {
