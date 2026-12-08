@@ -240,6 +240,8 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (adapter?.previewNativeSession === undefined) throw Object.assign(new Error('此 Agent 未提供只读原生会话预览'), { statusCode: 501 });
     return store.nativeEvents.redact(await adapter.previewNativeSession(workspace.path, body.nativeId,
       { offset: Number(body.offset), limit: 50, revision: body.revision, profileFingerprint: body.profileFingerprint, ...(typeof body.cursor === 'string' ? { cursor: body.cursor } : {}) }));
+  });
+
   app.get('/api/workspaces/:id/access-modes/:agent', async request => {
     const { id, agent } = request.params as { id: string; agent: string };
     const workspace = store.getWorkspace(id); if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
