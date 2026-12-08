@@ -396,7 +396,15 @@ export class AppStore {
         this.feedResetEpoch = message.epoch;
         this.feedCheckpoint = this.newFeedCheckpoint(message.epoch);
         this.sessions.clear();
-        void this.feedWrite(() => this.persistFeedReset(message.epoch)).catch(() => undefined);
+        const reset = this.feedWrite(() => this.persistFeedReset(message.epoch)).catch(() => undefined);
+        // A visible session may have loaded its full REST detail before the
+        // socket negotiated an epoch. The replay consists of sparse patches.
+        for (const id of this.visibleSessionIds) {
+          const loading = this.sessionHydrations.get(id)?.catch(() => undefined);
+          void Promise.all([reset, loading]).then(() => {
+            if (this.feedEpoch === message.epoch && this.visibleSessionIds.has(id)) return this.ensureSession(id);
+          }).catch(() => undefined);
+        }
         this.notify(); break;
       }
       case 'dsh-question-wait': {
