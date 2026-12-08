@@ -34,7 +34,7 @@ import type { SubagentActivityEntry } from '../lib/subagent-activity.js';
 
 function useTurns(sessionId: string): ProtocolTurnView[] {
   useStoreVersion();
-  return useMemo(() => store.getTurns(sessionId), [sessionId, store.getVersion()]);
+  return useMemo(() => store.getTurns(sessionId), [sessionId, store.getSessionProjectionVersion(sessionId)]);
 }
 
 const NO_SUBAGENT_ACTIVITIES: readonly SubagentActivityEntry[] = [];
@@ -65,7 +65,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const conversation = store.getSession(sessionId)?.conversation;
   const history = store.isViewingConversationHistory(sessionId);
   const session = store.getSession(sessionId);
-  const subagentActivities = useMemo(() => getSubagentViews(sessionId, history).activities, [sessionId, history, store.getVersion()]);
+  const subagentActivities = useMemo(() => getSubagentViews(sessionId, history).activities, [sessionId, history, store.getSessionProjectionVersion(sessionId)]);
   const loading = store.isSessionHistoryLoading(sessionId);
   const incomplete = turns.filter(turn => turn.pending === undefined && ['starting', 'running', 'waiting'].includes(turn.state) && turn.observation !== 'lost');
   const executionTurnId = incomplete.at(-1)?.turnId;
