@@ -20,6 +20,7 @@ import type {
   NativeHistoryRecord,
   NativeAccountView,
   NativeAccountBalance,
+  NativeObservation,
   NativeForkSession,
   AnswerSubmission,
   AccessModeOption,
@@ -41,7 +42,7 @@ import type {
   DshSubagentInputObservation,
   DshQuestionWaitOpening,
 } from '@webdcc/protocol';
-import { buildFileChanges, isValidEventData, traceFrame, ulid, normalizeQuestionAnswer, nativeAccessMode, slashCommandFor, parseSlashInput } from '@webdcc/protocol';
+import { buildFileChanges, liveTextTail, isValidEventData, traceFrame, ulid, normalizeQuestionAnswer, nativeAccessMode, slashCommandFor, parseSlashInput } from '@webdcc/protocol';
 import { dshBaseUrl, DshHostClient, DshRpcError, startSidecar, type Sidecar, type StreamFrame, type DshRpcObservation, type DshBinaryUploadObservation } from './host.js';
 import { validateDshArgs, type DshHistoryRecord, type DshPage, type DshSubagentPrompt, type DshSubagentInterrupt } from './contracts.js';
 import { DshHistoryBridge, type DshOpening } from './history.js';
@@ -294,8 +295,10 @@ interface SessionRuntime {
   toolInputs: Map<string, Record<string, unknown>>;
   assistantKey: string;
   assistantText: string;
+  assistantTruncated?: boolean;
   reasoningKey: string;
   reasoningText: string;
+  reasoningTruncated?: boolean;
   streamedAssistant: boolean;
   streamedReasoning: boolean;
   generationStartedAt: number | null;
@@ -651,6 +654,27 @@ export class DshAdapter implements AgentAdapter {
     return { agent: 'dsh', hostFingerprint: host.fingerprint, observedAt: new Date().toISOString(), credentialState: state.status,
       balance: balance?.status === 'ready' ? { status: 'ready', value: balance.value.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })),
         bonusWallets: balance.bonusWallets.map(wallet => ({ currency: wallet.currency, balance: wallet.balance })) } : balance === null ? null : { status: 'failed' } };
+  }
+
+  async observe(opts: CreateOpts & { nativeId: string }): Promise<NativeObservation> {
+    const client = await this.ensureSidecar(); const host = await this.hostIdentity(); requireDshBaseline(host);
+    if (!host.fingerprint || !host.version) throw dshNativeError('原生 Host 身份或版本未确认', 409);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const guard = (): void => {
+      if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在只读恢复观察期间已变化', 409);
+    };
+    const state = await this.call<{ cursor: number; active?: boolean; running?: boolean; queue?: { rpcId?: unknown }[] | null; pendingInput: string[] }>(client, 'session/state', { request: { sessionId: opts.nativeId } }); guard();
+    if (!Number.isSafeInteger(state.cursor) || state.cursor < 0) throw dshNativeError('原生恢复观察水位无效', 502);
+    const final = await this.call<typeof state>(client, 'session/state', { request: { sessionId: opts.nativeId } }); guard();
+    if (JSON.stringify(final) !== JSON.stringify(state)) throw dshNativeError('原生会话在观察期间已变化，请重新读取', 409);
+    const queueNativeRequestIds = [...new Set((state.queue ?? []).flatMap(input => typeof input.rpcId === 'string' ? [input.rpcId] : []))];
+    return { nativeId: opts.nativeId, agent: 'dsh', cwd: null, version: host.version, profilePath: null, capturedAt: new Date().toISOString(),
+      state: state.running === true ? 'running' : state.running === false ? 'idle' : 'unknown', authority: 'native-host', releasePolicy: 'unverified', turns: [],
+      pendingInput: state.pendingInput, passiveState: { hostFingerprint: host.fingerprint, cursor: state.cursor, queueNativeRequestIds,
+        ...(typeof state.active === 'boolean' ? { active: state.active } : {}), ...(typeof state.running === 'boolean' ? { running: state.running } : {}) },
+      notes: ['此快照来自当前 Host 的只读 session/state，未恢复 Agent 或重发输入。',
+        '队列身份是原生 rpcId，不是推测的 Web 命令编号。队列中未找到某个 rpcId 不能证明它从未接收。',
+        'DSH 公开 API 未提供 profile 路径及持久 writer 释放凭证，因此此观察不解锁会话、不自动确认终态。'] };
   }
 
   async listNativeSessions(options: { cursor?: string; query?: string } = {}): Promise<unknown> {
@@ -1249,7 +1273,14 @@ export class DshAdapter implements AgentAdapter {
       throw Object.assign(dshNativeError('前台等待结果属于旧连接，原生状态待核对', 503), { code: 'uncertain' });
   }
   private newHost(endpoint: string | number): DshHostClient {
-    const host = new DshHostClient(endpoint, { onState: state => {
+    const host = new DshHostClient(endpoint, { onStreamFailure: streamId => {
+      if (this.client !== host) return;
+      for (const [id, runtime] of this.sessions) if (runtime.followStream === streamId) {
+        runtime.history?.invalidate();
+        this.emit(id, { type: 'transport.closed', reason: 'DSH 原生订阅处理失败，此会话的观察已停止，执行结果待核对',
+          activeWork: true });
+      }
+    }, onState: state => {
       if (this.client !== host) return;
       if (state === 'reconnecting' || state === 'auth-required') {
         this.modelPublicIds.clear();
@@ -1466,6 +1497,12 @@ export class DshAdapter implements AgentAdapter {
     });
   }
 
+  async listPresets(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }> {
+    const client = await this.ensureSidecar();
+    requireDshBaseline(await this.hostIdentity());
+    return this.call(client, 'agentPresets/list');
+  }
+
   async create(opts: CreateOpts): Promise<{ nativeId: string }> {
     if (opts.nativeEvents !== undefined) this.nativeSinks.set(opts.sessionId, opts.nativeEvents);
     if (opts.traceSink !== undefined) this.traceSinks.set(opts.sessionId, opts.traceSink);
@@ -1474,8 +1511,12 @@ export class DshAdapter implements AgentAdapter {
     const workspace = await this.call<{ workspace: { workspaceId: string } }>(client, 'workspace/create', {
       request: { path: opts.cwd },
     }, opts.sessionId);
+    if (opts.agentPreset !== undefined) {
+      const catalog = await this.listPresets();
+      if (!catalog.presets.some(preset => preset.id === opts.agentPreset && preset.broken === undefined)) throw dshNativeError('Preset 已失效或不能组合，请重新读取后选择', 409);
+    }
     const created = await this.call<{ sessionId: string }>(client, 'session/create', {
-      request: { workspaceId: workspace.workspace.workspaceId },
+      request: { workspaceId: workspace.workspace.workspaceId, ...(opts.agentPreset === undefined ? {} : { agentPreset: opts.agentPreset }) },
     }, opts.sessionId);
     const runtime: SessionRuntime = {
       nativeId: created.sessionId,
@@ -1588,7 +1629,7 @@ export class DshAdapter implements AgentAdapter {
         const previousAttempt = runtime.assistantBridge.attemptId;
         const chunks = runtime.assistantBridge.baseline(opening.assistantStream);
         if (previousAttempt !== runtime.assistantBridge.attemptId) this.cancelAssistantAttempt(sessionId, runtime);
-        runtime.assistantKey = ''; runtime.assistantText = ''; runtime.reasoningKey = ''; runtime.reasoningText = '';
+        runtime.assistantKey = ''; runtime.assistantText = ''; runtime.assistantTruncated = false; runtime.reasoningKey = ''; runtime.reasoningText = ''; runtime.reasoningTruncated = false;
         runtime.streamedAssistant = false; runtime.streamedReasoning = false;
         for (const chunk of chunks) this.onAssistantChunk(sessionId, { frame: { type: 'chunk', chunk } });
         // A stream gap may have advanced the durable cursor while holding its
@@ -2191,9 +2232,9 @@ export class DshAdapter implements AgentAdapter {
       }
       case 'turn/start': {
         runtime.assistantKey = '';
-        runtime.assistantText = '';
+        runtime.assistantText = ''; runtime.assistantTruncated = false;
         runtime.reasoningKey = '';
-        runtime.reasoningText = '';
+        runtime.reasoningText = ''; runtime.reasoningTruncated = false;
         runtime.streamedAssistant = false;
         runtime.streamedReasoning = false;
         runtime.generationStartedAt = null;
@@ -2471,7 +2512,7 @@ export class DshAdapter implements AgentAdapter {
   private cancelAssistantAttempt(sessionId: string, runtime: SessionRuntime): void {
     for (const itemKey of runtime.assistantKeys ?? []) this.emit(sessionId, { type: 'item.cancel', itemKey });
     runtime.assistantKeys = new Set();
-    runtime.assistantKey = ''; runtime.assistantText = ''; runtime.reasoningKey = ''; runtime.reasoningText = '';
+    runtime.assistantKey = ''; runtime.assistantText = ''; runtime.assistantTruncated = false; runtime.reasoningKey = ''; runtime.reasoningText = ''; runtime.reasoningTruncated = false;
     runtime.streamedAssistant = false; runtime.streamedReasoning = false;
   }
   private assistantItemKey(runtime: SessionRuntime, kind: string, chunk: Record<string, unknown>): string {
@@ -2494,13 +2535,13 @@ export class DshAdapter implements AgentAdapter {
         this.finishLiveAssistant(sessionId, runtime);
         this.finishLiveReasoning(sessionId, runtime);
         runtime.reasoningKey = this.assistantItemKey(runtime, 'reasoning', chunk);
-        runtime.reasoningText = '';
+        runtime.reasoningText = ''; runtime.reasoningTruncated = false;
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.reasoningKey, kind: 'reasoning', data: { text: '' } });
       } else {
         this.finishLiveReasoning(sessionId, runtime);
         this.finishLiveAssistant(sessionId, runtime);
         runtime.assistantKey = this.assistantItemKey(runtime, 'msg', chunk);
-        runtime.assistantText = '';
+        runtime.assistantText = ''; runtime.assistantTruncated = false;
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.assistantKey, kind: 'assistant.message', data: { text: '' } });
       }
       return;
@@ -2519,7 +2560,8 @@ export class DshAdapter implements AgentAdapter {
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.assistantKey, kind: 'assistant.message', data: { text: '' } });
       }
       const text = String(chunk['text'] ?? '');
-      runtime.assistantText += text;
+      const retained = liveTextTail(runtime.assistantText + text); runtime.assistantText = retained.text;
+      runtime.assistantTruncated = runtime.assistantTruncated || retained.omitted > 0;
       this.emit(sessionId, { type: 'item.delta', itemKey: runtime.assistantKey, field: 'text', append: text });
       return;
     }
@@ -2529,7 +2571,8 @@ export class DshAdapter implements AgentAdapter {
         this.emit(sessionId, { type: 'item.start', itemKey: runtime.reasoningKey, kind: 'reasoning', data: { text: '' } });
       }
       const text = String(chunk['text'] ?? '');
-      runtime.reasoningText += text;
+      const retained = liveTextTail(runtime.reasoningText + text); runtime.reasoningText = retained.text;
+      runtime.reasoningTruncated = runtime.reasoningTruncated || retained.omitted > 0;
       this.emit(sessionId, { type: 'item.delta', itemKey: runtime.reasoningKey, field: 'text', append: text });
       return;
     }
@@ -2550,21 +2593,23 @@ export class DshAdapter implements AgentAdapter {
   private finishLiveAssistant(sessionId: string, runtime: SessionRuntime, finalText?: string): void {
     if (runtime.assistantKey === '') return;
     const text = finalText ?? runtime.assistantText;
+    const truncated = finalText === undefined && runtime.assistantTruncated === true;
     const itemKey = runtime.assistantKey;
     runtime.assistantKey = '';
-    runtime.assistantText = '';
+    runtime.assistantText = ''; runtime.assistantTruncated = false;
     runtime.streamedAssistant = true;
-    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'assistant.message', data: { text } });
+    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'assistant.message', data: { text, ...(truncated ? { truncated: true, incomplete: true } : {}) } });
   }
 
   private finishLiveReasoning(sessionId: string, runtime: SessionRuntime, finalText?: string): void {
     if (runtime.reasoningKey === '') return;
     const text = finalText ?? runtime.reasoningText;
+    const truncated = finalText === undefined && runtime.reasoningTruncated === true;
     const itemKey = runtime.reasoningKey;
     runtime.reasoningKey = '';
-    runtime.reasoningText = '';
+    runtime.reasoningText = ''; runtime.reasoningTruncated = false;
     runtime.streamedReasoning = true;
-    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'reasoning', data: { text, summary: true } });
+    this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'reasoning', data: { text, summary: true, ...(truncated ? { truncated: true, incomplete: true } : {}) } });
   }
 
   private onWaterfall(sessionId: string, value: Record<string, unknown>): void {
