@@ -135,6 +135,8 @@ export async function start(config: Config = loadConfig(), options: ServerOption
   const scan = await providers.scanLocal().catch(() => ({ imported: 0, skipped: 0 }));
   if (scan.imported > 0) process.stdout.write(`webdcc: 从本机导入了 ${scan.imported} 个 Provider\n`);
   store.pruneCommands();
+  try { store.compactFeedStatus(); }
+  catch { process.stderr.write('webdcc: 状态通知清理未完成，现有记录继续保留\n'); }
 
   return {
     url: tokenUrl(config),
