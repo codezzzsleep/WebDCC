@@ -4,10 +4,14 @@ import { isClaudeQueryConfiguration, type AgentId, type ClaudeConfigurationRecov
 import { api } from '../lib/api.js';
 import { nativeActionFields } from '../lib/native-action-fields.js';
 import { CodexReviewTarget, DEFAULT_CODEX_REVIEW_TARGET } from './CodexReviewTarget.js';
+import { CodexGitMetadataEditor } from './CodexGitMetadataEditor.js';
 import { ElicitationForm } from './ElicitationForm.js';
 import { ClaudeRateLimits } from './ClaudeRateLimits.js';
+import { CodexHooks } from './CodexHooks.js';
+import { CodexNativeQueue } from './CodexNativeQueue.js';
 import { CodexRateLimits } from './CodexRateLimits.js';
 import { NativeSurface, NativeProcessSurface } from './NativeSurface.js';
+import { DshSettingsProvenance } from './DshSettingsProvenance.js';
 import { NativeDshSurface } from './NativeDshSurface.js';
 
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -142,6 +146,9 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
           ? <p>enabled 不填写 budgetTokens 时使用自适应思考；固定预算需填写至少 1024 的整数。null 沿用原生设置，disabled 关闭扩展思考。调用返回后，模型实际效果仍需确认。</p> : null}
         {fields.map(([name, definition]) => {
           const schema = object(definition); const options = schema['enum'];
+          if (snapshot.agent === 'codex' && selectedAction.type === 'metadata-update' && name === 'gitInfo') return <CodexGitMetadataEditor key={name}
+            value={String(values[name] ?? '{}')} current={object(state['thread'])['gitInfo']} disabled={busy}
+            onChange={value => setValues(previous => ({ ...previous, [name]: value }))} />;
           if (snapshot.agent === 'codex' && selectedAction.type === 'review' && name === 'target') return <CodexReviewTarget key={name}
             value={String(values[name] ?? DEFAULT_CODEX_REVIEW_TARGET)} disabled={busy}
             cwd={typeof object(state['thread'])['cwd'] === 'string' ? object(state['thread'])['cwd'] as string : undefined}
@@ -164,14 +171,17 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
           submit={answer => { void submit({ type: 'elicitation', requestId, ...answer }); }} /></div>;
       })}
       <details><summary>原生状态与能力</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify({ state: snapshot.state, catalog: snapshot.catalog }, null, 2)}</pre></details>
+      {snapshot.agent === 'codex' ? <CodexHooks discovery={catalog['hooks']} /> : null}
       {snapshot.agent === 'codex' ? <CodexRateLimits discovery={catalog['rateLimits']} /> : null}
       <button className="btn" type="button" disabled={busy} onClick={() => { setBusy(true); void api.nativeHistory(sessionId).then(setHistory).catch(failure => setError(String(failure))).finally(() => setBusy(false)); }}>读取原生历史</button>
       {history === undefined ? null : <details open><summary>原生历史（当前页）</summary><pre style={{ whiteSpace: 'pre-wrap', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(history, null, 2)}</pre></details>}
       {result === undefined ? null : <details open><summary>本次原生返回</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(result, null, 2)}</pre></details>}
     </> : null}
     {snapshot?.agent === 'claude-code' ? <ClaudeRateLimits value={state['rateLimit']} /> : null}
+    {snapshot?.agent === 'codex' ? <CodexNativeQueue value={state['nativeQueue']} /> : null}
     {snapshot?.agent === 'codex' || snapshot?.agent === 'claude-code' ? <details open={initialCommand !== undefined}><summary>原生 CLI</summary><NativeSurface sessionId={sessionId} agent={snapshot.agent} initialCommand={initialCommand} /></details> : null}
     {snapshot?.agent === 'codex' ? <details><summary>原生进程终端</summary><NativeProcessSurface sessionId={sessionId} /></details> : null}
+    {snapshot?.agent === 'dsh' ? <DshSettingsProvenance settings={catalog['settings']} /> : null}
     {snapshot?.agent === 'dsh' ? <details><summary>DSH 原生页面</summary><NativeDshSurface sessionId={sessionId} /></details> : null}
   </section>;
 }

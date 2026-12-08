@@ -1,6 +1,7 @@
+import { liveTextTail } from '@webdcc/protocol';
 import type { AdapterEvent } from '@webdcc/protocol';
 
-interface PlanDraft { itemKey: string; nativeTurnId?: string; text: string }
+interface PlanDraft { itemKey: string; nativeTurnId?: string; text: string; truncated?: boolean }
 type PlanStart = Extract<AdapterEvent, { type: 'item.start' }>;
 type PlanDelta = Extract<AdapterEvent, { type: 'item.delta' }>;
 type PlanComplete = Extract<AdapterEvent, { type: 'item.complete' }>;
@@ -24,15 +25,17 @@ export class CodexPlanStreams {
   start(itemKey: string, nativeTurnId: string | undefined, text: string): PlanStart[] {
     const key = this.key(itemKey, nativeTurnId);
     if (this.completed.has(key) || nativeTurnId !== undefined && this.endedTurns.has(nativeTurnId) || this.drafts.has(key)) return [];
-    this.drafts.set(key, { itemKey, nativeTurnId, text });
-    return [{ type: 'item.start', itemKey, nativeTurnId, kind: 'plan', data: { items: [], text, incomplete: true } }];
+    const retained = liveTextTail(text);
+    this.drafts.set(key, { itemKey, nativeTurnId, text: retained.text, truncated: retained.omitted > 0 });
+    return [{ type: 'item.start', itemKey, nativeTurnId, kind: 'plan', data: { items: [], text: retained.text, incomplete: true, ...(retained.omitted > 0 ? { truncated: true } : {}) } }];
   }
 
   delta(itemKey: string, nativeTurnId: string, delta: string): (PlanStart | PlanDelta)[] {
     const key = this.key(itemKey, nativeTurnId);
     if (this.completed.has(key) || this.endedTurns.has(nativeTurnId)) return [];
     const events = this.start(itemKey, nativeTurnId, '');
-    this.drafts.get(key)!.text += delta;
+    const draft = this.drafts.get(key)!; const retained = liveTextTail(draft.text + delta);
+    draft.text = retained.text; draft.truncated = draft.truncated || retained.omitted > 0;
     return [...events, { type: 'item.delta', itemKey, nativeTurnId, field: 'text', append: delta }];
   }
 
@@ -53,7 +56,7 @@ export class CodexPlanStreams {
       // This is a retained draft, not a native completed plan. A late genuine
       // item/completed can still replace it with the authoritative document.
       events.push({ type: 'item.complete', itemKey: draft.itemKey, nativeTurnId, kind: 'plan',
-        data: { items: [], text: draft.text, incomplete: true } });
+        data: { items: [], text: draft.text, incomplete: true, ...(draft.truncated ? { truncated: true } : {}) } });
     }
     return events;
   }

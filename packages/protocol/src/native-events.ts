@@ -28,4 +28,8 @@ export interface NativeEnvelopeSummary {
   /** Absent for legacy captures whose redaction completeness is unknown. */
   payloadRedacted?: boolean;
 }
-export interface NativeEnvelopeDetail extends NativeEnvelopeSummary { payload: unknown }
+export interface NativeEnvelopeDetail extends NativeEnvelopeSummary {
+  payload: unknown;
+  /** Current export policy changed the returned payload; stored provenance is unchanged. */
+  readRedacted?: boolean;
+}

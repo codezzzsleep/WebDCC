@@ -27,7 +27,10 @@ describe('NP-01 frozen capabilities', () => {
       expect(snapshot.runtimes.find(runtime => runtime.agent === 'codex')).toMatchObject({ compatibility: expected, schemaHash: manifest.sources.codex.sha256, probe: { auth: 'unknown' } });
       expect(snapshot.inventory).toEqual(frozenNativeInventory);
       const capabilities = snapshot.capabilities.filter(capability => capability.agent === 'codex');
-      expect(capabilities.every(capability => !capability.structuredImplemented && !capability.structuredVerified && !capability.fallbackVerified)).toBe(true);
+      expect(capabilities.every(capability => !capability.structuredVerified && !capability.fallbackVerified)).toBe(true);
+      // Source wiring is reported per method; it never claims acceptance evidence.
+      expect(capabilities.every(capability => capability.structuredImplemented === (capability.implementationStatus === 'complete'))).toBe(true);
+      expect(capabilities.every(capability => capability.methodImplementations.every(method => method.structuredImplemented === (method.sourceRefs.length > 0)))).toBe(true);
       if (expected === 'compatible') expect(capabilities.every(capability => !capability.reason.includes('不兼容'))).toBe(true);
       else expect(capabilities.every(capability => capability.nativeAvailability !== 'available')).toBe(true);
     } finally { await ctx.close(); }
