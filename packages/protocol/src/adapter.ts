@@ -1,3 +1,7 @@
+import type { NativeJobOutput } from './native-jobs.js';
+import type { NativeSessionDirectory, NativeSessionPreview } from './native-directory.js';
+import type { NativeThreadAttachmentPage } from './native-thread-attachments.js';
+import type { NativeAccountView } from './native-account.js';
 import type { NativeTerminalDirectory } from './native-terminals.js';
 /** AgentAdapter 统一接口（SPEC 5.1） */
 import type { EventKind, UsageData } from './events.js';
@@ -183,7 +187,22 @@ export interface AgentProcessInfo {
   dirs?: Record<string, string>;
 }
 
+export interface NativeSessionSearchResult {
+  agent: AgentId;
+  host: { fingerprint?: string; version?: string; status: 'verified' | 'unknown' | 'incompatible' };
+  items: { sessionId: string; snippet: string }[];
+  /** Native bounded search may report more before per-session visibility filtering. */
+  hasMore: boolean;
+  scope: 'message-content';
+}
+
 export interface AgentAdapter {
+  searchNativeSessions?(query: string): Promise<NativeSessionSearchResult>;
+  readNativeJobOutput?(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }, target?: { nativeId: string }): Promise<NativeJobOutput>;
+  listNativeSessionDirectory?(cwd: string, options: { offset: number; limit: number; query?: string; cursor?: string }): Promise<NativeSessionDirectory>;
+  previewNativeSession?(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string; cursor?: string }): Promise<NativeSessionPreview>;
+  readNativeThreadAttachments?(sessionId: string, options: { cursor?: string }): Promise<NativeThreadAttachmentPage>;
+  readNativeAccount?(client: { version: string; locale: string; timezoneOffsetSeconds: number }): Promise<NativeAccountView>;
   readNativeTerminalDirectory?(sessionId: string, target: { nativeId: string }): Promise<NativeTerminalDirectory>;
   listPresets?(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>;
   id: AgentId;

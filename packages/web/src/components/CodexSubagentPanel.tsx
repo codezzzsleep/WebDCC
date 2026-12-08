@@ -1,6 +1,8 @@
 import { codexSubagentRecoveryText, codexSubagentSnapshotKey, codexSubagentStatusLabel, type CodexSubagentView } from '@webdcc/protocol';
 import { Icon } from './Icon.js';
 import { Markdown, MarkdownWorkspace } from './Markdown.js';
+import { CodexChildItem } from './CodexChildItem.js';
+import { CodexChildStop } from './CodexChildStop.js';
 import { CodexChildCommand } from './CodexChildCommand.js';
 import { SubagentTabs, subagentGroup, subagentGroups, subagentPreview, useSubagentReader, type SubagentTab } from './SubagentReader.js';
 import type { SubagentSelection } from '../lib/subagent-navigation.js';
@@ -23,6 +25,7 @@ function ChildContent({ sessionId, child, tab }: { sessionId: string; child: Cod
     </>;
   }
   if (tab === 'process') return <>
+    {child.items?.map(item => <CodexChildItem key={JSON.stringify([item.nativeTurnId, item.itemId])} item={item} />)}
     {child.results.filter(result => result.nativePhase === 'commentary').map(result => <Markdown key={JSON.stringify([result.nativeTurnId, result.itemId])} text={result.text} />)}
     {(child.commands?.length ?? 0) > 0 ? <details open data-testid="codex-child-process"><summary>执行过程（{child.commands!.length} 条命令）</summary>
       {child.commands!.map(command => <CodexChildCommand key={JSON.stringify([command.nativeTurnId, command.itemId])} sessionId={sessionId} childId={child.childId} command={command} />)}
@@ -72,7 +75,7 @@ export function CodexSubagentPanel({ sessionId, workspaceId, children, parentSta
                 {!open && preview ? <span className="agent-task-preview">{subagentPreview(preview)}</span> : null}
                 {child.model === undefined ? null : <span className="agent-task-model" title={child.model}>{child.model}</span>}
               </summary>
-              {open ? <div className="codex-child-body"><SubagentTabs value={reader.tab} onChange={reader.setTab}>{tab => <ChildContent sessionId={sessionId} child={child} tab={tab} />}</SubagentTabs></div> : null}
+              {open ? <div className="codex-child-body"><CodexChildStop key={JSON.stringify([sessionId, child.parentThreadId, child.childId, child.nativeTurnId, child.rootTurnId])} sessionId={sessionId} child={child} /><SubagentTabs value={reader.tab} onChange={reader.setTab}>{tab => <ChildContent sessionId={sessionId} child={child} tab={tab} />}</SubagentTabs></div> : null}
             </details>;
           })}
         </section>;

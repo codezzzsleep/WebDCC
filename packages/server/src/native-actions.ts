@@ -1,4 +1,4 @@
-import type { NativeActionReceipt, NativeActionRequest, NativeActionResponse, NativeActionState, NativeForkContinuation, ManagedProcessIdentity, RuntimeIdentity, DshSubagentInputReference } from '@webdcc/protocol';
+import type { NativeActionReceipt, NativeActionRequest, NativeActionResponse, NativeActionState, NativeForkContinuation, ManagedProcessIdentity, RuntimeIdentity, CodexChildStopTarget, DshSubagentInputReference } from '@webdcc/protocol';
 import type { Db } from './db.js';
 import { payloadHash } from './command-journal.js';
 import { captureProcess, processState } from './process-identity.js';
@@ -9,7 +9,9 @@ interface Row {
   reference: string | null;
 }
 const error = (message: string, statusCode = 409): Error => Object.assign(new Error(message), { statusCode, code: 'native-control-rejected' });
-const targetKey = (action: Record<string, unknown>): string => payloadHash({ type: action['type'], id: action['requestId'] ?? action['taskId'] ?? action['cardId'] ?? action['childSessionId'] ?? action['terminalId'] ?? action['processId'] ?? null, runId: action['runId'] ?? null });
+const targetKey = (action: Record<string, unknown>): string => action['type'] === 'codex-child-stop'
+  ? payloadHash({ type: action['type'], rootThreadId: action['rootThreadId'], parentThreadId: action['parentThreadId'], childId: action['childId'], turnId: action['turnId'], rootTurnId: action['rootTurnId'] ?? null })
+  : payloadHash({ type: action['type'], id: action['requestId'] ?? action['taskId'] ?? action['cardId'] ?? action['childSessionId'] ?? action['terminalId'] ?? action['processId'] ?? null, runId: action['runId'] ?? null });
 // A Provider switch binds its source before calling the adapter. With neither
 // a binding nor a result reference, the command is still before dispatch.
 const unboundProviderSwitch = "type = 'provider-switch' AND runtime_key IS NULL AND native_id IS NULL AND reference IS NULL";
@@ -18,7 +20,8 @@ const receipt = (row: Row): NativeActionReceipt => {
   return { commandId: row.command_id, sessionId: row.session_id, type: row.type, state: row.state, updatedAt: row.updated_at,
     ...(row.error === null ? {} : { error: row.error }), ...(reference === undefined ? {} : {
       reference: { id: reference.id, ...(reference.generation === undefined ? {} : { generation: reference.generation }), ...(reference.runId === undefined ? {} : { runId: reference.runId }),
-        ...(reference.dshChild === undefined ? {} : { dshChild: reference.dshChild }) },
+        ...(reference.dshChild === undefined ? {} : { dshChild: reference.dshChild }),
+        ...(reference.codexChild === undefined ? {} : { codexChild: reference.codexChild }) },
       ...(reference.callReturnedAt === undefined ? {} : { callReturnedAt: reference.callReturnedAt }),
       ...(reference.continuation === undefined ? {} : { continuation: reference.continuation }),
     }) };
@@ -34,9 +37,11 @@ export class NativeActionStore {
     this.process = identity;
     for (const row of db.prepare("SELECT * FROM native_actions WHERE state IN ('dispatching','submitted')").all() as Row[]) {
       if (processState(JSON.parse(row.server_process) as ManagedProcessIdentity) !== 'exited') continue;
+      if (row.type === 'revert' && this.failUnboundRevert(row.command_id)) continue;
       if (row.type === 'provider-switch' && this.failUnboundProviderSwitch(row.command_id, 'dispatcher-exited-before-dispatch')) continue;
       this.finish(row.command_id, 'uncertain', 'dispatcher-exited');
     }
+    db.prepare("UPDATE native_actions SET state = 'failed', error = 'recovered-before-dispatch', updated_at = ? WHERE type = 'revert' AND state = 'uncertain' AND runtime_key IS NULL AND native_id IS NULL AND error IN ('native-outcome-unconfirmed', 'dispatcher-exited')").run(new Date().toISOString());
     // Recover historical receipts that were marked uncertain before binding.
     db.prepare(`UPDATE native_actions SET state = 'failed', error = 'recovered-before-dispatch', updated_at = ?
       WHERE state = 'uncertain' AND error IN ('native-outcome-unconfirmed', 'dispatcher-exited') AND ${unboundProviderSwitch}`)
@@ -45,6 +50,18 @@ export class NativeActionStore {
   get(commandId: string, sessionId: string): NativeActionReceipt | undefined {
     const row = this.db.prepare('SELECT * FROM native_actions WHERE command_id = ? AND session_id = ?').get(commandId, sessionId) as Row | undefined;
     return row === undefined ? undefined : receipt(row);
+  }
+  unsettledHistoryReplacement(sessionId: string): boolean {
+    return this.db.prepare("SELECT 1 FROM native_actions WHERE session_id = ? AND type = 'revert' AND state IN ('dispatching','submitted','uncertain') LIMIT 1").get(sessionId) !== undefined;
+  }
+  recordHistoryReplacement<T>(commandId: string, sessionId: string, identity: RuntimeIdentity, nativeId: string, publish: () => T): T {
+    return this.db.transaction(() => {
+      const row = this.db.prepare('SELECT type, state, runtime_key, native_id FROM native_actions WHERE command_id = ? AND session_id = ?').get(commandId, sessionId) as { type: string; state: string; runtime_key: string; native_id: string } | undefined;
+      if (row?.type !== 'revert' || row.state !== 'dispatching' || row.runtime_key !== payloadHash(identity) || row.native_id !== nativeId) throw Object.assign(new Error('回退的运行身份已变化，结果待核对'), { code: 'uncertain' });
+      const result = publish();
+      this.db.prepare("UPDATE native_actions SET state = 'completed', error = NULL, updated_at = ? WHERE command_id = ?").run(new Date().toISOString(), commandId);
+      return result;
+    }).immediate();
   }
   unsettledProviderSwitch(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM native_actions WHERE session_id = ? AND type = 'provider-switch' AND state IN ('dispatching','submitted','uncertain') LIMIT 1").get(sessionId) !== undefined;
@@ -64,6 +81,10 @@ export class NativeActionStore {
   private finish(commandId: string, state: NativeActionState, reason?: string): void {
     this.db.prepare("UPDATE native_actions SET state = ?, error = ?, updated_at = ? WHERE command_id = ? AND state IN ('dispatching','submitted')")
       .run(state, reason ?? null, new Date().toISOString(), commandId);
+  }
+  private failUnboundRevert(commandId: string): boolean {
+    return this.db.prepare("UPDATE native_actions SET state = 'failed', error = 'recovered-before-dispatch', updated_at = ? WHERE command_id = ? AND type = 'revert' AND state = 'dispatching' AND runtime_key IS NULL AND native_id IS NULL")
+      .run(new Date().toISOString(), commandId).changes === 1;
   }
   private failUnboundProviderSwitch(commandId: string, reason: string): boolean {
     return this.db.prepare(`UPDATE native_actions SET state = 'failed', error = ?, updated_at = ?
@@ -135,6 +156,30 @@ export class NativeActionStore {
     this.db.prepare('UPDATE native_actions SET reference = ? WHERE command_id = ?')
       .run(JSON.stringify({ id: value.id, runId, callReturnedAt: previous.callReturnedAt ?? returnedAt }), commandId);
   }
+  bindCodexChildStop(commandId: string, action: Record<string, unknown>): void {
+    if (action['type'] !== 'codex-child-stop' || ['rootThreadId', 'parentThreadId', 'childId', 'turnId'].some(key => typeof action[key] !== 'string' || !action[key])) throw error('子任务停止目标无效', 400);
+    const target: CodexChildStopTarget = { rootThreadId: action['rootThreadId'] as string, parentThreadId: action['parentThreadId'] as string,
+      childId: action['childId'] as string, turnId: action['turnId'] as string, ...(typeof action['rootTurnId'] === 'string' ? { rootTurnId: action['rootTurnId'] } : {}) };
+    const updated = this.db.prepare("UPDATE native_actions SET reference = ? WHERE command_id = ? AND type = 'codex-child-stop' AND target_key = ? AND state = 'dispatching'")
+      .run(JSON.stringify({ id: target.childId, codexChild: target }), commandId, targetKey(action));
+    if (updated.changes !== 1) throw error('子任务停止回执目标不匹配');
+  }
+  recordCodexChildStopReturn(commandId: string): void {
+    const row = this.db.prepare("SELECT reference FROM native_actions WHERE command_id = ? AND type = 'codex-child-stop'").get(commandId) as { reference: string | null } | undefined;
+    if (row?.reference == null) return;
+    const reference = JSON.parse(row.reference) as { callReturnedAt?: string };
+    this.db.prepare('UPDATE native_actions SET reference = ? WHERE command_id = ?')
+      .run(JSON.stringify({ ...reference, callReturnedAt: reference.callReturnedAt ?? new Date().toISOString() }), commandId);
+  }
+  codexChildTurnEnded(sessionId: string, identity: RuntimeIdentity, nativeId: string, childId: string, parentThreadId: string, turnId: string, status: string): void {
+    if (!['interrupted', 'completed', 'failed'].includes(status)) return;
+    this.db.prepare(`UPDATE native_actions SET state = ?, error = ?, updated_at = ?
+      WHERE session_id = ? AND runtime_key = ? AND native_id = ? AND type = 'codex-child-stop'
+      AND json_extract(reference, '$.codexChild.rootThreadId') = ? AND json_extract(reference, '$.codexChild.parentThreadId') = ?
+      AND json_extract(reference, '$.codexChild.childId') = ? AND json_extract(reference, '$.codexChild.turnId') = ? AND state IN ('dispatching','submitted')`)
+      .run(status === 'interrupted' ? 'completed' : 'uncertain', status === 'interrupted' ? null : `child-ended-without-stop-confirmation:${status}`,
+        new Date().toISOString(), sessionId, payloadHash(identity), nativeId, nativeId, parentThreadId, childId, turnId);
+  }
   /** Only an identified native terminal notification may close a submission. */
   confirm(sessionId: string, identity: RuntimeIdentity, nativeId: string, action: { type: string; [key: string]: unknown }): void {
     this.db.prepare("UPDATE native_actions SET state = 'completed', error = NULL, updated_at = ? WHERE session_id = ? AND runtime_key = ? AND native_id = ? AND target_key = ? AND state IN ('dispatching','submitted')")
@@ -200,6 +245,7 @@ export class NativeActionStore {
       const result = await run();
       const response = result !== null && typeof result === 'object' ? result as { id?: unknown; generation?: unknown; runId?: unknown } : {};
       if (value.action.type === 'stop-task') this.recordStopReturn(value.commandId, result);
+      else if (value.action.type === 'codex-child-stop') this.recordCodexChildStopReturn(value.commandId);
       else if (value.action.type !== 'fork' && typeof response.id === 'string' && response.id.length <= 128) {
         const reference = { id: response.id, ...(Number.isSafeInteger(response.generation) ? { generation: response.generation } : {}) };
         this.db.prepare('UPDATE native_actions SET reference = ? WHERE command_id = ?').run(JSON.stringify(reference), value.commandId);
