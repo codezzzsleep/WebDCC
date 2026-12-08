@@ -1,4 +1,5 @@
 import type { AgentId, NativeRuntimeContext, ProbeResult } from './adapter.js';
+import type { RuntimeIdentity } from './runtime.js';
 
 export type NativeAvailability = 'available' | 'environment-blocked' | 'not-applicable' | 'unknown';
 export type ApiExposure = 'public' | 'experimental' | 'unsupported-in-api' | 'unverified';
@@ -48,7 +49,7 @@ export interface CapabilitySessionObservation {
   sessionId: string;
   nativeId: string | null;
   agent: AgentId;
-  runtime: import('./runtime.js').RuntimeIdentity;
+  runtime: RuntimeIdentity;
   revision: string;
   account: { status: 'observed' | 'unavailable' | 'not-exposed'; value?: unknown };
   plugins: { status: 'observed' | 'unavailable' | 'not-exposed'; value?: unknown };

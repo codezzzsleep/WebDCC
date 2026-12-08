@@ -155,7 +155,10 @@ export class InteractionRecorder {
         rows.push({ line, record }); seen.add(`${record.runId}:${record.seq}`);
       }
     }
-    return rows.sort((a, b) => a.record.at.localeCompare(b.record.at) || (a.record.runId === b.record.runId ? a.record.seq - b.record.seq : 0)).map(row => JSON.stringify(this.sanitize(row.record)) + '\n').join('');
+    // Model rows were stored already masked by the controlled observer; see
+    // recordModel. Re-sanitizing their Base64 on read would corrupt the payload.
+    return rows.sort((a, b) => a.record.at.localeCompare(b.record.at) || (a.record.runId === b.record.runId ? a.record.seq - b.record.seq : 0))
+      .map(row => (row.record.source === 'model-http' ? row.line : JSON.stringify(this.sanitize(row.record))) + '\n').join('');
   }
   async summary(sessionId: string, nativeId?: string, workspaceId?: string): Promise<RecordingSummary> {
     let rows: InteractionRecord[];
