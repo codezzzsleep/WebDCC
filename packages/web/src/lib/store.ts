@@ -395,14 +395,21 @@ export class AppStore {
         this.feedEpoch = message.epoch; this.feedSeq = 0;
         this.feedResetEpoch = message.epoch;
         this.feedCheckpoint = this.newFeedCheckpoint(message.epoch);
+        const clearedVisible = [...this.visibleSessionIds].filter(id => this.sessions.has(id));
         this.sessions.clear();
         const reset = this.feedWrite(() => this.persistFeedReset(message.epoch)).catch(() => undefined);
-        // A visible session may have loaded its full REST detail before the
-        // socket negotiated an epoch. The replay consists of sparse patches.
-        for (const id of this.visibleSessionIds) {
+        // Sparse replay can omit metadata that REST had already loaded.
+        // Restore that metadata independently of recent history and its cursor.
+        for (const id of clearedVisible) {
           const loading = this.sessionHydrations.get(id)?.catch(() => undefined);
-          void Promise.all([reset, loading]).then(() => {
-            if (this.feedEpoch === message.epoch && this.visibleSessionIds.has(id)) return this.ensureSession(id);
+          void Promise.all([reset, loading]).then(async () => {
+            if (this.feedEpoch !== message.epoch || !this.visibleSessionIds.has(id)) return;
+            const before = this.sessions.get(id);
+            const detail = await api.session(id);
+            if (this.feedEpoch !== message.epoch || !this.visibleSessionIds.has(id)) return;
+            const next = this.applySessionDetail(id, before, detail as SessionMeta);
+            void cache.putSession(next as CachedSession).catch(() => undefined);
+            this.notify(id);
           }).catch(() => undefined);
         }
         this.notify(); break;
@@ -777,6 +784,18 @@ export class AppStore {
     return loading;
   }
 
+  private applySessionDetail(sessionId: string, before: SessionMeta | undefined, detail: SessionMeta): SessionMeta {
+    const live = this.sessions.get(sessionId);
+    const next = live !== before && live !== undefined ? { ...detail, ...live } : detail;
+    if ((detail.historyProjection?.revision ?? 0) > (next.historyProjection?.revision ?? 0)) next.historyProjection = detail.historyProjection;
+    if ((detail.conversation?.resetSeq ?? 0) > (next.conversation?.resetSeq ?? 0)) {
+      next.conversation = detail.conversation;
+      next.title = detail.title;
+    }
+    this.sessions.set(sessionId, next);
+    return next;
+  }
+
   private async hydrateSession(sessionId: string, strictRead = false): Promise<void> {
     void this.refreshQueue(sessionId);
     const t0 = performance.now();
@@ -801,14 +820,7 @@ export class AppStore {
     const beforeDetailEnd = Math.max(this.maxSeq(sessionId), this.sessionServerEnds.get(sessionId) ?? 0);
     try {
       const detail = await api.session(sessionId);
-      const live = this.sessions.get(sessionId);
-      const next = live !== beforeDetail && live !== undefined ? { ...detail, ...live } : detail;
-      if ((detail.historyProjection?.revision ?? 0) > (next.historyProjection?.revision ?? 0)) next.historyProjection = detail.historyProjection;
-      if ((detail.conversation?.resetSeq ?? 0) > (next.conversation?.resetSeq ?? 0)) {
-        next.conversation = detail.conversation;
-        next.title = detail.title;
-      }
-      this.sessions.set(sessionId, next as SessionMeta);
+      const next = this.applySessionDetail(sessionId, beforeDetail, detail as SessionMeta);
       serverLastSeq = detail.lastSeq;
       if (Number.isSafeInteger(serverLastSeq) && serverLastSeq! >= 0) {
         if (serverLastSeq! < beforeDetailEnd || this.sessionRollbacks.has(sessionId)) {
