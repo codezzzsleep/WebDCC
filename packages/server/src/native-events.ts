@@ -148,6 +148,10 @@ export class NativeEventStore {
   }
   get(id: number): NativeEnvelopeDetail | undefined {
     const row = this.db.prepare('SELECT * FROM native_event_envelopes WHERE id = ?').get(id) as Row | undefined;
-    return row === undefined ? undefined : { ...summary(row), payload: JSON.parse(row.payload) as unknown };
+    if (row === undefined) return undefined;
+    const original: unknown = JSON.parse(row.payload);
+    const payload = this.policyValue(row.session_id, original);
+    return { ...summary(row), payload,
+      ...(JSON.stringify(payload) === JSON.stringify(original) ? {} : { readRedacted: true }) };
   }
 }

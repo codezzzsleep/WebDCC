@@ -25,8 +25,8 @@ it('raw control frames use the real NativeFrameSink secret policy and never dupl
     expect(rows[0]?.nativeRequestId).toBe('native-request');
     expect(rows[1]?.nativeRequestId).toBe('native-request');
     expect(rows.every(row => row.payloadCoverage === 'restricted')).toBe(true);
-    expect(rows[0]?.payload).toMatchObject({ stdio: { stream: 'stdout', coverage: 'complete', terminated: true } });
-    expect(rows[2]?.payload).toMatchObject({ stdio: { stream: 'stderr', coverage: 'unstructured', byteLength: Buffer.byteLength(secret + '\n') } });
+    expect(rows.every(row => row.readRedacted === true)).toBe(true);
+    expect(rows.every(row => JSON.stringify(row.payload) === JSON.stringify({ omitted: 'sensitive-session-native-payload' }))).toBe(true);
     expect(JSON.stringify(rows)).not.toContain(secret);
     expect(JSON.stringify(rows)).not.toMatch(/one-time-|low-entropy-/);
     expect(store.nativeEvents.restricted(session.id)).toBe(true);
