@@ -58,13 +58,14 @@ it('NP-06 a real browser keeps question input and pending state through submissi
     await button.click();
     await expect.poll(() => native.replies.length).toBe(1);
     expect(await card.getAttribute('data-state')).toBe('pending');
-    await expect.poll(() => card.getByRole('status').textContent()).toContain('等待原生结果');
+    const pendingStatus = card.getByRole('status').filter({ hasText: '已提交，等待原生结果' });
+    await expect.poll(() => pendingStatus.isVisible()).toBe(true);
     await page.reload();
     await card.and(page.locator('[data-sync="ready"]')).waitFor();
     expect(snapshotThrough()).toBeGreaterThanOrEqual(ctx.store.getSession(session.id)!.lastSeq);
     expect(await card.getByRole('button', { name: '提交', exact: true }).isDisabled()).toBe(true);
     expect(await card.getByRole('textbox', { name: '其他回答' }).isDisabled()).toBe(true);
-    await expect.poll(() => card.getByRole('status').textContent()).toContain('等待原生结果');
+    await expect.poll(() => pendingStatus.isVisible()).toBe(true);
     native.feed({ i: 2, t: 0, dir: 'in', ch: 'rpc', frame: { method: 'serverRequest/resolved', params: { threadId: '', requestId: 'native-request' } } });
     await expect.poll(() => card.getAttribute('data-state')).toBe('resolved');
     expect(native.replies).toEqual([{ id: 'native-request', result: { answers: { one: { answers: [text] } } } }]);
