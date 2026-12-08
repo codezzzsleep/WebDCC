@@ -56,5 +56,7 @@ export * from './native-terminal-results.js';
 export * from './codex-image-generation.js';
 export * from './codex-child-command.js';
 
+export * from './codex-child-item.js';
+
 export * from './native-jobs.js';
 export * from './stream-window.js';

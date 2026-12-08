@@ -32,6 +32,14 @@ export interface NativeControlSnapshot {
   state: unknown;
   catalog?: unknown;
 }
+export interface CodexChildStopTarget {
+  rootThreadId: string;
+  parentThreadId: string;
+  childId: string;
+  turnId: string;
+  rootTurnId?: string;
+}
+
 export interface NativeActionRequest {
   commandId: string;
   revision?: string;
@@ -46,7 +54,7 @@ export interface NativeActionReceipt {
   state: NativeActionState;
   updatedAt: string;
   error?: string;
-  reference?: { id: string; generation?: number; runId?: string | null; dshChild?: DshSubagentInputReference };
+  reference?: { id: string; generation?: number; runId?: string | null; dshChild?: DshSubagentInputReference; codexChild?: CodexChildStopTarget };
   /** The SDK call returned; this does not establish a task's terminal outcome. */
   callReturnedAt?: string;
   /** Persisted with the fork association, recoverable without repeating the native action. */

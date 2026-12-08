@@ -48,7 +48,7 @@ import type {
 import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isAbsolute, resolve } from 'node:path';
-import { initialPermissions, isCodexSubagentPreferences, isBlockingQuestion, isInputContent, isValidEventData, nativeAccessMode, normalizeQuestionAnswer, observePermissions, publicInputContent, ulid, parseSlashInput, slashCommandFor, formatCodexAsyncReply, parseCodexAsyncReplies } from '@webdcc/protocol';
+import { initialPermissions, codexSubagentIdentity, isCodexSubagentPreferences, isBlockingQuestion, isInputContent, isValidEventData, nativeAccessMode, normalizeQuestionAnswer, observePermissions, publicInputContent, ulid, parseSlashInput, slashCommandFor, formatCodexAsyncReply, parseCodexAsyncReplies } from '@webdcc/protocol';
 import { createSubagentSkill } from './codex-subagent-skill.js';
 import { prepareArtifactExtension } from './platform-extensions.js';
 import { preparePortableReference } from './session-reference.js';
@@ -620,7 +620,9 @@ export class SessionManager {
         };
         secrets(action['content'] ?? action['result']);
       }
+      if (action.type === 'codex-child-stop') this.store.nativeActions.bindCodexChildStop(request.commandId, action);
       const result = await runtime.adapter.executeNativeControl(sessionId, action);
+      if (action.type === 'codex-child-stop' && runtime.adapter.id === 'codex') this.store.nativeActions.recordCodexChildStopReturn(request.commandId);
       if (action.type === 'stop-task' && runtime.adapter.id === 'claude-code') this.store.nativeActions.recordStopReturn(request.commandId, result);
       // Native delete may intentionally dispose the runtime. Other operations
       // must still belong to the same writer after the awaited native result.
@@ -2105,6 +2107,14 @@ export class SessionManager {
       const native = event.native as Record<string, unknown>;
       const params = native['params'] !== null && typeof native['params'] === 'object' ? native['params'] as Record<string, unknown> : {};
       const item = params['item'] !== null && typeof params['item'] === 'object' ? params['item'] as Record<string, unknown> : {};
+      if (runtime.adapter.id === 'codex' && !envelope.unverified && !envelope.duplicate && native['method'] === 'turn/completed' && event.type === 'item.complete'
+        && event.kind === 'tool.call' && isValidEventData('tool.call', event.data)) {
+        const child = codexSubagentIdentity(event.data);
+        const turn = params['turn'] as { id?: unknown; status?: unknown } | undefined;
+        if (child !== undefined && params['threadId'] === child.childId && typeof turn?.id === 'string' && typeof turn.status === 'string') {
+          this.store.nativeActions.codexChildTurnEnded(sessionId, runtime.identity, runtime.nativeId, child.childId, child.parentThreadId, turn.id, turn.status);
+        }
+      }
       if (runtime.adapter.id === 'codex' && params['threadId'] === runtime.nativeId
         && (native['method'] === 'thread/compacted' || native['method'] === 'item/completed' && item['type'] === 'contextCompaction')) {
         this.store.nativeActions.confirm(sessionId, runtime.identity, runtime.nativeId, { type: 'compact' });
@@ -2266,7 +2276,7 @@ export class SessionManager {
         item.data = event.data as EventData[EventKind];
         delete item.truncated;
         boundStreamingItem(item);
-        this.hooks.onUpdate(sessionId, event.itemKey, event.data, item?.turnId ?? turnId);
+        this.hooks.onUpdate(sessionId, event.itemKey, { data: item.data, truncated: item.truncated }, item.turnId ?? turnId);
         break;
       }
       case 'item.cancel': {
@@ -2597,7 +2607,9 @@ export class SessionManager {
    * @returns the number of active runtimes fenced by this fault.
    */
   handleProcessFault(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): number {
-    const detail = reason instanceof Error ? reason.message : String(reason);
+    let detail: string;
+    try { detail = String(reason instanceof Error ? reason.message : reason); }
+    catch { detail = '异常详情无法格式化'; }
     const text = `服务捕获 ${kind}；活动原生运行已隔离，执行结果仍需逐会话核对。${detail.slice(0, 240)}`;
     let fenced = 0;
     for (const runtime of [...this.runtimes.values()]) {

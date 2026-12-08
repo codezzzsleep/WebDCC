@@ -217,8 +217,8 @@ function subagentCommandKey(childId: string, nativeTurnId: string, itemId: strin
 }
 
 function restoreSubagentState(runtime: SessionRuntime, children: readonly CodexSubagentView[]): void {
-  runtime.subagents = new Map(children.map(({ turns: _turns, results: _results, snapshots: _snapshots, commands: _commands, ...identity }) => {
-    void _turns; void _results; void _snapshots; void _commands;
+  runtime.subagents = new Map(children.map(({ turns: _turns, results: _results, snapshots: _snapshots, commands: _commands, items: _items, ...identity }) => {
+    void _turns; void _results; void _snapshots; void _commands; void _items;
     return [identity.childId, identity];
   }));
   runtime.subagentTurns = new Map(children.map(child => [child.childId, new Set(Object.keys(child.turns))]));
@@ -1404,6 +1404,7 @@ export class CodexAdapter implements AgentAdapter {
     if (state === undefined) throw Object.assign(new Error('原生目标在读取期间持续变化，当前状态尚未确认，请重新读取'),
       { statusCode: 409, code: 'native-state-changed' });
     return { ...state, model: runtime.model ?? runtime.nativeModel ?? null, effort: runtime.reasoningEffort ?? runtime.nativeEffort ?? null, permissions: runtime.permissions,
+      children: [...runtime.subagents?.values() ?? []].map(child => ({ ...child })),
       transport: 'live', turnActive: runtime.turnId !== null, activeTurnId: this.activeNativeTurnId(runtime),
       review: runtime.activeReviewRoot === undefined ? null : { rootTurnId: runtime.activeReviewRoot,
         executionTurnId: runtime.reviewRoots?.get(runtime.activeReviewRoot)?.executionTurnId ?? null,
@@ -1429,8 +1430,25 @@ export class CodexAdapter implements AgentAdapter {
     if (['compact', 'archive', 'unarchive', 'fork', 'review', 'metadata-update'].includes(action.type) && (runtime.turnId !== null || runtime.approvals.size > 0)) throw Object.assign(new Error('请等待原生轮次和交互结束后操作'), { statusCode: 409, code: 'native-control-rejected' });
     if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed) throw Object.assign(new Error('原生实例已断开'), { statusCode: 409, code: 'native-control-rejected' });
     const result = await executeCodexNativeControl(runtime.rpc, runtime.nativeId, runtime.cwd, action, () => {
-      if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || runtime.turnId !== null || runtime.approvals.size > 0) throw Object.assign(new Error('原生 Review 实例或运行状态已变化，Review 未提交'), { statusCode: 409, code: 'native-control-rejected' });
+      if (action.type === 'codex-child-stop') {
+        const child = runtime.subagents?.get(action.childId);
+        const visited = new Set<string>();
+        let ancestor = child;
+        while (ancestor !== undefined && ancestor.parentThreadId !== runtime.nativeId && !visited.has(ancestor.childId)) {
+          visited.add(ancestor.childId); ancestor = runtime.subagents?.get(ancestor.parentThreadId);
+        }
+        const belongsToRoot = ancestor?.parentThreadId === runtime.nativeId;
+        if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || action.rootThreadId !== runtime.nativeId
+          || !belongsToRoot || child === undefined || child.parentThreadId !== action.parentThreadId || child.nativeTurnId !== action.turnId
+          || child.rootTurnId !== action.rootTurnId || !['running', 'waiting'].includes(child.nativeStatus)
+          || runtime.subagentTurnCompletions?.has(JSON.stringify([action.childId, action.turnId]))) {
+          throw Object.assign(new Error('子任务身份或原生轮次已变化，停止未提交'), { statusCode: 409, code: 'native-control-rejected' });
+        }
+      } else if (this.sessions.get(sessionId) !== runtime || runtime.rpc.isClosed || runtime.turnId !== null || runtime.approvals.size > 0) throw Object.assign(new Error('原生 Review 实例或运行状态已变化，Review 未提交'), { statusCode: 409, code: 'native-control-rejected' });
     });
+    // Preserve the successful native call return independently of an owner
+    // change while awaiting it. The manager still fences publication/receipt.
+    if (action.type === 'codex-child-stop') return result;
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('原生运行实例已变化，结果需核对'), { statusCode: 409 });
     if (action.type === 'review') this.acceptReview(sessionId, runtime, result);
     return result;
@@ -1598,7 +1616,7 @@ export class CodexAdapter implements AgentAdapter {
         : `codex-subagent-collab-${JSON.stringify([child.childId, snapshot.senderThreadId, snapshot.nativeTurnId ?? null, snapshot.callId, snapshot.callStatus])}`;
       // A persisted progress chunk is not an immutable native item completion.
       const outputInProgress = output !== null && typeof output === 'object'
-        && ['resultStart', 'resultDelta', 'commandStart', 'commandDelta'].some(key => Object.hasOwn(output, key));
+        && ['resultStart', 'resultDelta', 'commandStart', 'commandDelta', 'nativeItemStart', 'nativeItemDelta'].some(key => Object.hasOwn(output, key));
       this.emit(sessionId, { type: 'item.complete', kind: 'tool.call', itemKey, scope: 'session',
         ...(snapshot?.nativeTurnId === undefined ? {} : { nativeTurnId: snapshot.nativeTurnId }),
         data: { name: 'subagent', label: child.agentPath ?? child.childId, input: { ...child },
@@ -1717,6 +1735,15 @@ export class CodexAdapter implements AgentAdapter {
         completedMessages.add(key);
         publish(child, { result });
       }
+    } else if (nativeTurnId !== undefined && typeof params['itemId'] === 'string' && params['itemId'] !== '' && typeof params['delta'] === 'string'
+      && ['item/reasoning/summaryTextDelta', 'item/reasoning/textDelta', 'item/plan/delta'].includes(String(frame['method']))) {
+      if (completedTurns.has(JSON.stringify([actor, nativeTurnId]))) return;
+      const field = frame['method'] === 'item/plan/delta' ? 'plan' : frame['method'] === 'item/reasoning/textDelta' ? 'content' : 'summary';
+      publish(child, { nativeItemDelta: { nativeTurnId, itemId: params['itemId'], text: params['delta'], field,
+        index: field === 'content' ? params['contentIndex'] : params['summaryIndex'] } });
+    } else if (frame['method'] === 'item/reasoning/summaryPartAdded' && nativeTurnId !== undefined && typeof params['itemId'] === 'string') {
+      if (completedTurns.has(JSON.stringify([actor, nativeTurnId]))) return;
+      publish(child, { nativeItemDelta: { nativeTurnId, itemId: params['itemId'], text: '', field: 'summary', index: params['summaryIndex'], newPart: true } });
     } else if (frame['method'] === 'item/commandExecution/outputDelta' && nativeTurnId !== undefined && nativeTurnId !== '' && typeof params['itemId'] === 'string'
       && params['itemId'] !== '' && typeof params['delta'] === 'string') {
       if (completedTurns.has(JSON.stringify([actor, nativeTurnId])) || completedCommands.has(subagentCommandKey(actor, nativeTurnId, params['itemId']))) return;
@@ -1730,6 +1757,13 @@ export class CodexAdapter implements AgentAdapter {
       const command = { nativeTurnId, itemId: id, native: item };
       if (frame['method'] === 'item/started') publish(child, { commandStart: command });
       else { completedCommands.add(key); publish(child, { command }); }
+    } else if ((frame['method'] === 'item/started' || frame['method'] === 'item/completed') && nativeTurnId !== undefined && typeof item['id'] === 'string' && item['id'] !== '') {
+      const kind = mapItemKind(String(item['type'] ?? ''));
+      if (!['reasoning', 'plan', 'tool.call', 'file.read', 'file.change'].includes(kind)) return;
+      if (frame['method'] === 'item/started' && completedTurns.has(JSON.stringify([actor, nativeTurnId]))) return;
+      const phase = frame['method'] === 'item/started' ? 'started' : 'completed';
+      const observed = { nativeTurnId, itemId: item['id'], kind, data: mapItemData(item, phase), ...(kind === 'reasoning' ? { summary: item['summary'] } : {}) };
+      publish(child, phase === 'started' ? { nativeItemStart: observed } : { nativeItem: observed });
     }
   }
 

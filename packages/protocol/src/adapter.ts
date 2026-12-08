@@ -183,7 +183,17 @@ export interface AgentProcessInfo {
   dirs?: Record<string, string>;
 }
 
+export interface NativeSessionSearchResult {
+  agent: AgentId;
+  host: { fingerprint?: string; version?: string; status: 'verified' | 'unknown' | 'incompatible' };
+  items: { sessionId: string; snippet: string }[];
+  /** Native bounded search may report more before per-session visibility filtering. */
+  hasMore: boolean;
+  scope: 'message-content';
+}
+
 export interface AgentAdapter {
+  searchNativeSessions?(query: string): Promise<NativeSessionSearchResult>;
   readNativeJobOutput?(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }, target?: { nativeId: string }): Promise<NativeJobOutput>;
   listPresets?(): Promise<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>;
   id: AgentId;

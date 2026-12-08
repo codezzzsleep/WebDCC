@@ -56,6 +56,7 @@ async function cancelledRelease(linked: boolean, options: { incompleteBuild?: bo
     await writeFile(join(fixture, 'packages/server/dist/build-manifest.json'), manifest);
     await writeFile(join(fixture, 'package.json'), '{"type":"module"}');
     await writeFile(join(fixture, 'pnpm-lock.yaml'), 'controlled fixture');
+    await writeFile(join(fixture, 'LICENSE'), 'controlled fixture license\n');
     await writeFile(join(fixture, 'THIRD_PARTY_NOTICES.md'), 'controlled fixture notices\n');
     const db = new Database(join(data, 'webdcc.db'));
     db.exec('CREATE TABLE sessions (status TEXT)');

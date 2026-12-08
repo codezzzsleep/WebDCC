@@ -18,6 +18,7 @@ import type {
   TraceSink,
   TraceFrame,
   NativeHistoryRecord,
+  NativeSessionSearchResult,
   NativeJobOutput,
   NativeJobView,
   NativeObservation,
@@ -638,6 +639,18 @@ export class DshAdapter implements AgentAdapter {
       const reasonCode = (rejection as { code?: string }).code;
       throw Object.assign(rejection, { code: 'native-control-rejected', ...(reasonCode === undefined ? {} : { reasonCode }) });
     }
+  }
+
+  async searchNativeSessions(query: string): Promise<NativeSessionSearchResult> {
+    const client = await this.ensureSidecar();
+    const host = await this.hostIdentity();
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const result = await this.call<{ items: { sessionId: string; snippet: string }[]; hasMore: boolean }>(client, 'session/search', { request: { query } });
+    if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在搜索期间已变化，请重新搜索', 409);
+    const visible = dshPublicValue(result) as typeof result;
+    return { agent: 'dsh', host: { status: host.status, ...(host.fingerprint === undefined ? {} : { fingerprint: host.fingerprint }),
+      ...(host.version === undefined ? {} : { version: host.version }) },
+      items: visible.items.map(item => ({ sessionId: item.sessionId, snippet: item.snippet })), hasMore: visible.hasMore, scope: 'message-content' };
   }
 
   async readNativeJobOutput(sessionId: string, options: { jobId: string; from?: number; hostFingerprint: string }, target?: { nativeId: string }): Promise<NativeJobOutput> {
