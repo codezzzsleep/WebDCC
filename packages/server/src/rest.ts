@@ -210,13 +210,22 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   const capabilities = new CapabilityRegistry(store, manager);
   app.get('/api/capabilities', async request => {
-    const query = request.query as { workspaceId?: string; revision?: string };
-    return query.revision === undefined ? capabilities.snapshot(query.workspaceId ?? null) : capabilities.assertRevision(query.revision, query.workspaceId ?? null);
+    const query = request.query as { workspaceId?: string; revision?: string; sessionId?: string };
+    return query.revision === undefined ? capabilities.snapshot(query.workspaceId ?? null, query.sessionId) : capabilities.assertRevision(query.revision, query.workspaceId ?? null, query.sessionId);
   });
 
   app.get('/api/system/metrics', async () => metrics.read());
 
   // ---------- workspaces ----------
+  app.get('/api/workspaces/:id/access-modes/:agent', async request => {
+    const { id, agent } = request.params as { id: string; agent: string };
+    const workspace = store.getWorkspace(id); if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
+    const adapter = manager.adaptersList().find(candidate => candidate.id === agent);
+    if (adapter === undefined) throw badRequest('Agent 不存在');
+    const modes = adapter.listAccessModes === undefined ? adapter.accessModes() : await adapter.listAccessModes({ cwd: workspace.path });
+    return { modes: adapter.kind === 'fake' ? modes : [{ id: 'inherit', label: '沿用原生权限', allowed: true, implemented: true, source: 'native', reason: '不覆盖原生权限' }, ...modes] };
+  });
+
   app.get('/api/workspaces', async (): Promise<WorkspaceDto[]> => store.listWorkspaces());
 
   app.post('/api/workspaces', async (request) => {
@@ -803,6 +812,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   // Native settings writes are scoped to one namespace and the editor's revision.
   const nativeSettings = new DshSettingsService(dshConnections);
+  app.get('/api/dsh/presets', async () => {
+    const adapter = manager.adaptersList().find(candidate => candidate.id === 'dsh');
+    if (adapter?.listPresets === undefined) throw Object.assign(new Error('当前 DSH 未提供原生 Preset 目录'), { statusCode: 501 });
+    return adapter.listPresets();
+  });
+
   app.get('/api/dsh/provider', request => nativeSettings.read((request.query as { providerKey?: string }).providerKey));
   app.post('/api/dsh/provider/create-preview', request => nativeSettings.previewCreateProvider(request.body));
   app.post('/api/dsh/provider', request => nativeSettings.createProvider(request.body));
