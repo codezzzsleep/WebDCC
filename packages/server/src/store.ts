@@ -47,7 +47,8 @@ import { readMessagePins, setMessagePin } from './message-pins.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 import { ArtifactIndex } from './artifact-index.js';
 
-const sessionsWithLastInput = `SELECT sessions.*, (SELECT MAX(at) FROM events
+// Scope the lookup to user input even when the planner favors scanning all events in a session.
+const sessionsWithLastInput = `SELECT sessions.*, (SELECT MAX(at) FROM events INDEXED BY events_native_item
   WHERE session_id = sessions.id AND kind = 'user.message') AS last_used_at FROM sessions`;
 
 interface SessionRow {
