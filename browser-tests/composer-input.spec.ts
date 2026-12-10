@@ -12,6 +12,31 @@ import { encodeCodexInput } from '../packages/adapters/codex/src/input.js';
 
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6n1sAAAAASUVORK5CYII=', 'base64');
 
+it('loads DSH session presets only when the new-session advanced settings are opened', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const { workspaceId } = await seedWorkspaceAndSession(ctx);
+    browser = await chromium.launch({ headless: true }); const { page, base } = await listener(ctx, browser);
+    let requests = 0;
+    await page.route('**/api/dsh/presets', async route => {
+      requests++;
+      await route.fulfill({ json: { presets: [{ id: 'custom', name: 'Custom preset' }] } });
+    });
+    await page.goto(`${base}/new?w=${workspaceId}&agent=dsh`);
+    const advanced = page.getByTestId('dsh-create-preset');
+    await advanced.locator('summary').waitFor();
+    expect(await advanced.getByLabel('会话预设').isVisible()).toBe(false);
+    expect(requests).toBe(0);
+    await advanced.locator('summary').click();
+    await advanced.getByLabel('会话预设').selectOption('custom');
+    expect(requests).toBe(1);
+    await advanced.locator('summary').click();
+    await advanced.locator('summary').click();
+    expect(await advanced.getByLabel('会话预设').inputValue()).toBe('custom');
+    expect(requests).toBe(1);
+  } finally { await browser?.close(); await ctx.close(); }
+});
+
 async function transferFiles(page: Page, selector: string, kind: 'drop' | 'paste', files: { name: string; mime: string; bytes: number[] }[]): Promise<boolean> {
   return page.locator(selector).evaluate((target, { kind, files }) => {
     const transfer = new DataTransfer();
