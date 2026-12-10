@@ -1,12 +1,19 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { UploadController, type UploadTask, type UploadTaskStore } from './upload-controller.js';
+import { UploadController, UploadTaskConflictError, type UploadTask, type UploadTaskStore } from './upload-controller.js';
 
 export class MemoryUploadStore implements UploadTaskStore {
   readonly values = new Map<string, UploadTask>();
   async getUpload(id: string) { const task = this.values.get(id); return task === undefined ? undefined : structuredClone(task); }
   async listUploads(sessionId: string) { return [...this.values.values()].filter(task => task.sessionId === sessionId).map(task => structuredClone(task)); }
-  async putUpload(task: UploadTask) { this.values.set(task.id, structuredClone(task)); }
+  async putUpload(task: UploadTask, expectedRevision: number) {
+    const current = this.values.get(task.id);
+    const revision = current?.revision ?? 0;
+    if (revision !== expectedRevision) throw new UploadTaskConflictError(current);
+    const committed = { ...task, revision: revision + 1 };
+    this.values.set(task.id, structuredClone(committed));
+    return structuredClone(committed);
+  }
 }
 const uploadId = '11111111-1111-4111-8111-111111111111';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
@@ -99,6 +106,40 @@ it('a late restore read cannot downgrade an upload that completed in the current
   finish(); await restoring;
   expect(uploads.get(task.id)).toMatchObject({ state: 'completed', fileId: 'completed-file' });
   expect(await backend.getUpload(task.id)).toMatchObject({ state: 'completed', fileId: 'completed-file' });
+});
+
+it('a delayed old controller cannot overwrite an upload completed after another controller restores it', async () => {
+  const backend = new MemoryUploadStore(); let releaseChunk!: () => void; let chunkStarted!: () => void; let oldCompletions = 0;
+  const chunkGate = new Promise<void>(resolve => { releaseChunk = resolve; });
+  const started = new Promise<void>(resolve => { chunkStarted = resolve; });
+  const firstFetch = (async (url: string | URL | Request) => {
+    const target = String(url);
+    if (target === '/api/uploads') return json({ uploadId, chunkSize: 100, received: [] });
+    if (target.endsWith('/chunks/0')) { chunkStarted(); await chunkGate; return json({ uploadId, received: [0], size: file().size }); }
+    if (target.endsWith('/complete')) { oldCompletions++; return json({ error: 'upload already completed' }, 404); }
+    return json({ uploadId, received: [0], size: file().size });
+  }) as typeof fetch;
+  const secondFetch = (async (url: string | URL | Request) => {
+    const target = String(url);
+    if (target.endsWith('/complete')) return json({ fileId: 'durable-file-id' });
+    if (target.endsWith('/chunks/0')) return json({ uploadId, received: [0], size: file().size });
+    if (target === '/api/uploads') return json({ uploadId, chunkSize: 100, received: [0] });
+    return json({ uploadId, received: [0], size: file().size });
+  }) as typeof fetch;
+  const first = new UploadController({ store: backend, digest, fetch: firstFetch });
+  const task = await first.create('A', file(), 'file');
+  const firstRun = first.resume(task.id);
+  await started;
+
+  const second = new UploadController({ store: backend, digest, fetch: secondFetch });
+  await second.restore('A');
+  await second.resume(task.id);
+  expect(await backend.getUpload(task.id)).toMatchObject({ state: 'completed', fileId: 'durable-file-id' });
+
+  releaseChunk();
+  await expect(firstRun).resolves.toMatchObject({ state: 'completed', fileId: 'durable-file-id' });
+  expect(oldCompletions).toBe(0);
+  expect(await backend.getUpload(task.id)).toMatchObject({ state: 'completed', fileId: 'durable-file-id' });
 });
 
 it('pause aborts the active transfer, retains its Blob, and resumes only the missing chunks', async () => {
