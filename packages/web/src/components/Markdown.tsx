@@ -14,6 +14,7 @@ import { Icon } from './Icon.js';
 export const MarkdownWorkspace = createContext<string | undefined>(undefined);
 export const MarkdownSession = createContext<string | undefined>(undefined);
 const ArtifactEvent = createContext<number | undefined>(undefined);
+const ArtifactDeliveryEligible = createContext(false);
 
 type Highlighter = {
   codeToHtml: (code: string, options: { lang: string; theme: string }) => string;
@@ -112,8 +113,9 @@ const markdownComponents: Components = {
     const workspaceId = useContext(MarkdownWorkspace);
     const sessionId = useContext(MarkdownSession);
     const seq = useContext(ArtifactEvent);
+    const deliveryEligible = useContext(ArtifactDeliveryEligible);
     const path = workspacePathFromUrl(href, workspaceId);
-    const delivery = path !== undefined && /(?:^|\/)deliverables\//.test(path) && !/:\d+(?::\d+)?$/.test(path);
+    const delivery = deliveryEligible && path !== undefined && /(?:^|\/)deliverables\//.test(path) && !/:\d+(?::\d+)?$/.test(path);
     return (
       <>
       {path !== undefined && sessionId !== undefined && isPreviewFile(path)
@@ -130,13 +132,13 @@ const markdownComponents: Components = {
   },
 };
 
-export function Markdown({ text, eventSeq }: { text: string; eventSeq?: number }): React.ReactElement {
+export function Markdown({ text, eventSeq, deliveryEligible = false }: { text: string; eventSeq?: number; deliveryEligible?: boolean }): React.ReactElement {
   const workspaceId = useContext(MarkdownWorkspace);
   return (
-    <ArtifactEvent.Provider value={eventSeq}><div className="markdown">
+    <ArtifactEvent.Provider value={eventSeq}><ArtifactDeliveryEligible.Provider value={deliveryEligible}><div className="markdown">
       <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={[[rehypeKatex, { trust: false, maxExpand: 500, maxSize: 20 }]]} components={markdownComponents} urlTransform={url => defaultUrlTransform(workspaceFileUrl(url, workspaceId, window.location.origin) ?? '')}>
         {text}
       </ReactMarkdown>
-    </div></ArtifactEvent.Provider>
+    </div></ArtifactDeliveryEligible.Provider></ArtifactEvent.Provider>
   );
 }

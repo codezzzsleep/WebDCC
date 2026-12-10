@@ -12,6 +12,32 @@ const declaration = JSON.stringify({ type: 'form', title: 'Project feedback', de
 const message = `A reusable interaction.\n\n\`\`\`artifact\n${declaration}\n\`\`\``;
 const offset = message.indexOf('```artifact');
 
+it('keeps process file links out of the delivered-artifact flow while preserving completed answer links', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const { sessionId, workspaceId } = await seedWorkspaceAndSession(ctx, 'codex');
+    const workspace = ctx.store.getWorkspace(workspaceId)!;
+    await mkdir(join(workspace.path, 'deliverables'));
+    await writeFile(join(workspace.path, 'deliverables/process.md'), '# Process file');
+    await writeFile(join(workspace.path, 'deliverables/final.md'), '# Final file');
+    ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'user', kind: 'user.message', data: { text: 'Create both files.' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'process', kind: 'assistant.message', data: { phase: 'interim', text: '[Process file](deliverables/process.md)' } });
+    const final = ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'final', kind: 'assistant.message', data: { phase: 'interim', text: '[Final file](deliverables/final.md)' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['final'] } });
+    const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    await page.goto(`${base}/s/${sessionId}`);
+    await page.locator('.turn-summary').click();
+    const processMessage = page.locator('[data-testid="assistant-message"]').filter({ hasText: 'Process file' });
+    const finalMessage = page.locator('[data-testid="assistant-message"]').filter({ hasText: 'Final file' });
+    await browserExpect(processMessage.getByRole('link', { name: 'Process file' })).toBeVisible();
+    await browserExpect(processMessage.locator('.artifact-delivery')).toHaveCount(0);
+    await browserExpect(finalMessage.getByRole('link', { name: 'Final file' })).toHaveClass(/artifact-delivery/);
+    await browserExpect(finalMessage.getByRole('link', { name: 'Final file' })).toHaveAttribute('href', new RegExp(`source=${final.seq}`));
+  } finally { await browser?.close(); await ctx.close(); }
+}, 30_000);
+
 it.each(['codex', 'claude-code', 'dsh'])('%s opens shared Artifacts, recovers a lost save across refresh, exports and hands records into the current draft on desktop and phone', async agent => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
