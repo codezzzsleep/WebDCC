@@ -431,7 +431,9 @@ it('product handoff saves through draft CAS and both cloud conflict choices rema
     await changeRemote('other device'); await targetInput.fill('my local draft');
     await page.getByRole('button', { name: '保留本机，覆盖云端', exact: true }).waitFor();
     await page.getByRole('button', { name: '重新检查', exact: true }).waitFor();
-    await page.locator('.composer-error').filter({ has: page.getByRole('button', { name: '保留本机，覆盖云端', exact: true }) }).waitFor({ state: 'visible' });
+    const conflictNotice = page.locator('.composer-error').filter({ has: page.getByRole('button', { name: '保留本机，覆盖云端', exact: true }) });
+    await conflictNotice.waitFor({ state: 'visible' });
+    expect(await conflictNotice.textContent()).toContain('本机与云端草稿内容不同，同步已暂停。本机草稿已保留，请选择要保留的版本。');
     expect(await targetInput.inputValue()).toBe('my local draft');
     await page.getByRole('button', { name: '保留本机，覆盖云端', exact: true }).click();
     await expect.poll(() => ctx.store.getDraft(target.id).text).toBe('my local draft');
