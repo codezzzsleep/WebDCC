@@ -46,6 +46,7 @@ import { conversationInputs, sessionArtifacts, type BrowserQuery } from './sessi
 import { readMessagePins, setMessagePin } from './message-pins.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 import { ArtifactIndex } from './artifact-index.js';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 interface SessionRow {
   last_used_at?: string | null;
@@ -887,7 +888,15 @@ export class Store {
       const workspace = session && this.getWorkspace(session.workspaceId);
       if (!session || !workspace) throw Object.assign(new Error('会话或工作区不存在'), { statusCode: 404 });
       this.artifacts.sync(session, workspace.path);
-      const artifact = this.artifacts.fileSource(session, seq, path);
+      // Markdown preview URLs carry absolute sandbox paths, while the artifact
+      // index stores paths inside the workspace in relative form. Normalize
+      // only paths lexically contained by this workspace so source validation
+      // uses one identity without widening reads beyond the workspace root.
+      const absolute = isAbsolute(path) ? resolve(path) : undefined;
+      const local = absolute === undefined ? undefined : relative(resolve(workspace.path), absolute);
+      const workspacePath = local !== undefined && local !== '' && local !== '..' && !local.startsWith(`..${sep}`) && !isAbsolute(local)
+        ? local : path;
+      const artifact = this.artifacts.fileSource(session, seq, workspacePath);
       if (!artifact) throw Object.assign(new Error('此文件不是该消息交付的成果'), { statusCode: 404 });
       return { session, workspace, artifact };
     })();

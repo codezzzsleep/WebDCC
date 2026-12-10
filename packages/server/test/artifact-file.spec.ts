@@ -21,12 +21,16 @@ it.each(['codex', 'claude-code', 'dsh'])('binds observed %s artifact bytes to th
     expect(response.statusCode).toBe(200); expect(response.headers['cache-control']).toBe('no-store');
     const state = response.json<ArtifactFileObservation>();
     expect(state).toMatchObject({ sessionId, workspaceId, seq: saved.seq, path, status: 'available', file: { content: 'version one', version: hash('version one'), size: 11 } });
+    const absolutePath = join(workspace.path, path);
+    const absolute = await get(sessionId, absolutePath);
+    expect(absolute.statusCode).toBe(200);
+    expect(absolute.json<ArtifactFileObservation>()).toMatchObject({ path: absolutePath, status: 'available', file: { path, content: 'version one', version: hash('version one') } });
     expect((await get(sessionId, 'deliverables/missing.md')).json()).toMatchObject({ status: 'missing' });
     expect((await get(other.sessionId)).statusCode).toBe(404);
     expect((await get(sessionId, 'deliverables/not-delivered.md')).statusCode).toBe(404);
     expect((await get(sessionId, path, saved.seq + 1)).statusCode).toBe(404);
     expect((await ctx.app.inject({ url: `/api/sessions/${sessionId}/artifact-file?seq=${saved.seq}&path=${encodeURIComponent(path)}` })).statusCode).toBe(401);
-    const post = (version: string) => ctx.app.inject({ method: 'POST', url: `/api/sessions/${sessionId}/artifact-file/continue`, headers: { cookie: ctx.cookie }, payload: { seq: saved.seq, path, version } });
+    const post = (version: string, sourcePath = path) => ctx.app.inject({ method: 'POST', url: `/api/sessions/${sessionId}/artifact-file/continue`, headers: { cookie: ctx.cookie }, payload: { seq: saved.seq, path: sourcePath, version } });
     await writeFile(join(workspace.path, path), 'version two');
     expect((await post(state.file!.version!)).statusCode).toBe(409);
     expect((await get()).json<ArtifactFileObservation>().file?.version).toBe(hash('version two'));
@@ -35,6 +39,7 @@ it.each(['codex', 'claude-code', 'dsh'])('binds observed %s artifact bytes to th
     expect(continued.json().text).toContain(hash('version two'));
     expect(continued.json().text).toContain(`来源消息：${saved.seq}`);
     expect(continued.json().text).toContain(JSON.stringify(join(workspace.path, path)));
+    expect((await post(hash('version two'), absolutePath)).statusCode).toBe(200);
     expect(ctx.store.allEvents(sessionId)).toEqual(events);
     expect(ctx.store.getDraft(sessionId)?.text ?? '').toBe('');
   } finally { await ctx.close(); }
