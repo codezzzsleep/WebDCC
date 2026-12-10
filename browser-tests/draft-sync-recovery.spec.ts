@@ -61,7 +61,7 @@ it('a server-accepted draft whose response was lost recovers after refresh and p
     });
     const text = '服务器保存成功，响应丢失'; await page.getByTestId('composer-input').fill(text);
     await expect.poll(() => ctx.store.getDraft(sessionId).text).toBe(text);
-    await page.getByRole('button', { name: '重新检查', exact: true }).waitFor();
+    await page.getByRole('button', { name: '重试同步', exact: true }).waitFor();
     reconnect = true;
     await page.reload();
     await expect.poll(() => page.getByTestId('composer-input').inputValue()).toBe(text);
