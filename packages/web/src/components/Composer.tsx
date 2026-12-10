@@ -1108,7 +1108,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         </> : null}
       </div> : null}
       {controls.synced.state(draftSessionId)?.error !== undefined ? <div className="composer-error" role="status">
-        {controls.synced.state(draftSessionId)?.conflict ? '本机与云端草稿内容不同，同步已暂停。本机草稿已保留，请选择要保留的版本。' : controls.synced.state(draftSessionId)?.error}<button type="button" onClick={() => void controls.synced.sync(draftSessionId)}>{controls.synced.state(draftSessionId)?.conflict ? '重新检查' : '重试同步'}</button>
+        {controls.synced.state(draftSessionId)?.conflict ? '本机与云端草稿内容不同，同步已暂停。本机草稿已保留，请选择要保留的版本。' : controls.synced.state(draftSessionId)?.error}{controls.synced.state(draftSessionId)?.conflict ? <button type="button" onClick={() => void controls.synced.sync(draftSessionId)}>重新检查</button> : <button type="button" onClick={() => void controls.synced.sync(draftSessionId)}>重试同步</button>}
         {controls.synced.state(draftSessionId)?.conflict ? <>
           <button type="button" onClick={() => void controls.synced.useLocal(draftSessionId).catch(cause => setError(String(cause)))}>保留本机，覆盖云端</button>
           <button type="button" onClick={() => {
