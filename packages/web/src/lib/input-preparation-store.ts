@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { DraftConflictError, type InputDraft, type InputDraftStore } from './draft-controller.js';
-import type { UploadTask, UploadTaskStore } from './upload-controller.js';
+import { UploadTaskConflictError, type UploadTask, type UploadTaskStore } from './upload-controller.js';
 import type { InputContent } from '@webdcc/protocol';
 
 export interface RemoteDraftBaseline {
@@ -42,7 +42,18 @@ export class InputPreparationStore<Part = unknown> implements InputDraftStore<Pa
   }
   async getUpload(id: string): Promise<UploadTask | undefined> { return (await this.db()).get('uploads', id); }
   async listUploads(sessionId: string): Promise<UploadTask[]> { return (await this.db()).getAllFromIndex('uploads', 'bySession', sessionId); }
-  async putUpload(task: UploadTask): Promise<void> { await (await this.db()).put('uploads', task); }
+  async putUpload(task: UploadTask, expectedRevision: number): Promise<UploadTask> {
+    const tx = (await this.db()).transaction('uploads', 'readwrite');
+    const current = await tx.store.get(task.id);
+    const revision = current?.revision ?? 0;
+    if (revision !== expectedRevision) {
+      tx.abort(); await tx.done.catch(() => undefined);
+      throw new UploadTaskConflictError(current);
+    }
+    const committed = { ...task, revision: revision + 1 };
+    await tx.store.put(committed); await tx.done;
+    return committed;
+  }
   async getRemoteDraft(sessionId: string): Promise<RemoteDraftBaseline | undefined> { return (await this.db()).get('remoteDrafts', sessionId); }
   async putRemoteDraft(baseline: RemoteDraftBaseline): Promise<void> { await this.compareRemoteDraft(baseline, await this.getRemoteDraft(baseline.sessionId)); }
   async compareRemoteDraft(baseline: RemoteDraftBaseline, expected: RemoteDraftBaseline | undefined): Promise<void> {

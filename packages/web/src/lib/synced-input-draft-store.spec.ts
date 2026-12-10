@@ -25,7 +25,7 @@ function fixture() {
         text: baseline.text, contentParts: baseline.contentParts!, updatedAt: Date.now() };
       values.set(baseline.sessionId, structuredClone(selected)); baselines.set(baseline.sessionId, structuredClone(baseline)); return selected;
     },
-    getUpload: async () => undefined, listUploads: async () => [], putUpload: async () => undefined };
+    getUpload: async () => undefined, listUploads: async () => [], putUpload: async () => { throw new Error('unused upload store'); } };
   const uploads = new UploadController({ store: local });
   return { local, values, baselines, synced: new SyncedInputDraftStore(local as unknown as InputPreparationStore<PreparedPart>, uploads) };
 }

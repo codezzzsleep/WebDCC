@@ -7,12 +7,12 @@ export type UploadState = 'queued' | 'uploading' | 'completing' | 'paused' | 'fa
 export interface UploadTask {
   id: string; sessionId: string; kind: UploadKind; name: string; mime: string; size: number; sha256: string;
   blob?: Blob; state: UploadState; uploadId?: string; chunkSize?: number; received: number[]; fileId?: string;
-  error?: string; updatedAt: number;
+  error?: string; updatedAt: number; revision?: number;
 }
 export interface UploadTaskStore {
   getUpload(id: string): Promise<UploadTask | undefined>;
   listUploads(sessionId: string): Promise<UploadTask[]>;
-  putUpload(task: UploadTask): Promise<void>;
+  putUpload(task: UploadTask, expectedRevision: number): Promise<UploadTask>;
 }
 export interface UploadControllerOptions {
   store: UploadTaskStore;
@@ -24,6 +24,9 @@ export interface UploadControllerOptions {
 }
 export class UploadHttpError extends Error {
   constructor(readonly status: number, operation: string) { super(`${operation}失败（HTTP ${status}）`); }
+}
+export class UploadTaskConflictError extends Error {
+  constructor(readonly current: UploadTask | undefined) { super('上传状态已被其他页面更新'); }
 }
 const MAX_BYTES = 100 * 1024 * 1024;
 const fileId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
@@ -49,10 +52,19 @@ export class UploadController {
   list(sessionId: string): UploadTask[] { return [...this.tasks.values()].filter(task => task.sessionId === sessionId).map(task => structuredClone(task)); }
   private async save(task: UploadTask): Promise<UploadTask> {
     const next = { ...task, received: [...task.received], updatedAt: Date.now() };
-    await this.options.store.putUpload(next);
-    this.tasks.set(next.id, next);
-    for (const listener of this.listeners) { try { listener(structuredClone(next)); } catch { /* UI observers do not change upload admission. */ } }
-    return next;
+    try {
+      const committed = await this.options.store.putUpload(next, task.revision ?? 0);
+      this.publish(committed);
+      return committed;
+    } catch (error) {
+      if (error instanceof UploadTaskConflictError && error.current !== undefined) this.publish(error.current);
+      throw error;
+    }
+  }
+  private publish(task: UploadTask): void {
+    const current = structuredClone(task);
+    this.tasks.set(current.id, current);
+    for (const listener of this.listeners) { try { listener(structuredClone(current)); } catch { /* UI observers do not change upload admission. */ } }
   }
   async create(sessionId: string, file: File, kind: UploadKind): Promise<UploadTask> {
     if (sessionId === '' || !file.name || file.size > MAX_BYTES) throw new Error('附件缺少会话、文件名或超过 100 MB 上限');
@@ -66,7 +78,8 @@ export class UploadController {
       // Hydration cannot replace an accepted live state, even if its read
       // began before an upload completed or the user paused/cancelled it.
       if (this.active.has(saved.id) || this.tasks.has(saved.id)) continue;
-      await this.save(['uploading', 'completing'].includes(saved.state) ? { ...saved, state: 'paused' } : saved);
+      try { await this.save(['uploading', 'completing'].includes(saved.state) ? { ...saved, state: 'paused' } : saved); }
+      catch (error) { if (!(error instanceof UploadTaskConflictError)) throw error; }
     }
     return this.list(sessionId);
   }
@@ -164,7 +177,17 @@ export class UploadController {
       if (!fileId(complete['fileId'])) throw new Error('完成上传未返回有效文件标识');
       return await this.save({ ...task, state: 'completed', fileId: complete['fileId'], blob: undefined, error: undefined });
     } catch (error) {
-      if (!signal.aborted) await this.save({ ...task, state: 'failed', error: error instanceof Error ? error.message : '上传失败' });
+      if (error instanceof UploadTaskConflictError) {
+        if (error.current !== undefined) return structuredClone(error.current);
+        throw error;
+      }
+      if (!signal.aborted) {
+        try { await this.save({ ...task, state: 'failed', error: error instanceof Error ? error.message : '上传失败' }); }
+        catch (saveError) {
+          if (saveError instanceof UploadTaskConflictError && saveError.current !== undefined) return structuredClone(saveError.current);
+          throw saveError;
+        }
+      }
       throw error;
     }
   }
