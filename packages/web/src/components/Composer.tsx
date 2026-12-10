@@ -1,5 +1,6 @@
 import { randomUuid } from '../lib/uuid.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import type { AccessModeOption, CodexInputModeCatalog, InputContent, ModelOption, ProviderDto, SlashCommand, SlashControlRequest, NativeActionResponse } from '@webdcc/protocol';
 import { parseSlashInput, slashCommandFor } from '@webdcc/protocol';
 import { object as nativeObject, useClaudeTaskControls } from '../lib/claude-task-controls.js';
@@ -337,6 +338,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const providerOf = (id: string | null | undefined): ProviderDto | undefined => providers.find((provider) => provider.id === id);
   const currentModel = mode.kind === 'session' ? (session?.model ?? '') : mode.choice.model;
   const selectedModel = modelOptions.find(option => option.id === currentModel) ?? (currentModel === '' ? modelOptions.find(option => option.isDefault) : undefined);
+  const imageRequiresModelChange = agent !== 'claude-code' && selectedModel?.inputModalities !== undefined && !selectedModel.inputModalities.includes('image');
   useEffect(() => {
     if (agent !== 'codex' || mode.kind !== 'new' || !catalogReady || mode.choice.reasoningEffort === undefined) return;
     if (selectedModel?.reasoningEfforts?.includes(mode.choice.reasoningEffort) === true) return;
@@ -717,9 +719,12 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
             </button>
             {menu === 'attach' ? (
               <div className="menu up left" role="menu">
-                <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(null); imageInputRef.current?.click(); }}>
+                <button type="button" role="menuitem" className="menu-item" onClick={() => {
+                  if (imageRequiresModelChange) { setMenu('model'); return; }
+                  setMenu(null); imageInputRef.current?.click();
+                }}>
                   <Icon name="image" />
-                  添加图片
+                  {imageRequiresModelChange ? '选择支持图片的模型' : '添加图片'}
                 </button>
                 <button
                   type="button"
@@ -952,6 +957,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
               <span className="pill-text">思考 {currentReasoning}</span><Icon name="chevronDown" size={12} className="caret" />
             </button>
             {menu === 'model' || menu === 'reasoning' ? <ModelSettingsMenu key={agent + ':' + currentProviderId} view={menu} onView={setMenu} agent={agent} groups={groups} options={modelOptions} providerId={currentProviderId} model={currentModel}
+              providerSettingsLink={<Link to="/settings/providers" search={{ agent: AGENT_IDS.find(id => id === agent) }} className="menu-item" role="menuitem">管理 Provider</Link>}
               blocked={setting.busy || providerSwitch.blocked} crossProviderBlocked={isSession && (running || busy || uploading)} onPick={pickModel}
               onReadableContinuation={sessionId !== null && agent === 'codex' && session?.nativeId && !session.archived ? () => {
                 setMenu(null); setReadableSessionId(sessionId);

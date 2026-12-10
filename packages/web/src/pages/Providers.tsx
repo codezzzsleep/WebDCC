@@ -41,9 +41,9 @@ function agentStatus(agent: AgentKey, meta: ReturnType<typeof useAppData>['meta'
 }
 
 /** 三层结构：Harness → Provider → Model。 */
-export function ProvidersPage(): React.ReactElement {
+export function ProvidersPage({ initialHarness = 'codex' }: { initialHarness?: AgentKey }): React.ReactElement {
   const { meta, providers, dsh } = useAppData();
-  const [harness, setHarness] = useState<AgentKey>('codex');
+  const [harness, setHarness] = useState<AgentKey>(initialHarness);
   const [dshLink, setDshLink] = useState('');
   const [dshError, setDshError] = useState<string | null>(null);
   const [dshProvider, setDshProvider] = useState<DshProviderView | null>(null);

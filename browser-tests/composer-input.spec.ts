@@ -144,6 +144,31 @@ it('Codex mixed drops automatically prepare file paths while preserving native i
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);
 
+it('shows the active Harness settings when the DSH text model needs an image-capable alternative', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const adapter = new FakeAdapter({ id: 'dsh' });
+    adapter.listModels = async () => [
+      { id: 'text-model', label: 'Text model', isDefault: true, inputModalities: ['text'] },
+      { id: 'vision-model', label: 'Vision model', inputModalities: ['text', 'image'] },
+    ];
+    ctx.manager.registerAdapter(adapter);
+    const { workspaceId } = await seedWorkspaceAndSession(ctx);
+    browser = await chromium.launch({ headless: true }); const { page, base } = await listener(ctx, browser);
+    const catalog = page.waitForResponse(response => response.url().includes('/api/models?agent=dsh') && response.ok());
+    await page.goto(`${base}/new?w=${workspaceId}&agent=dsh`);
+    await catalog;
+    await page.getByTestId('attach-button').click();
+    await page.getByRole('menuitem', { name: '选择支持图片的模型', exact: true }).click();
+    const modelMenu = page.getByTestId('model-settings-panel');
+    await modelMenu.getByRole('menuitemradio', { name: /Text model.*仅文字/ }).waitFor();
+    await modelMenu.getByRole('menuitemradio', { name: /Vision model.*支持图片/ }).waitFor();
+    await modelMenu.getByRole('menuitem', { name: '管理 Provider' }).click();
+    await page.waitForURL(`${base}/settings/providers?agent=dsh`);
+    await page.getByRole('tab', { name: /DeepSeek Harness/, selected: true }).waitFor();
+  } finally { await browser?.close(); await ctx.close(); }
+}, 30_000);
+
 it.each(['codex', 'dsh'] as const)('%s still requires native image modalities and leaves text-only paste/drop to the browser', async agent => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
