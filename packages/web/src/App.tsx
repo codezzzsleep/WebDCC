@@ -4,7 +4,7 @@ import { claudeOutputOrigin, type EventData } from '@webdcc/protocol';
 import { api } from './lib/api.js';
 import { useStoreVersion } from './lib/hooks.js';
 import { store } from './lib/store.js';
-import { agentText, defaultChoice, rememberedAccessMode } from './lib/agents.js';
+import { AGENT_IDS, agentText, defaultChoice, rememberedAccessMode, type AgentKey } from './lib/agents.js';
 import { refreshWorkspaces, useAppData } from './lib/appData.js';
 import { Sidebar } from './components/Sidebar.js';
 import { RelayBar, SessionHeader } from './components/SessionHeader.js';
@@ -507,8 +507,16 @@ const newRoute = createRoute({
 const providersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings/providers',
-  component: ProvidersPage,
+  validateSearch: (search: Record<string, unknown>): { agent?: AgentKey } => {
+    const agent = AGENT_IDS.find(agent => agent === search['agent']);
+    return agent === undefined ? {} : { agent };
+  },
+  component: ProviderSettingsPage,
 });
+function ProviderSettingsPage(): React.ReactElement {
+  const { agent } = useSearch({ from: '/settings/providers' });
+  return <ProvidersPage key={agent ?? ''} initialHarness={agent} />;
+}
 const watchdogRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/watchdog', component: WatchdogPage });
 const extensionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/extensions', component: ExtensionsPage });
 const diagnosticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/diagnostics', component: DiagnosticsPage });

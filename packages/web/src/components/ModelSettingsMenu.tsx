@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from '@tanstack/react-router';
 import type { ModelOption } from '@webdcc/protocol';
-import { agentText, type ModelGroup } from '../lib/agents.js';
+import { AGENT_IDS, agentText, type ModelGroup } from '../lib/agents.js';
 import { Icon } from './Icon.js';
 
 interface Props {
@@ -53,6 +54,8 @@ export function ModelSettingsMenu(props: Props): React.ReactElement {
             return <button key={model} type="button" role="menuitemradio" aria-checked={checked} className="menu-item" disabled={group.disabled || props.blocked || props.crossProviderBlocked && group.providerId !== props.providerId} onClick={() => props.onPick(group.providerId, model)} data-testid="model-option" data-provider-name={group.providerId === null ? '' : group.title} data-model={model}>
               <span className="menu-item-body">{label(model, group.providerId)}{label(model, group.providerId) !== model && !model.startsWith('dsh:') ? <span className="menu-item-sub">{model}</span> : null}
                 {details?.description ? <span className="menu-item-sub">{details.description}</span> : null}
+                {details?.inputModalities?.includes('image') ? <span className="menu-item-sub">支持图片</span>
+                  : details?.inputModalities?.length === 1 && details.inputModalities[0] === 'text' ? <span className="menu-item-sub">仅文字</span> : null}
                 {details?.specialty ? <span className="menu-item-sub">{details.specialty}</span> : null}
                 {details?.resolvedModel && details.resolvedModel !== model ? <span className="menu-item-sub">原生解析为 {details.resolvedModel}</span> : null}
                 {details?.serviceTiers?.length ? <span className="menu-item-sub">服务档位：{details.serviceTiers.map(tier => `${tier.name}${tier.id === details.defaultServiceTier ? '（默认）' : ''}`).join('、')}</span> : null}
@@ -66,6 +69,7 @@ export function ModelSettingsMenu(props: Props): React.ReactElement {
         </div>)}
         {groups.length === 0 ? <div className="menu-note" role="status">没有匹配的模型</div> : null}
       </div>
+      <Link to="/settings/providers" search={{ agent: AGENT_IDS.find(agent => agent === props.agent) }} className="menu-item" role="menuitem">管理 Provider</Link>
       {props.onReadableContinuation ? <button type="button" role="menuitem" className="menu-item" data-testid="readable-provider-choice"
         disabled={props.blocked || props.crossProviderBlocked} onClick={props.onReadableContinuation}>
         <span className="menu-item-body">用可读历史切换 Provider<span className="menu-item-sub">新建接续对话，检查草稿后发送</span></span>

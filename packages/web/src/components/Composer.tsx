@@ -337,6 +337,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const providerOf = (id: string | null | undefined): ProviderDto | undefined => providers.find((provider) => provider.id === id);
   const currentModel = mode.kind === 'session' ? (session?.model ?? '') : mode.choice.model;
   const selectedModel = modelOptions.find(option => option.id === currentModel) ?? (currentModel === '' ? modelOptions.find(option => option.isDefault) : undefined);
+  const imageRequiresModelChange = agent !== 'claude-code' && selectedModel?.inputModalities !== undefined && !selectedModel.inputModalities.includes('image');
   useEffect(() => {
     if (agent !== 'codex' || mode.kind !== 'new' || !catalogReady || mode.choice.reasoningEffort === undefined) return;
     if (selectedModel?.reasoningEfforts?.includes(mode.choice.reasoningEffort) === true) return;
@@ -717,9 +718,12 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
             </button>
             {menu === 'attach' ? (
               <div className="menu up left" role="menu">
-                <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(null); imageInputRef.current?.click(); }}>
+                <button type="button" role="menuitem" className="menu-item" onClick={() => {
+                  if (imageRequiresModelChange) { setMenu('model'); return; }
+                  setMenu(null); imageInputRef.current?.click();
+                }}>
                   <Icon name="image" />
-                  添加图片
+                  {imageRequiresModelChange ? '选择支持图片的模型' : '添加图片'}
                 </button>
                 <button
                   type="button"
