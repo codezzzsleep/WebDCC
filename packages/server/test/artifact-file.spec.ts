@@ -22,9 +22,12 @@ it.each(['codex', 'claude-code', 'dsh'])('binds observed %s artifact bytes to th
     const state = response.json<ArtifactFileObservation>();
     expect(state).toMatchObject({ sessionId, workspaceId, seq: saved.seq, path, status: 'available', file: { content: 'version one', version: hash('version one'), size: 11 } });
     const absolutePath = join(workspace.path, path);
-    const absolute = await get(sessionId, absolutePath);
-    expect(absolute.statusCode).toBe(200);
-    expect(absolute.json<ArtifactFileObservation>()).toMatchObject({ path: absolutePath, status: 'available', file: { path, content: 'version one', version: hash('version one') } });
+    const alternativePaths = [absolutePath, `./${path}`];
+    for (const alternative of alternativePaths) {
+      const observed = await get(sessionId, alternative);
+      expect(observed.statusCode, alternative).toBe(200);
+      expect(observed.json<ArtifactFileObservation>()).toMatchObject({ path: alternative, status: 'available', file: { path, content: 'version one', version: hash('version one') } });
+    }
     expect((await get(sessionId, 'deliverables/missing.md')).json()).toMatchObject({ status: 'missing' });
     expect((await get(other.sessionId)).statusCode).toBe(404);
     expect((await get(sessionId, 'deliverables/not-delivered.md')).statusCode).toBe(404);
@@ -39,7 +42,9 @@ it.each(['codex', 'claude-code', 'dsh'])('binds observed %s artifact bytes to th
     expect(continued.json().text).toContain(hash('version two'));
     expect(continued.json().text).toContain(`来源消息：${saved.seq}`);
     expect(continued.json().text).toContain(JSON.stringify(join(workspace.path, path)));
-    expect((await post(hash('version two'), absolutePath)).statusCode).toBe(200);
+    for (const alternative of alternativePaths) {
+      expect((await post(hash('version two'), alternative)).statusCode).toBe(200);
+    }
     expect(ctx.store.allEvents(sessionId)).toEqual(events);
     expect(ctx.store.getDraft(sessionId)?.text ?? '').toBe('');
   } finally { await ctx.close(); }

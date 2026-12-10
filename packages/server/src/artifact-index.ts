@@ -125,13 +125,13 @@ export class ArtifactIndex {
     return { total, entries: rows.map(entry) };
   }
 
-  fileSource(session: SessionDto, seq: number, path: string): SessionArtifact | undefined {
+  fileSource(session: SessionDto, seq: number, absolutePath: string): SessionArtifact | undefined {
     const row = this.db.prepare(`SELECT e.id,e.kind,e.name,e.path,e.seq,e.source_offset AS offset
       FROM artifact_entries e JOIN artifact_observations o ON o.session_id=e.session_id AND o.seq=e.seq
-      WHERE e.session_id=? AND e.seq=? AND e.seq<=? AND e.path=? AND e.kind='file'
+      WHERE e.session_id=? AND e.seq=? AND e.seq<=? AND e.id=? AND e.kind='file'
         AND (o.is_final=1 OR EXISTS (SELECT 1 FROM artifact_final_keys f WHERE f.session_id=o.session_id
           AND f.turn_id=o.turn_id AND f.item_key=o.item_key AND f.seq<=?))`)
-      .get(session.id, seq, session.lastSeq, path, session.lastSeq) as EntryRow | undefined;
+      .get(session.id, seq, session.lastSeq, `file:${absolutePath}`, session.lastSeq) as EntryRow | undefined;
     return row === undefined ? undefined : entry(row);
   }
 }
