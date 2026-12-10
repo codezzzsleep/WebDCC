@@ -35,7 +35,7 @@ it('startup reads one IndexedDB snapshot while another connection commits a newe
       });
       const tx = database.transaction(['sessions', 'meta'], 'readwrite');
       tx.objectStore('sessions').put(${JSON.stringify(cached)}); tx.objectStore('meta').put(${olderSequence}, 'feedSeq');
-      tx.objectStore('meta').put({ formatVersion: 1, feedSeq: ${olderSequence} }, 'feedCheckpoint');
+      tx.objectStore('meta').put({ formatVersion: 3, feedSeq: ${olderSequence} }, 'feedCheckpoint');
       await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); }); database.close();
     })()`);
     const cachedNewer = { id: newer.id, workspaceId: workspace.id, agent: newer.agent, status: 'idle', title: 'Newer session', updatedAt: newer.updatedAt };
@@ -53,7 +53,7 @@ it('startup reads one IndexedDB snapshot while another connection commits a newe
             window.__cacheReadRace.twoConnections = writer !== this.transaction.db;
             const tx = writer.transaction(['sessions', 'meta'], 'readwrite');
             tx.objectStore('sessions').put(${JSON.stringify(cachedNewer)}); tx.objectStore('meta').put(${newerSequence}, 'feedSeq');
-            tx.objectStore('meta').put({ formatVersion: 1, feedSeq: ${newerSequence} }, 'feedCheckpoint');
+            tx.objectStore('meta').put({ formatVersion: 3, feedSeq: ${newerSequence} }, 'feedCheckpoint');
             tx.oncomplete = () => { window.__cacheReadRace.writerCommitted = true; writer.close(); };
           });
         }

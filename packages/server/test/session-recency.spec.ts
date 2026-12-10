@@ -6,6 +6,7 @@ it('derives use from saved user messages and ignores old navigation writes', asy
   try {
     const workspace = ctx.store.createWorkspace('Recency', ctx.dataDir);
     const session = ctx.store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+    ctx.store.appendFeed(session.id, { created: true, agent: 'codex', workspaceId: workspace.id });
     const at = '2026-01-01T10:00:00.000Z';
     ctx.store.appendEvent({ sessionId: session.id, itemKey: 'input', kind: 'user.message', at, data: { text: 'Actual input' } });
     const url = `/api/sessions/${session.id}/use`;
@@ -17,6 +18,8 @@ it('derives use from saved user messages and ignores old navigation writes', asy
     expect(ctx.store.getSession(session.id)?.lastUsedAt).toBe(at);
     expect(ctx.store.listSessions()[0]?.lastUsedAt).toBe(at);
     expect(ctx.store.listSessionsByWorkspace(workspace.id)[0]?.lastUsedAt).toBe(at);
-    expect(ctx.store.feedSince(0)).toEqual([]);
+    const feed = ctx.store.feedSince(0);
+    expect(feed).toHaveLength(1);
+    expect(feed[0]?.patch.lastInputAt).toBe(at);
   } finally { await ctx.close(); }
 });

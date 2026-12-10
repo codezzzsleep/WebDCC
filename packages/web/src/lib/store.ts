@@ -247,13 +247,15 @@ export class AppStore {
     performance.mark('wdcc:init-start');
     const snapshot = await cache.getFeedCheckpoint().catch(() => ({ sessions: [] as CachedSession[], feedSeq: undefined, checkpoint: undefined }));
     const cached = snapshot.sessions;
-    for (const session of cached) this.sessions.set(session.id, session as SessionMeta);
     const sequence = snapshot.feedSeq;
     const checkpoint = snapshot.checkpoint as { formatVersion?: unknown; feedSeq?: unknown; epoch?: unknown } | undefined;
-    if (checkpoint?.formatVersion === 2 && typeof checkpoint.epoch === 'string') {
+    // Older checkpoints include navigation timestamps. Replay the feed to load message times.
+    const currentFormat = checkpoint?.formatVersion === 3;
+    for (const session of cached) this.sessions.set(session.id, currentFormat ? session as SessionMeta : { ...session as SessionMeta, lastUsedAt: undefined });
+    if (currentFormat && typeof checkpoint.epoch === 'string') {
       this.feedEpoch = checkpoint.epoch; this.feedCheckpoint = this.newFeedCheckpoint(this.feedEpoch);
     }
-    if ((checkpoint?.formatVersion === 1 || checkpoint?.formatVersion === 2) && checkpoint.feedSeq === sequence && (sequence === 0 || cached.length > 0)) this.feedCheckpoint.restore(sequence);
+    if (currentFormat && checkpoint.feedSeq === sequence && (sequence === 0 || cached.length > 0)) this.feedCheckpoint.restore(sequence);
     this.feedSeq = Math.max(this.feedSeq, this.feedCheckpoint.cursor());
     this.notify();
     this.connection.start();

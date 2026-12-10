@@ -1004,7 +1004,11 @@ export class Store {
     const rows = this.db
       .prepare('SELECT feed_seq, session_id, patch FROM feed WHERE feed_seq > ? ORDER BY feed_seq ASC LIMIT ?')
       .all(after, Math.min(limit, 1000)) as { feed_seq: number; session_id: string; patch: string }[];
-    return rows.map((row) => ({ feedSeq: row.feed_seq, sessionId: row.session_id, patch: JSON.parse(row.patch) as FeedPatch }));
+    return rows.map(row => {
+      const patch = JSON.parse(row.patch) as FeedPatch;
+      const lastInputAt = patch.created === true ? this.getSession(row.session_id)?.lastUsedAt : undefined;
+      return { feedSeq: row.feed_seq, sessionId: row.session_id, patch: lastInputAt === undefined ? patch : { ...patch, lastInputAt } };
+    });
   }
 
   maxFeedSeq(): number {
