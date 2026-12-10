@@ -3,8 +3,43 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { createSourceTestApp } from './helpers.js';
+import { createSourceTestApp, revealSessionInfo } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
+
+it('opens and reloads an HTML delivery from reply links and the session output list', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const { sessionId, workspaceId } = await seedWorkspaceAndSession(ctx, 'codex');
+    const workspace = ctx.store.getWorkspace(workspaceId)!;
+    await mkdir(join(workspace.path, 'deliverables'));
+    const path = 'deliverables/report.html';
+    const absolute = join(workspace.path, path);
+    await writeFile(absolute, '<!doctype html><h1>Delivered report</h1>');
+    ctx.store.appendEvent({ sessionId, turnId: 'answer', itemKey: 'answer', kind: 'assistant.message', data: {
+      phase: 'final', text: `[Absolute delivery](${absolute})\n\n[Sandbox delivery](sandbox:${absolute})\n\n[Relative delivery](./${path})`,
+    } });
+    await ctx.app.listen({ host: '127.0.0.1', port: 0 });
+    const address = ctx.app.server.address(); if (!address || typeof address === 'string') throw new Error('Missing listener');
+    const base = `http://127.0.0.1:${address.port}`;
+    browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
+    await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    await page.goto(`${base}/s/${sessionId}`);
+    const file = page.getByTestId('delivered-file');
+    const confirmPreview = async (): Promise<void> => {
+      await browserExpect(file.getByText('当前工作区文件可读取', { exact: true })).toBeVisible();
+      await browserExpect(file.frameLocator('iframe').getByRole('heading', { name: 'Delivered report' })).toBeVisible();
+    };
+    for (const label of ['Absolute delivery', 'Sandbox delivery', 'Relative delivery']) {
+      await page.getByRole('link', { name: label, exact: true }).click();
+      await confirmPreview();
+      if (label === 'Absolute delivery') { await page.reload(); await confirmPreview(); }
+      await page.getByTestId('dock-close').click();
+    }
+    await revealSessionInfo(page);
+    await page.getByTestId('session-resources-outputs').getByRole('link', { name: 'report.html', exact: true }).click();
+    await confirmPreview();
+  } finally { await browser?.close(); await ctx.close(); }
+}, 30_000);
 
 it.each(['codex', 'claude-code', 'dsh'])('%s observes actual artifact files and confirms changed content before appending an editable draft on desktop and phone', async agent => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;

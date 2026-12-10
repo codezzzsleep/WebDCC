@@ -46,6 +46,7 @@ import { conversationInputs, sessionArtifacts, type BrowserQuery } from './sessi
 import { readMessagePins, setMessagePin } from './message-pins.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 import { ArtifactIndex } from './artifact-index.js';
+import { resolve } from 'node:path';
 
 interface SessionRow {
   last_used_at?: string | null;
@@ -887,7 +888,7 @@ export class Store {
       const workspace = session && this.getWorkspace(session.workspaceId);
       if (!session || !workspace) throw Object.assign(new Error('会话或工作区不存在'), { statusCode: 404 });
       this.artifacts.sync(session, workspace.path);
-      const artifact = this.artifacts.fileSource(session, seq, path);
+      const artifact = this.artifacts.fileSource(session, seq, resolve(workspace.path, path));
       if (!artifact) throw Object.assign(new Error('此文件不是该消息交付的成果'), { statusCode: 404 });
       return { session, workspace, artifact };
     })();
