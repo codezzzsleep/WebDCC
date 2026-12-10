@@ -35,7 +35,7 @@ export class InputAdmissionStore {
           ...(input.contentParts === undefined ? {} : { contentParts: publicInputContent(input.contentParts) }),
         } });
         const started = this.store.appendEvent({ sessionId, turnId, itemKey: `turn-start-${turnId}`, kind: 'turn.started', data: {} });
-        const patch = { queueRevision: Date.now() };
+        const patch = { queueRevision: Date.now(), lastInputAt: user.at };
         const feedSeq = this.store.appendFeed(sessionId, patch);
         const session = this.store.getSession(sessionId)!;
         let titleChange: QueueChange | undefined;

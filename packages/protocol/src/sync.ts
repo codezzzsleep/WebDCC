@@ -155,7 +155,7 @@ export interface CommandMessage {
 export type ClientMessage = HelloMessage | SubscribeMessage | UnsubscribeMessage | CommandMessage | PongMessage | DshQuestionWaitRequest;
 
 export interface FeedPatch {
-  lastUsedAt?: string;
+  lastInputAt?: string;
   permissions?: PermissionState;
   queueRevision?: number;
   title?: string | null;

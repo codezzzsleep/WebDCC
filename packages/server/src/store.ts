@@ -47,6 +47,9 @@ import { readMessagePins, setMessagePin } from './message-pins.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 import { ArtifactIndex } from './artifact-index.js';
 
+const sessionsWithLastInput = `SELECT sessions.*, (SELECT MAX(at) FROM events
+  WHERE session_id = sessions.id AND kind = 'user.message') AS last_used_at FROM sessions`;
+
 interface SessionRow {
   last_used_at?: string | null;
   id: string;
@@ -419,32 +422,20 @@ export class Store {
   }
 
   // ---------- sessions ----------
-  markSessionUsed(id: string): string {
-    return this.db.transaction(() => {
-      if (this.getSession(id) === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
-      const at = new Date().toISOString();
-      this.db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-        .run('session-last-used:' + id, at);
-      this.appendFeed(id, { lastUsedAt: at });
-      return at;
-    })();
-  }
-
   listSessions(includeArchived = false): SessionDto[] {
-    const sql = includeArchived
-      ? "SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id ORDER BY pinned DESC, COALESCE(recency.value, sessions.created_at) DESC"
-      : "SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id WHERE archived = 0 ORDER BY pinned DESC, COALESCE(recency.value, sessions.created_at) DESC";
+    const sql = `${sessionsWithLastInput} ${includeArchived ? '' : 'WHERE archived = 0'}
+      ORDER BY pinned DESC, COALESCE(last_used_at, created_at) DESC`;
     return (this.db.prepare(sql).all() as SessionRow[]).map(toSessionDto);
   }
 
   listSessionsByWorkspace(workspaceId: string): SessionDto[] {
     return (this.db
-      .prepare("SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id WHERE workspace_id = ? AND archived = 0 ORDER BY pinned DESC, COALESCE(recency.value, sessions.created_at) DESC")
+      .prepare(`${sessionsWithLastInput} WHERE workspace_id = ? AND archived = 0 ORDER BY pinned DESC, COALESCE(last_used_at, created_at) DESC`)
       .all(workspaceId) as SessionRow[]).map(toSessionDto);
   }
 
   getSession(id: string): SessionDto | undefined {
-    const row = this.db.prepare("SELECT sessions.*, recency.value AS last_used_at FROM sessions LEFT JOIN app_settings recency ON recency.key = 'session-last-used:' || sessions.id WHERE sessions.id = ?").get(id) as SessionRow | undefined;
+    const row = this.db.prepare(`${sessionsWithLastInput} WHERE sessions.id = ?`).get(id) as SessionRow | undefined;
     if (row === undefined) return undefined;
     const conversation = this.conversation(id);
     return { ...toSessionDto(row), ...(conversation === undefined ? {} : { conversation }) };

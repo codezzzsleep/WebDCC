@@ -393,7 +393,9 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   app.post('/api/sessions/:id/use', async request => {
     const { id } = request.params as { id: string };
-    return { lastUsedAt: store.markSessionUsed(id) };
+    const session = store.getSession(id);
+    if (session === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
+    return { lastUsedAt: session.lastUsedAt ?? session.createdAt };
   });
 
   app.get('/api/sessions/:id', async (request): Promise<SessionDetailResponse> => {

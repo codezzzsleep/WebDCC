@@ -1253,6 +1253,8 @@ export class SessionManager {
     if (!this.store.journal.beginInput(accepted.turnId, target)) throw Object.assign(new Error('介入输入已被占有或取消'), { statusCode: 409 });
     const user = this.store.appendEvent({ sessionId: runtime.sessionId, turnId: target, itemKey: `user-${admissionId}`, kind: 'user.message', data: { text: input.text, intent: 'steer', clientCommandId: accepted.commandId, ...(input.images === undefined ? {} : { images: input.images.map(image => image.fileId) }), ...(input.contentParts === undefined ? {} : { contentParts: publicInputContent(input.contentParts) }) } });
     this.hooks.onEvent(user);
+    const patch = { lastInputAt: user.at };
+    this.hooks.onFeed(runtime.sessionId, patch, this.store.appendFeed(runtime.sessionId, patch));
     try {
       await runtime.adapter.steer(runtime.sessionId, { ...input, expectedTurnId: nativeTarget, nativeRequestId: this.store.journal.nativeRequestId(accepted.turnId) });
       this.assertOwner(runtime);
