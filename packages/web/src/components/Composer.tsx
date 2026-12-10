@@ -1,5 +1,6 @@
 import { randomUuid } from '../lib/uuid.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import type { AccessModeOption, CodexInputModeCatalog, InputContent, ModelOption, ProviderDto, SlashCommand, SlashControlRequest, NativeActionResponse } from '@webdcc/protocol';
 import { parseSlashInput, slashCommandFor } from '@webdcc/protocol';
 import { object as nativeObject, useClaudeTaskControls } from '../lib/claude-task-controls.js';
@@ -956,6 +957,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
               <span className="pill-text">思考 {currentReasoning}</span><Icon name="chevronDown" size={12} className="caret" />
             </button>
             {menu === 'model' || menu === 'reasoning' ? <ModelSettingsMenu key={agent + ':' + currentProviderId} view={menu} onView={setMenu} agent={agent} groups={groups} options={modelOptions} providerId={currentProviderId} model={currentModel}
+              providerSettingsLink={<Link to="/settings/providers" search={{ agent: AGENT_IDS.find(id => id === agent) }} className="menu-item" role="menuitem">管理 Provider</Link>}
               blocked={setting.busy || providerSwitch.blocked} crossProviderBlocked={isSession && (running || busy || uploading)} onPick={pickModel}
               onReadableContinuation={sessionId !== null && agent === 'codex' && session?.nativeId && !session.archived ? () => {
                 setMenu(null); setReadableSessionId(sessionId);
