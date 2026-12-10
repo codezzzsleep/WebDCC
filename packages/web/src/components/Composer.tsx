@@ -1108,12 +1108,12 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         </> : null}
       </div> : null}
       {controls.synced.state(draftSessionId)?.error !== undefined ? <div className="composer-error" role="status">
-        {controls.synced.state(draftSessionId)?.error}<button type="button" onClick={() => void controls.synced.sync(draftSessionId)}>重试同步</button>
+        {controls.synced.state(draftSessionId)?.error}<button type="button" onClick={() => void controls.synced.sync(draftSessionId)}>{controls.synced.state(draftSessionId)?.conflict ? '重新检查' : '重试同步'}</button>
         {controls.synced.state(draftSessionId)?.conflict ? <>
-          <button type="button" onClick={() => void controls.synced.useLocal(draftSessionId).catch(cause => setError(String(cause)))}>使用本机草稿</button>
+          <button type="button" onClick={() => void controls.synced.useLocal(draftSessionId).catch(cause => setError(String(cause)))}>保留本机，覆盖云端</button>
           <button type="button" onClick={() => {
             void controls.drafts.replaceFromRemote((id, revision) => controls.synced.useRemote(id, revision)).catch(cause => setError(String(cause)));
-          }}>使用云端草稿</button>
+          }}>使用云端，替换本机</button>
         </> : null}
       </div> : null}
       <div className="composer-stats">

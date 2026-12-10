@@ -33,7 +33,7 @@ it.each([true, false])('two tabs sharing one local draft do not conflict with th
     await b.waitForTimeout(300); release();
     await expect.poll(() => b.getByTestId('draft-sync-state').getAttribute('data-pending')).toBe('false');
     expect(statuses).toEqual([200]);
-    expect(await b.getByRole('button', { name: '使用本机草稿', exact: true }).count()).toBe(0);
+    expect(await b.getByRole('button', { name: '保留本机，覆盖云端', exact: true }).count()).toBe(0);
     await b.getByTestId('composer-input').fill(text + '继续输入');
     await expect.poll(() => ctx.store.getDraft(sessionId).text).toBe(text + '继续输入');
     await expect.poll(() => b.getByTestId('draft-sync-state').getAttribute('data-pending')).toBe('false');
@@ -61,14 +61,14 @@ it('a server-accepted draft whose response was lost recovers after refresh and p
     });
     const text = '服务器保存成功，响应丢失'; await page.getByTestId('composer-input').fill(text);
     await expect.poll(() => ctx.store.getDraft(sessionId).text).toBe(text);
-    await page.getByRole('button', { name: '重试同步', exact: true }).waitFor();
+    await page.getByRole('button', { name: '重新检查', exact: true }).waitFor();
     reconnect = true;
     await page.reload();
     await expect.poll(() => page.getByTestId('composer-input').inputValue()).toBe(text);
     await expect.poll(() => page.getByTestId('draft-sync-state').getAttribute('data-pending')).toBe('false');
     await page.getByTestId('composer-input').fill(text + '，继续输入');
     await expect.poll(() => ctx.store.getDraft(sessionId).text).toBe(text + '，继续输入');
-    expect(await page.getByRole('button', { name: '使用本机草稿', exact: true }).count()).toBe(0);
+    expect(await page.getByRole('button', { name: '保留本机，覆盖云端', exact: true }).count()).toBe(0);
     expect(ctx.store.allEvents(sessionId).filter(event => event.kind === 'user.message')).toHaveLength(0);
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);
@@ -92,7 +92,7 @@ it('a pre-existing obsolete revision with unchanged remote content heals on typi
     await expect.poll(() => page.getByTestId('draft-sync-state').getAttribute('data-pending')).toBe('false');
     expect(statuses).toEqual([409, 200]);
     expect(await page.getByTestId('composer-input').inputValue()).toBe('本地');
-    expect(await page.getByRole('button', { name: '使用本机草稿', exact: true }).count()).toBe(0);
+    expect(await page.getByRole('button', { name: '保留本机，覆盖云端', exact: true }).count()).toBe(0);
     expect(ctx.store.allEvents(sessionId).filter(event => event.kind === 'user.message')).toHaveLength(0);
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);

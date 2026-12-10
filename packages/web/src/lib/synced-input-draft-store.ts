@@ -130,7 +130,7 @@ export class SyncedInputDraftStore implements InputDraftStore<PreparedPart> {
     if (remote.revision === baseline.revision && sameContent(remote, baseline)) {
       await this.acceptBaseline(remote, baseline); return remote;
     }
-    throw Object.assign(new Error('云端草稿与待确认的保存不同，本机内容已保留，请核对后处理'), { status: 409 });
+    throw Object.assign(new Error('本机与云端草稿内容不同，同步已暂停。本机草稿已保留，请选择要保留的版本。'), { status: 409 });
   }
   private async syncNow(sessionId: string, canRebase = true): Promise<void> {
     const draft = await this.local.getDraft(sessionId); if (draft === undefined) return;
@@ -140,7 +140,7 @@ export class SyncedInputDraftStore implements InputDraftStore<PreparedPart> {
     if (baseline === undefined) {
       const remote = await api.draft(sessionId); const remoteContent = contentOf(remote);
       if (remote.text !== '' || remoteContent.parts.length > 0 || remoteContent.collaborationMode !== undefined) {
-        if (remote.text !== draft.text || JSON.stringify(remoteContent) !== JSON.stringify(content)) throw Object.assign(new Error('云端已有另一份草稿，本机内容已保留，请核对后处理'), { status: 409 });
+        if (remote.text !== draft.text || JSON.stringify(remoteContent) !== JSON.stringify(content)) throw Object.assign(new Error('本机与云端草稿内容不同，同步已暂停。本机草稿已保留，请选择要保留的版本。'), { status: 409 });
       }
       baseline = { sessionId, revision: remote.revision, text: remote.text, contentParts: remoteContent };
       await this.local.compareRemoteDraft(baseline, undefined);
