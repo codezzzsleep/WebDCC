@@ -8,7 +8,7 @@ import { NativeReasoningContent } from './NativeReasoningContent.js';
 import type { DshApprovalRecoveryView } from '@webdcc/protocol';
 import { DshQuestionRecovery } from './DshQuestionRecovery.js';
 import { useStoreVersion } from '../lib/hooks.js';
-import { store } from '../lib/store.js';
+import { store, type TurnModel } from '../lib/store.js';
 import { api } from '../lib/api.js';
 import { duration, shortNumber } from '../lib/format.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
@@ -35,7 +35,7 @@ import { getSubagentViews } from '../lib/subagent-views.js';
 import type { SubagentActivityEntry } from '../lib/subagent-activity.js';
 import { isArtifactDelivery } from '../lib/artifact-delivery.js';
 
-function useTurns(sessionId: string): ProtocolTurnView[] {
+function useTurns(sessionId: string): TurnModel[] {
   useStoreVersion();
   return useMemo(() => store.getTurns(sessionId), [sessionId, store.getSessionProjectionVersion(sessionId)]);
 }
@@ -381,7 +381,7 @@ function TurnView({
   onHandoff,
 }: {
   sessionId: string;
-  turn: ProtocolTurnView;
+  turn: TurnModel;
   subagents: readonly SubagentActivityEntry[];
   expanded: boolean;
   isLast: boolean;
@@ -408,6 +408,8 @@ function TurnView({
   const visibleSteps = steps.filter(event => event.kind !== 'structured.output' && (event.kind !== 'assistant.message' || !reviewCopy(event.data as EventData['assistant.message'])));
   const answerKeys = new Set(turn.answer.map((answer) => answer.itemKey));
   for (const output of turn.structuredOutputs ?? []) answerKeys.add(output.itemKey);
+  const completion = turn.completed?.data as EventData['turn.completed'] | undefined;
+  const deliveryAnswerKeys = new Set(completion?.answerItemKeys);
   const changes = turn.changes.map((change) => ({ ...change, ...(change.diffFileId === undefined ? {} : { fileId: change.diffFileId }) }));
   // Keep native unfinished steps readable once history is loaded. A stale
   // partial cache must not expand every process row while catching up.
@@ -505,10 +507,10 @@ function TurnView({
 
         {claude ? <>
           {additionalInputs.map(input => <AdditionalInput key={input.seq} sessionId={sessionId} input={input} highlight={highlightSeq === input.seq} />)}
-          <ClaudeBlockRows events={displayedSteps} live={displayedLive} sessionId={sessionId} deliveryAnswerKeys={answerKeys} highlightSeq={highlightSeq} onOpenDiff={onOpenDiff} />
+          <ClaudeBlockRows events={displayedSteps} live={displayedLive} sessionId={sessionId} deliveryAnswerKeys={deliveryAnswerKeys} highlightSeq={highlightSeq} onOpenDiff={onOpenDiff} />
         </> : <>{mergedRows.map(row => 'input' in row
           ? <AdditionalInput key={`input-${row.seq}`} sessionId={sessionId} input={row.input!} highlight={highlightSeq === row.seq} />
-          : <ErrorBoundary key={`${row.event!.itemKey}-${row.event!.seq}`} label="timeline-item"><StepRow event={row.event!} deliveryEligible={answerKeys.has(row.event!.itemKey)} highlight={highlightSeq === row.event!.seq} onOpenDiff={onOpenDiff} /></ErrorBoundary>)}
+          : <ErrorBoundary key={`${row.event!.itemKey}-${row.event!.seq}`} label="timeline-item"><StepRow event={row.event!} deliveryEligible={deliveryAnswerKeys.has(row.event!.itemKey)} highlight={highlightSeq === row.event!.seq} onOpenDiff={onOpenDiff} /></ErrorBoundary>)}
           {displayedLive.map(item => <HotRow key={item.itemKey} sessionId={sessionId} item={item} />)}
         </>}
         {turn.pendingInputs?.map(input => <AdditionalInput key={input.clientCommandId} sessionId={sessionId} input={input} />)}

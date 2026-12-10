@@ -24,17 +24,25 @@ it('keeps process file links out of the delivered-artifact flow while preserving
     ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'process', kind: 'assistant.message', data: { phase: 'interim', text: '[Process file](deliverables/process.md)' } });
     const final = ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'final', kind: 'assistant.message', data: { phase: 'interim', text: '[Final file](deliverables/final.md)' } });
     ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['final'] } });
+    ctx.store.appendEvent({ sessionId, turnId: 'legacy', itemKey: 'user', kind: 'user.message', data: { text: 'An earlier file update.' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'legacy', itemKey: 'process', kind: 'assistant.message', data: { phase: 'interim', text: '[Legacy project update](deliverables/process.md)' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'legacy', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed' } });
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await page.goto(`${base}/s/${sessionId}`);
-    await page.locator('.turn-summary').click();
+    await page.locator('.turn-summary').first().click();
     const processMessage = page.locator('[data-testid="assistant-message"]').filter({ hasText: 'Process file' });
     const finalMessage = page.locator('[data-testid="assistant-message"]').filter({ hasText: 'Final file' });
     await browserExpect(processMessage.getByRole('link', { name: 'Process file' })).toBeVisible();
     await browserExpect(processMessage.locator('.artifact-delivery')).toHaveCount(0);
     await browserExpect(finalMessage.getByRole('link', { name: 'Final file' })).toHaveClass(/artifact-delivery/);
     await browserExpect(finalMessage.getByRole('link', { name: 'Final file' })).toHaveAttribute('href', new RegExp(`source=${final.seq}`));
+    const legacy = page.getByRole('link', { name: 'Legacy project update' });
+    await browserExpect(legacy).toBeVisible();
+    await browserExpect(legacy).not.toHaveClass(/artifact-delivery/);
+    await legacy.click();
+    await browserExpect(page.getByTestId('file-preview').getByRole('heading', { name: 'Process file' })).toBeVisible();
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);
 

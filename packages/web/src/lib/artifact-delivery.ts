@@ -8,5 +8,6 @@ export function isArtifactDelivery(event: StoredEvent, answerKey: boolean): bool
   const data = event.data as { phase?: unknown };
   const nativePhase = event.native !== null && typeof event.native === 'object' && !Array.isArray(event.native)
     ? (event.native as Record<string, unknown>)['phase'] : undefined;
-  return data.phase === 'final' || data.phase === 'final_answer' || nativePhase === 'final' || nativePhase === 'final_answer';
+  const phase = data.phase ?? nativePhase;
+  return phase === 'final' || phase === 'final_answer';
 }

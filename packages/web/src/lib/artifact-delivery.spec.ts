@@ -12,6 +12,7 @@ function message(phase: string | undefined, nativePhase?: string): StoredEvent {
 
 it('only enables delivery links for a final message or an answer key confirmed at turn completion', () => {
   expect(isArtifactDelivery(message('interim'), false)).toBe(false);
+  expect(isArtifactDelivery(message('interim', 'final'), false)).toBe(false);
   expect(isArtifactDelivery(message(undefined, 'commentary'), false)).toBe(false);
   expect(isArtifactDelivery(message('final'), false)).toBe(true);
   expect(isArtifactDelivery(message(undefined, 'final_answer'), false)).toBe(true);
