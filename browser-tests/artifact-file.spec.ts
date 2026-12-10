@@ -6,6 +6,30 @@ import { expect, it } from 'vitest';
 import { createSourceTestApp } from './helpers.js';
 import { seedWorkspaceAndSession } from '../packages/server/test/helpers.js';
 
+it('opens an absolute sandbox delivery link through the same source identity as the workspace index', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const { sessionId, workspaceId } = await seedWorkspaceAndSession(ctx, 'codex');
+    const workspace = ctx.store.getWorkspace(workspaceId)!;
+    await mkdir(join(workspace.path, 'deliverables'));
+    await writeFile(join(workspace.path, 'deliverables/absolute.md'), '# Absolute delivery');
+    const absolute = join(workspace.path, 'deliverables/absolute.md');
+    ctx.store.appendEvent({ sessionId, turnId: 'answer', itemKey: 'answer', kind: 'assistant.message', data: {
+      phase: 'final', text: `[Absolute delivery](sandbox:${absolute})`,
+    } });
+    await ctx.app.listen({ host: '127.0.0.1', port: 0 });
+    const address = ctx.app.server.address(); if (!address || typeof address === 'string') throw new Error('Missing listener');
+    const base = `http://127.0.0.1:${address.port}`;
+    browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
+    await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    await page.goto(`${base}/s/${sessionId}`);
+    await page.getByRole('link', { name: 'Absolute delivery', exact: true }).click();
+    const file = page.getByTestId('delivered-file');
+    await file.getByRole('heading', { name: 'Absolute delivery' }).waitFor({ state: 'visible' });
+    await browserExpect(file.getByRole('status')).toHaveText('当前工作区文件可读取');
+  } finally { await browser?.close(); await ctx.close(); }
+}, 30_000);
+
 it.each(['codex', 'claude-code', 'dsh'])('%s observes actual artifact files and confirms changed content before appending an editable draft on desktop and phone', async agent => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
