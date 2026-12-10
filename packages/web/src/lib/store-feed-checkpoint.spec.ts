@@ -50,16 +50,18 @@ it('a received feed patch cannot become the reconnect checkpoint before its sess
   } finally { release(); }
 });
 
-it.each(['legacy', 'valid', 'wrong-version', 'wrong-sequence', 'empty-cache', 'invalid-sequence'] as const)('%s cached checkpoint is trusted only with an atomic marker and available session state', async kind => {
+it.each(['legacy', 'old-order', 'valid', 'wrong-version', 'wrong-sequence', 'empty-cache', 'invalid-sequence'] as const)('%s cached checkpoint is trusted only with an atomic marker and available session state', async kind => {
   const sequence = kind === 'invalid-sequence' ? -10 : 10;
-  const checkpoint = kind === 'legacy' ? undefined : { formatVersion: kind === 'wrong-version' ? 99 : 1, feedSeq: kind === 'wrong-sequence' ? 9 : sequence };
-  mocks.getSessions.mockResolvedValue(kind === 'empty-cache' ? [] : [{ id: 'cached-session', workspaceId: 'original', agent: 'codex', title: 'original title', status: 'idle', updatedAt: '2026-11-17' }]);
+  const formatVersion = kind === 'wrong-version' ? 99 : kind === 'old-order' ? 2 : 3;
+  const checkpoint = kind === 'legacy' ? undefined : { formatVersion, feedSeq: kind === 'wrong-sequence' ? 9 : sequence };
+  mocks.getSessions.mockResolvedValue(kind === 'empty-cache' ? [] : [{ id: 'cached-session', workspaceId: 'original', agent: 'codex', title: 'original title', status: 'idle', updatedAt: '2026-11-17', lastUsedAt: '2026-11-18' }]);
   mocks.getMeta.mockImplementation(async key => key === 'feedSeq' ? sequence : checkpoint); mocks.putFeedCheckpoint.mockResolvedValue(undefined);
   vi.stubGlobal('document', { addEventListener: vi.fn(), visibilityState: 'visible' }); vi.stubGlobal('window', { addEventListener: vi.fn() });
   try {
     const store = new AppStore(); await store.init(); const connection = mocks.options.at(-1)!;
     expect(connection.getFeedAfter()).toBe(kind === 'valid' ? 10 : 0);
     if (kind !== 'empty-cache') expect(store.getSession('cached-session')?.title).toBe('original title');
+    if (kind === 'old-order') expect(store.getSession('cached-session')?.lastUsedAt).toBeUndefined();
   } finally { vi.unstubAllGlobals(); }
 });
 

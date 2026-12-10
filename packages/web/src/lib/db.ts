@@ -130,7 +130,7 @@ export const cache = {
   async resetFeed(epoch: string): Promise<void> {
     const database = await db(); const tx = database.transaction(['sessions', 'meta'], 'readwrite');
     await Promise.all([tx.objectStore('sessions').clear(), tx.objectStore('meta').put(0, 'feedSeq'),
-      tx.objectStore('meta').put({ formatVersion: 2, feedSeq: 0, epoch }, 'feedCheckpoint'), tx.done]);
+      tx.objectStore('meta').put({ formatVersion: 3, feedSeq: 0, epoch }, 'feedCheckpoint'), tx.done]);
   },
 
   async putFeedCheckpoint(sessions: CachedSession[], feedSeq: number, epoch?: string): Promise<void> {
@@ -140,7 +140,7 @@ export const cache = {
     try {
       for (const session of sessions) writes.push(tx.objectStore('sessions').put(session));
       writes.push(tx.objectStore('meta').put(feedSeq, 'feedSeq'));
-      writes.push(tx.objectStore('meta').put(epoch === undefined ? { formatVersion: 1, feedSeq } : { formatVersion: 2, feedSeq, epoch }, 'feedCheckpoint'));
+      writes.push(tx.objectStore('meta').put({ formatVersion: 3, feedSeq, ...(epoch === undefined ? {} : { epoch }) }, 'feedCheckpoint'));
       await Promise.all(writes);
     } catch (error) {
       try { tx.abort(); } catch { /* The failed transaction is already settled. */ }

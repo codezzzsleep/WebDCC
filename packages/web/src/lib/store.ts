@@ -247,13 +247,15 @@ export class AppStore {
     performance.mark('wdcc:init-start');
     const snapshot = await cache.getFeedCheckpoint().catch(() => ({ sessions: [] as CachedSession[], feedSeq: undefined, checkpoint: undefined }));
     const cached = snapshot.sessions;
-    for (const session of cached) this.sessions.set(session.id, session as SessionMeta);
     const sequence = snapshot.feedSeq;
     const checkpoint = snapshot.checkpoint as { formatVersion?: unknown; feedSeq?: unknown; epoch?: unknown } | undefined;
-    if (checkpoint?.formatVersion === 2 && typeof checkpoint.epoch === 'string') {
+    // Older checkpoints include navigation timestamps. Replay the feed to load message times.
+    const currentFormat = checkpoint?.formatVersion === 3;
+    for (const session of cached) this.sessions.set(session.id, currentFormat ? session as SessionMeta : { ...session as SessionMeta, lastUsedAt: undefined });
+    if (currentFormat && typeof checkpoint.epoch === 'string') {
       this.feedEpoch = checkpoint.epoch; this.feedCheckpoint = this.newFeedCheckpoint(this.feedEpoch);
     }
-    if ((checkpoint?.formatVersion === 1 || checkpoint?.formatVersion === 2) && checkpoint.feedSeq === sequence && (sequence === 0 || cached.length > 0)) this.feedCheckpoint.restore(sequence);
+    if (currentFormat && checkpoint.feedSeq === sequence && (sequence === 0 || cached.length > 0)) this.feedCheckpoint.restore(sequence);
     this.feedSeq = Math.max(this.feedSeq, this.feedCheckpoint.cursor());
     this.notify();
     this.connection.start();
@@ -450,7 +452,7 @@ export class AppStore {
           ...(patch['agent'] === undefined ? {} : { agent: String(patch['agent']) }),
           ...(patch['workspaceId'] === undefined ? {} : { workspaceId: String(patch['workspaceId']) }),
           ...(patch['createdAt'] === undefined ? {} : { createdAt: String(patch['createdAt']) }),
-          ...(typeof patch['lastUsedAt'] === 'string' ? { lastUsedAt: patch['lastUsedAt'] } : {}),
+          ...(typeof patch['lastInputAt'] === 'string' && patch['lastInputAt'] > (existing?.lastUsedAt ?? '') ? { lastUsedAt: patch['lastInputAt'] } : {}),
           ...(patch['title'] === undefined ? {} : { title: patch['title'] === null ? undefined : String(patch['title']) }),
           ...(typeof patch['nativeId'] === 'string' ? { nativeId: patch['nativeId'] } : {}),
           ...(incomingConversation === undefined ? {} : { conversation: incomingConversation }),
@@ -914,16 +916,6 @@ export class AppStore {
     return this.orphans.get(sessionId) ?? [];
   }
 
-  markSessionUsed(sessionId: string): void {
-    if (typeof api.markSessionUsed !== 'function') return;
-    void api.markSessionUsed(sessionId).then(({ lastUsedAt }) => {
-      const session = this.sessions.get(sessionId);
-      if (session !== undefined && (session.lastUsedAt ?? '') < lastUsedAt) {
-        this.sessions.set(sessionId, { ...session, lastUsedAt }); this.notify();
-      }
-    }).catch(() => undefined);
-  }
-
   getSessions(): SessionMeta[] {
     return [...this.sessions.values()].sort((a, b) => {
       if ((a.pinned === true) === (b.pinned === true)) return (b.lastUsedAt ?? b.createdAt ?? b.updatedAt).localeCompare(a.lastUsedAt ?? a.createdAt ?? a.updatedAt) || a.id.localeCompare(b.id);
@@ -1216,7 +1208,6 @@ export class AppStore {
   }
 
   private enqueue(command: Command, sensitive = false): Promise<boolean> {
-    if (command.op === 'send') this.markSessionUsed(command.sessionId);
     if (sensitive) this.sensitiveCommands.add(command.clientCommandId);
     const createdAt = Date.now();
     this.outbox.set(command.clientCommandId, { command, status: 'pending', durable: false, createdAt });

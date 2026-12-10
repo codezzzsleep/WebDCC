@@ -16,11 +16,11 @@ it('startup cannot advertise a newer writer checkpoint with the older cached ses
     currentSequence = 4;
     return [{ id: 'older-session', workspaceId: 'original', agent: 'codex', status: 'idle', updatedAt: '2026-11-17' }];
   });
-  mocks.getMeta.mockImplementation(async key => key === 'feedSeq' ? currentSequence : { formatVersion: 1, feedSeq: currentSequence });
+  mocks.getMeta.mockImplementation(async key => key === 'feedSeq' ? currentSequence : { formatVersion: 3, feedSeq: currentSequence });
   mocks.getFeedCheckpoint.mockImplementation(async () => {
     const feedSeq = currentSequence;
     const sessions = await mocks.getSessions();
-    return { sessions, feedSeq, checkpoint: { formatVersion: 1, feedSeq } };
+    return { sessions, feedSeq, checkpoint: { formatVersion: 3, feedSeq } };
   });
   vi.stubGlobal('document', { addEventListener: vi.fn(), visibilityState: 'visible' });
   vi.stubGlobal('window', { addEventListener: vi.fn() });
