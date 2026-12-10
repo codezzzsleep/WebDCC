@@ -8,7 +8,7 @@ import { NativeReasoningContent } from './NativeReasoningContent.js';
 import type { DshApprovalRecoveryView } from '@webdcc/protocol';
 import { DshQuestionRecovery } from './DshQuestionRecovery.js';
 import { useStoreVersion } from '../lib/hooks.js';
-import { store } from '../lib/store.js';
+import { store, type TurnModel } from '../lib/store.js';
 import { api } from '../lib/api.js';
 import { duration, shortNumber } from '../lib/format.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
@@ -33,8 +33,9 @@ import { QueuedTextEditor } from './QueuedTextEditor.js';
 import { SubagentActivity } from './SubagentActivity.js';
 import { getSubagentViews } from '../lib/subagent-views.js';
 import type { SubagentActivityEntry } from '../lib/subagent-activity.js';
+import { isArtifactDelivery } from '../lib/artifact-delivery.js';
 
-function useTurns(sessionId: string): ProtocolTurnView[] {
+function useTurns(sessionId: string): TurnModel[] {
   useStoreVersion();
   return useMemo(() => store.getTurns(sessionId), [sessionId, store.getSessionProjectionVersion(sessionId)]);
 }
@@ -380,7 +381,7 @@ function TurnView({
   onHandoff,
 }: {
   sessionId: string;
-  turn: ProtocolTurnView;
+  turn: TurnModel;
   subagents: readonly SubagentActivityEntry[];
   expanded: boolean;
   isLast: boolean;
@@ -407,6 +408,8 @@ function TurnView({
   const visibleSteps = steps.filter(event => event.kind !== 'structured.output' && (event.kind !== 'assistant.message' || !reviewCopy(event.data as EventData['assistant.message'])));
   const answerKeys = new Set(turn.answer.map((answer) => answer.itemKey));
   for (const output of turn.structuredOutputs ?? []) answerKeys.add(output.itemKey);
+  const completion = turn.completed?.data as EventData['turn.completed'] | undefined;
+  const deliveryAnswerKeys = new Set(completion?.answerItemKeys);
   const changes = turn.changes.map((change) => ({ ...change, ...(change.diffFileId === undefined ? {} : { fileId: change.diffFileId }) }));
   // Keep native unfinished steps readable once history is loaded. A stale
   // partial cache must not expand every process row while catching up.
@@ -504,10 +507,10 @@ function TurnView({
 
         {claude ? <>
           {additionalInputs.map(input => <AdditionalInput key={input.seq} sessionId={sessionId} input={input} highlight={highlightSeq === input.seq} />)}
-          <ClaudeBlockRows events={displayedSteps} live={displayedLive} sessionId={sessionId} highlightSeq={highlightSeq} onOpenDiff={onOpenDiff} />
+          <ClaudeBlockRows events={displayedSteps} live={displayedLive} sessionId={sessionId} deliveryAnswerKeys={deliveryAnswerKeys} highlightSeq={highlightSeq} onOpenDiff={onOpenDiff} />
         </> : <>{mergedRows.map(row => 'input' in row
           ? <AdditionalInput key={`input-${row.seq}`} sessionId={sessionId} input={row.input!} highlight={highlightSeq === row.seq} />
-          : <ErrorBoundary key={`${row.event!.itemKey}-${row.event!.seq}`} label="timeline-item"><StepRow event={row.event!} highlight={highlightSeq === row.event!.seq} onOpenDiff={onOpenDiff} /></ErrorBoundary>)}
+          : <ErrorBoundary key={`${row.event!.itemKey}-${row.event!.seq}`} label="timeline-item"><StepRow event={row.event!} deliveryEligible={deliveryAnswerKeys.has(row.event!.itemKey)} highlight={highlightSeq === row.event!.seq} onOpenDiff={onOpenDiff} /></ErrorBoundary>)}
           {displayedLive.map(item => <HotRow key={item.itemKey} sessionId={sessionId} item={item} />)}
         </>}
         {turn.pendingInputs?.map(input => <AdditionalInput key={input.clientCommandId} sessionId={sessionId} input={input} />)}
@@ -546,8 +549,8 @@ function TurnView({
 // Scroll and measurement updates should not rebuild unchanged answer/Markdown trees.
 const MemoTurnView = memo(TurnView);
 
-function ClaudeBlockRows({ events, live, sessionId, highlightSeq, onOpenDiff }: {
-  events: StoredEvent[]; live: LiveItem[]; sessionId: string; highlightSeq?: number; onOpenDiff: (fileId: string, path: string) => void;
+function ClaudeBlockRows({ events, live, sessionId, deliveryAnswerKeys, highlightSeq, onOpenDiff }: {
+  events: StoredEvent[]; live: LiveItem[]; sessionId: string; deliveryAnswerKeys: ReadonlySet<string>; highlightSeq?: number; onOpenDiff: (fileId: string, path: string) => void;
 }): React.ReactElement {
   const rows = orderClaudeBlocks([
     ...events.map(event => ({ data: event.data, event, live: undefined })),
@@ -556,7 +559,7 @@ function ClaudeBlockRows({ events, live, sessionId, highlightSeq, onOpenDiff }: 
   return <>{rows.map(row => row.event === undefined
     ? <HotRow key={row.live!.itemKey} sessionId={sessionId} item={row.live!} />
     : <ErrorBoundary key={`${row.event.itemKey}-${row.event.seq}`} label="timeline-item">
-      <StepRow event={row.event} highlight={highlightSeq === row.event.seq} onOpenDiff={onOpenDiff} />
+      <StepRow event={row.event} deliveryEligible={deliveryAnswerKeys.has(row.event.itemKey)} highlight={highlightSeq === row.event.seq} onOpenDiff={onOpenDiff} />
     </ErrorBoundary>)}</>;
 }
 
@@ -731,7 +734,7 @@ function StepLine({
   );
 }
 
-function StepRow(props: { event: StoredEvent; highlight?: boolean; onOpenDiff: (fileId: string, path: string) => void }): React.ReactElement {
+function StepRow(props: { event: StoredEvent; deliveryEligible?: boolean; highlight?: boolean; onOpenDiff: (fileId: string, path: string) => void }): React.ReactElement {
   return <div id={`e-${props.event.seq}`} data-event-seq={props.event.seq} tabIndex={-1} className={props.highlight ? 'event-target highlight' : 'event-target'}>
     {(props.event.data as { truncated?: boolean }).truncated ? <p className="muted" role="status">流式缓冲达到上限，此处保留末尾片段；完整内容以原生终稿或原件为准。</p> : null}
     <StepContent {...props} />
@@ -740,10 +743,12 @@ function StepRow(props: { event: StoredEvent; highlight?: boolean; onOpenDiff: (
 
 function StepContent({
   event,
+  deliveryEligible = false,
   highlight,
   onOpenDiff,
 }: {
   event: StoredEvent;
+  deliveryEligible?: boolean;
   highlight?: boolean;
   onOpenDiff: (fileId: string, path: string) => void;
 }): React.ReactElement | null {
@@ -764,9 +769,10 @@ function StepContent({
   switch (event.kind) {
     case 'assistant.message': {
       const data = event.data as EventData['assistant.message'];
+      const confirmedDelivery = isArtifactDelivery(event, deliveryEligible);
       return (
         <div className={`${className} assistant`} data-testid="assistant-message" data-raw-text={data.text}>
-          <Markdown text={data.text} eventSeq={event.seq} />
+          <Markdown text={data.text} eventSeq={event.seq} deliveryEligible={confirmedDelivery} />
           {claudeIncomplete ? <small className="muted" role="status" data-testid="claude-incomplete-output">原生输出未完成</small> : null}
         </div>
       );
