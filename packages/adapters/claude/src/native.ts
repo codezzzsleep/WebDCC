@@ -184,12 +184,18 @@ const methods = {policy: async (cwd) => {
   const resolved = await sdk.resolveSettings({ cwd, settingSources: ['user', 'project', 'local'] });
   return { bypassDisabled: resolved.effective.permissions?.disableBypassPermissionsMode === 'disable',
     autoDisabled: resolved.effective.disableAutoMode === 'disable',
-    machinePolicyIncomplete: resolved.machinePolicy?.didNotLoad !== false && resolved.machinePolicy?.didNotLoad !== undefined };
+    machinePolicy: resolved.machinePolicy ?? null };
 }, list: sdk.listSessions, info: sdk.getSessionInfo, messages: sdk.getSessionMessages,
 subagents: sdk.listSubagents, submessages: sdk.getSubagentMessages, rename: sdk.renameSession,
 tag: sdk.tagSession, fork: sdk.forkSession, delete: sdk.deleteSession};
 try { const result = await methods[request.method](...request.args); process.stdout.write(JSON.stringify({result: result ?? null})); }
 catch (error) { process.stdout.write(JSON.stringify({error: error instanceof Error ? error.message : String(error)})); process.exitCode = 1; }`;
+
+export function machinePolicyIsIncomplete(policy: { didNotLoad?: false | readonly string[] } | null | undefined): boolean {
+  // An older SDK may omit machinePolicy altogether. Missing policy evidence
+  // cannot be treated as proof that managed policy sources loaded successfully.
+  return policy?.didNotLoad !== false;
+}
 
 export class ClaudeNativeHistory {
   constructor(private readonly env?: Record<string, string>) {}
@@ -209,7 +215,9 @@ export class ClaudeNativeHistory {
     });
   }
   async permissionPolicy(cwd: string): Promise<{ bypassDisabled: boolean; autoDisabled: boolean; machinePolicyIncomplete: boolean }> {
-    return this.call('policy', [cwd]);
+    const resolved = await this.call<{ bypassDisabled: boolean; autoDisabled: boolean; machinePolicy?: { didNotLoad?: false | readonly string[] } | null }>('policy', [cwd]);
+    return { bypassDisabled: resolved.bypassDisabled, autoDisabled: resolved.autoDisabled,
+      machinePolicyIncomplete: machinePolicyIsIncomplete(resolved.machinePolicy) };
   }
   async list(cwd: string, offset = 0, limit = 50, query?: string): Promise<ClaudeHistoryPage<SDKSessionInfo & { revision: string }>> {
     pageBounds(offset, limit);
