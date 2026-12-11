@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 8,
+  "ledgerRevision": 9,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T19:20:21Z",
+  "updatedAt": "2026-12-11T19:39:03Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -62,6 +62,50 @@
       "independentReviewAcceptedAt": "2026-12-11T19:20:21Z",
       "pullRequest": 779,
       "pullRequestState": "draft_open",
+      "status": "active",
+      "expiryAction": "reconciling_before_reassignment",
+      "mergeAuthority": "designated integrator only with existing user authority",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false
+    },
+    {
+      "taskId": "WD-101",
+      "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "attemptNumber": 1,
+      "claimId": "claim-WD-101-da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "taskContractRevision": "sha256: c5d5bfa51337d9f37a16167079717aceb57cfa59e95f055c55fc10b3978bced9",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+      "coordinationEpoch": 1,
+      "owner": {
+        "agentId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+        "sessionReference": "goal:01a26611-6455-7391-96ea-e734fee66d02",
+        "identityVerifiedBy": "primary coordinator issued claim to its active goal session"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "scope": {
+        "allowedPaths": [
+          "packages/web/src/components/DiffPreview.tsx",
+          "packages/web/src/index.css",
+          "browser-tests/diff-preview-wrap.spec.ts"
+        ],
+        "proposedPaths": ["browser-tests/diff-preview-wrap.spec.ts"],
+        "exclusiveResources": ["diff-preview", "global-css-diff"],
+        "overlapCheckEvidence": "origin/main acf6847 and active task ledger checked; no existing DiffPreview browser/unit test found"
+      },
+      "workspace": {
+        "worktreePath": "/opt/webdcc-dev/wd101",
+        "branch": "wd/WD-101-diff-wrap/da9c59da-a45c-4a28-96e8-baa95360bb32",
+        "executionHost": "root@1.95.205.126"
+      },
+      "issuedAt": "2026-12-11T19:39:03Z",
+      "expiresAt": "2026-12-11T23:39:03Z",
+      "renewBy": "2026-12-11T20:39:03Z",
+      "lastCheckpoint": "Task contract and server baseline reviewed; no source edits yet. One browser regression spec is proposed because no existing DiffPreview coverage exists.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -161,6 +205,18 @@
       "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
       "reviewedCommit": "470a4747",
       "note": "Independent reviewer accepted WD-001 content and evidence requirements. PR CI at reviewed head remains in progress, so source/CI acceptance is still pending."
+    },
+    {
+      "ledgerRevision": 9,
+      "kind": "claim_issued",
+      "at": "2026-12-11T19:39:03Z",
+      "taskId": "WD-101",
+      "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "claimId": "claim-WD-101-da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "coordinationEpoch": 1,
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "contractRevision": "sha256: c5d5bfa51337d9f37a16167079717aceb57cfa59e95f055c55fc10b3978bced9",
+      "scopeExpansion": "Added browser-tests/diff-preview-wrap.spec.ts because no existing DiffPreview regression coverage was found; the UI acceptance contract requires long-line, viewport, and patch-byte verification."
     }
   ]
 }
