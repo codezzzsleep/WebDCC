@@ -17,6 +17,11 @@
   },
   "nativeCompatibility": {
     "dshLocked": "0.2.2-rc.1",
+    "dshCompatible": [
+      "0.2.2-rc.1",
+      "0.2.2-rc.5",
+      "0.2.3-alpha.2"
+    ],
     "codexCompatible": [
       "0.167.0",
       "0.168.0",
@@ -64,7 +69,30 @@
       "Browser tests (4/4)",
       "CI checks"
     ],
-    "failureDetails": "The failed browser job logs did not expose test names in the available GitHub log output. WD-003 owns current-head diagnosis."
+    "failureDetails": [
+      {
+        "job": "Browser tests (2/4)",
+        "jobLog": "https://github.com/codezzzsleep/WebDCC/actions/runs/48710965612/job/149734020339",
+        "test": "browser-tests/session-settings.spec.ts:102",
+        "title": "searches Provider catalogs and restores keyboard focus across selection and settings panes",
+        "observed": "End-key focus assertion expected the final model option to be active, received false."
+      },
+      {
+        "job": "Browser tests (2/4)",
+        "jobLog": "https://github.com/codezzzsleep/WebDCC/actions/runs/48710965612/job/149734020339",
+        "test": "browser-tests/slash-commands.spec.ts:181",
+        "title": "product catalog preserves failure reasons, retries, routes terminal commands, and keeps unknown command drafts",
+        "observed": "Vitest timed out at 30000 ms. The job log did not identify the internal awaited operation."
+      },
+      {
+        "job": "Browser tests (4/4)",
+        "jobLog": "https://github.com/codezzzsleep/WebDCC/actions/runs/48710965612/job/149734020574",
+        "test": "browser-tests/native-model-recovery.spec.ts:85",
+        "title": "offers readable Provider continuation before a failure, explains context/cache changes, and preserves the source (1280px and 390px)",
+        "observed": "current.lastUsedAt was undefined where expect.any(String) was required in both viewport cases."
+      }
+    ],
+    "diagnosisOwner": "WD-003"
   },
   "testDeploymentSnapshot": {
     "role": "isolated WebDCC deployment-test instance",

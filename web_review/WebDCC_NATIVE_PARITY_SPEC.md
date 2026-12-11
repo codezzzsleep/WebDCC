@@ -1,5 +1,7 @@
 # WebDCC 原生功能对等 SPEC
 
+> **历史范围说明：** 本文是 2026-11-14 的 48 项原生能力设计与审计快照，不是当前 vNext 的产品范围或完整发布清单。当前产品决定见 [`docs/product/DECISIONS.md`](../docs/product/DECISIONS.md)，任务归属和完成门禁以 WD 任务目录及 WD-504 为准。本文具体原生协议证据仍可供显式引用它的任务使用，不能据此声称全部 48 项已要求、已实现或已验收。
+
 > 文件：`WebDCC_NATIVE_PARITY_SPEC.md`  
 > 版本：1.0 / 设计评审稿，可据此分解实现；不是已实现声明。  
 > 日期：2026-11-14（Asia/Shanghai）  

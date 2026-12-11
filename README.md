@@ -119,7 +119,7 @@ pnpm build
 
 GitHub Actions 的 `CI` 工作流在 PR 创建或更新、向 `main` 推送时运行，也可从 Actions 页面手动触发。工作流使用 Node.js 24 和 `packageManager` 锁定的 pnpm，独立显示类型、Lint、原生协议清单和构建结果；单元测试和浏览器测试各分为 4 组并行运行，覆盖完整测试集。浏览器检查先安装 Chromium 并校验固定原生测试基线。各组的测试日志和生成的 `web_review/evidence` 报告作为 artifact 保留 7 天；真实 Agent 验收仍按各自验收流程执行。
 
-本轮修复合同和 48 项进度见 [实施 SPEC](web_review/WebDCC_NATIVE_PARITY_SPEC.md) 和 [修复进度](web_review/IMPLEMENTATION_PROGRESS.md)。该合同替代旧 SPEC 中与原生历史、PTY 和 DSH 原生入口冲突的范围条款。
+原生对等审查的历史设计和进度快照见 [旧实施 SPEC](web_review/WebDCC_NATIVE_PARITY_SPEC.md) 与[旧进度记录](web_review/IMPLEMENTATION_PROGRESS.md)。它们保留技术证据，不定义当前 vNext 范围；当前产品合同、任务账本和发布门禁见[产品合同](docs/product/DECISIONS.md)。
 
 使用域名或 HTTPS 代理时，设置 `WDCC_PUBLIC_ORIGINS=https://你的域名`，并用 `WDCC_TRUST_PROXY` 指定实际代理地址/CIDR；代理保留外部 Host 头。默认不信任 forwarded headers，非法 Host/Origin 被拒绝。HTTPS 响应使用 Secure Cookie。上传的 HTML/SVG 作为下载返回。
 
