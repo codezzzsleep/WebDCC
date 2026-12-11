@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 18,
+  "ledgerRevision": 19,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T21:16:14Z",
+  "updatedAt": "2026-12-11T21:30:23Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -54,8 +54,8 @@
         "branch": "wd/WD-001-product-contract/e7397985-160b-49b1-b9c8-a67fa6e00c7f"
       },
       "issuedAt": "2026-12-11T18:32:45Z",
-      "expiresAt": "2026-12-11T23:08:20Z",
-      "renewBy": "2026-12-11T21:38:20Z",
+      "expiresAt": "2026-12-12T00:30:23Z",
+      "renewBy": "2026-12-11T22:00:23Z",
       "lastCheckpoint": "Documentation PR #779 remains draft and exact-head CI run 48856258532 failed in browser shards 2/4 and 4/4. Independent document review accepted; awaiting follow-up and integration.",
       "checkpointCommit": "470a4747",
       "checkpointAt": "2026-12-11T21:08:20Z",
@@ -110,15 +110,16 @@
         "executionHost": "root@1.95.205.126"
       },
       "issuedAt": "2026-12-11T19:39:03Z",
-      "expiresAt": "2026-12-12T00:16:14Z",
-      "renewBy": "2026-12-11T21:46:14Z",
-      "lastCheckpoint": "WD-101 implementation is underway in the authorized server worktree. Source review confirms Dock renders DiffPreview. DiffPreview now has local wrap-toggle state and controls; CSS and regression spec remain to be completed. No tests/build have run.",
+      "expiresAt": "2026-12-12T00:30:23Z",
+      "renewBy": "2026-12-11T22:00:23Z",
+      "lastCheckpoint": "WD-101 source and CSS changes plus new browser regression spec are in the authorized worktree. `git diff --check` passes. No tests/build/typecheck run. Browser acceptance and screenshot evidence remain pending a dedicated window.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointAt": "2026-12-11T21:16:14Z"
+      "checkpointAt": "2026-12-11T21:30:23Z",
+      "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap"
     },
     {
       "taskId": "WD-003",
@@ -161,11 +162,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-11T23:08:20Z",
-      "renewBy": "2026-12-11T21:38:20Z",
+      "expiresAt": "2026-12-12T00:30:23Z",
+      "renewBy": "2026-12-11T22:00:23Z",
       "status": "active",
-      "lastCheckpoint": "Shard 2/4 passed 125/125. Shard 4/4 was interrupted by SIGINT at MemAvailable ~238MiB with Chromium in D-state. Logs/screenshots preserved under /opt/webdcc-dev/evidence/wd003-6490ba7f, temp data cleaned, no test processes, service PID 2643912 unchanged. Independent review found follow-up coverage gaps.",
-      "checkpointAt": "2026-12-11T21:16:14Z",
+      "lastCheckpoint": "Browser shard 2/4 passed 125/125; shard 4/4 was interrupted at the 300MiB safety threshold with Chromium in D-state and is recorded as resource interruption. Evidence logs retained and temporary data cleaned. PR #780 CI independently confirms remaining WD-003 session-settings and native-model-recovery expectations still fail. Slash delayed-response regression/failure-root distinction remains under review; no test is currently running.",
+      "checkpointAt": "2026-12-11T21:30:23Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -224,8 +225,8 @@
       "expiresAt": "2026-12-12T00:16:14Z",
       "renewBy": "2026-12-11T21:46:14Z",
       "status": "active",
-      "lastCheckpoint": "WD-004 source commit 92b0b1f9 pushed and draft PR #780 opened against acf6847, linked to #730. PR contains only the three allowed files, exact 5/5 tests, independent review, nonblocking query-plan evidence gap, and unrun checks. Server worktree is clean; service and DSH PIDs unchanged.",
-      "checkpointAt": "2026-12-11T21:16:14Z",
+      "lastCheckpoint": "Draft PR #780 commit 92b0b1f9 is open. Its initial CI run exposed an in-scope prefer-const lint error, which is being fixed, plus two browser behavior failures assigned to WD-003. Source review and targeted recovery tests remain accepted.",
+      "checkpointAt": "2026-12-11T21:30:23Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
         "result": "2 files, 5 tests passed in 3.51s",
@@ -237,7 +238,8 @@
           "other tests",
           "native acceptance"
         ],
-        "independentReview": "Accepted by read-only reviewer. Query-plan/read-scale measurement remains a nonblocking evidence gap."
+        "independentReview": "Accepted by read-only reviewer. Query-plan/read-scale measurement remains a nonblocking evidence gap.",
+        "latestPrCI": "Run 48877855619 failed lint on let sends at legacy-recovery.spec.ts:144. Browser shards also failed session-settings and native-model-recovery tests; those behavior contracts are handled by WD-003."
       },
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -459,6 +461,18 @@
       "pullRequest": 780,
       "pullRequestState": "draft_open",
       "note": "WD-004 implementation was pushed and linked to #730. WD-003 shard2 passed and shard4 was resource-interrupted; WD-101 source implementation began after authoritative server source verification."
+    },
+    {
+      "ledgerRevision": 19,
+      "kind": "checkpoint_tasks_and_renew_claims",
+      "at": "2026-12-11T21:30:23Z",
+      "tasks": [
+        "WD-001",
+        "WD-101",
+        "WD-003",
+        "WD-004"
+      ],
+      "note": "WD-101 implementation is in progress with screenshots reserved under an external evidence root. WD-003 shard2 passed and shard4 resource-interrupted. WD-004 PR #780 CI exposed a simple lint issue and browser expectations assigned to WD-003."
     }
   ]
 }
