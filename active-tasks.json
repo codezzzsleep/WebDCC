@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 28,
+  "ledgerRevision": 29,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T22:52:14Z",
+  "updatedAt": "2026-12-11T23:05:34Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -54,11 +54,11 @@
         "branch": "wd/WD-001-product-contract/e7397985-160b-49b1-b9c8-a67fa6e00c7f"
       },
       "issuedAt": "2026-12-11T18:32:45Z",
-      "expiresAt": "2026-12-12T01:45:14Z",
-      "renewBy": "2026-12-11T23:15:14Z",
+      "expiresAt": "2026-12-12T02:05:34Z",
+      "renewBy": "2026-12-11T23:35:34Z",
       "lastCheckpoint": "PR #779 remains draft; product contract independently accepted, baseline and historical scope notices complete. Full PR CI browser failures documented in current baseline; no integration/merge yet.",
       "checkpointCommit": "470a4747",
-      "checkpointAt": "2026-12-11T22:45:14Z",
+      "checkpointAt": "2026-12-11T23:05:34Z",
       "reviewRound": 3,
       "independentReviewFindingsAddressed": true,
       "independentReviewAcceptedAt": "2026-12-11T19:20:21Z",
@@ -110,15 +110,15 @@
         "executionHost": "root@1.95.205.126"
       },
       "issuedAt": "2026-12-11T19:39:03Z",
-      "expiresAt": "2026-12-12T01:45:14Z",
-      "renewBy": "2026-12-11T23:15:14Z",
+      "expiresAt": "2026-12-12T02:05:34Z",
+      "renewBy": "2026-12-11T23:35:34Z",
       "lastCheckpoint": "PR #781 remains draft at 41f4cf67. Focused browser 2/2, targeted ESLint, and web typecheck passed. Visual review accepted after persisted preference, copyText fallback, and byte-preserving download/copy were added. Full PR CI browser failures are separately triaged and mostly baseline/unconfirmed; no merge/deployment.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointAt": "2026-12-11T22:45:14Z",
+      "checkpointAt": "2026-12-11T23:05:34Z",
       "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
       "verification": {
         "targetedBrowser": "diff-preview-wrap.spec.ts, 2/2 passed with maxWorkers=1",
@@ -184,11 +184,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T01:45:14Z",
-      "renewBy": "2026-12-11T23:15:14Z",
+      "expiresAt": "2026-12-12T02:05:34Z",
+      "renewBy": "2026-12-11T23:35:34Z",
       "status": "active",
-      "lastCheckpoint": "Phase-gated slash-only run 11/12 passed and one stale-response regression test timed out at 30s without inner wait. Evidence `/opt/webdcc-dev/evidence/wd003-6490ba7f/slash-commands-phasegate-final.log`. The test uses all pre-reopen GET responses as stale, but its completion/pending request counts may hang. Next scheduled diagnostic adds temporary phase markers and runs only that test; original historical 30s timeout cause remains unknown.",
-      "checkpointAt": "2026-12-11T22:52:14Z",
+      "lastCheckpoint": "Slash stale response setup now completes first/current GET phases. Phase-gated run confirms route state but test still times out after stale response completion; exact awaited step is unknown. Next short single-test diagnostic will add markers around command click, input value/focus, Enter, and pending-native-command notice. Historical original main 30s timeout remains unknown. No processes currently running; webdcc-test PID 2643912 active.",
+      "checkpointAt": "2026-12-11T23:05:34Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -202,7 +202,7 @@
         "evidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/targeted-revised-specs-rerun.log",
         "targetedRevisedRun2": "Three-spec run 127s: session-settings 8/8, native-model-recovery 5/5 pass; slash stale response expects 2 API requests but only 1 GET was observed. Slash-only run 66.71s: 11/12, same test fails count assumption; prior response monitor counted all methods. No product failure inferred.",
         "latestEvidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/slash-commands-only-rerun.log",
-        "phaseGatedRun": "slash-commands.spec.ts: 11/12 pass, stale-response test timed out 30s at test-level without inner assertion; no product bug inferred. GET-only phase gate requires targeted diagnostics."
+        "phaseGatedRun": "Single slash test 30s timeout despite stale request workflow reaching current catalog and stale completion marker. Need pinpoint post-catalog action wait before preserving final assertions."
       }
     },
     {
@@ -249,11 +249,11 @@
         "evidenceRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/evidence"
       },
       "issuedAt": "2026-12-11T19:50:47Z",
-      "expiresAt": "2026-12-12T01:45:14Z",
-      "renewBy": "2026-12-11T23:15:14Z",
+      "expiresAt": "2026-12-12T02:05:34Z",
+      "renewBy": "2026-12-11T23:35:34Z",
       "status": "active",
       "lastCheckpoint": "PR #780 remains draft at 69a938f3. Local targeted recovery tests 5/5 and independent source review pass; CI lint is corrected, while current browser shards still fail in WD-003-owned tests. No merge.",
-      "checkpointAt": "2026-12-11T22:45:14Z",
+      "checkpointAt": "2026-12-11T23:05:34Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
         "result": "2 files, 5 tests passed in 3.51s",
@@ -599,6 +599,18 @@
       "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
       "testResult": "slash-only 11/12, race test timed out",
       "note": "Schedule a single-test diagnostic with phase markers before next edit or shard run."
+    },
+    {
+      "ledgerRevision": 29,
+      "kind": "renew_claims_for_final_slash_diagnostic",
+      "at": "2026-12-11T23:05:34Z",
+      "tasks": [
+        "WD-001",
+        "WD-101",
+        "WD-003",
+        "WD-004"
+      ],
+      "note": "All active claims extended. WD-003 next run is a single-test diagnostic only; historical CI 30s cause remains unknown. No test process active."
     }
   ]
 }
