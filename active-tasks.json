@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 9,
+  "ledgerRevision": 10,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T19:39:03Z",
+  "updatedAt": "2026-12-11T19:44:30Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -107,6 +107,54 @@
       "renewBy": "2026-12-11T20:39:03Z",
       "lastCheckpoint": "Task contract and server baseline reviewed; no source edits yet. One browser regression spec is proposed because no existing DiffPreview coverage exists.",
       "status": "active",
+      "expiryAction": "reconciling_before_reassignment",
+      "mergeAuthority": "designated integrator only with existing user authority",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false
+    },
+    {
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "attemptNumber": 1,
+      "claimId": "claim-WD-003-6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "requestId": "wd003-claim-project-docs-ci-20261211T194114Z",
+      "taskContractRevision": "sha256: ec58d38419d0e6e02edba2f446129cc1981f0eeccbccd501509b35d3e0741232",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+      "coordinationEpoch": 1,
+      "owner": {
+        "agentId": "/root/project_docs_ci",
+        "sessionReference": "Codex collaboration subagent /root/project_docs_ci; no separate WebDCC native session ID exposed",
+        "identityVerifiedBy": "existing collaboration channel and coordinator grant"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "scope": {
+        "allowedPaths": [
+          "browser-tests/session-settings.spec.ts",
+          "browser-tests/native-model-recovery.spec.ts",
+          "browser-tests/slash-commands.spec.ts",
+          ".github/workflows/ci.yml"
+        ],
+        "proposedPaths": [],
+        "exclusiveResources": ["ci-contract"],
+        "overlapCheckEvidence": "origin/main acf6847; active WD-101 uses DiffPreview and CSS only; no path overlap"
+      },
+      "workspace": {
+        "worktreePath": "/opt/webdcc-dev/wd003",
+        "branch": "wd/WD-003-ci-contract/6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+        "executionHost": "root@1.95.205.126",
+        "testDataRoot": "/tmp/wdcc-wd003-ci-contract-20261211T194114Z",
+        "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
+      },
+      "issuedAt": "2026-12-11T19:44:30Z",
+      "expiresAt": "2026-12-11T21:44:30Z",
+      "renewBy": "2026-12-11T20:14:30Z",
+      "status": "active",
+      "lastCheckpoint": "Grant issued against current ledger revision 9. Workspace and evidence paths verified absent. Agent must re-read current ledger before editing.",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -217,6 +265,19 @@
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "contractRevision": "sha256: c5d5bfa51337d9f37a16167079717aceb57cfa59e95f055c55fc10b3978bced9",
       "scopeExpansion": "Added browser-tests/diff-preview-wrap.spec.ts because no existing DiffPreview regression coverage was found; the UI acceptance contract requires long-line, viewport, and patch-byte verification."
+    },
+    {
+      "ledgerRevision": 10,
+      "kind": "claim_granted",
+      "at": "2026-12-11T19:44:30Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "claimId": "claim-WD-003-6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "requestId": "wd003-claim-project-docs-ci-20261211T194114Z",
+      "coordinationEpoch": 1,
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "observedLedgerRevision": 9,
+      "note": "Granted after verifying issue #729, nonoverlapping WD-101 resources, and product-contract dependency acceptance at PR #779 head 470a4747. Scope and server worktree fixed as listed in active claim."
     }
   ]
 }
