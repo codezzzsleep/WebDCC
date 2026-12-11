@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 12,
+  "ledgerRevision": 13,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T19:53:55Z",
+  "updatedAt": "2026-12-11T20:06:26Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -88,12 +88,16 @@
       },
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "scope": {
-        "allowedPaths": [
-          "packages/web/src/components/DiffPreview.tsx",
-          "packages/web/src/index.css",
-          "browser-tests/diff-preview-wrap.spec.ts"
-        ],
-        "proposedPaths": ["browser-tests/diff-preview-wrap.spec.ts"],
+      "allowedPaths": [
+        "packages/web/src/components/DiffPreview.tsx",
+        "packages/web/src/components/Dock.tsx",
+        "packages/web/src/index.css",
+        "browser-tests/diff-preview-wrap.spec.ts"
+      ],
+      "proposedPaths": [
+        "packages/web/src/components/Dock.tsx",
+        "browser-tests/diff-preview-wrap.spec.ts"
+      ],
         "exclusiveResources": ["diff-preview", "global-css-diff"],
         "overlapCheckEvidence": "origin/main acf6847 and active task ledger checked; no existing DiffPreview browser/unit test found"
       },
@@ -105,7 +109,7 @@
       "issuedAt": "2026-12-11T19:39:03Z",
       "expiresAt": "2026-12-11T23:39:03Z",
       "renewBy": "2026-12-11T20:39:03Z",
-      "lastCheckpoint": "Task contract and server baseline reviewed; no source edits yet. One browser regression spec is proposed because no existing DiffPreview coverage exists.",
+      "lastCheckpoint": "Source review found Dock.tsx contains the active inline DiffView while DiffPreview.tsx is unused and uniquely imports diff2html CSS. Claim expanded to include Dock.tsx so the visible path is fixed. No source edits yet.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -347,6 +351,17 @@
       "at": "2026-12-11T19:53:55Z",
       "tasks": ["WD-001", "WD-003"],
       "note": "Corrected canonicalGitCommonDir to match actual worktrees: WD-001 uses the local /root/WebDCC clone; WD-003 uses the server clone /opt/webdcc-dev/main/.git. No claim scope or source files changed."
+    },
+    {
+      "ledgerRevision": 13,
+      "kind": "scope_expanded_after_source_review",
+      "at": "2026-12-11T20:06:26Z",
+      "taskId": "WD-101",
+      "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "claimId": "claim-WD-101-da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "addedPaths": ["packages/web/src/components/Dock.tsx"],
+      "reason": "Current main renders diff2html through the inline Dock.tsx DiffView. DiffPreview.tsx is unused and its CSS import is otherwise absent. Fixing the actual user-visible surface requires this path.",
+      "sourceEvidence": "origin/main acf6847 rg shows only Dock.tsx imports diff2html; no source imports DiffPreview.tsx; Dock state kind diff renders inline DiffView."
     }
   ]
 }
