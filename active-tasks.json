@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 2,
+  "ledgerRevision": 4,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T18:32:45Z",
+  "updatedAt": "2026-12-11T18:59:48Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -49,7 +49,11 @@
       "issuedAt": "2026-12-11T18:32:45Z",
       "expiresAt": "2026-12-11T22:32:45Z",
       "renewBy": "2026-12-11T19:32:45Z",
-      "lastCheckpoint": "Worktree prepared at verified main; source review completed; no product files edited yet.",
+      "lastCheckpoint": "Drafted product decision register, supersession notices, and verified source/deployment baseline. JSON validation, six-document relative-link check, and git diff --check pass. Documentation change is ready for independent review.",
+      "checkpointCommit": "36a4f39d",
+      "checkpointAt": "2026-12-11T18:59:48Z",
+      "pullRequest": 779,
+      "pullRequestState": "draft_open",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -77,6 +81,28 @@
       "coordinationEpoch": 1,
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "contractRevision": "sha256: d015d7e9f621ee5f8ba3267b1eaa359b363b88d118c014355026b4d091618636"
+    },
+    {
+      "ledgerRevision": 3,
+      "kind": "checkpoint",
+      "at": "2026-12-11T18:58:17Z",
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "workspace": "/root/WebDCC-wd001",
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "note": "Product contract and dated baseline drafted. JSON validation, relative-link checks, and diff check pass. Ready for independent review."
+    },
+    {
+      "ledgerRevision": 4,
+      "kind": "draft_published",
+      "at": "2026-12-11T18:59:48Z",
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "commit": "36a4f39d",
+      "pullRequest": 779,
+      "note": "Draft PR published for independent review. Source and deployment acceptance remain unclaimed as completed."
     }
   ]
 }
