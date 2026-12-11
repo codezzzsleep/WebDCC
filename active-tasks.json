@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+  "coordinationEpoch": 1,
+  "ledgerRevision": 1,
+  "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+  "updatedAt": "2026-12-11T18:22:27Z",
+  "claims": [],
+  "history": [
+    {
+      "ledgerRevision": 1,
+      "kind": "initialize",
+      "at": "2026-12-11T18:22:27Z",
+      "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+      "coordinationEpoch": 1,
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "note": "Single coordinator ledger initialized from verified origin/main. No task claims issued yet."
+    }
+  ]
+}
