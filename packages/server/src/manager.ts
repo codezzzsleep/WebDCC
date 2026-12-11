@@ -187,14 +187,12 @@ export class SessionManager {
             data: { nativeType: 'claude-server-recovery', claudeTaskRuntime: { id, state: 'unavailable' } } });
         }
       }
-      const started = events.filter((event) => event.kind === 'turn.started');
-      for (const begin of started) {
-        if (events.some((event) => event.turnId === begin.turnId && event.kind === 'turn.completed')) continue;
+      for (const turnId of this.store.unfinishedTurnIds(session.id)) {
         this.uncertainSessions.add(session.id);
-        if (!events.some(event => event.itemKey === `turn-uncertain-${begin.turnId}`)) this.store.appendEvent({
+        if (!this.store.hasEvent(session.id, { itemKey: `turn-uncertain-${turnId}` })) this.store.appendEvent({
           sessionId: session.id,
-          turnId: begin.turnId,
-          itemKey: `turn-uncertain-${begin.turnId}`,
+          turnId,
+          itemKey: `turn-uncertain-${turnId}`,
           kind: 'notice',
           data: { level: 'warning', text: '服务重启，上次原生执行结果待核对；已接受的队列保留，暂不自动重发。', nativeType: 'command-uncertain' },
         });
