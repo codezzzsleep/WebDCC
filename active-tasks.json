@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 17,
+  "ledgerRevision": 18,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T21:08:20Z",
+  "updatedAt": "2026-12-11T21:16:14Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -110,15 +110,15 @@
         "executionHost": "root@1.95.205.126"
       },
       "issuedAt": "2026-12-11T19:39:03Z",
-      "expiresAt": "2026-12-11T23:08:20Z",
-      "renewBy": "2026-12-11T21:38:20Z",
-      "lastCheckpoint": "No source edits yet. Fresh server checkout confirms Dock.tsx renders DiffPreview. WD-003 browser validation runs first due server memory limits.",
+      "expiresAt": "2026-12-12T00:16:14Z",
+      "renewBy": "2026-12-11T21:46:14Z",
+      "lastCheckpoint": "WD-101 implementation is underway in the authorized server worktree. Source review confirms Dock renders DiffPreview. DiffPreview now has local wrap-toggle state and controls; CSS and regression spec remain to be completed. No tests/build have run.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointAt": "2026-12-11T21:08:20Z"
+      "checkpointAt": "2026-12-11T21:16:14Z"
     },
     {
       "taskId": "WD-003",
@@ -164,8 +164,8 @@
       "expiresAt": "2026-12-11T23:08:20Z",
       "renewBy": "2026-12-11T21:38:20Z",
       "status": "active",
-      "lastCheckpoint": "Three authorized browser specs changed (+42/-7); diff check passes. Browser shard 2/4 passed 125/125 in 754.60s. Shard 4/4 was interrupted with SIGINT after MemAvailable fell below 300 MiB and Chromium entered D-state. This is a resource stop, not a test failure. All processes exited and memory recovered. service PID 2643912 unchanged. Independent review identified slash stale-response coverage and timeout root cause as remaining.",
-      "checkpointAt": "2026-12-11T21:08:20Z",
+      "lastCheckpoint": "Shard 2/4 passed 125/125. Shard 4/4 was interrupted by SIGINT at MemAvailable ~238MiB with Chromium in D-state. Logs/screenshots preserved under /opt/webdcc-dev/evidence/wd003-6490ba7f, temp data cleaned, no test processes, service PID 2643912 unchanged. Independent review found follow-up coverage gaps.",
+      "checkpointAt": "2026-12-11T21:16:14Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -221,11 +221,11 @@
         "evidenceRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/evidence"
       },
       "issuedAt": "2026-12-11T19:50:47Z",
-      "expiresAt": "2026-12-12T00:08:20Z",
-      "renewBy": "2026-12-11T21:38:20Z",
+      "expiresAt": "2026-12-12T00:16:14Z",
+      "renewBy": "2026-12-11T21:46:14Z",
       "status": "active",
-      "lastCheckpoint": "Implementation and tests in three allowed files. Independent source review accepted. Targeted legacy-recovery and native-recovery-memory tests passed 5/5 at one worker in 3.51s. diff check passes, DB test data cleaned, no typecheck/build/native acceptance. webdcc-test PID 2643912 and DSH PID 2644195 unchanged.",
-      "checkpointAt": "2026-12-11T21:08:20Z",
+      "lastCheckpoint": "WD-004 source commit 92b0b1f9 pushed and draft PR #780 opened against acf6847, linked to #730. PR contains only the three allowed files, exact 5/5 tests, independent review, nonblocking query-plan evidence gap, and unrun checks. Server worktree is clean; service and DSH PIDs unchanged.",
+      "checkpointAt": "2026-12-11T21:16:14Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
         "result": "2 files, 5 tests passed in 3.51s",
@@ -242,7 +242,10 @@
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
-      "externalMessageAuthorityAdded": false
+      "externalMessageAuthorityAdded": false,
+      "pullRequest": 780,
+      "pullRequestState": "draft_open",
+      "pullRequestHead": "92b0b1f9e40549832515f704037124f3edef1c58"
     }
   ],
   "history": [
@@ -445,6 +448,17 @@
         "WD-004"
       ],
       "note": "WD-003 shard 2 passed. Shard 4 stopped at the memory threshold before completing and is not recorded as failed. WD-004 targeted server recovery tests passed and source review accepted. WD-001 and WD-101 checkpoints retained with renewed claims."
+    },
+    {
+      "ledgerRevision": 18,
+      "kind": "draft_pr_published_and_work_checkpointed",
+      "at": "2026-12-11T21:16:14Z",
+      "taskId": "WD-004",
+      "attemptId": "423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "commit": "92b0b1f9e40549832515f704037124f3edef1c58",
+      "pullRequest": 780,
+      "pullRequestState": "draft_open",
+      "note": "WD-004 implementation was pushed and linked to #730. WD-003 shard2 passed and shard4 was resource-interrupted; WD-101 source implementation began after authoritative server source verification."
     }
   ]
 }
