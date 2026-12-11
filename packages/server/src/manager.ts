@@ -168,14 +168,14 @@ export class SessionManager {
         const permissions = { ...session.permissions, phase: 'unknown' as const, revision: session.permissions.revision + 1 };
         this.store.updateSessionAndFeed(session.id, { permissions, touch: false }, { permissions });
       }
-      const events = this.store.sessionControlEvents(session.id);
-      if (session.agent === 'claude-code' && currentClaudeTasks(events).some(task => !['completed', 'failed', 'stopped'].includes(task.status))) {
-        const latestQuery = events.findLast(event => event.kind === 'internal'
+      const controlEvents = this.store.sessionControlEvents(session.id);
+      if (session.agent === 'claude-code' && currentClaudeTasks(controlEvents).some(task => !['completed', 'failed', 'stopped'].includes(task.status))) {
+        const latestQuery = controlEvents.findLast(event => event.kind === 'internal'
           && (event.data as EventData['internal']).claudeTaskRuntime?.state === 'started'
           && typeof (event.data as EventData['internal']).claudeTaskRuntime?.id === 'string'
           && (event.data as EventData['internal']).claudeTaskRuntime!.id !== '');
         const latestQueryId = (latestQuery?.data as EventData['internal'] | undefined)?.claudeTaskRuntime?.id;
-        const observed = events.findLast(event => event.kind === 'internal'
+        const observed = controlEvents.findLast(event => event.kind === 'internal'
           && typeof (event.data as EventData['internal']).claudeTaskRuntime?.id === 'string'
           && (event.data as EventData['internal']).claudeTaskRuntime!.id !== ''
           && (latestQueryId === undefined || (event.data as EventData['internal']).claudeTaskRuntime!.id === latestQueryId)
@@ -187,14 +187,13 @@ export class SessionManager {
             data: { nativeType: 'claude-server-recovery', claudeTaskRuntime: { id, state: 'unavailable' } } });
         }
       }
-      const started = events.filter((event) => event.kind === 'turn.started');
-      for (const begin of started) {
-        if (events.some((event) => event.turnId === begin.turnId && event.kind === 'turn.completed')) continue;
+      const boundary = this.store.legacyRecoveryBoundary(session.id);
+      if (boundary !== undefined) {
         this.uncertainSessions.add(session.id);
-        if (!events.some(event => event.itemKey === `turn-uncertain-${begin.turnId}`)) this.store.appendEvent({
+        if (boundary.uncertainNotice === undefined) this.store.appendEvent({
           sessionId: session.id,
-          turnId: begin.turnId,
-          itemKey: `turn-uncertain-${begin.turnId}`,
+          turnId: boundary.started.turnId,
+          itemKey: `turn-uncertain-${boundary.started.turnId}`,
           kind: 'notice',
           data: { level: 'warning', text: '服务重启，上次原生执行结果待核对；已接受的队列保留，暂不自动重发。', nativeType: 'command-uncertain' },
         });
