@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { ProviderDto, ProviderEndpointMap, DshSettingsView, DshSettingsPreview, DshProviderUpdate, DshDefaultModelUpdate, DshProviderSetup } from '@webdcc/protocol';
+import type { ProviderDto, ProviderEndpointMap, DshSettingsView, DshSettingsPreview, DshProviderUpdate, DshDefaultModelUpdate, DshProviderSetup, DshModelInput } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { AGENT_IDS, agentText, isCompatible, sourceLabel, type AgentKey } from '../lib/agents.js';
 import { refreshAppData, refreshDsh, refreshProviders, useAppData } from '../lib/appData.js';
@@ -102,8 +102,17 @@ type CreateProviderFormProps =
   | { agent: Exclude<AgentKey, 'dsh'>; onSaved: () => void }
   | { agent: 'dsh'; view: DshSettingsView; onSaved: (providerKey: string) => void; onReload: () => void };
 
+const dshModelInput = (images: boolean): DshModelInput[] => images ? ['text', 'image'] : ['text'];
+
+function DshModelInputField({ images, disabled, onChange }: { images: boolean; disabled: boolean; onChange: (images: boolean) => void }): React.ReactElement {
+  return <label className="field"><span>输入类型</span><select aria-label="输入类型" className="text-input" value={images ? 'text-image' : 'text'} disabled={disabled} onChange={event => onChange(event.target.value === 'text-image')}>
+    <option value="text">文字</option><option value="text-image">文字和图片</option>
+  </select></label>;
+}
+
 function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement {
   const [form, setForm] = useState({ name: '', baseUrl: '', models: '', apiKey: '', codexCatalogPath: '', claudeSonnetModel: '' });
+  const [dshModels, setDshModels] = useState(new Map<string, { images: boolean; maxTokens: string }>());
   const [protocols, setProtocols] = useState<(keyof ProviderEndpointMap)[]>(() => props.agent === 'dsh' ? [] : [providerProtocol(props.agent)]);
   const [dshProtocol, setDshProtocol] = useState<DshProviderSetup['api']>('openai-completions');
   const [requestId] = useState(() => props.agent === 'dsh' ? randomUuid() : '');
@@ -128,7 +137,11 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
     setStale(false);
     try {
       if (props.agent === 'dsh') {
-        const result = await api.setupDshProvider({ targetId: props.view.target.id, expectedRevision: props.view.providerRevision, requestId, name, baseURL: baseUrl, api: dshProtocol, models, ...apiKey });
+        const configuredModels = models.map(id => {
+          const model = dshModels.get(id);
+          return model === undefined ? id : { id, input: dshModelInput(model.images), ...(model.maxTokens === '' ? {} : { maxTokens: Number(model.maxTokens) }) };
+        });
+        const result = await api.setupDshProvider({ targetId: props.view.target.id, expectedRevision: props.view.providerRevision, requestId, name, baseURL: baseUrl, api: dshProtocol, models: configuredModels, ...apiKey });
         if (result.credential === 'unconfirmed') {
           setCredentialPending(true);
           setError('Provider 已创建。DSH 未确认密钥保存，请重试。');
@@ -157,6 +170,17 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
       <label className="field"><span>模型 ID</span><input className="text-input" data-testid="provider-models" value={form.models} disabled={profileDisabled} onChange={event => change('models', event.target.value)} placeholder="多个模型 ID 用逗号分隔" required={props.agent === 'dsh'} /></label>
       <label className="field"><span>API Key</span><input className="text-input" data-testid="provider-key" type="password" autoComplete="new-password" value={form.apiKey} disabled={saving} onChange={event => change('apiKey', event.target.value)} /></label>
     </div>
+    {props.agent === 'dsh' ? [...new Set(models)].map(id => {
+      const model = dshModels.get(id) ?? { images: false, maxTokens: '' };
+      const update = (change: Partial<typeof model>): void => setDshModels(current => new Map(current).set(id, { ...model, ...change }));
+      return <fieldset key={id} className="provider-protocols" disabled={profileDisabled}>
+        <legend>{id}</legend>
+        <div className="form-grid">
+          <DshModelInputField images={model.images} disabled={profileDisabled} onChange={images => update({ images })} />
+          <label className="field"><span>最大输出 tokens</span><input className="text-input" type="number" min={1} step={1} value={model.maxTokens} onChange={event => update({ maxTokens: event.target.value })} /></label>
+        </div>
+      </fieldset>;
+    }) : null}
     <details className="provider-create-advanced">
       <summary className="link-button">高级选项</summary>
       <fieldset className="provider-protocols" disabled={profileDisabled}>
@@ -257,13 +281,14 @@ function ReasoningEffortPicker({ values, onChange, disabled = false }: { values:
   return <fieldset className="reasoning-picker" disabled={disabled}><legend>思考强度（可选，可多选）</legend><div className="reasoning-options">{REASONING_OPTIONS.map((value) => <label key={value} className="checkbox"><input type="checkbox" checked={values.includes(value)} onChange={() => toggle(value)} />{value}</label>)}</div><label className="field"><span>自定义等级（逗号分隔）</span><input className="text-input" value={custom.join(', ')} onChange={(event) => { const next = event.target.value.split(',').map((item) => item.trim()).filter(Boolean); onChange([...values.filter((item) => (REASONING_OPTIONS as readonly string[]).includes(item)), ...next]); }} placeholder="例如 reasoning-v2" /></label></fieldset>;
 }
 
-type DshModelDetail = ModelDetail & { contextWindow?: number; maxTokens?: number };
+type DshModelDetail = ModelDetail & { contextWindow?: number; maxTokens?: number; images?: boolean };
 
 function ProviderModelRows({ provider, editable, onEdit, onDefault }: { provider: DshProviderView; editable: boolean; onEdit: (model: DshModelDetail) => void; onDefault: (model: string) => void }): React.ReactElement {
   const models = Array.isArray(provider.provider['models'])
     ? (provider.provider['models'] as Record<string, unknown>[]).filter((model) => typeof model['id'] === 'string').map((model) => ({
       id: String(model['id']),
       name: String(model['name'] ?? model['id']),
+      images: Array.isArray(model['input']) && model['input'].includes('image'),
       reasoningEfforts: model['reasoningEfforts'] !== null && typeof model['reasoningEfforts'] === 'object' ? Object.keys(model['reasoningEfforts'] as Record<string, unknown>) : undefined,
       ...(Number.isSafeInteger(model['contextWindow']) && Number(model['contextWindow']) > 0 ? { contextWindow: Number(model['contextWindow']) } : {}),
       ...(Number.isSafeInteger(model['maxTokens']) && Number(model['maxTokens']) > 0 ? { maxTokens: Number(model['maxTokens']) } : {}),
@@ -287,7 +312,7 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraftState] = useState({ model: '', efforts: '', contextWindow: '', maxTokens: '' });
+  const [draft, setDraftState] = useState({ model: '', efforts: '', contextWindow: '', maxTokens: '', images: false });
   const [baselineDraft, setBaselineDraft] = useState<typeof draft | null>(null);
   const [editBase, setEditBase] = useState<{ view: DshSettingsView; originalModel: string } | null>(null);
   const [preview, setPreview] = useState<{ kind: 'provider'; input: DshProviderUpdate; view: DshSettingsPreview } | { kind: 'default'; input: DshDefaultModelUpdate; view: DshSettingsPreview } | null>(null);
@@ -299,6 +324,7 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
       efforts: provider.reasoningEfforts.join(', '),
       contextWindow: provider.contextWindow === undefined ? '' : String(provider.contextWindow),
       maxTokens: provider.maxTokens === undefined ? '' : String(provider.maxTokens),
+      images: false,
     });
   }, [provider, editing]);
   const save = (): void => {
@@ -313,6 +339,7 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
       ...(draft.efforts === baselineDraft.efforts ? {} : { reasoningEfforts: draft.efforts.split(',').map(value => value.trim()).filter(Boolean) }),
       ...(draft.contextWindow === baselineDraft.contextWindow ? {} : { contextWindow: draft.contextWindow === '' ? null : Number(draft.contextWindow) }),
       ...(draft.maxTokens === baselineDraft.maxTokens ? {} : { maxTokens: draft.maxTokens === '' ? null : Number(draft.maxTokens) }),
+      ...(draft.images === baselineDraft.images ? {} : { input: dshModelInput(draft.images) }),
     };
     void api.previewDshProvider(input).then(view => setPreview({ kind: 'provider', input, view })).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
   };
@@ -335,6 +362,7 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
       efforts: model.reasoningEfforts?.join(', ') ?? (provider.provider['reasoningEfforts'] !== null && typeof provider.provider['reasoningEfforts'] === 'object' ? Object.keys(provider.provider['reasoningEfforts'] as object).join(', ') : ''),
       contextWindow: model.contextWindow === undefined ? '' : String(model.contextWindow),
       maxTokens: model.maxTokens === undefined ? '' : String(model.maxTokens),
+      images: model.images === true,
     };
     setDraft(nextDraft); setBaselineDraft(nextDraft);
     setEditBase({ view: provider, originalModel: model.id });
@@ -363,7 +391,16 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
         <div className="model-tree"><div className="model-tree-head"><div><strong>Model</strong><small>当前模型能力</small></div><span className="badge off">{provider.defaultModel.provider === provider.providerKey ? provider.defaultModel.model || '未选择模型' : '此 Provider 未设为默认'}</span></div><ProviderModelRows provider={provider} editable={editable && !saving} onEdit={editModel} onDefault={setDefault} /></div>
         {editable ? <DshProviderCredentials key={`${provider.target.id}:${provider.providerKey}:${String(provider.provider['apiKeyEnv'])}`} view={provider} onReload={onReload} /> : null}
         <div className="dsh-capabilities"><div><b>思考等级</b><span>{provider.reasoningEfforts.length === 0 ? '未声明' : provider.reasoningEfforts.join(' · ')}</span></div><div><b>上下文</b><span>{provider.contextWindow === undefined ? '未声明' : formatCapacity(provider.contextWindow)}</span></div><div><b>输出上限</b><span>{provider.maxTokens === undefined ? '未声明' : formatCapacity(provider.maxTokens)}</span></div></div>
-        {editing && !provider.official ? <div className="dsh-capability-editor"><div className="form-grid"><label className="field"><span>模型 ID</span><input className="text-input" value={draft.model} disabled={saving} onChange={(event) => setDraft({ ...draft, model: event.target.value })} /></label><label className="field"><span>上下文长度</span><input className="text-input" inputMode="numeric" value={draft.contextWindow} disabled={saving} onChange={(event) => setDraft({ ...draft, contextWindow: event.target.value })} placeholder="1000000" /></label><label className="field"><span>输出上限</span><input className="text-input" inputMode="numeric" value={draft.maxTokens} disabled={saving} onChange={(event) => setDraft({ ...draft, maxTokens: event.target.value })} placeholder="128000" /></label></div><ReasoningEffortPicker disabled={saving} values={draft.efforts.split(',').map((item) => item.trim()).filter(Boolean)} onChange={(values) => setDraft({ ...draft, efforts: values.join(', ') })} /><div className="row-actions"><button type="button" className="btn primary" disabled={saving} onClick={save}>{saving ? '检查中…' : '查看变更'}</button></div></div> : null}
+        {editing && !provider.official ? <div className="dsh-capability-editor">
+          <div className="form-grid">
+            <label className="field"><span>模型 ID</span><input className="text-input" value={draft.model} disabled={saving} onChange={(event) => setDraft({ ...draft, model: event.target.value })} /></label>
+            <label className="field"><span>上下文长度</span><input className="text-input" inputMode="numeric" value={draft.contextWindow} disabled={saving} onChange={(event) => setDraft({ ...draft, contextWindow: event.target.value })} placeholder="1000000" /></label>
+            <label className="field"><span>输出上限</span><input className="text-input" inputMode="numeric" value={draft.maxTokens} disabled={saving} onChange={(event) => setDraft({ ...draft, maxTokens: event.target.value })} placeholder="128000" /></label>
+            <DshModelInputField images={draft.images} disabled={saving} onChange={images => setDraft({ ...draft, images })} />
+          </div>
+          <ReasoningEffortPicker disabled={saving} values={draft.efforts.split(',').map((item) => item.trim()).filter(Boolean)} onChange={(values) => setDraft({ ...draft, efforts: values.join(', ') })} />
+          <div className="row-actions"><button type="button" className="btn primary" disabled={saving} onClick={save}>{saving ? '检查中…' : '查看变更'}</button></div>
+        </div> : null}
         {preview !== null ? <div className="panel panel-pad" data-testid="dsh-settings-preview"><h3>{preview.kind === 'default' ? '设为默认模型' : '修改模型能力'}</h3><p>目标 Host：{preview.view.target.url}</p><p>{preview.kind === 'default' ? '修改此 Host 的新会话默认模型，当前会话继续使用已选模型。' : '保存到此 Host 的配置，原生能力声明立即更新。'}</p><table><thead><tr><th>字段</th><th>当前值</th><th>修改后</th></tr></thead><tbody>{preview.view.changes.map(change => <tr key={change.path.join('/')}><td>{change.path.join(' / ')}</td><td><pre>{JSON.stringify(change.before, null, 2) ?? '未指定'}</pre></td><td><pre>{JSON.stringify(change.after, null, 2)}</pre></td></tr>)}</tbody></table><div className="row-actions"><button type="button" className="btn primary" disabled={saving} onClick={apply}>确认保存</button><button type="button" className="btn" disabled={saving} onClick={() => setPreview(null)}>取消</button></div></div> : null}
         {error !== null ? <div className="error-card" role="alert">{error}<button type="button" className="btn small" disabled={saving} onClick={() => { setSaving(true); void api.dshProvider().then(view => { if (editBase !== null) setEditBase({ ...editBase, view }); setPreview(null); setError(null); onReload(); }).catch((cause: unknown) => setError(String(cause))).finally(() => setSaving(false)); }}>刷新并重新核对</button></div> : null}
       </div> : null}
