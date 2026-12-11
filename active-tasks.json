@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 7,
+  "ledgerRevision": 8,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T19:16:24Z",
+  "updatedAt": "2026-12-11T19:20:21Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -54,11 +54,12 @@
       "issuedAt": "2026-12-11T18:32:45Z",
       "expiresAt": "2026-12-11T22:32:45Z",
       "renewBy": "2026-12-11T19:32:45Z",
-      "lastCheckpoint": "Addressed independent review in commits 74b335d1 and 470a4747: exact CI evidence, complete DSH compatibility range, five legacy document notices, and README authority now align. JSON validation, 11-document relative-link check, and diff check pass. Second review and current PR CI are pending.",
+      "lastCheckpoint": "Independent review accepted WD-001 at head 470a4747. CI run 48856297298 is still running on the exact head; its unit shards and static/build are green, browser shards are running. Awaiting all browser shards before marking task accepted.",
       "checkpointCommit": "470a4747",
       "checkpointAt": "2026-12-11T19:16:24Z",
       "reviewRound": 3,
       "independentReviewFindingsAddressed": true,
+      "independentReviewAcceptedAt": "2026-12-11T19:20:21Z",
       "pullRequest": 779,
       "pullRequestState": "draft_open",
       "status": "active",
@@ -150,6 +151,16 @@
       "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
       "commit": "470a4747",
       "note": "Independent review found README's first paragraph still assigned complete product scope to SPEC.md. Updated it to point v1 protocol detail to SPEC and current product scope to the product contract."
+    },
+    {
+      "ledgerRevision": 8,
+      "kind": "independent_review_accepted",
+      "at": "2026-12-11T19:20:21Z",
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "reviewedCommit": "470a4747",
+      "note": "Independent reviewer accepted WD-001 content and evidence requirements. PR CI at reviewed head remains in progress, so source/CI acceptance is still pending."
     }
   ]
 }
