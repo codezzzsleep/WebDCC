@@ -838,7 +838,7 @@ export class CodexAdapter implements AgentAdapter {
   async switchProvider(sessionId: string, target: CreateOpts): Promise<{ nativeId: string; sourceNativeId: string; model: string; accessMode: string }> {
     const source = this.require(sessionId);
     const reject = (message: string): Error => Object.assign(new Error(message), { code: 'native-control-rejected', statusCode: 409 });
-    if (!supportsCodexExtensions(source.nativeVersion)) throw reject('此 Codex 版本尚未验证跨 Provider 接续，请使用 0.172.0 或 0.173.0');
+    if (!supportsCodexExtensions(source.nativeVersion)) throw reject('此 Codex 版本尚未验证跨 Provider 接续，请使用 0.172.0、0.173.0 或 0.177.0');
     if (!target.provider || !target.model || resolve(target.cwd) !== resolve(source.cwd)) throw reject('目标 Provider、模型或工作目录无效');
     if (source.turnId !== null || source.approvals.size > 0 || [...source.subagentTurns?.values() ?? []].some(turns => turns.size > 0)) throw reject('请等待当前轮次、审批和子任务结束后切换 Provider');
     const spec = this.buildLaunchSpec(target);

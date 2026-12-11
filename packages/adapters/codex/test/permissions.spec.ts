@@ -43,13 +43,13 @@ function nativeFixture() {
   return { adapter, policy, request, events, notify: (frame: Frame) => notification(frame) };
 }
 
-it.each(['0.173.0', '0.169.0'])('Provider continuation uses feature compatibility for Codex %s', async version => {
+it.each(['0.173.0', '0.177.0', '0.169.0'])('Provider continuation uses feature compatibility for Codex %s', async version => {
   const ctx = nativeFixture();
   ctx.adapter.probe = async () => ({ installed: true, version, compatible: true, auth: 'unknown' });
   try {
     await ctx.adapter.create({ sessionId: 'local', cwd: '/tmp/fixture', providerId: null });
     await expect(ctx.adapter.switchProvider('local', { sessionId: 'local', cwd: '/tmp/fixture', providerId: null }))
-      .rejects.toThrow(version === '0.173.0' ? '目标 Provider' : '尚未验证跨 Provider');
+      .rejects.toThrow(version !== '0.169.0' ? '目标 Provider' : '尚未验证跨 Provider');
   } finally { await ctx.adapter.dispose('local'); }
 });
 

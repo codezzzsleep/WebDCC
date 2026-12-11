@@ -12,6 +12,7 @@ const codexQuestionPath = 'packages/adapters/codex/src/schema-experimental/quest
 const codexCompatibilityPath = 'packages/adapters/codex/src/json-schema/compatibility-0.169.0.schemas.json';
 const codexCompatibility172Path = 'packages/adapters/codex/src/json-schema/compatibility-0.172.0.schemas.json';
 const codexCompatibility173Path = 'packages/adapters/codex/src/json-schema/compatibility-0.173.0.schemas.json';
+const codexCompatibility177Path = 'packages/adapters/codex/src/json-schema/compatibility-0.177.0.schemas.json';
 const dshPath = 'fixtures/dsh/host-api-catalog.json';
 const dshCompatibilityPaths = ['fixtures/dsh/compatibility-0.2.2-rc.5.catalog.json', 'fixtures/dsh/compatibility-0.2.3-alpha.2.catalog.json'];
 const sdkPath = join(dirname(require.resolve('@anthropic-ai/claude-agent-sdk')), 'sdk.d.ts');
@@ -19,6 +20,7 @@ const [codexText, dshText, sdkText, codexQuestionText] = await Promise.all([read
 const codexCompatibilityText = await readFile(codexCompatibilityPath, 'utf8');
 const codexCompatibility172Text = await readFile(codexCompatibility172Path, 'utf8');
 const codexCompatibility173Text = await readFile(codexCompatibility173Path, 'utf8');
+const codexCompatibility177Text = await readFile(codexCompatibility177Path, 'utf8');
 const dshCompatibilitySources = await Promise.all(dshCompatibilityPaths.map(async path => {
   const text = await readFile(path, 'utf8');
   const catalog = JSON.parse(text) as { nativeVersion: string };
@@ -59,7 +61,7 @@ const inventory = {
   formatVersion: 1,
   baseline: { codex: '0.167.0', 'claude-code': '0.3.335', claudeCli: '2.1.335', dsh: '0.2.2-rc.1', os: 'linux' },
   compatibleVersions: { codex: SUPPORTED_CODEX_VERSIONS, dsh: SUPPORTED_DSH_VERSIONS },
-  sources: { codex: { path: codexPath, sha256: hash(codexText) }, codexCompatibility: { nativeVersion: '0.169.0', path: codexCompatibilityPath, sha256: hash(codexCompatibilityText) }, codexCompatibility172: { nativeVersion: '0.172.0', path: codexCompatibility172Path, sha256: hash(codexCompatibility172Text) }, codexCompatibility173: { nativeVersion: '0.173.0', path: codexCompatibility173Path, sha256: hash(codexCompatibility173Text) }, codexQuestionModes: { path: codexQuestionPath, sha256: hash(codexQuestionText) }, dsh: { path: dshPath, sha256: hash(dshText) }, dshCompatibility: dshCompatibilitySources, claude: { path: '@anthropic-ai/claude-agent-sdk/sdk.d.ts', sha256: hash(sdkText) } },
+  sources: { codex: { path: codexPath, sha256: hash(codexText) }, codexCompatibility: { nativeVersion: '0.169.0', path: codexCompatibilityPath, sha256: hash(codexCompatibilityText) }, codexCompatibility172: { nativeVersion: '0.172.0', path: codexCompatibility172Path, sha256: hash(codexCompatibility172Text) }, codexCompatibility173: { nativeVersion: '0.173.0', path: codexCompatibility173Path, sha256: hash(codexCompatibility173Text) }, codexCompatibility177: { nativeVersion: '0.177.0', path: codexCompatibility177Path, sha256: hash(codexCompatibility177Text) }, codexQuestionModes: { path: codexQuestionPath, sha256: hash(codexQuestionText) }, dsh: { path: dshPath, sha256: hash(dshText) }, dshCompatibility: dshCompatibilitySources, claude: { path: '@anthropic-ai/claude-agent-sdk/sdk.d.ts', sha256: hash(sdkText) } },
   entries: entries.sort((a, b) => `${a.agent}:${a.method}`.localeCompare(`${b.agent}:${b.method}`)),
 };
 const output = JSON.stringify(inventory, null, 2) + '\n';
