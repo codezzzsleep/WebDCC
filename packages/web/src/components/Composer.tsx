@@ -148,6 +148,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const [error, setError] = useState<string | null>(null);
   const [dshReasoningObservation, setDshReasoningObservation] = useState<{ effort?: string; provider?: string; model?: string; confirmed: boolean }>({ confirmed: false });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [recallFocus, setRecallFocus] = useState<string>();
   const imageInputRef = useRef<HTMLInputElement>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -231,6 +232,28 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
       if (error !== undefined) throw new Error(error);
     });
   }, [sessionId, controls]);
+  useEffect(() => {
+    if (sessionId === null) return;
+    return store.bindDraftRecall(sessionId, async recall => {
+      if (controls.drafts.snapshot()?.sessionId !== sessionId || controls.drafts.loading() || controls.input.busy()) throw new Error('输入框正在恢复或处理消息，请稍后重试');
+      await controls.drafts.flush(sessionId);
+      await controls.drafts.replaceFromRemote(async (id, revision) => {
+        await controls.synced.sync(id);
+        const sync = controls.synced.state(id);
+        if (sync?.error !== undefined) throw new Error(sync.error);
+        if (revision !== 0 && sync?.syncedRevision !== revision) throw new Error('草稿正在同步，请稍后再修改排队消息');
+        await recall();
+        return controls.synced.useRemote(id, revision);
+      });
+      if (controls.drafts.snapshot()?.sessionId === sessionId) setRecallFocus(sessionId);
+    });
+  }, [sessionId, controls]);
+  const draftLoading = controls.drafts.loading();
+  useLayoutEffect(() => {
+    if (recallFocus === undefined || recallFocus !== sessionId || draftLoading) return;
+    textareaRef.current?.focus();
+    setRecallFocus(undefined);
+  }, [recallFocus, sessionId, draftLoading]);
   useEffect(() => {
     if (sessionId === null) return;
     return store.bindDraftRecovery(sessionId, input => {

@@ -730,6 +730,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     await manager.retryQueuedInput(id, commandId); return { accepted: true };
   });
 
+  app.post('/api/sessions/:id/queue/:commandId/recall', async request => {
+    const { id, commandId } = request.params as { id: string; commandId: string };
+    await manager.recallQueuedInput(id, commandId);
+    return { accepted: true };
+  });
+
   // ---------- 测试钩子（只在 WDCC_TEST_HOOKS=1 时存在，SPEC-M8 6.4） ----------
   if (process.env['WDCC_TEST_HOOKS'] === '1') {
     app.post('/api/__test/inject-event', async (request) => {
