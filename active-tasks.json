@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 13,
+  "ledgerRevision": 14,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T20:06:26Z",
+  "updatedAt": "2026-12-11T20:15:57Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -90,14 +90,10 @@
       "scope": {
       "allowedPaths": [
         "packages/web/src/components/DiffPreview.tsx",
-        "packages/web/src/components/Dock.tsx",
         "packages/web/src/index.css",
         "browser-tests/diff-preview-wrap.spec.ts"
       ],
-      "proposedPaths": [
-        "packages/web/src/components/Dock.tsx",
-        "browser-tests/diff-preview-wrap.spec.ts"
-      ],
+      "proposedPaths": ["browser-tests/diff-preview-wrap.spec.ts"],
         "exclusiveResources": ["diff-preview", "global-css-diff"],
         "overlapCheckEvidence": "origin/main acf6847 and active task ledger checked; no existing DiffPreview browser/unit test found"
       },
@@ -109,7 +105,7 @@
       "issuedAt": "2026-12-11T19:39:03Z",
       "expiresAt": "2026-12-11T23:39:03Z",
       "renewBy": "2026-12-11T20:39:03Z",
-      "lastCheckpoint": "Source review found Dock.tsx contains the active inline DiffView while DiffPreview.tsx is unused and uniquely imports diff2html CSS. Claim expanded to include Dock.tsx so the visible path is fixed. No source edits yet.",
+      "lastCheckpoint": "Fresh server checkout confirms Dock.tsx already renders DiffPreview. Reverted the unnecessary Dock.tsx path expansion, which came from inspecting the stale local checkout. A new browser regression spec remains proposed because no existing DiffPreview coverage exists. No source edits yet.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -360,8 +356,17 @@
       "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
       "claimId": "claim-WD-101-da9c59da-a45c-4a28-96e8-baa95360bb32",
       "addedPaths": ["packages/web/src/components/Dock.tsx"],
-      "reason": "Current main renders diff2html through the inline Dock.tsx DiffView. DiffPreview.tsx is unused and its CSS import is otherwise absent. Fixing the actual user-visible surface requires this path.",
-      "sourceEvidence": "origin/main acf6847 rg shows only Dock.tsx imports diff2html; no source imports DiffPreview.tsx; Dock state kind diff renders inline DiffView."
+      "reason": "Initial source review concluded the visible diff used an inline Dock.tsx DiffView. This was based on the stale local checkout and was corrected in revision 14.",
+      "sourceEvidence": "Superseded by revision 14 after checking the server worktree at origin/main acf6847, where Dock.tsx imports and renders DiffPreview."
+    },
+    {
+      "ledgerRevision": 14,
+      "kind": "scope_correction_after_fresh_server_checkout",
+      "at": "2026-12-11T20:15:57Z",
+      "taskId": "WD-101",
+      "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "removedPaths": ["packages/web/src/components/Dock.tsx"],
+      "reason": "The server clone at acf6847 shows Dock.tsx imports and renders DiffPreview. The earlier scope expansion was based on the stale local checkout and was unnecessary. No source edits were made under the expanded scope."
     }
   ]
 }
