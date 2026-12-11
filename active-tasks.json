@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 22,
+  "ledgerRevision": 23,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T22:09:00Z",
+  "updatedAt": "2026-12-11T22:20:00Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -54,11 +54,11 @@
         "branch": "wd/WD-001-product-contract/e7397985-160b-49b1-b9c8-a67fa6e00c7f"
       },
       "issuedAt": "2026-12-11T18:32:45Z",
-      "expiresAt": "2026-12-12T00:30:23Z",
-      "renewBy": "2026-12-11T22:00:23Z",
+      "expiresAt": "2026-12-12T01:20:00Z",
+      "renewBy": "2026-12-11T22:50:00Z",
       "lastCheckpoint": "Documentation PR #779 remains draft and exact-head CI run 48856258532 failed in browser shards 2/4 and 4/4. Independent document review accepted; awaiting follow-up and integration.",
       "checkpointCommit": "470a4747",
-      "checkpointAt": "2026-12-11T21:08:20Z",
+      "checkpointAt": "2026-12-11T22:20:00Z",
       "reviewRound": 3,
       "independentReviewFindingsAddressed": true,
       "independentReviewAcceptedAt": "2026-12-11T19:20:21Z",
@@ -110,15 +110,15 @@
         "executionHost": "root@1.95.205.126"
       },
       "issuedAt": "2026-12-11T19:39:03Z",
-      "expiresAt": "2026-12-12T01:09:00Z",
-      "renewBy": "2026-12-11T22:39:00Z",
-      "lastCheckpoint": "WD-101 commit 41f4cf68 pushed from server worktree and draft PR #781 opened against acf6847, linked to #738. Source, styles and browser regression are the only changed files. Targeted browser suite is 2/2, ESLint and web typecheck pass, screenshots are saved. Reused copyText fallback after independent review.",
+      "expiresAt": "2026-12-12T01:20:00Z",
+      "renewBy": "2026-12-11T22:50:00Z",
+      "lastCheckpoint": "PR #781 is draft at head 41f4cf67. Targeted browser test passes 2/2, targeted ESLint and web typecheck pass, three viewport screenshots retained. Independent visual/source review accepted after persistence and copy/download byte checks. PR CI is red in unrelated browser suites, pending attribution; no merge/deploy.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointAt": "2026-12-11T22:09:00Z",
+      "checkpointAt": "2026-12-11T22:20:00Z",
       "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/tmp/wdcc-wd101-diff-wrap WDCC_EVIDENCE_ROOT=/opt/webdcc-dev/evidence/wd101-diff-wrap PLAYWRIGHT_BROWSERS_PATH=/opt/webdcc-test/runtime/browsers pnpm exec vitest run --config vitest.browser.config.ts browser-tests/diff-preview-wrap.spec.ts --maxWorkers=1 --minWorkers=1",
@@ -131,7 +131,8 @@
           "diff-wrap-1440.png"
         ],
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
-        "tempData": "/tmp/wdcc-wd101-diff-wrap and TMPDIR cleaned"
+        "tempData": "/tmp/wdcc-wd101-diff-wrap and TMPDIR cleaned",
+        "prCi": "Run 48885981707: static/build and all unit shards pass; all four browser shards have one failure each in artifact-file, session-settings, DSH timed questions, and native-model-recovery. WD-101 targeted spec status to confirm from per-shard log. No code change attempted for unrelated failures."
       },
       "pullRequest": 781,
       "pullRequestState": "draft_open",
@@ -178,11 +179,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T01:09:00Z",
-      "renewBy": "2026-12-11T22:39:00Z",
+      "expiresAt": "2026-12-12T01:20:00Z",
+      "renewBy": "2026-12-11T22:50:00Z",
       "status": "active",
-      "lastCheckpoint": "Revised session-settings keyboard return and slash stale-response specs are present in the server worktree; independent review accepts the stale-response assertions and flags natural focus restoration as optional. Targeted tests have not run on this revised diff. Original slash timeout causality remains unknown.",
-      "checkpointAt": "2026-12-11T22:09:00Z",
+      "lastCheckpoint": "Revised slash and keyboard navigation tests now address reviewer gaps; original slash 30s timeout root cause remains unknown. A targeted 3-spec server run failed because the reopening flow did not produce a second catalog read (reads stayed 1), and Alt+ArrowLeft did not return to expected NewSession URL. Agent is diagnosing test setup/path; native-model-recovery passes 5/5. No full shards rerun after this revision.",
+      "checkpointAt": "2026-12-11T22:20:00Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -192,7 +193,8 @@
         "browserShard4": "SIGINT exit 130 at MemAvailable about 238 MiB while Chromium was in D-state. Resource stop, not a test result.",
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f",
         "servicePidBeforeAndAfter": 2643912,
-        "followup": "Source edits limited to the two allowed specs; reviewer follow-up requested; no test has run on revised diff."
+        "followup": "Source edits limited to the two allowed specs; reviewer follow-up requested; no test has run on revised diff.",
+        "targetedRevisedSpecs": "3-spec run failed session-settings navigation URL expectation and slash second-read trigger. native-model-recovery passed 5/5. Follow-up required before any PR."
       }
     },
     {
@@ -239,11 +241,11 @@
         "evidenceRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/evidence"
       },
       "issuedAt": "2026-12-11T19:50:47Z",
-      "expiresAt": "2026-12-12T00:16:14Z",
-      "renewBy": "2026-12-11T21:46:14Z",
+      "expiresAt": "2026-12-12T01:20:00Z",
+      "renewBy": "2026-12-11T22:50:00Z",
       "status": "active",
-      "lastCheckpoint": "PR #780 head advanced to 69a938f3 to fix the in-scope prefer-const lint failure. Worktree clean and diff check passes. CI rerunning; no tests rerun locally. Browser acceptance failures are separately assigned to WD-003.",
-      "checkpointAt": "2026-12-11T21:33:20Z",
+      "lastCheckpoint": "PR #780 head 69a938f3 fixes lint. Latest CI run 48880126160 still fails two browser shards on WD-003-owned session-settings and native-model-recovery behavior; static/build and all units pass. No additional source change or test run; draft PR open.",
+      "checkpointAt": "2026-12-11T22:20:00Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
         "result": "2 files, 5 tests passed in 3.51s",
@@ -256,7 +258,7 @@
           "native acceptance"
         ],
         "independentReview": "Accepted by read-only reviewer. Query-plan/read-scale measurement remains a nonblocking evidence gap.",
-        "latestPrCI": "Run 48877855619 failed lint on let sends; corrected in commit 69a938f3. New PR checks are pending."
+        "latestPrCI": "Run 48880126160 static/build+unit pass; Browser2 session-settings failures, Browser4 native-model-recovery lastUsedAt failures; these are current WD-003 scope. Source fix itself passed 5 targeted local tests."
       },
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -525,6 +527,18 @@
       "testResult": "targeted browser 2/2, targeted ESLint and web typecheck passed",
       "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
       "note": "Independent review requested copy fallback; implementation now reuses copyText. Full CI and deployment acceptance remain pending."
+    },
+    {
+      "ledgerRevision": 23,
+      "kind": "checkpoint_all_active_pr_and_test_status",
+      "at": "2026-12-11T22:20:00Z",
+      "tasks": [
+        "WD-001",
+        "WD-101",
+        "WD-003",
+        "WD-004"
+      ],
+      "note": "WD-101 PR #781 is open draft and its focused tests/typecheck/lint pass; full PR CI has unrelated browser failures under investigation. WD-003 revised tests have test setup failures and need repair. WD-004 draft PR CI is blocked by the same outstanding WD-003 browser tests."
     }
   ]
 }
