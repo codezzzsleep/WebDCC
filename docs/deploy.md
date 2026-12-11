@@ -1,6 +1,6 @@
 # 部署与锁定版本
 
-> M0 建立本文件，记录锁定版本与安装方式；M7 补齐 systemd 示例、服务端配置与上线步骤。
+> M0/M7 的部署背景和历史验收记录保留；2026-12-11 起产品边界以 [当前产品合同](product/DECISIONS.md) 为准。本文是安装与核对指南，命令示例不构成发布授权，也不证明当前目标部署已加载这些版本。[源码基线快照](product/CURRENT-BASELINE.json) 分别记录源码支持、开发环境观测和部署未知项。
 
 ## 锁定版本
 
@@ -8,23 +8,27 @@
 
 | 组件 | 锁定版本 | 检测命令 | 备注 |
 |---|---|---|---|
-| Node.js | **v26.13.0** | `node -v` | SPEC 4.1 写 Node 24 LTS；DSH 要求 `^22.19 \|\| >=24`，26.13.0 满足。服务器上实际安装的就是这个版本，与之对齐 |
+| Node.js | **>=24** | `node -v` | 以 package.json engines 为准。历史开发机为 26.13.0；本次开发 shell 为 24.24.0，目标服务账号和 PATH 尚未核对 |
 | pnpm | **12.18.0** | `pnpm -v` | `packageManager` 字段已锁定；`onlyBuiltDependencies: [esbuild]` |
-| TypeScript | **5.9.3** | `npx tsc -v` | 未用 7.0.2：`typescript-eslint@8.72.2` 明确拒绝 TS 7（`typescript-eslint does not support TS 7.0`） |
-| DeepSeek Harness（DSH） | **0.2.2-rc.1** | `dsh --version` | 与 SPEC 中【已实测】结论对应的版本 |
+| TypeScript | **5.9.3** | `pnpm exec tsc -v` | 精确依赖见 package.json；历史选型时受 typescript-eslint 的 TS 7 支持限制 |
+| DeepSeek Harness（DSH） | **0.2.2-rc.1** 基线；兼容 **0.2.2-rc.5、0.2.3-alpha.2** | `dsh --version` | 实际采用认证 Host 的版本和 catalog；alpha.2 为 experimental。本地 CLI 不证明远端 Host/profile |
 | Codex CLI | **0.167.0–0.169.0、0.172.0、0.173.0、0.177.0** | `codex --version` | 原始协议/fixtures 基线为 0.167.0；响应按实际版本选择 0.169.0、0.172.0、0.173.0 或 0.177.0 官方导出合同；其他版本及预发布仍受限 |
-| Claude Code | **2.1.335** | `claude --version` | 我们只通过 Agent SDK 驱动，不直接调 `claude -p` |
-| Claude Agent SDK | **0.3.335** | `node -p "require('@anthropic-ai/claude-agent-sdk/package.json').version"` | `@webdcc/adapter-claude` 的依赖 |
-| Vitest | **3.2.7** | `npx vitest --version` | 不能用 5.x：它依赖 rolldown 原生二进制，本机 Xeon 6266C 无 AVX2，直接 `Illegal instruction (core dumped)` |
-| Playwright | 1.65.0 | `npx playwright --version` | 浏览器二进制需 `npx playwright install chromium`（M2 起才会用到） |
-| ESLint | 10.14.0 | `npx eslint --version` | flat config + typescript-eslint 8.72.2 + @eslint/js 10.0.1 |
-| tsx | 4.23.15 | `npx tsx --version` | 跑探针与假模型 |
+| Claude Code | **2.1.335** | `claude --version` | 通过 Agent SDK 驱动；只接受 SDK/CLI 配对 0.3.335/2.1.335 或历史 0.3.322/2.1.322，不能混配 |
+| Claude Agent SDK | **0.3.335** | 核对 `packages/adapters/claude/package.json` 与实际解析的 SDK package.json | 当前依赖精确固定；旧配对的轨迹不代替当前配对验收 |
+| Vitest | **3.2.7** | `pnpm exec vitest --version` | 历史开发机 Xeon 6266C 的 AVX2/rolldown 限制曾导致 5.x `Illegal instruction`；不推定当前目标硬件相同 |
+| Playwright | 1.65.0 | `pnpm exec playwright --version` | 浏览器需独立安装，使用 lockfile 对应的 `pnpm exec playwright install chromium` |
+| ESLint | 10.14.0 | `pnpm exec eslint --version` | flat config + typescript-eslint 8.72.2 + @eslint/js 10.0.1 |
+| tsx | 4.23.15 | `pnpm exec tsx --version` | 跑探针与假模型 |
 | ws | 8.22.2 | — | 探针里连 DSH 的 `/api/remote.mux` |
+
+Codex 的出站 schema/fixtures 仍冻结于 0.167.0；额外 Skill 根、Provider 接续和相关扩展只对已审核的 0.172.0、0.173.0、0.177.0 放行。0.177.0 的本地兼容提交尚不在上述远端 main 快照中；其[历史无模型探针](codex-0.177-compatibility.md)不证明真实 turn、工具、审批和恢复已通过。逐版本源码门控见 `packages/adapters/codex/src/versions.ts`。
+
+数据库源码当前 `CURRENT_SCHEMA_VERSION=18`，构建 manifest 声明 opening/migration 范围 0–18（`db.ts`、`scripts/build-server.ts`）。这不是任意旧二进制的可回滚范围；实际部署 schema 仍未知。未经兼容核对不得降级或修改 `user_version`。
 
 ## 安装步骤（开发机）
 
 ```bash
-# 1. Node 24+ （本机为 /opt/node-v26.13.0-linux-x64）
+# 1. 核对实际开发/运行账号上的 Node 24+
 node -v
 
 # 2. 包管理器
@@ -35,11 +39,10 @@ npm install -g @openai/codex@0.169.0 @anthropic-ai/claude-code@2.1.335
 dsh --version && codex --version && claude --version
 
 # 4. 仓库依赖
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
-> 若 `npm i -g` 的全局 bin 目录不在 `PATH` 上（本机全局前缀是 `/opt/node-v26.13.0-linux-x64`，`PATH` 只含 `/usr/local/bin`），把可执行文件软链到 `/usr/local/bin`：
-> `ln -sf /opt/node/bin/{pnpm,codex,claude} /usr/local/bin/`
+> 安装位置和 shell 的 PATH 不等于 systemd 的运行环境。先核对实际账号的可执行文件与原生依赖；不要套用旧开发机路径或为了测试修改其他运行的全局环境。上例 0.169.0 可用作已审核基础协议版本，但不能据此启用要求 0.172.0/0.173.0/0.177.0 的 Codex 扩展。
 
 ## 服务端发布形态（M7 定稿）
 
@@ -64,7 +67,7 @@ pnpm install
 附件复制只生成请求的工作区文件，不自动修改 `.git/info/exclude` 或共享 worktree 的 Git 配置。需要忽略 `.webdcc/` 时，由用户在原生 Git 或有明确目标/作用域/diff 的配置动作中显式设置；已有忽略规则保持原样。
 
 
-## 本机按生产方式运行（M7 已验收）
+## 本地生产方式启动示例（历史 M7 验收）
 
 ```bash
 pnpm install
@@ -130,6 +133,14 @@ README 中直接监听 80 的命令需要运行用户具备低端口绑定权限
 处理残留锁前应核对 owner.json 记录的发布进程和实际服务状态，再恢复发布。
 
 ## 运行注意事项
+
+### 发布前后核对实际实例
+
+WD-008/WD-504 的目标核对须在实际 systemd 账号和 PATH 下进行：确认 Node、pnpm、原生二进制、node-pty 等原生模块可用，再将当前接受 head 的产物 manifest 与真实运行进程的启动路径、服务配置及不可变发布目录对应。开发树构建成功、HTTP 健康检查成功或磁盘上存在新产物都不单独证明正在运行该版本。
+
+同时核对备份、实际数据库 schema 与候选 manifest 的兼容范围，列出活动会话/任务的排空及未知结果处理。保存原发布失败和旧 manifest；成功部署另行记录 commit、source/schema 指纹、Host/profile、版本、用户路径和回滚/前滚方案。原生与真实 Provider 验收按 [三家目标平台规则](real-trajectory-acceptance.md)逐项留证，失败、未触发和未运行分别保留。
+
+本次 WD-001 仅固定文档与源码基线，没有查询或修改目标服务、部署数据库或 Provider；不能用此文档关闭历史 #720，也不能从“当前兼容”推定生产已升级。
 
 ### 小内存主机上的原生验收
 

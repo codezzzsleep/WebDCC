@@ -1,0 +1,189 @@
+{
+  "formatVersion": 1,
+  "taskId": "WD-001",
+  "recordedAt": "2026-12-11T05:30:21.265605Z",
+  "scope": "Dated source snapshot; not a build manifest, live ownership ledger, native acceptance or deployment proof.",
+  "git": {
+    "auditCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+    "remoteMain": {
+      "ref": "refs/heads/main",
+      "commit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "verifiedAt": "2026-12-11T05:25:58.236563Z",
+      "readOnlyQuery": "git ls-remote origin refs/heads/main"
+    },
+    "developmentBaseCommit": "2946db9962e0d12fea0d6ff29c0310907dc3faaa",
+    "additionalCommits": [
+      {
+        "commit": "2946db9962e0d12fea0d6ff29c0310907dc3faaa",
+        "subject": "fix(codex): support reviewed 0.177.0 protocol and extensions",
+        "evidence": "docs/codex-0.177-compatibility.md"
+      }
+    ],
+    "relationship": "Development base descends from the observed remote main by one local commit; this file deliberately identifies that base, not its own containing commit.",
+    "recheck": [
+      "git ls-remote origin refs/heads/main",
+      "git log --oneline acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f..2946db9962e0d12fea0d6ff29c0310907dc3faaa"
+    ]
+  },
+  "toolchain": {
+    "nodeRequirement": ">=24",
+    "packageManager": "pnpm@12.18.0",
+    "typescript": "5.9.3",
+    "source": "package.json"
+  },
+  "native": {
+    "codex": {
+      "schemaBaseline": "0.167.0",
+      "supportedVersions": [
+        "0.167.0",
+        "0.168.0",
+        "0.169.0",
+        "0.172.0",
+        "0.173.0",
+        "0.177.0"
+      ],
+      "extensionsAndProviderContinuation": [
+        "0.172.0",
+        "0.173.0",
+        "0.177.0"
+      ],
+      "source": "packages/adapters/codex/src/versions.ts",
+      "acceptance": "Source compatibility only; historical 0.177.0 no-model probes do not prove live turns, tools, approvals or recovery."
+    },
+    "claude": {
+      "pinnedSdk": "0.3.335",
+      "pinnedCli": "2.1.335",
+      "supportedPairs": [
+        {
+          "sdk": "0.3.322",
+          "cli": "2.1.322"
+        },
+        {
+          "sdk": "0.3.335",
+          "cli": "2.1.335"
+        }
+      ],
+      "source": "packages/adapters/claude/src/adapter.ts",
+      "dependencySource": "packages/adapters/claude/package.json",
+      "acceptance": "Accept only matching pairs; prior 0.3.322/2.1.322 trajectories do not establish full acceptance of the pinned pair."
+    },
+    "dsh": {
+      "catalogBaseline": "0.2.2-rc.1",
+      "supportedHostVersions": [
+        "0.2.2-rc.1",
+        "0.2.2-rc.5",
+        "0.2.3-alpha.2"
+      ],
+      "experimentalVersions": [
+        "0.2.3-alpha.2"
+      ],
+      "source": "packages/adapters/dsh/src/runtime.ts",
+      "acceptance": "Select by authenticated Host identity; local CLI version is not proof of remote Host/profile capabilities."
+    }
+  },
+  "schema": {
+    "inventory": "packages/server/src/native-inventory.json",
+    "inventorySha256": "ff1ea7806d95de663158ef49edb4da277ecba4b7daed35f6963d2f0c771d2e75",
+    "nativeSources": {
+      "codex": {
+        "path": "packages/adapters/codex/src/json-schema/codex_app_server_protocol.schemas.json",
+        "sha256": "021462a9bacd117f4cd40c256a4888619d059cec6a65b795198d521ba660e554"
+      },
+      "codexCompatibility": {
+        "nativeVersion": "0.169.0",
+        "path": "packages/adapters/codex/src/json-schema/compatibility-0.169.0.schemas.json",
+        "sha256": "96ad5012f080b182a7ecfe2a0179ef04a8f9be80ff5e680f28afb37d9b4cf995"
+      },
+      "codexCompatibility172": {
+        "nativeVersion": "0.172.0",
+        "path": "packages/adapters/codex/src/json-schema/compatibility-0.172.0.schemas.json",
+        "sha256": "88f541c50da39797a301e606fc3b40ec6fa4f97926fb89bfdda2336780333a61"
+      },
+      "codexCompatibility173": {
+        "nativeVersion": "0.173.0",
+        "path": "packages/adapters/codex/src/json-schema/compatibility-0.173.0.schemas.json",
+        "sha256": "b10b8bc4435e24ea060b2b3f5e6126f651f6412f5c94929d3eea742b5b9d1387"
+      },
+      "codexCompatibility177": {
+        "nativeVersion": "0.177.0",
+        "path": "packages/adapters/codex/src/json-schema/compatibility-0.177.0.schemas.json",
+        "sha256": "528e16aef99b3217422008d32ef19452f77746f3c3e0f31705295e4398f9dcf0"
+      },
+      "codexQuestionModes": {
+        "path": "packages/adapters/codex/src/schema-experimental/question-modes.schemas.json",
+        "sha256": "b38e43aaa6d1bbce6c1ec7521e1855463bef2c6bb2e38993fca2180e7fb37fed"
+      },
+      "dsh": {
+        "path": "fixtures/dsh/host-api-catalog.json",
+        "sha256": "7657ac04ba463fa9a64b9a1cdbbb3b6ce8c93afad6ea074c66097f6963ea3384"
+      },
+      "dshCompatibility": [
+        {
+          "nativeVersion": "0.2.2-rc.5",
+          "path": "fixtures/dsh/compatibility-0.2.2-rc.5.catalog.json",
+          "sha256": "8b5c9608ea6c0c9abeaeb7102a3946eee72b5b4a9794231d28d7c089d92e2387"
+        },
+        {
+          "nativeVersion": "0.2.3-alpha.2",
+          "path": "fixtures/dsh/compatibility-0.2.3-alpha.2.catalog.json",
+          "sha256": "e9ec3a550ab4b84646327058dd0f4a9cc90b35d2ddb274227c28e3fd8ca29983"
+        }
+      ],
+      "claude": {
+        "path": "@anthropic-ai/claude-agent-sdk/sdk.d.ts",
+        "sha256": "8982dcfbc5783ac4fd65dc12a58c9dc1b1a006ac8e42305ae4a517eaebc7e33b"
+      }
+    },
+    "note": "Fingerprints are retained inventory declarations. Repository file fingerprints are checked during WD-001 document validation; SDK declaration fingerprint needs the exact dependency, not a version-only CLI check."
+  },
+  "database": {
+    "currentSchemaVersion": 18,
+    "source": "packages/server/src/db.ts",
+    "buildDeclaredRange": {
+      "minimum": 0,
+      "maximum": 18
+    },
+    "buildSource": "scripts/build-server.ts",
+    "meaning": "Source-declared migration/opening range; not proof that an old binary can safely roll back a migrated database. No database was opened for this task."
+  },
+  "observedDevelopmentEnvironment": {
+    "verifiedAt": "2026-12-11T05:25:24.448778Z",
+    "node": "v24.24.0",
+    "pnpm": "12.18.0",
+    "codex": "0.177.0",
+    "claudeOnPath": false,
+    "dshOnPath": false,
+    "scope": "Version-only commands in the development shell; no native session, Host connection, model request or deployment query."
+  },
+  "validation": {
+    "requiredForTask": [
+      "document-review"
+    ],
+    "browser": "not-run",
+    "nativeControlled": "not-run",
+    "capturedRealReplay": "not-run",
+    "liveProvider": "not-run",
+    "deployment": "not-run",
+    "submissionEvidence": "Author document checks, independent review and local integration are recorded per immutable head in the submission workflow, not as live task state in this source snapshot."
+  },
+  "deployment": {
+    "status": "unknown",
+    "runningCommit": null,
+    "buildManifest": null,
+    "databaseSchemaVersion": null,
+    "serviceAccount": null,
+    "nativeHostProfile": null,
+    "providerAvailability": null,
+    "reason": "WD-001 did not inspect or change the target service/database. Historical reports, including issue #720, are not a current deployment check.",
+    "verificationEntryPoints": [
+      "docs/deploy.md",
+      "docs/release-rollback.md",
+      "docs/real-trajectory-acceptance.md"
+    ]
+  },
+  "knownGaps": [
+    "Audit attachments did not include the complete original evidence/input package or 720-item repository index.",
+    "Historical CI, M8/M9 and native/model outcomes were not rerun for this documentation change.",
+    "Universal configuration service, platform Task/Attempt and cross-Harness persistent scheduling remain planned contracts, not existing public tools."
+  ]
+}

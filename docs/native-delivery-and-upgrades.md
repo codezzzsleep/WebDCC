@@ -1,10 +1,12 @@
 # 原生能力交付与升级
 
+> 当前产品边界、历史范围退出和规范顺序统一见 [产品合同与决定](product/DECISIONS.md)，支持版本及未核对的部署项见 [源码基线快照](product/CURRENT-BASELINE.json)。本文保留逐能力交付与升级方法；历史 NP 的完整原生覆盖目标不自动成为新产品分母。
+
 WebDCC 的交付单位是一个具体用户能力，以及它实际运行的原生版本、配置、Host、工作区和 WebDCC 源码。Issue 关闭数、PR 数、一个 Agent 成功或源码检查通过都不能替代逐能力原生接受。
 
 ## 依据与状态
 
-行为与边界以 [SPEC](../SPEC.md) 为准；原生协议具体字段以保留的官方版本声明、schema、Host catalog 和对应源码为依据。[原生对等需求](../web_review/WebDCC_NATIVE_PARITY_SPEC.md)记录验收目标，不能把目标当成当前已交付事实。旧 Issue 的范围审计要与当前源码和开放 PR 一起核对，不能把已移除的旧路径重复列为缺陷。
+行为与边界以 [当前产品合同](product/DECISIONS.md) 为准；原生协议具体字段以保留的官方版本声明、schema、Host catalog 和对应源码为依据。[原生对等需求](../web_review/WebDCC_NATIVE_PARITY_SPEC.md)保留历史验收目标，[SPEC](../SPEC.md)保留 v1 记录，均不能把目标当成当前已交付事实。旧 Issue 的范围审计要与当前源码和开放 PR 一起核对，不能把已移除的旧路径重复列为缺陷。
 
 | 状态 | 能说明什么 | 仍需核对什么 |
 | --- | --- | --- |
