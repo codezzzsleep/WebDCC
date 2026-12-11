@@ -6,7 +6,7 @@ WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界�
 - Codex
 - Claude Code
 
-WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。完整边界和协议以 [SPEC.md](SPEC.md) 为准。
+WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。v1 架构与协议细节见 [SPEC.md](SPEC.md)，当前产品范围见[产品合同](docs/product/DECISIONS.md)。
 
 vNext 产品范围和当前决定见[产品合同](docs/product/DECISIONS.md)。其中与早期范围冲突的部分，以新合同为准，包括共用扩展、Provider 切换、Android 维护和跨会话协作。任务状态与验收结果单独记录，规划源文件快照不代表实时状态。
 
