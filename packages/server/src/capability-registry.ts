@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto';
 import { hostname, platform } from 'node:os';
-import type { Capability, CapabilityRuntime, CapabilitySnapshot, CapabilitySessionObservation, NativeMethodInventoryEntry, ProbeResult } from '@webdcc/protocol';
+import type { Capability, CapabilityEvidenceIdentity, CapabilityEvidenceRecord, CapabilityRuntime, CapabilitySnapshot, CapabilitySessionObservation, NativeMethodInventoryEntry, ProbeResult } from '@webdcc/protocol';
 import nativeInventory from './native-inventory.json' with { type: 'json' };
 import { dshRuntimeSummary, isSupportedDshVersion } from '@webdcc/adapter-dsh';
 import type { SessionManager } from './manager.js';
 import type { Store } from './store.js';
-import { capabilityMethodImplementation } from './capability-implementations.js';
+import { capabilityMethodImplementation, productCapabilities } from './capability-implementations.js';
+import { assessCapabilityEvidence } from './capability-evidence.js';
+import { buildManifest } from './build-info.js';
+import evidenceManifest from '../../../docs/acceptance/vnext/capability-evidence.json' with { type: 'json' };
+import { CURRENT_SCHEMA_VERSION } from './db.js';
 
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const fingerprint = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -26,7 +30,10 @@ const titles: Record<string, string> = {
 export const frozenNativeInventory = nativeInventory.entries as NativeMethodInventoryEntry[];
 
 export class CapabilityRegistry {
-  constructor(private readonly store: Store, private readonly manager: SessionManager) {}
+  constructor(private readonly store: Store, private readonly manager: SessionManager,
+    private readonly evidence: { records: readonly CapabilityEvidenceRecord[]; sourceCommit: string | null; sourceFingerprint: string | null } = {
+      records: evidenceManifest.records as CapabilityEvidenceRecord[], sourceCommit: buildManifest?.commit ?? null, sourceFingerprint: buildManifest?.sourceFingerprint ?? null,
+    }) {}
 
   async snapshot(workspaceId: string | null = null, sessionId?: string): Promise<CapabilitySnapshot> {
     if (sessionId !== undefined) {
@@ -41,7 +48,7 @@ export class CapabilityRegistry {
     const providers = this.store.listProviders().map(provider => ({
       id: provider.id, models: provider.models, details: provider.modelDetails,
       baseUrl: provider.baseUrl, endpoints: provider.endpoints, protocols: provider.protocols,
-      codexCatalogPath: provider.codexCatalogPath,
+      codexCatalogPath: provider.codexCatalogPath, secretRef: provider.secretRef,
     }));
     for (const adapter of this.manager.adaptersList()) {
       const probe: ProbeResult = await adapter.probe().catch(() => ({ installed: false, pinnedVersion: nativeInventory.baseline[adapter.id], auth: 'unknown' as const, notes: ['原生探测失败'] }));
@@ -77,7 +84,7 @@ export class CapabilityRegistry {
         const methodImplementations = entries.map(entry => capabilityMethodImplementation(adapter.id, entry.method));
         const implemented = methodImplementations.filter(method => method.structuredImplemented).length;
         const implementationStatus = implemented === entries.length ? 'complete' : implemented > 0 ? 'partial' : 'unmapped';
-        const sourceSummary = `源码接入 ${implemented}/${entries.length} 个库存方法；原生行为与回退尚未验收，账号和插件有效状态仍待核实`;
+        const sourceSummary = `源码接入 ${implemented}/${entries.length} 个库存方法；原生行为与回退验证见独立证据，账号和插件状态以本次观察为准`;
         capabilities.push({ id, agent: adapter.id, title: titles[suffix] ?? `原生 ${suffix} 能力`, methods: entries.map(entry => entry.method),
           nativeAvailability: !probe.installed || probe.auth === 'missing' ? 'environment-blocked' : compatibility === 'compatible' ? 'available' : 'unknown',
           apiExposure: surface ? 'unsupported-in-api' : compatibility === 'compatible' ? dshProtocol?.experimental === true ? 'experimental' : 'public' : 'unverified',
@@ -101,7 +108,28 @@ export class CapabilityRegistry {
       sessionObservation = { sessionId, nativeId: native.nativeId, agent: native.agent, runtime: native.runtime, revision: native.revision,
         account: observed(catalog['account'], native.agent === 'codex'), plugins: observed(catalog['plugins']) };
     }
-    const content = { ...(sessionObservation === undefined ? {} : { sessionObservation }), formatVersion: 1 as const, workspaceId, runtimes, capabilities, inventory };
+    const databaseSchemaVersion = CURRENT_SCHEMA_VERSION;
+    for (const capability of capabilities) {
+      const runtime = runtimes.find(value => value.agent === capability.agent);
+      if (runtime === undefined) continue;
+      const selected = sessionObservation?.agent === capability.agent ? sessionObservation : undefined;
+      const identity: CapabilityEvidenceIdentity = {
+        sourceCommit: this.evidence.sourceCommit, sourceFingerprint: this.evidence.sourceFingerprint,
+        nativeVersion: runtime.probe.version ?? null, schemaHash: runtime.schemaHash, databaseSchemaVersion,
+        configurationFingerprint: fingerprint({ runtime: runtime.configurationFingerprint, installed: runtime.probe.installed, auth: runtime.probe.auth, compatibility: runtime.compatibility,
+          ...(selected === undefined ? {} : { session: selected.revision }) }),
+        target: { hostId: selected?.runtime.hostId ?? runtime.hostId, os: runtime.os,
+          profile: runtime.runtimeContext?.profile.status === 'observed' ? runtime.profile : 'unknown',
+          hostFingerprint: runtime.runtimeContext?.status === 'observed' ? runtime.runtimeContext.hostFingerprint ?? null : null,
+          connectionRevision: selected === undefined ? runtime.runtimeContext?.connectionRevision ?? null : fingerprint(selected.runtime) },
+      };
+      runtime.evidenceIdentity = identity;
+      const assessed = assessCapabilityEvidence(runtime.adapterKind === 'fake' ? [] : this.evidence.records, capability.id, capability.agent, capability.methods, identity);
+      Object.assign(capability, assessed, { structuredVerified: capability.structuredImplemented && assessed.structuredVerified,
+        evidence: assessed.evidenceAssessments.filter(record => record.applicability === 'current').map(record => record.reference) });
+    }
+    const content = { ...(sessionObservation === undefined ? {} : { sessionObservation }), formatVersion: 1 as const, workspaceId, runtimes, capabilities, inventory, productCapabilities,
+      evidenceContext: { sourceCommit: this.evidence.sourceCommit, sourceFingerprint: this.evidence.sourceFingerprint, databaseSchemaVersion } };
     const snapshot = { ...content, revision: fingerprint(content), observedAt: new Date().toISOString() };
     this.store.saveCapabilitySnapshot(sessionId === undefined ? workspaceId ?? '*' : `session:${sessionId}`, snapshot.revision, snapshot);
     return snapshot;
