@@ -99,7 +99,14 @@ it('searches Provider catalogs and restores keyboard focus across selection and 
     expect(await model.evaluate(element => document.activeElement === element)).toBe(true);
     await model.click(); await search.fill('research'); expect(await page.getByTestId('model-option').count()).toBe(3);
     await search.press('ArrowDown'); expect(await page.getByTestId('model-option').first().evaluate(element => document.activeElement === element)).toBe(true);
-    await page.keyboard.press('End'); expect(await page.getByTestId('model-option').last().evaluate(element => document.activeElement === element)).toBe(true);
+    // End includes actions after the model choices, including Provider settings.
+    await page.keyboard.press('End');
+    const manageProviders = page.getByRole('menuitem', { name: '管理 Provider', exact: true });
+    expect(await manageProviders.evaluate(element => document.activeElement === element)).toBe(true);
+    await page.keyboard.press('Enter'); await page.waitForURL('**/settings/providers?agent=codex');
+    expect(await page.getByTestId('providers-page').isVisible()).toBe(true);
+    await page.goBack(); await page.waitForURL(`**/new?w=${workspace.id}&agent=codex`);
+    await model.click(); await search.fill('research'); await search.press('ArrowDown');
     await page.keyboard.press('Home'); await page.keyboard.press('Enter');
     await expect.poll(() => model.getAttribute('data-model')).toBe('alpha');
     await model.click(); await page.getByRole('button', { name: '思考强度', exact: true }).click();
