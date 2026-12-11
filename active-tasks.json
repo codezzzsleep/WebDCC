@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 30,
+  "ledgerRevision": 31,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T23:32:36Z",
+  "updatedAt": "2026-12-11T23:22:00Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -184,11 +184,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T02:32:36Z",
-      "renewBy": "2026-12-11T23:55:36Z",
+      "expiresAt": "2026-12-12T02:22:00Z",
+      "renewBy": "2026-12-11T23:52:00Z",
       "status": "active",
-      "lastCheckpoint": "Targeted stale-response request phases succeed, but the slash test still times out after current catalog and dialog patch. Static inspection shows the expected “pending native command” notice is rendered only inside NativeControls when SessionHeader nativeOpen is true; the test now attempts to open it but last run did not record inner markers. Next one-test diagnostic adds bounded step markers to identify whether command selection, Enter, control dialog, or notice is blocked. No product behavior change inferred; historical 30s root cause remains unknown.",
-      "checkpointAt": "2026-12-11T23:32:36Z",
+      "lastCheckpoint": "Slash diagnostic after current catalog and command submit reached NativeControls step. Source check found store.requestNativeCommand automatically opens SessionHeader native dialog. Test then clicked toggle and immediately asserted dialog, likely closing the already-open panel. Next minimal fix waits for automatic dialog without clicking, then checks pending command notice. No marker diagnostic has confirmed behavior yet; historical 30s root cause is pending one focused run.",
+      "checkpointAt": "2026-12-11T23:22:00Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -203,7 +203,8 @@
         "targetedRevisedRun2": "Three-spec run 127s: session-settings 8/8, native-model-recovery 5/5 pass; slash stale response expects 2 API requests but only 1 GET was observed. Slash-only run 66.71s: 11/12, same test fails count assumption; prior response monitor counted all methods. No product failure inferred.",
         "latestEvidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/slash-commands-only-rerun.log",
         "phaseGatedRun": "Single slash test 30s timeout despite stale request workflow reaching current catalog and stale completion marker. Need pinpoint post-catalog action wait before preserving final assertions.",
-        "nativeDialogDiagnostic": "First attempt after adding dialog open timed out; log had only test-level timeout, no phase markers (markers were added afterward). Next scheduled one-test diagnostic will emit phase state."
+        "nativeDialogDiagnostic": "First attempt after adding dialog open timed out; log had only test-level timeout, no phase markers (markers were added afterward). Next scheduled one-test diagnostic will emit phase state.",
+        "dialogDiagnostic": "Source shows native command request triggers nativeOpen=true effect; test may click toggle closed. Proposed fix removes extra toggle and waits for automatically opened dialog."
       }
     },
     {
@@ -622,6 +623,14 @@
       "newExpiresAt": "2026-12-12T02:32:36Z",
       "newRenewBy": "2026-12-11T23:55:36Z",
       "note": "Schedule one slash test with bounded step markers; no full suites and no timeout changes."
+    },
+    {
+      "ledgerRevision": 31,
+      "kind": "checkpoint_slash_native_dialog_source_finding",
+      "at": "2026-12-11T23:22:00Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "note": "Source shows command request auto-opens native controls. Test extra toggle likely closes it. Next minimal focused rerun removes click and awaits auto-open dialog."
     }
   ]
 }
