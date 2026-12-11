@@ -74,7 +74,7 @@ Session Manager 已按平台选择为 Codex/Claude 准备上述扩展。DSH 的�
 
 [Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
 
-Android 已退出后续维护和 Web/server 里程碑，移动端继续支持手机 Web。保留历史源码、APK 和许可记录：历史源码为 **3.9.0 / versionCode 13**，对应 WebDCC v1.1 附带的 APK；构建、发布来源及当时验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。其余历史说明的整理由 WD-505 跟进。
+Android 已退出后续维护，不纳入 Web/server 里程碑或发布对等验收；移动端继续支持手机 Web。仓库保留 Android **3.9.0 / versionCode 13** 历史源码、WebDCC v1.1 对应 APK、既有修复及许可记录。构建来源和当时验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)；[Android README](android/README.md) 中的操作与构建步骤仅供查阅这份历史源码，不构成当前维护或构建保证。
 
 ## 架构
 

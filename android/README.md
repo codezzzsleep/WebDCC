@@ -1,5 +1,7 @@
 # WebDCC Android 3.9.0
 
+> **历史项目说明（2026-12-11）**：Android 已退出后续维护，也不属于 Web/server 的里程碑或发布对等范围；移动 Web 继续支持。本文保留 Android 3.9.0 历史源码、版本、既有修复和许可记录，供查阅与历史复核。下方使用、构建和验证内容描述当时交付，不代表当前持续支持或构建保证。Web/server 更新不会自动更新此 Android 项目或 APK。
+
 独立的原生 Android 客户端。Kotlin、Jetpack Compose、Material 3，直接连接 WebDCC 的 HTTP / WebSocket 接口。
 
 本目录对应 [WebDCC v1.1](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1) 的 `WebDCC-3.9.0.apk`。Android 版本独立于服务端版本；发布来源与本次源码同步验证见 [SOURCE_IMPORT.md](SOURCE_IMPORT.md)。
