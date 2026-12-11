@@ -1,0 +1,4209 @@
+{
+  "schemaVersion": 1,
+  "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+  "repo": "https://github.com/codezzzsleep/WebDCC",
+  "roadmap": 726,
+  "verifiedAt": "2026-12-11T07:35:48.215561+00:00",
+  "purpose": "WD 任务、真实 GitHub Issue 与旧范围的交叉索引；日期化读回，不是任务占用账本或产品验收状态。",
+  "provenance": {
+    "planningDate": "2026-12-11",
+    "planningMain": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+    "mainAtVerification": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+    "localSourceBase": "494e709b29116c1e68fc2e36e6870f29056f2c1b",
+    "planningIssueCount": 40,
+    "planningOpenPullRequests": [
+      708,
+      709
+    ],
+    "taskCatalogSha256": "1ae7f48c7c55479b21a53ffa1a5144dc76fd2ec3bc22106c2d7485f69cdb51b4",
+    "issueActionsCsvSha256": "18f2bd4dbea3642eeea4b874d322a43e7d864055e3d974a16c2b9bb3d511f253",
+    "upstreamMachineMap": "https://github.com/codezzzsleep/WebDCC/issues/726#issuecomment-7611357344",
+    "upstreamMachineMapUpdatedAt": "2026-12-11T05:46:32Z",
+    "productContract": "../../product/DECISIONS.md",
+    "readbackMethod": "GitHub REST API：所有 Issue/PR 元数据分页读取，限定任务/旧项的正文、40 个迁移说明、总追踪评论、里程碑及两个 PR 详情；本次仅 GET，未修改远端。",
+    "factBoundary": "legacyActions.planningFacts 是原方案的历史判断；本次核验映射、状态、正文链接、里程碑、任务合同与 PR 身份，未重新证明其中的源码/原生/Provider/部署行为。"
+  },
+  "milestones": {
+    "0": 1,
+    "1": 2,
+    "2": 3,
+    "3": 4,
+    "4": 5
+  },
+  "milestoneDetails": [
+    {
+      "phase": 0,
+      "number": 1,
+      "id": 20429763,
+      "nodeId": "MI_kwDOVp0xSs4BN7vD",
+      "url": "https://github.com/codezzzsleep/WebDCC/milestone/1",
+      "title": "vNext · 阶段 0 · 收口与恢复基线",
+      "state": "open",
+      "updatedAt": "2026-12-11T05:45:46Z"
+    },
+    {
+      "phase": 1,
+      "number": 2,
+      "id": 20429764,
+      "nodeId": "MI_kwDOVp0xSs4BN7vE",
+      "url": "https://github.com/codezzzsleep/WebDCC/milestone/2",
+      "title": "vNext · 阶段 1 · 稳定主界面",
+      "state": "open",
+      "updatedAt": "2026-12-11T05:45:05Z"
+    },
+    {
+      "phase": 2,
+      "number": 3,
+      "id": 20429765,
+      "nodeId": "MI_kwDOVp0xSs4BN7vF",
+      "url": "https://github.com/codezzzsleep/WebDCC/milestone/3",
+      "title": "vNext · 阶段 2 · AI 自配置",
+      "state": "open",
+      "updatedAt": "2026-12-11T05:44:55Z"
+    },
+    {
+      "phase": 3,
+      "number": 4,
+      "id": 20429766,
+      "nodeId": "MI_kwDOVp0xSs4BN7vG",
+      "url": "https://github.com/codezzzsleep/WebDCC/milestone/4",
+      "title": "vNext · 阶段 3 · 协作与持久调度",
+      "state": "open",
+      "updatedAt": "2026-12-11T05:37:58Z"
+    },
+    {
+      "phase": 4,
+      "number": 5,
+      "id": 20429767,
+      "nodeId": "MI_kwDOVp0xSs4BN7vH",
+      "url": "https://github.com/codezzzsleep/WebDCC/milestone/5",
+      "title": "vNext · 阶段 4 · 运营与交付收尾",
+      "state": "open",
+      "updatedAt": "2026-12-11T05:43:44Z"
+    }
+  ],
+  "taskMap": {
+    "WD-001": 727,
+    "WD-002": 728,
+    "WD-003": 729,
+    "WD-004": 730,
+    "WD-005": 731,
+    "WD-006": 732,
+    "WD-007": 733,
+    "WD-008": 720,
+    "WD-009": 734,
+    "WD-010": 735,
+    "WD-011": 736,
+    "WD-012": 737,
+    "WD-101": 738,
+    "WD-102": 739,
+    "WD-103": 716,
+    "WD-104": 717,
+    "WD-105": 740,
+    "WD-106": 741,
+    "WD-107": 742,
+    "WD-108": 743,
+    "WD-109": 744,
+    "WD-110": 62,
+    "WD-111": 745,
+    "WD-112": 63,
+    "WD-201": 746,
+    "WD-202": 747,
+    "WD-203": 719,
+    "WD-204": 748,
+    "WD-205": 749,
+    "WD-206": 750,
+    "WD-207": 751,
+    "WD-208": 752,
+    "WD-209": 753,
+    "WD-210": 754,
+    "WD-301": 755,
+    "WD-302": 756,
+    "WD-303": 757,
+    "WD-304": 758,
+    "WD-305": 759,
+    "WD-306": 760,
+    "WD-307": 761,
+    "WD-401": 762,
+    "WD-402": 763,
+    "WD-403": 764,
+    "WD-404": 765,
+    "WD-405": 766,
+    "WD-406": 767,
+    "WD-407": 768,
+    "WD-501": 609,
+    "WD-502": 769,
+    "WD-503": 770,
+    "WD-504": 771,
+    "WD-505": 772,
+    "WD-506": 773,
+    "WD-507": 43,
+    "WD-508": 774,
+    "WD-509": 775,
+    "WD-510": 776
+  },
+  "tasks": [
+    {
+      "taskId": "WD-001",
+      "issue": 727,
+      "title": "固定产品边界、规范权威与源码基线",
+      "phase": 0,
+      "priority": "P0",
+      "dependsOn": [],
+      "dependencyIssues": [],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:17Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/727"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        42,
+        43
+      ],
+      "evidenceRequired": [
+        "document-review"
+      ],
+      "acceptance": [
+        "记录main、实际支持版本、schema及部署未知项，历史证据不改写",
+        "逐条替代“禁止平台扩展/禁止自动任务/换Provider新会话/双字母图标/Android维护”等旧规定",
+        "每个新任务能指到唯一权威章节；旧文档头部标历史适用范围",
+        "不把新增管理授权解释为绕过原生权限或允许任意外部发送"
+      ]
+    },
+    {
+      "taskId": "WD-002",
+      "issue": 728,
+      "title": "重整40个开放Issue、里程碑与认领账本",
+      "phase": 0,
+      "priority": "P0",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:46:34Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/728"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        42,
+        90
+      ],
+      "evidenceRequired": [
+        "document-review",
+        "github-readback"
+      ],
+      "acceptance": [
+        "40个开放issue和2个开放PR全部有处置、依据、后继及关闭条件",
+        "后继真实创建并互链前不关闭旧聚合项；superseded不写completed",
+        "建立阶段0–4的真实milestone并绑定任务，记录GitHub实际ID",
+        "单协调者签发claim；issue评论/标签不被当作原子锁"
+      ]
+    },
+    {
+      "taskId": "WD-003",
+      "issue": 729,
+      "title": "修复当前CI合同漂移与超时",
+      "phase": 0,
+      "priority": "P0",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:21Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/729"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        58
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "github-ci"
+      ],
+      "acceptance": [
+        "End键到真实最后菜单项；管理Provider可键盘进入和返回",
+        "只读打开/准备接续不改变来源lastUsedAt，发送才更新",
+        "slash-commands:181超时定位到具体条件并修复，不能仅扩大超时/删用例",
+        "当前候选与合并后main的CI checks通过；分支保护实际状态单独核查"
+      ]
+    },
+    {
+      "taskId": "WD-004",
+      "issue": 730,
+      "title": "修复#632启动恢复漏读轮次边界",
+      "phase": 0,
+      "priority": "P0",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:23Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/730"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        45,
+        46,
+        47
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-restart"
+      ],
+      "acceptance": [
+        "仅turn.started无终态且无journal时，进入uncertain且adapter.send计数为0",
+        "匹配终态不误阻塞，多轮只检查当前未结束者",
+        "原生自主轮次、重复启动、旧notice与现有journal恢复均不丢保护",
+        "长历史使用明确边界的查询；其他#632性能优化保留"
+      ]
+    },
+    {
+      "taskId": "WD-005",
+      "issue": 731,
+      "title": "修复标题来源、原子更新和旧数据迁移",
+      "phase": 0,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:24Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/731"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "acceptance": [
+        "fallback能被当前代际原生标题替换，明确人工rename不能被迟到值覆盖",
+        "title/source/lock/revision/feed同事务；decoder识别fallback/native/user/agent",
+        "覆盖初始带title、fork、Watchdog、可读接续和Claude reset；reset沿用当前代际语义",
+        "只有完整证据证明自动来源才解锁旧数据，未知记录保留且能显式恢复自动标题"
+      ]
+    },
+    {
+      "taskId": "WD-006",
+      "issue": 732,
+      "title": "审查并集成#709上传任务CAS",
+      "phase": 0,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:27Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/732"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "browser-indexeddb"
+      ],
+      "acceptance": [
+        "两个独立IndexedDB连接竞争，completed/fileId不被旧失败回退",
+        "旧记录revision缺失有明确兼容升级",
+        "取消/刷新/控制器重建和无WebLocks场景保持任务身份",
+        "重基后的PR head与实际合并树通过相应竞争测试"
+      ]
+    },
+    {
+      "taskId": "WD-007",
+      "issue": 733,
+      "title": "稳定草稿冲突并修正#708文案",
+      "phase": 0,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-006"
+      ],
+      "dependencyIssues": [
+        732
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:28Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/733"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "acceptance": [
+        "继续输入只更新本地draft，未解决的冲突提示稳定且不闪烁",
+        "两个选择说明覆盖方向，替换本机保留恢复副本",
+        "回执丢失、CAS冲突、刷新与多标签页均不丢用户文本",
+        "若未实现暂停则文案不得写同步已暂停；#708按实际行为修改后再接受"
+      ]
+    },
+    {
+      "taskId": "WD-008",
+      "issue": 720,
+      "title": "解决#720并核对实际安装版本",
+      "phase": 0,
+      "priority": "P0",
+      "dependsOn": [
+        "WD-003",
+        "WD-004"
+      ],
+      "dependencyIssues": [
+        729,
+        730
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:38Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/720"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        58,
+        720
+      ],
+      "evidenceRequired": [
+        "source",
+        "systemd",
+        "deployment"
+      ],
+      "acceptance": [
+        "目标service账号/PATH中固定Node/pnpm/Python/compiler/node-gyp可定位且node-pty可加载",
+        "最小systemd环境冷安装与缓存复用均有结果，失败不切current",
+        "会话/任务排空和数据库兼容检查后正常发布，manifest等于候选SHA",
+        "实际入口复查交付链接、排序、模型输入配置与三家核心会话，未验项单列"
+      ]
+    },
+    {
+      "taskId": "WD-009",
+      "issue": 734,
+      "title": "恢复可信的M9回放与证据基线",
+      "phase": 0,
+      "priority": "P0",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:34Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/734"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        57
+      ],
+      "evidenceRequired": [
+        "source",
+        "captured-real-replay"
+      ],
+      "acceptance": [
+        "逐个分类33个GOLDEN差异和16个NOT_TRIGGERED，标产品/格式/缺证/退出范围",
+        "以独立原生依据审查预期，禁止只由被测reducer生成正确答案",
+        "当前需支持核心场景有足够不可变轨迹；历史失败保留",
+        "报告绑定source/schema/config/target并区分source/native/live"
+      ]
+    },
+    {
+      "taskId": "WD-010",
+      "issue": 735,
+      "title": "维护核心原生映射与回放一致性",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-009"
+      ],
+      "dependencyIssues": [
+        734
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:36Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/735"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        44,
+        47,
+        50
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "captured-real-replay"
+      ],
+      "acceptance": [
+        "DSH生产与回放对无语义事件的处理一致，不补伪用户语义",
+        "已使用Codex request/notification/child/phase逐项有明确映射或unknown",
+        "未知反向请求保持明确拒绝与原始证据，不假成功",
+        "原生库存未支持方法不会因能力页改名而被误判已验收"
+      ]
+    },
+    {
+      "taskId": "WD-011",
+      "issue": 736,
+      "title": "补齐三Harness恢复与所有权适用矩阵",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-004"
+      ],
+      "dependencyIssues": [
+        730
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:37Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/736"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        45,
+        46,
+        52,
+        66,
+        69,
+        82
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "target-smoke"
+      ],
+      "acceptance": [
+        "旧writer仍活/已退/未知分别处理，lease超时不替代退出证据",
+        "WS断开、Host重启、认证过期、双UI变化、active child各有结果",
+        "原生无readback能力时显示限制和合法新会话出口",
+        "WebDCC恢复/对账不新增业务输入或重试意图，未知不重发；原生同一已接受turn的正常后续模型请求保留其身份、权限与费用事实"
+      ]
+    },
+    {
+      "taskId": "WD-012",
+      "issue": 737,
+      "title": "核验审批、提问和实际权限",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:39Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/737"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        48,
+        49,
+        84,
+        526
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "requested/effective/unknown区别明确，managed restriction不能被菜单绕过",
+        "阻塞与非阻塞问题、分组答案、secret、URL/form均保持原生身份",
+        "保存答案/已发送/原生确认不是同一状态；刷新仍能正确操作",
+        "配置授权不自动提高原生权限，调度等待审批不能默认批准"
+      ]
+    },
+    {
+      "taskId": "WD-101",
+      "issue": 738,
+      "title": "Diff默认软换行",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:41Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/738"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        68
+      ],
+      "evidenceRequired": [
+        "browser",
+        "visual-review"
+      ],
+      "acceptance": [
+        "默认换行且用户可关闭，窄停靠/390/840/1440px无页面级横向溢出",
+        "长URL/中文/tab/1000字符单行可读，逻辑行号不因显示换行增加",
+        "复制与下载保持原始patch字节，hunk-only fallback仍工作",
+        "快速切文件时旧响应不能覆盖当前文件"
+      ]
+    },
+    {
+      "taskId": "WD-102",
+      "issue": 739,
+      "title": "Diff视图、块引用与大文件",
+      "phase": 1,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-101",
+        "WD-105"
+      ],
+      "dependencyIssues": [
+        738,
+        740
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:43Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/739"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        68
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "performance"
+      ],
+      "acceptance": [
+        "统一/并排可切，窄屏退回统一并记住原偏好",
+        "上下文可折叠，改动块引用包含源文件/版本/轮次而不自动发送",
+        ">1MiB或5000变更行按已批准阈值分文件/块加载，截断可见",
+        "重命名、删除、二进制及10000行样本行为明确且可取消加载"
+      ]
+    },
+    {
+      "taskId": "WD-103",
+      "issue": 716,
+      "title": "Artifact精简工具栏和显示模式",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:20Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/716"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        68,
+        716
+      ],
+      "evidenceRequired": [
+        "browser",
+        "visual-review"
+      ],
+      "acceptance": [
+        "默认一条精简工具栏，路径/版本详情进入更多，预览获得剩余高度",
+        "停靠/全宽/浏览器内全屏可切换，Esc和返回恢复文件与焦点",
+        "1440x900顶部≤88px、390x844≤120px或经ADR批准替代目标",
+        "下载/源码/继续修改仍可达，截图给出前后内容可用面积"
+      ]
+    },
+    {
+      "taskId": "WD-104",
+      "issue": 717,
+      "title": "Artifact稳定预览与加载诊断",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-103"
+      ],
+      "dependencyIssues": [
+        716
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:24Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/717"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        68,
+        717
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "acceptance": [
+        "预览/源码切换与无关流式更新不重建同identity/revision实例",
+        "明确读取、就绪、资源警告、策略阻止、文件失效和版本变化",
+        "默认联网策略保留；允许后成功与404/超时各有不同提示",
+        "重复表单提交幂等，iframe消息验证来源与nonce，不暴露管理token"
+      ]
+    },
+    {
+      "taskId": "WD-105",
+      "issue": 740,
+      "title": "历史锚点和动态高度稳定",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-004"
+      ],
+      "dependencyIssues": [
+        730
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:51Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/740"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        47,
+        63,
+        88
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "performance"
+      ],
+      "acceptance": [
+        "离开底部后新内容不拉回，显式回到底部才恢复跟随",
+        "prepend/图片/高亮/软换行重测后首可见item偏移≤8px或登记原因",
+        "主栏/停靠/刷新/深链保持正确窗口与来源代际",
+        "10万事件首屏不全水合；时间和节点/内存有可重复基线",
+        "阶段1以10个受控普通会话长跑2小时核验阅读/输入/锚点；任务与调度联合负载另归WD-503"
+      ]
+    },
+    {
+      "taskId": "WD-106",
+      "issue": 741,
+      "title": "统一注意力队列与会话状态行",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-012",
+        "WD-005"
+      ],
+      "dependencyIssues": [
+        737,
+        731
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:53Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/741"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        48,
+        526
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "acceptance": [
+        "五种摘要状态来自真实状态机，uncertain与非阻塞问题不被误译",
+        "跨会话审批/问题可定位并按原身份处理，重复动作返回已有回执",
+        "已读完成水位刷新保持；会话最近排序只由发送驱动",
+        "运行输出不造成会话行反复位移；用户能辨别等待原因"
+      ]
+    },
+    {
+      "taskId": "WD-107",
+      "issue": 742,
+      "title": "使用官方Harness标志",
+      "phase": 1,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:55Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/742"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "visual-review",
+        "source-attribution"
+      ],
+      "acceptance": [
+        "官方来源与允许分发方式有记录，资源随包自托管",
+        "Harness为主标识，Provider另行标注，不按模型改Harness",
+        "浅/深色、小尺寸和无图标读屏标签可辨识",
+        "旧双字母强制规范同步更新，不新增图片生成依赖"
+      ]
+    },
+    {
+      "taskId": "WD-108",
+      "issue": 743,
+      "title": "收束高级原生界面与退出账号管理",
+      "phase": 1,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:57Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/743"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        50,
+        69,
+        70,
+        75,
+        76,
+        77,
+        84
+      ],
+      "evidenceRequired": [
+        "browser",
+        "document-review"
+      ],
+      "acceptance": [
+        "账号登录/充值/余额和Teams管理不再是主工作流或本路线门槛",
+        "metadata/section/review/terminal等已实现能力移入高级，不删除owner/journal",
+        "原生任务进展、停止和错误仍可用",
+        "每个收缩范围有迁移/退出说明，现有数据不丢失"
+      ]
+    },
+    {
+      "taskId": "WD-109",
+      "issue": 744,
+      "title": "核验附件与模型能力链路",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-006"
+      ],
+      "dependencyIssues": [
+        732
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:38:59Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/744"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        60,
+        719
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "上传完成不等于已关联/已进模型，状态和失败可区分",
+        "图片与普通文件按三家原生通路处理，远端DSH路径不可假本机",
+        "换模型后能力变化可解释，失败保留草稿与附件身份",
+        "回复/刷新/断线后不会重复附件提交或用失效fileId发送"
+      ]
+    },
+    {
+      "taskId": "WD-110",
+      "issue": 62,
+      "title": "收口发送、队列、召回和停止",
+      "phase": 1,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-006",
+        "WD-011"
+      ],
+      "dependencyIssues": [
+        732,
+        736
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:41Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/62"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        62,
+        76
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "排队文本/附件编辑、召回当前Composer保留最终原文与顺序",
+        "运行中steer/下一轮/停止按照原生支持明确区分",
+        "召回与派发竞争只有一个结果；未知接收不当作可编辑草稿重发",
+        "原范围已实现者可按源码交付关闭，剩余真实native验收独立链接"
+      ]
+    },
+    {
+      "taskId": "WD-111",
+      "issue": 745,
+      "title": "收口原生计划与子任务投影",
+      "phase": 1,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-010",
+        "WD-011"
+      ],
+      "dependencyIssues": [
+        735,
+        736
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:04Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/745"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        65,
+        66,
+        84
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "captured-real-replay"
+      ],
+      "acceptance": [
+        "原生todo/goal/子任务保持原生ID、父子关系与真实完成语义",
+        "子任务停止命中正确原生turn并留下确认/未知回执",
+        "历史恢复与外部改变不复活已删除计划",
+        "新TaskService仅关联这些证据，不反向把任务done写成原生完成"
+      ]
+    },
+    {
+      "taskId": "WD-112",
+      "issue": 63,
+      "title": "原生历史发现与显式关联",
+      "phase": 1,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-011",
+        "WD-105"
+      ],
+      "dependencyIssues": [
+        736,
+        740
+      ],
+      "milestone": 2,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:45Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/63"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        63,
+        82
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "目录搜索/分页/预览复用既有实现；Host+Harness+nativeId确定原生身份",
+        "已关联会话优先跳转，不能创建两个混淆的权威Web会话",
+        "显式关联按原生能力检查writer/权限/历史；不复制文本冒充resume",
+        "离线/缺权限/不支持关联各自说明，缺可信接管时保持只读和合法新会话出口"
+      ]
+    },
+    {
+      "taskId": "WD-201",
+      "issue": 746,
+      "title": "实现统一配置变更合同",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001",
+        "WD-004"
+      ],
+      "dependencyIssues": [
+        727,
+        730
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:10Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/746"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        45,
+        54
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-fault",
+        "native-readback"
+      ],
+      "acceptance": [
+        "inspect/plan/apply/verify/rollback有revision、payloadHash、idempotencyKey与目标身份",
+        "先查同key/payload原回执，再检查新操作revision；成功自身改变revision不妨碍幂等查询",
+        "文件/API与DB部分成功、崩溃、响应丢失都能读回对账",
+        "rollback仅撤销仍匹配自有写入的内容，外部改动保留冲突"
+      ]
+    },
+    {
+      "taskId": "WD-202",
+      "issue": 747,
+      "title": "统一Provider来源、绑定和CC Switch互操作",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-201"
+      ],
+      "dependencyIssues": [
+        746
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:12Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/747"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        54,
+        59,
+        79,
+        718
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "平台Provider/外部来源/DSH Host路由是关联实体，不假设secretRef自动互认",
+        "CC Switch只读发现与外部变更能刷新，平台不争抢外部owner",
+        "RPC使用Host/revision权威目标；文件安装需实际账户/home/profile",
+        "轮次边界切换保留现有回执和Codex fork/Claude resume/DSH selectModel差异"
+      ]
+    },
+    {
+      "taskId": "WD-203",
+      "issue": 719,
+      "title": "验证Provider文字流式和图像",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-202",
+        "WD-109"
+      ],
+      "dependencyIssues": [
+        747,
+        744
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:33Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/719"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        59,
+        60,
+        718,
+        719
+      ],
+      "evidenceRequired": [
+        "native-controlled",
+        "live-provider",
+        "target-smoke"
+      ],
+      "acceptance": [
+        "每条证据绑定Host/版本/协议/Provider/model与输入能力",
+        "流式文字和图片分别验证原生接收、模型响应、终态及刷新",
+        "401/403/限流/超时明确区分配置、权限、上游和未知结果",
+        "真实调用用既有授权预算，先保存ID，不盲重试"
+      ]
+    },
+    {
+      "taskId": "WD-204",
+      "issue": 748,
+      "title": "建立Skill版本与来源目录",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-201"
+      ],
+      "dependencyIssues": [
+        746
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:17Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/748"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        54,
+        67
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-migration",
+        "backup-restore"
+      ],
+      "acceptance": [
+        "内置/用户或AI自编/外部只读来源明确，内容hash和版本可追踪",
+        "全局/工作区/会话desired绑定保留真实原生作用域",
+        "同名冲突和外部drift不覆盖，旧Artifact开关有兼容迁移",
+        "自编skill内容、绑定和版本可备份恢复，内置包可重建"
+      ]
+    },
+    {
+      "taskId": "WD-205",
+      "issue": 749,
+      "title": "按原生机制投放Skill",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-204"
+      ],
+      "dependencyIssues": [
+        748
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:19Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/749"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        54,
+        67
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "native-discovery"
+      ],
+      "acceptance": [
+        "Codex额外根仅在0.172/0.173审核能力上启用",
+        "Claude本地插件保留原生preset/settingSources，热卸载不可伪装成功",
+        "DSH远端投放有实际Host路径/原生API证明，否则显示unsupported",
+        "三个事实分别展示，运行轮次不被偷偷重启，原生既有工具/权限不变"
+      ]
+    },
+    {
+      "taskId": "WD-206",
+      "issue": 750,
+      "title": "验证MCP可信会话身份与原生作用域",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:21Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/750"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        52
+      ],
+      "evidenceRequired": [
+        "native-controlled",
+        "isolation-probe",
+        "source"
+      ],
+      "acceptance": [
+        "Codex/Claude独立运行和DSH scoped transport分别证明可信caller",
+        "A/B会话、子Agent、重连、generation变化及撤销不串权限",
+        "token不进入日志/页面/工具结果，模型自报sessionId不能授权",
+        "没有可信身份的适配只读，不开放config/task/schedule/title写入；CLI后备同样验证"
+      ]
+    },
+    {
+      "taskId": "WD-207",
+      "issue": 751,
+      "title": "管理API、CLI与MCP共用服务",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-201",
+        "WD-206"
+      ],
+      "dependencyIssues": [
+        746,
+        750
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:23Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/751"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "browser"
+      ],
+      "acceptance": [
+        "三入口调用同一配置服务、相同CAS/回执/作用域",
+        "首次授权内正常计划自动apply，越界和缺凭据才请求人",
+        "只返回脱敏secretRef/configured/source；没有任意shell/DB工具",
+        "短期凭据绑定session/workspace/generation，撤销与过期实际生效"
+      ]
+    },
+    {
+      "taskId": "WD-208",
+      "issue": 752,
+      "title": "交付六个系统基础Skill",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-205",
+        "WD-207"
+      ],
+      "dependencyIssues": [
+        749,
+        751
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:25Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/752"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        67
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-discovery",
+        "workflow-review"
+      ],
+      "acceptance": [
+        "六包职责和版本清楚，不硬编码个人路径/凭据或虚构当前工具",
+        "每包先发现能力再调用，缺工具/unsupported能说明并保存恢复点",
+        "更新用户AI自编skill走受管变更，不修改官方system prompt或策略文件",
+        "工具目录与初始上下文成本可见；只为需要的会话投放"
+      ]
+    },
+    {
+      "taskId": "WD-209",
+      "issue": 753,
+      "title": "首次启动到AI自主配置的闭环",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-202",
+        "WD-205",
+        "WD-207",
+        "WD-208"
+      ],
+      "dependencyIssues": [
+        747,
+        749,
+        751,
+        752
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:27Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/753"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        54,
+        59,
+        67,
+        79,
+        718
+      ],
+      "evidenceRequired": [
+        "browser",
+        "native-controlled",
+        "target-smoke"
+      ],
+      "acceptance": [
+        "全新环境只需首个Harness/凭据和范围授权，AI完成后续配置/skill/MCP",
+        "已有环境先只读发现，不覆盖外部资源或偷偷升级原生",
+        "中途关闭/断网/部分成功后从原operation继续，不重复写入",
+        "三个Harness逐一给可用或受限结果，无身份方案时明确阻塞而不伪装完成"
+      ]
+    },
+    {
+      "taskId": "WD-210",
+      "issue": 754,
+      "title": "让当前工作模型可选设置会话标题",
+      "phase": 2,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-005",
+        "WD-207",
+        "WD-208"
+      ],
+      "dependencyIssues": [
+        731,
+        751,
+        752
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:28Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/754"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "当前会话工具只能命名自己授权的会话与当前代际",
+        "默认只替换fallback/空值，人工锁/原生已命名不被自动覆盖",
+        "expectedTitleRevision/幂等回执/长度过滤有效",
+        "说明正常tool loop可能增加推理轮次，不承诺严格单HTTP，也不阻塞任务"
+      ]
+    },
+    {
+      "taskId": "WD-301",
+      "issue": 755,
+      "title": "Task与Attempt数据模型",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001",
+        "WD-201"
+      ],
+      "dependencyIssues": [
+        727,
+        746
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:30Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/755"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        65
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-migration"
+      ],
+      "acceptance": [
+        "Task/Attempt/Claim/Review分别可追踪，依赖与范围有校验",
+        "ready/claimed/running/review/blocked/reconciling/done/cancelled合法转换明确",
+        "旧attempt历史不被新接手覆盖，native任务仅关联证据",
+        "空库/旧库/失败回滚/两进程升级有一致结果",
+        "review前writer停止编辑；返工新attempt；orphaned只是attempt原因；cancel/blocked与占用同步收束"
+      ]
+    },
+    {
+      "taskId": "WD-302",
+      "issue": 756,
+      "title": "原子认领、续租与失联核对",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-301",
+        "WD-011"
+      ],
+      "dependencyIssues": [
+        755,
+        736
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:32Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/756"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        46
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-concurrency",
+        "process-fault"
+      ],
+      "acceptance": [
+        "100并发claim只有一个成功，生成attempt/fencingToken",
+        "renew/submit/release验证当前持有者和revision，旧token被拒",
+        "过期进入reconciling；旧writer未知不变ready，不自动重发",
+        "心跳/审批等待/主动释放/强制停止都有有界状态与回执",
+        "同key旧回执先于新revision检查；comment不需执行token；accept/cancel/force-release由明确角色授权"
+      ]
+    },
+    {
+      "taskId": "WD-303",
+      "issue": 757,
+      "title": "worktree隔离与排他资源",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-301",
+        "WD-302"
+      ],
+      "dependencyIssues": [
+        755,
+        756
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:34Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/757"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "real-git"
+      ],
+      "acceptance": [
+        "同repo别名规范到git common dir，一个attempt一个branch/worktree",
+        "创建失败可对账，脏worktree和未知文件永不自动清理",
+        "重叠路径/迁移/协议/全局CSS锁按服务端合同拒绝或显式排班",
+        "释放/接手保留base/head和patch，不自动merge"
+      ]
+    },
+    {
+      "taskId": "WD-304",
+      "issue": 758,
+      "title": "最小协作MCP工具",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-207",
+        "WD-302",
+        "WD-303"
+      ],
+      "dependencyIssues": [
+        751,
+        756,
+        757
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:36Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/758"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "list/get/claim/heartbeat/submit/release/comment共用TaskService",
+        "caller由连接派生，不能自报别人session或跨范围完成",
+        "响应含任务revision/attempt/token/下一步，不载入全部会话全文",
+        "不同Harness交接同一任务可恢复，不需要共享隐藏上下文"
+      ]
+    },
+    {
+      "taskId": "WD-305",
+      "issue": 759,
+      "title": "任务看板与注意力接入",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-301",
+        "WD-302",
+        "WD-106"
+      ],
+      "dependencyIssues": [
+        755,
+        756,
+        741
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:37Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/759"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "browser",
+        "source"
+      ],
+      "acceptance": [
+        "看板状态源于服务端，不乐观假完成；冲突读回当前占用",
+        "每个任务可查分支、scope、租约、尝试和成果",
+        "人工改派/释放同样经过服务端核对，不绕过旧writer",
+        "原生Plan/Todo与平台任务身份在界面明确区分"
+      ]
+    },
+    {
+      "taskId": "WD-306",
+      "issue": 760,
+      "title": "接入协调者与合并队列",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-304"
+      ],
+      "dependencyIssues": [
+        758
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:39Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/760"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "workflow-review",
+        "source"
+      ],
+      "acceptance": [
+        "开发提交不可变head，独立review和merge权限分开",
+        "base变动/新commit使受影响证据重新核对，未审核代码不偷带",
+        "共享文件与schema按队列串行集成，失败主线先恢复",
+        "产品协调服务不自动获得GitHub凭据或无限写仓库权"
+      ]
+    },
+    {
+      "taskId": "WD-307",
+      "issue": 761,
+      "title": "跨Harness并行协作验收",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-304",
+        "WD-305",
+        "WD-306"
+      ],
+      "dependencyIssues": [
+        758,
+        759,
+        760
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:41Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/761"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "performance",
+        "target-smoke"
+      ],
+      "acceptance": [
+        "至少10个受控会话竞争/续租/掉线无重复占用和越scope提交",
+        "Codex/Claude/DSH各有真实原生身份通路证据；受限适配不冒充通过",
+        "三种角色跨Harness完成实现→审阅→交接，成果版本可追踪",
+        "旧writer迟到/取消/服务重启/协调者重启不覆盖新attempt"
+      ]
+    },
+    {
+      "taskId": "WD-401",
+      "issue": 762,
+      "title": "Schedule规则、时区和Occurrence模型",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-201"
+      ],
+      "dependencyIssues": [
+        746
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:43Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/762"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "database-migration"
+      ],
+      "acceptance": [
+        "at/cron或固定间隔有明确区别；IANA时区和未来5次预览",
+        "(scheduleId,scheduledForUTC)唯一；pending且无派发意图时可CAS更新同UTC快照并留旧版，claim时冻结",
+        "规则排除的pending可取消；claimed先核对派发意图，dispatched另行stop；终态不复活，显式补一次另建手动意图",
+        "DST缺失/重复时点、时间前后跳、规则错误可预测"
+      ]
+    },
+    {
+      "taskId": "WD-402",
+      "issue": 763,
+      "title": "持久调度Worker与幂等派发",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-401",
+        "WD-004",
+        "WD-207"
+      ],
+      "dependencyIssues": [
+        762,
+        730,
+        751
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:45Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/763"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        45
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-concurrency",
+        "process-fault"
+      ],
+      "acceptance": [
+        "到期先持久run与快照，两worker只能有一个取得派发租约",
+        "create-session与send分别有稳定命令ID/回执，sessionId落库后发送",
+        "create后/send前、native提交后/ACK前崩溃均查回原结果",
+        "浏览器关闭仍派发，重复tick不新增业务输入"
+      ]
+    },
+    {
+      "taskId": "WD-403",
+      "issue": 764,
+      "title": "错过执行、重试、取消与未知结果",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-402",
+        "WD-011"
+      ],
+      "dependencyIssues": [
+        763,
+        736
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:47Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/764"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        76
+      ],
+      "evidenceRequired": [
+        "source",
+        "process-fault",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "周期默认30分钟宽限最多补最近一次，one-off missed保留待处理",
+        "overlap默认跳过，选queued默认上限1/有效30分钟；waiting/stopping/uncertain占运行槽，超时不直接释放",
+        "同attempt响应丢失只查回；已证实未接受且持久failed的策略重试创建新attempt",
+        "user pause/stop压过未来触发与Watchdog，未知native接收不重发"
+      ]
+    },
+    {
+      "taskId": "WD-404",
+      "issue": 765,
+      "title": "日程界面与AI创建流程",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-401",
+        "WD-207",
+        "WD-208",
+        "WD-403"
+      ],
+      "dependencyIssues": [
+        762,
+        751,
+        752,
+        764
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:49Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/765"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "browser",
+        "source",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "创建/修改前可读时区、未来5次、任务内容、Harness/Provider和并发策略",
+        "已授权范围内AI可自动apply，缺关键时间/越预算才询问",
+        "暂停未来与停止本次分开，运行记录可定位会话/结果/unknown",
+        "刷新、旧revision、多标签及移动布局行为一致"
+      ]
+    },
+    {
+      "taskId": "WD-405",
+      "issue": 766,
+      "title": "常驻监督与冷启动恢复",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-402",
+        "WD-008"
+      ],
+      "dependencyIssues": [
+        763,
+        720
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:51Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/766"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "systemd",
+        "deployment",
+        "process-fault"
+      ],
+      "acceptance": [
+        "systemd服务异常退出可恢复且重读同一schedule/run账本",
+        "服务不在时missed按既定策略处理，未假称关机仍执行",
+        "健康检查包含worker滞后/队列与最后tick，不能只看HTTP200",
+        "发布排空/恢复保留运行身份，不丢uncertain或重新派发"
+      ]
+    },
+    {
+      "taskId": "WD-406",
+      "issue": 767,
+      "title": "关联DSH原生日程而不双重触发",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-401"
+      ],
+      "dependencyIssues": [
+        762
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:53Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/767"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "native-dsh记录Host/nativeScheduleId/updatedAt/能力版本，profile未知明示",
+        "读取/编辑遵守原生expectedUpdatedAt与实际能力",
+        "原生日程不进入平台worker；未确认原日程停止不激活迁移替代",
+        "外部相似日程仅提示，不能宣称平台可全局阻止"
+      ]
+    },
+    {
+      "taskId": "WD-407",
+      "issue": 768,
+      "title": "三Harness定时执行验收",
+      "phase": 3,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-403",
+        "WD-404",
+        "WD-405",
+        "WD-406"
+      ],
+      "dependencyIssues": [
+        764,
+        765,
+        766,
+        767
+      ],
+      "milestone": 4,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:39:54Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/768"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "live-provider",
+        "deployment"
+      ],
+      "acceptance": [
+        "每家至少一次浏览器关闭后的受控执行和结果查询",
+        "重复worker/重启/ACK丢失/编辑停用/审批/超时/DST矩阵通过",
+        "真实Provider在授权预算内最小验证，缺条件记录blocked",
+        "同一occurrence仅有一个活动派发尝试；ACK未知不重派，原生writer冲突/未知时阻塞并保留回执"
+      ]
+    },
+    {
+      "taskId": "WD-501",
+      "issue": 609,
+      "title": "持久回执与原件留存/归档",
+      "phase": 4,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-004",
+        "WD-201"
+      ],
+      "dependencyIssues": [
+        730,
+        746
+      ],
+      "milestone": 5,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:16Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/609"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        47,
+        56,
+        609
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-fault",
+        "performance",
+        "backup-restore"
+      ],
+      "acceptance": [
+        "按queue/owner/任务/调度/未读成果引用定义pin roots，新模块必须注册引用",
+        "unknown和活动回执不按年龄删除；已归档命令有幂等tombstone",
+        "feed状态转移/离线水位/原件重建和备份恢复不丢语义",
+        "清理支持dry-run、分批中断恢复及真实增长测量"
+      ]
+    },
+    {
+      "taskId": "WD-502",
+      "issue": 769,
+      "title": "按实际边界减小核心模块",
+      "phase": 4,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-201",
+        "WD-301",
+        "WD-401"
+      ],
+      "dependencyIssues": [
+        746,
+        755,
+        762
+      ],
+      "milestone": 5,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:00Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/769"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        44
+      ],
+      "evidenceRequired": [
+        "source",
+        "integration"
+      ],
+      "acceptance": [
+        "新资源/任务/调度在独立服务，manager只协调生命周期",
+        "提取行为保持、公共接口与调用方清晰，无双份状态权威",
+        "每个抽取对应当前工作流或两个真实使用点",
+        "合并可逐块回退，不同时替换所有adapter/DB/frontend store"
+      ]
+    },
+    {
+      "taskId": "WD-503",
+      "issue": 770,
+      "title": "容量、并发准入和可观察预算",
+      "phase": 4,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-302",
+        "WD-402"
+      ],
+      "dependencyIssues": [
+        756,
+        763
+      ],
+      "milestone": 5,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:03Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/770"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        70,
+        88
+      ],
+      "evidenceRequired": [
+        "performance",
+        "source",
+        "browser"
+      ],
+      "acceptance": [
+        "Provider/工作区平台派发并发与队列有上限，取消/失败释放正确",
+        "一个慢Provider不阻塞其他Provider；等待审批和运行槽策略明确",
+        "记录实际usage，缺价格/原生内部调用观测不报假费用上限",
+        "5/10/30受控会话吞吐/内存/长输出有基线，10会话2小时无输入丢失"
+      ]
+    },
+    {
+      "taskId": "WD-504",
+      "issue": 771,
+      "title": "端到端发布与恢复验收",
+      "phase": 4,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-008",
+        "WD-106",
+        "WD-209",
+        "WD-307",
+        "WD-407"
+      ],
+      "dependencyIssues": [
+        720,
+        741,
+        753,
+        761,
+        768
+      ],
+      "milestone": 5,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:04Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/771"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        57,
+        58,
+        69,
+        75,
+        77,
+        90
+      ],
+      "evidenceRequired": [
+        "deployment",
+        "native-controlled",
+        "live-provider",
+        "backup-restore"
+      ],
+      "acceptance": [
+        "实际manifest/source/schema/config/Host与报告一致",
+        "三家发送/审批/成果/Provider/自配置/协作/调度关键路径逐项有适用证据",
+        "更新/回滚或前滚/数据库恢复演练不重发未知输入",
+        "发布说明明确未支持版本/环境，源码关闭率不当完成率",
+        "full-vnext门禁要求所有releaseRequired及三家目标证据；受限阶段版本不能记完整发布",
+        "联合调度/Task中，暂停和释放各自对账；worker租约、task token、native writer三个代际互不替代；未知不补派"
+      ]
+    },
+    {
+      "taskId": "WD-505",
+      "issue": 772,
+      "title": "退出Android维护并清理历史说明",
+      "phase": 0,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "dependencyIssues": [
+        727
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:06Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/772"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [],
+      "evidenceRequired": [
+        "document-review"
+      ],
+      "acceptance": [
+        "写清Android停止后续维护，移动Web继续支持",
+        "保留源码/版本/许可证和已有修复，不强删或盲revert #631/#686/#688",
+        "现有CI并无Android job，不虚构删除工作",
+        "历史进度加日期/范围说明，新追踪不再要求Android对等"
+      ]
+    },
+    {
+      "taskId": "WD-506",
+      "issue": 773,
+      "title": "可访问性与移动Web主流程",
+      "phase": 4,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-101",
+        "WD-103",
+        "WD-106",
+        "WD-305",
+        "WD-404"
+      ],
+      "dependencyIssues": [
+        738,
+        716,
+        741,
+        759,
+        765
+      ],
+      "milestone": 5,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:08Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/773"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        88
+      ],
+      "evidenceRequired": [
+        "browser",
+        "visual-review"
+      ],
+      "acceptance": [
+        "390/840/1440布局无非预期页面溢出，抽屉/面板能返回原位置",
+        "键盘焦点、Esc层级、读屏名称、对比度和触摸目标可用",
+        "输入法组合输入不触发误发送/快捷键，草稿保留",
+        "只补实际缺陷，不把每个组件重写一遍"
+      ]
+    },
+    {
+      "taskId": "WD-507",
+      "issue": 43,
+      "title": "让能力与证据状态准确",
+      "phase": 2,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-001",
+        "WD-009"
+      ],
+      "dependencyIssues": [
+        727,
+        734
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:11Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/43"
+      },
+      "originalIssueReused": true,
+      "legacyIssues": [
+        43,
+        57,
+        90
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "document-review"
+      ],
+      "acceptance": [
+        "sourceImplemented与nativeVerified分开，未知保持未知",
+        "当前source/version/schema/config/target不匹配的旧证据不作当前通过",
+        "新增配置/任务/调度能力显示实际适配支持与限制",
+        "不为账号/插件全组合或退出功能维持无限完成分母"
+      ]
+    },
+    {
+      "taskId": "WD-508",
+      "issue": 774,
+      "title": "补齐增量异步检查与脚本类型范围",
+      "phase": 0,
+      "priority": "P2",
+      "dependsOn": [
+        "WD-003"
+      ],
+      "dependencyIssues": [
+        729
+      ],
+      "milestone": 1,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:13Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/774"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        58
+      ],
+      "evidenceRequired": [
+        "source"
+      ],
+      "acceptance": [
+        "新增管理/任务/调度模块有promise处理检查和明确豁免依据",
+        "Vite/构建配置纳入适合的独立类型检查而不污染Node/DOM类型",
+        "基线遗留按可审查批次处理，不一次制造全仓无关变更",
+        "检查失败真实阻断对应门禁，不隐藏warning换绿"
+      ]
+    },
+    {
+      "taskId": "WD-509",
+      "issue": 775,
+      "title": "把新凭据和调度内容纳入最小留存",
+      "phase": 2,
+      "priority": "P1",
+      "dependsOn": [
+        "WD-201",
+        "WD-207"
+      ],
+      "dependencyIssues": [
+        746,
+        751
+      ],
+      "milestone": 3,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:15Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/775"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        49,
+        56
+      ],
+      "evidenceRequired": [
+        "source",
+        "export-scan",
+        "backup-restore"
+      ],
+      "acceptance": [
+        "管理token/用户凭据不进入工具返回、日志、草稿、任务、导出与预览",
+        "secretRef不被当作可公开secret值，受控密钥输入单独处理",
+        "跨chunk/nested错误/重启/备份恢复有针对验证",
+        "诊断失败与预算耗尽不改变原生输入或伪造成功"
+      ]
+    },
+    {
+      "taskId": "WD-510",
+      "issue": 776,
+      "title": "定义远程原生出口的有限范围",
+      "phase": 4,
+      "priority": "P3",
+      "dependsOn": [
+        "WD-011",
+        "WD-108"
+      ],
+      "dependencyIssues": [
+        736,
+        743
+      ],
+      "milestone": 5,
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:40:17Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/776"
+      },
+      "originalIssueReused": false,
+      "legacyIssues": [
+        81,
+        82
+      ],
+      "evidenceRequired": [
+        "document-review",
+        "native-controlled"
+      ],
+      "acceptance": [
+        "当前DSH只读入口如实说明，不宣称已支持全部交互",
+        "认证/basePath/资源加载/Host身份明确，远端能力按真实接口",
+        "同会话接管必须证明旧writer退出，无法证明保持限制",
+        "三家无缝接管不再是主产品发布门槛，合法外部入口有说明"
+      ]
+    }
+  ],
+  "legacyActions": [
+    {
+      "issue": 42,
+      "originalTitle": "[总追踪] WebDCC 原生对等 NP-01–NP-48：完整需求、依赖与验收",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/42",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-06T11:25:08Z",
+      "priority": "P0",
+      "recommendation": "迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "旧总追踪覆盖48个NP；12月6日已收缩部分账号、插件、DSH深页面范围。仍引用多份11月旧代码统计，不能继续用开放数表示完成率。",
+      "retainedOrMigratedScope": "建立新产品总追踪与阶段0–4里程碑，将40个开放项、16个已关NP、退出范围及本方案任务互链。",
+      "closeCondition": "新总追踪和真实后继已建立并读回；每条原子范围有完成/迁移/退出去向后以superseded关闭，不以completed宣称48项全原生验收通过。",
+      "successorTasks": [
+        "WD-001",
+        "WD-002"
+      ],
+      "successorIssues": [
+        727,
+        728
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:44:40Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/42"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/42#issuecomment-7611233992",
+      "migrationUpdatedAt": "2026-12-11T05:41:00Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 43,
+      "originalTitle": "[NP-01][M0] 冻结原生基线与能力清单",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/43",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T11:22:47Z",
+      "priority": "P1",
+      "recommendation": "保留并更新",
+      "action": "保留并更新",
+      "planningFacts": "#645已加入方法级实现统计，#381已改未核实提示；旧正文“统一false”不能当当前全部事实。库存检查本轮通过520条。",
+      "retainedOrMigratedScope": "核心用户能力绑定准确source/native/version/config/Host与证据；真实可用性、已实现与已验证分开。账号/插件全组合不作无限分母。",
+      "closeCondition": "每个保留核心能力有当前支持边界、证据状态和失效刷新；无法从原生取得profile时显示未知。源码接受与真实目标验收分别记录。",
+      "successorTasks": [
+        "WD-001",
+        "WD-507"
+      ],
+      "successorIssues": [
+        727,
+        43
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:11Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/43"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/43#issuecomment-7611237248",
+      "migrationUpdatedAt": "2026-12-11T05:41:08Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 44,
+      "originalTitle": "[NP-02][M0] 类型化原生协议与分域适配器",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/44",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:45:09Z",
+      "priority": "P1",
+      "recommendation": "拆分保留",
+      "action": "拆分保留",
+      "planningFacts": "已有类型化请求/结果校验；DSH生产adapter对部分无语义事件仍补transport internal，需核对与回放一致性。",
+      "retainedOrMigratedScope": "保留核心映射、资源释放及生产/回放同语义；分域拆分按实际改动发生，不要求先全仓重构。",
+      "closeCondition": "核心映射与原始事件保存验收通过可关闭该明确范围；重构尾项有后继。不能因属于内部实现而直接删掉正确性欠账。",
+      "successorTasks": [
+        "WD-010",
+        "WD-502"
+      ],
+      "successorIssues": [
+        735,
+        769
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:17Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/44"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/44#issuecomment-7611239291",
+      "migrationUpdatedAt": "2026-12-11T05:41:13Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 45,
+      "originalTitle": "[NP-03][M0] 持久命令账本、幂等与持久队列",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/45",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T11:22:49Z",
+      "priority": "P0",
+      "recommendation": "拆分保留",
+      "action": "拆分保留",
+      "planningFacts": "command-journal、dispatcher、持久队列已存在；#632恢复selector遗漏普通轮次边界，受控探针复现无journal旧轮次继续send。",
+      "retainedOrMigratedScope": "先补恢复漏读；再证明已受理/拒绝/未知/响应丢失的收敛，新管理与scheduler必须复用回执。",
+      "closeCondition": "WD-004及原生适用恢复矩阵接受，未知不重发、失败后新意图可执行；新管理派发继承契约。不得以实现过journal为由提前关闭整项。",
+      "successorTasks": [
+        "WD-004",
+        "WD-011",
+        "WD-201",
+        "WD-402"
+      ],
+      "successorIssues": [
+        730,
+        736,
+        746,
+        763
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:22Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/45"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/45#issuecomment-7611241738",
+      "migrationUpdatedAt": "2026-12-11T05:41:19Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 46,
+      "originalTitle": "[NP-04][M0] 会话所有权、运行代际与故障恢复",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/46",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T11:22:52Z",
+      "priority": "P0",
+      "recommendation": "拆分保留",
+      "action": "拆分保留",
+      "planningFacts": "已有native owner、generation/fencing及故障保护；平台租约不是外部原生writer停止的证明。",
+      "retainedOrMigratedScope": "按三家列仍活/已退/未知；保留同会话接管不支持时的限制；新Task租约与native owner分别建模。",
+      "closeCondition": "崩溃、旧writer迟到、重连和显式停止均有证据；只有已核对退出/隔离才可接手。无法证明处明确阻塞，不假装全部无缝。",
+      "successorTasks": [
+        "WD-004",
+        "WD-011",
+        "WD-302"
+      ],
+      "successorIssues": [
+        730,
+        736,
+        756
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:28Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/46"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/46#issuecomment-7611243820",
+      "migrationUpdatedAt": "2026-12-11T05:41:24Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 47,
+      "originalTitle": "[NP-05][M0] 无损原生事件、同步水位与可重建投影",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/47",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-24T16:16:38Z",
+      "priority": "P1",
+      "recommendation": "保留并修正文案",
+      "action": "保留并修正文案",
+      "planningFacts": "feed checkpoint已用于启动恢复，分页/缓存已有；当前store保留状态转换的feed收敛已有修复。旧“未读取水位”不能沿用。",
+      "retainedOrMigratedScope": "补回放/生产投影、历史锚点、迟到页和数据库回退；引用原件的保留与清理必须联动。",
+      "closeCondition": "feed reset/数据库回退/分页/子任务交互恢复无丢原件或复活旧态；保留原失败轨迹，明确哪些属于历史。",
+      "successorTasks": [
+        "WD-004",
+        "WD-010",
+        "WD-105",
+        "WD-501"
+      ],
+      "successorIssues": [
+        730,
+        735,
+        740,
+        609
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:35Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/47"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/47#issuecomment-7611246612",
+      "migrationUpdatedAt": "2026-12-11T05:41:32Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 48,
+      "originalTitle": "[NP-06][M0] 审批、提问和Elicitation完整状态机",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/48",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T11:22:54Z",
+      "priority": "P1",
+      "recommendation": "拆分保留",
+      "action": "拆分保留",
+      "planningFacts": "已有pending/sending/sent/queued/collected/resolved/cancelled/failed/uncertain状态与持久动作，不是空白状态机。",
+      "retainedOrMigratedScope": "各Harness期限/外部解决/恢复适用矩阵；阻塞和非阻塞、已发送和已确认分清。#526管具体作答表面，WD-106管跨会话聚合。",
+      "closeCondition": "双浏览器同题只产生一个原生动作；迟到回执、外部回答、服务重启正确收敛；未支持的过期/核对接口明确。",
+      "successorTasks": [
+        "WD-012",
+        "WD-106"
+      ],
+      "successorIssues": [
+        737,
+        741
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:42Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/48"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/48#issuecomment-7611248911",
+      "migrationUpdatedAt": "2026-12-11T05:41:38Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 49,
+      "originalTitle": "[NP-07][M0] 原生权限默认值与实际生效状态",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/49",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:45:20Z",
+      "priority": "P1",
+      "recommendation": "保留并更新",
+      "action": "保留并更新",
+      "planningFacts": "Claude managed restriction预览已有；菜单显示的requested值不能替代原生effective事实。",
+      "retainedOrMigratedScope": "核对当前版本实际权限生效，配置授权与原生审批保持独立，unknown不冒充允许。",
+      "closeCondition": "请求/有效/未知的来源可读，受管限制无法绕过，三家核心审批路径按实际支持验收。",
+      "successorTasks": [
+        "WD-012",
+        "WD-509"
+      ],
+      "successorIssues": [
+        737,
+        775
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:48Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/49"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/49#issuecomment-7611251562",
+      "migrationUpdatedAt": "2026-12-11T05:41:45Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 50,
+      "originalTitle": "[NP-08][M0] Codex事件和反向请求正确性修复",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/50",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T11:22:41Z",
+      "priority": "P1",
+      "recommendation": "收缩拆分",
+      "action": "收缩拆分",
+      "planningFacts": "Codex已区分elicitation、permissions和未知反向请求，新增child/phase等已有接线；旧宽泛缺项表过时。",
+      "retainedOrMigratedScope": "保留实际使用的事件和请求正确性；账号/订阅及深层UI退出默认主流程。",
+      "closeCondition": "每个保留事件有真实字段/身份/错误与未知拒绝证据；退出表面迁移明确，不删除必要原始观测。",
+      "successorTasks": [
+        "WD-010",
+        "WD-108"
+      ],
+      "successorIssues": [
+        735,
+        743
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:41:54Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/50"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/50#issuecomment-7611253601",
+      "migrationUpdatedAt": "2026-12-11T05:41:51Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 52,
+      "originalTitle": "[NP-10][M0] DSH连接、重订阅与历史恢复",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/52",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:45:23Z",
+      "priority": "P1",
+      "recommendation": "保留并更新",
+      "action": "保留并更新",
+      "planningFacts": "DSH已具备订阅/恢复/原问题重试等接线，旧“没有重连”不成立；完整Host/双UI/活动child组合仍缺当前证据。",
+      "retainedOrMigratedScope": "验证WS断开、Host重启、认证失效、双UI、active child；实际Host与管理会话身份另行证明。",
+      "closeCondition": "按认证版本/composition记录重订阅/补读/限制与unknown；没有native接收证明不重发业务输入。",
+      "successorTasks": [
+        "WD-011",
+        "WD-206"
+      ],
+      "successorIssues": [
+        736,
+        750
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:00Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/52"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/52#issuecomment-7611255752",
+      "migrationUpdatedAt": "2026-12-11T05:41:56Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 54,
+      "originalTitle": "[NP-12][M0] 原生配置修改的作用域与一致性",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/54",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:45:25Z",
+      "priority": "P1",
+      "recommendation": "迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "native-settings已有范围校验和读回基础，Provider有原子配置写；新的AI管理目标超出旧profile表单。",
+      "retainedOrMigratedScope": "把scope、owner、revision、冲突、回执、读回迁到统一配置服务；通用任意配置AST编辑不进入第一期。",
+      "closeCondition": "所有保留子合同被后继任务继承并互链，用户/外部文件保护仍在；旧聚合以superseded关闭，不把新服务未实现标成完成。",
+      "successorTasks": [
+        "WD-201",
+        "WD-202",
+        "WD-204",
+        "WD-205",
+        "WD-209"
+      ],
+      "successorIssues": [
+        746,
+        747,
+        748,
+        749,
+        753
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:44:45Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/54"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/54#issuecomment-7611257798",
+      "migrationUpdatedAt": "2026-12-11T05:42:02Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 56,
+      "originalTitle": "[NP-14][M0] 可控观测与敏感数据最小留存",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/56",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:45:28Z",
+      "priority": "P1",
+      "recommendation": "拆分保留",
+      "action": "拆分保留",
+      "planningFacts": "已有interaction recorder、model proxy诊断和secret处理，不能推断所有出口均已覆盖；新增管理凭据需纳入。",
+      "retainedOrMigratedScope": "分必要恢复数据、可选诊断、秘密来源、保留期限；活动/unknown记录不按年龄清掉。",
+      "closeCondition": "合成秘密经过相关新出口无泄漏；诊断预算不改变原生语义；保留根和备份恢复有证据。",
+      "successorTasks": [
+        "WD-501",
+        "WD-509"
+      ],
+      "successorIssues": [
+        609,
+        775
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:12Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/56"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/56#issuecomment-7611260097",
+      "migrationUpdatedAt": "2026-12-11T05:42:08Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 57,
+      "originalTitle": "[NP-15][M0] 验收证据与门禁可信度修复",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/57",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-24T16:40:28Z",
+      "priority": "P0",
+      "recommendation": "保留并重写核心范围",
+      "action": "保留并重写核心范围",
+      "planningFacts": "已有GateReport/环境身份工作；本轮L1仍0/33场景完整通过，33 GOLDEN和16 NOT_TRIGGERED，不能视为当前所有模型都坏。",
+      "retainedOrMigratedScope": "独立原生依据审golden；环境缺失/错误必须失败；核心接受与退出长尾分开。",
+      "closeCondition": "当前核心场景独立参考、source/version/config绑定及负例通过；原失败保留，不批量update-golden换绿。",
+      "successorTasks": [
+        "WD-009",
+        "WD-507",
+        "WD-504"
+      ],
+      "successorIssues": [
+        734,
+        43,
+        771
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:18Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/57"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/57#issuecomment-7611262376",
+      "migrationUpdatedAt": "2026-12-11T05:42:15Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 58,
+      "originalTitle": "[NP-46][M0] 可重复安装、发布与版本兼容门禁",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/58",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-06T11:37:26Z",
+      "priority": "P0",
+      "recommendation": "保留并更新",
+      "action": "保留并更新",
+      "planningFacts": "CI已启用，最新main运行48710965612有Browser2/4和4/4失败；旧评论“无CI”已过时。#720是实际发布环境另一个问题。",
+      "retainedOrMigratedScope": "修具体门禁、核查真实分支保护；固定安装工具链、当前原生版本兼容、manifest与schema升级/恢复。",
+      "closeCondition": "当前main必需CI通过，目标systemd冷安装与node-pty加载通过，升级/回滚或前滚可证；源码安装成功不能代替目标发布。",
+      "successorTasks": [
+        "WD-003",
+        "WD-008",
+        "WD-504",
+        "WD-508"
+      ],
+      "successorIssues": [
+        729,
+        720,
+        771,
+        774
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:24Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/58"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/58#issuecomment-7611264598",
+      "migrationUpdatedAt": "2026-12-11T05:42:21Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 59,
+      "originalTitle": "[NP-16][M1] 原生模型、Provider与推理目录",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/59",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-30T06:04:35Z",
+      "priority": "P1",
+      "recommendation": "保留并更新",
+      "action": "保留并更新",
+      "planningFacts": "#480已有会话内Provider接续，#642扩展模型元数据；DSH原生路由与平台ProviderRegistry不是同一配置入口。",
+      "retainedOrMigratedScope": "统一逻辑资源与原生绑定；同名模型不串Provider，requested/effective可读，外部漂移/能力声明明确。",
+      "closeCondition": "完整routeRef与目录revision、切换回执、有效来源和真实请求符合合同；不要求实现订阅账户体系才关闭。",
+      "successorTasks": [
+        "WD-202",
+        "WD-203",
+        "WD-209"
+      ],
+      "successorIssues": [
+        747,
+        719,
+        753
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:30Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/59"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/59#issuecomment-7611266510",
+      "migrationUpdatedAt": "2026-12-11T05:42:26Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 60,
+      "originalTitle": "[NP-17][M1] 多模态输入与原生附件语义",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/60",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-26T19:50:17Z",
+      "priority": "P1",
+      "recommendation": "拆分迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "已有text/image/file/skill结构与原生专用附件通道；历史评论有图片成功记录。不能把所有多模态列未实现。",
+      "retainedOrMigratedScope": "分别验证上传、关联、远端Host可读、原生接收和模型能力；普通文件按真实机制引用，不能伪造原生file类型。",
+      "closeCondition": "各支持输入路径与限制都有继承任务和证据；具体#719单独保持开放。迁移关闭不表示所有模型支持图片。",
+      "successorTasks": [
+        "WD-109",
+        "WD-203"
+      ],
+      "successorIssues": [
+        744,
+        719
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:44:48Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/60"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/60#issuecomment-7611268751",
+      "migrationUpdatedAt": "2026-12-11T05:42:32Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 62,
+      "originalTitle": "[NP-19][M1] 发送、排队、Steer与停止的明确交互",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/62",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-28T10:18:32Z",
+      "priority": "P1",
+      "recommendation": "当前验收后可完成关闭",
+      "action": "当前验收后可完成关闭",
+      "planningFacts": "#640已支持排队编辑；#722增加召回到输入框，REST有revision/replacement和附件处理。旧不能编辑描述已过时。",
+      "retainedOrMigratedScope": "核验编辑/派发CAS、撤回保留草稿、steer/下一轮/stop语义及回执未知恢复；不再重做队列。",
+      "closeCondition": "当前head对应范围通过独立源码/浏览器接受，可按completed关闭；任何真实原生尾项另建明确任务并留证据，避免一并冒称通过。",
+      "successorTasks": [
+        "WD-110"
+      ],
+      "successorIssues": [
+        62
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:41Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/62"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/62#issuecomment-7611270589",
+      "migrationUpdatedAt": "2026-12-11T05:42:37Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 63,
+      "originalTitle": "[NP-20][M1] 原生历史发现、导入、搜索与跨界面同步",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/63",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:45:41Z",
+      "priority": "P2",
+      "recommendation": "保留并拆分",
+      "action": "保留并拆分",
+      "planningFacts": "Codex/Claude目录已有搜索/分页/预览；当前NativeHistoryDirectory无完整关联动作。历史分页不等于原生会话导入。",
+      "retainedOrMigratedScope": "唯一身份Host+Harness+nativeId；支持的显式关联、已有关联跳转、权限/所有权核对，其他保持只读限制。",
+      "closeCondition": "重复关联、活跃writer、离线、无权限和丢回执行为明确；不复制消息冒充resume，不以主页能打开代替关联。",
+      "successorTasks": [
+        "WD-112",
+        "WD-105"
+      ],
+      "successorIssues": [
+        63,
+        740
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:45Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/63"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/63#issuecomment-7611272414",
+      "migrationUpdatedAt": "2026-12-11T05:42:42Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 65,
+      "originalTitle": "[NP-23][M1] 计划、目标和任务的原生实体投影",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/65",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:53:53Z",
+      "priority": "P1",
+      "recommendation": "拆分迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "TaskPanel已投影原生plan/todo/goal；这些不是跨Agent认领/租约Task。",
+      "retainedOrMigratedScope": "保留核心原生事实与恢复；新Task只通过refs关联。深Teams扩展退出本轮。",
+      "closeCondition": "原生计划变更/取消/结束/重连保留验收，后继和退出清楚后superseded；不得以看板done直接反写原生Todo。",
+      "successorTasks": [
+        "WD-111",
+        "WD-301"
+      ],
+      "successorIssues": [
+        745,
+        755
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:44:51Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/65"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/65#issuecomment-7611274055",
+      "migrationUpdatedAt": "2026-12-11T05:42:47Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 66,
+      "originalTitle": "[NP-24][M1] 原生子Agent、团队和后台任务",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/66",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:53:56Z",
+      "priority": "P1",
+      "recommendation": "保留核心并收缩",
+      "action": "保留核心并收缩",
+      "planningFacts": "已有子Agent面板、部分控制和CodexChildStop；12月初“无独立stop”的旧评论不能直接当当前事实。",
+      "retainedOrMigratedScope": "只补当前确证的child历史、归属、终态与停止缺口；Teams/inbox深管理不继续扩。",
+      "closeCondition": "target nativeId/turn正确，旧响应不污染别的child；支持则有停止确认/未知回执，不支持则说明；原输出可回看。",
+      "successorTasks": [
+        "WD-111",
+        "WD-011"
+      ],
+      "successorIssues": [
+        745,
+        736
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:42:55Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/66"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/66#issuecomment-7611275782",
+      "migrationUpdatedAt": "2026-12-11T05:42:52Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 67,
+      "originalTitle": "[NP-26][M1] Skills、Hooks、斜杠命令与来源诊断",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/67",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T23:19:13Z",
+      "priority": "P1",
+      "recommendation": "拆分迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "#383首条skill、#639 hooks/list、#654 Claude hook诊断已有；Artifact扩展已存在，但不是通用可自管理skill/MCP库。",
+      "retainedOrMigratedScope": "新库/版本/owner/自举放新任务；原生Hooks与斜杠继续遵循原机制，不复制完整编辑器。",
+      "closeCondition": "已交目录/来源/错误回归保留；新库范围全部互链后superseded；未知命令不改写prompt，元数据不冒充执行。",
+      "successorTasks": [
+        "WD-204",
+        "WD-205",
+        "WD-208",
+        "WD-209"
+      ],
+      "successorIssues": [
+        748,
+        749,
+        752,
+        753
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:44:54Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/67"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/67#issuecomment-7611277809",
+      "migrationUpdatedAt": "2026-12-11T05:42:58Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 68,
+      "originalTitle": "[NP-29][M1] 工作区、文件改动、富产物与资源",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/68",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T11:22:43Z",
+      "priority": "P1",
+      "recommendation": "拆分迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "turn/file证据与Diff normalization已有；当前Diff pre/nowrap及min-width造成长行问题，Artifact有身份/目录但主界面叠层。",
+      "retainedOrMigratedScope": "Diff默认换行/大文件按需、Artifact显示与稳定预览，具体#716/#717继续作为主跟踪；通用Office/IDE退出。",
+      "closeCondition": "原patch/文件身份/来源/下载合同和剩余native resource归属被完整迁移；旧聚合superseded，不能直接关闭两个具体体验问题。",
+      "successorTasks": [
+        "WD-101",
+        "WD-102",
+        "WD-103",
+        "WD-104"
+      ],
+      "successorIssues": [
+        738,
+        739,
+        716,
+        717
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:44:58Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/68"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/68#issuecomment-7611279758",
+      "migrationUpdatedAt": "2026-12-11T05:43:03Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 69,
+      "originalTitle": "[NP-22][M1] 原生分叉、对话回退、压缩与文件检查点",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/69",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-26T09:34:47Z",
+      "priority": "P2",
+      "recommendation": "保留正确性、延后深扩展",
+      "action": "保留正确性、延后深扩展",
+      "planningFacts": "#656已实现Codex thread/revert并引入schema18、原raw归档与投影重建；其文档未提供本PR原生验收。",
+      "retainedOrMigratedScope": "验证已存在fork/revert/compact/unknown路径；高级文件检查点全矩阵不扩。数据兼容先于任何回退。",
+      "closeCondition": "fork时原会话不变；revert后保留前缀与原生权威历史/Web投影一致；未知不重派通过目标验证。缺陷修单路径，不能盲目git revert #656恢复数据库。",
+      "successorTasks": [
+        "WD-011",
+        "WD-108",
+        "WD-504"
+      ],
+      "successorIssues": [
+        736,
+        743,
+        771
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:43:11Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/69"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/69#issuecomment-7611281684",
+      "migrationUpdatedAt": "2026-12-11T05:43:08Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 70,
+      "originalTitle": "[NP-30][M1] Usage、上下文、限额与错误可观测性",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/70",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-25T11:22:45Z",
+      "priority": "P1",
+      "recommendation": "拆分迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "未知usage不补0已有修复；#643/#668限额观测及#659 DSH余额已合入。",
+      "retainedOrMigratedScope": "保留usage、context、原错误和可解释预算；账号登录/充值/余额退出主界面，必要限流观测保留。",
+      "closeCondition": "token/cached/attempt不重复，未知不补0，货币费用注明真实或估值；核心范围迁移，账号范围按scope-change关闭。",
+      "successorTasks": [
+        "WD-108",
+        "WD-503"
+      ],
+      "successorIssues": [
+        743,
+        770
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:45:01Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/70"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/70#issuecomment-7611283494",
+      "migrationUpdatedAt": "2026-12-11T05:43:13Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 75,
+      "originalTitle": "[NP-31][M2] Codex原生Review与项目工作流",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/75",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:46:04Z",
+      "priority": "P2",
+      "recommendation": "收缩后关闭旧扩展目标",
+      "action": "收缩后关闭旧扩展目标",
+      "planningFacts": "已有Review及root/执行ID，#646 metadata、#657 attachments、#665 sections已合入，不应重复实现。",
+      "retainedOrMigratedScope": "已交能力收进高级/原生入口，保留Review/停止/路径正确性；不建完整Codex项目环境管理器。",
+      "closeCondition": "现有核心操作在正确项目作用域可用、尾项有具体验证记录，扩展目标按scope-change结束，不宣称全部原生能力对等。",
+      "successorTasks": [
+        "WD-108",
+        "WD-504"
+      ],
+      "successorIssues": [
+        743,
+        771
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:43:22Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/75"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/75#issuecomment-7611285682",
+      "migrationUpdatedAt": "2026-12-11T05:43:19Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 76,
+      "originalTitle": "[NP-32][M2] Codex目标、原生队列和自主续跑控制",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/76",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:46:07Z",
+      "priority": "P2",
+      "recommendation": "收缩迁移后关闭",
+      "action": "收缩迁移后关闭",
+      "planningFacts": "goal操作已有；#658原生queue变化观测已接，锁定schema没有队列内容read/edit，当前明确unavailable-in-api。",
+      "retainedOrMigratedScope": "保留stop优先、goal与Web输入队列语义；完整原生队列UI退出，跨Harness定时另建。",
+      "closeCondition": "用户stop不会被Watchdog或scheduler擅自重启；缺原生API明确支持边界，后继互链后scope-change关闭。",
+      "successorTasks": [
+        "WD-110",
+        "WD-108",
+        "WD-403"
+      ],
+      "successorIssues": [
+        62,
+        743,
+        764
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:43:27Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/76"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/76#issuecomment-7611287530",
+      "migrationUpdatedAt": "2026-12-11T05:43:25Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 77,
+      "originalTitle": "[NP-33][M2] 原生进程输出与交互终端控制",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/77",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-24T16:40:36Z",
+      "priority": "P2",
+      "recommendation": "收缩迁移后关闭",
+      "action": "收缩迁移后关闭",
+      "planningFacts": "#653 Job输出、#663 terminal目录、#669 rc.5 attach/stdin ACK/resize已合入；#669文档明确未跑验证。",
+      "retainedOrMigratedScope": "保留有界输出/合法attach与断线不重放，留高级入口；不新增IDE终端、创建shell或完整历史管理。",
+      "closeCondition": "支持版本的attach/退出/输入回执有证据，退出不误杀原process；不支持版本无假按钮，原聚合按收缩关闭。",
+      "successorTasks": [
+        "WD-108",
+        "WD-504"
+      ],
+      "successorIssues": [
+        743,
+        771
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:43:33Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/77"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/77#issuecomment-7611289422",
+      "migrationUpdatedAt": "2026-12-11T05:43:30Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 79,
+      "originalTitle": "[NP-37][M2] DSH Preset、动态设置与原生模型路由",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/79",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-24T16:40:37Z",
+      "priority": "P1",
+      "recommendation": "保留并更新",
+      "action": "保留并更新",
+      "planningFacts": "#641首轮preset选择、#649来源、#712高级入口、#721 input/maxTokens已有。",
+      "retainedOrMigratedScope": "真实Host设置与Provider绑定生效来源；非法preset拒绝，配置声明与实际模型表现分开；与#59/#718共享一次验证。",
+      "closeCondition": "首条实际使用选择preset；写/readback目标及覆盖/刷新时点准确，不要求所有动态namespace统一表单。",
+      "successorTasks": [
+        "WD-202",
+        "WD-209"
+      ],
+      "successorIssues": [
+        747,
+        753
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:43:39Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/79"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/79#issuecomment-7611291293",
+      "migrationUpdatedAt": "2026-12-11T05:43:35Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 81,
+      "originalTitle": "[NP-42][M2] 远程可达且受认证的DSH原生Web入口",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/81",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-06T11:23:42Z",
+      "priority": "P3",
+      "recommendation": "保留并后置",
+      "action": "保留并后置",
+      "planningFacts": "app.ts没有为DSH native surface配置authorizeWrite/dispatchRpc，当前只读；#80/#85/#86/#87并入此项不等于已做可写原生UI。",
+      "retainedOrMigratedScope": "按有限范围ADR核对远端认证、basePath、资源和合法原生出口。完整可写原生页面为后续独立任务，不阻塞核心控制台。",
+      "closeCondition": "保持开放/明确deferred；未来若做写入须真实认证、所有权、持久派发与重连补读，不能以只读主页代替原需求完成。",
+      "successorTasks": [
+        "WD-510"
+      ],
+      "successorIssues": [
+        776
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:43:44Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/81"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/81#issuecomment-7611293453",
+      "migrationUpdatedAt": "2026-12-11T05:43:41Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 82,
+      "originalTitle": "[NP-44][M2] 结构化界面与原生界面的安全接管",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/82",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:46:30Z",
+      "priority": "P1",
+      "recommendation": "保留安全边界、收缩目标",
+      "action": "保留安全边界、收缩目标",
+      "planningFacts": "Codex已有writer锁；Claude same-session接管仍有限制；DSH共享Host不能靠平台token证明全局独占。",
+      "retainedOrMigratedScope": "保留owner/回读/fence核心，取消三家必须无缝同会话接管的主路线门槛；提供真实只读或新会话出口。",
+      "closeCondition": "支持路径证明旧writer退出；不支持路径准确blocked且无伪resume。接管尾项明确延期，不把Web租约当外部锁。",
+      "successorTasks": [
+        "WD-011",
+        "WD-112",
+        "WD-510"
+      ],
+      "successorIssues": [
+        736,
+        63,
+        776
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:43:50Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/82"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/82#issuecomment-7611295338",
+      "migrationUpdatedAt": "2026-12-11T05:43:46Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 84,
+      "originalTitle": "[NP-36][M3] Claude任务、Teams与SDK专属对话",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/84",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-17T12:53:59Z",
+      "priority": "P1",
+      "recommendation": "拆分后按范围退出关闭",
+      "action": "superseded",
+      "planningFacts": "Claude后台任务输出、单任务stop、恢复已有；生产dialogSpecs仍空，未知dialog拒绝是必要防挂起措施。",
+      "retainedOrMigratedScope": "归属/停止/输出/未知dialog迁到核心；Teams管理和未公开dialog通用renderer退出。",
+      "closeCondition": "后继保留原message/block身份、停止和输出隔离；迁移互链后以scope-change关闭，不能删除已工作的后台任务保证。",
+      "successorTasks": [
+        "WD-111",
+        "WD-012",
+        "WD-108"
+      ],
+      "successorIssues": [
+        745,
+        737,
+        743
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:45:05Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/84"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/84#issuecomment-7611297470",
+      "migrationUpdatedAt": "2026-12-11T05:43:52Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 88,
+      "originalTitle": "[NP-45][M3] 按需订阅、增量投影、移动端与可访问性",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/88",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-01T13:50:52Z",
+      "priority": "P1",
+      "recommendation": "保留并改为可测指标",
+      "action": "保留并改为可测指标",
+      "planningFacts": "当前已有虚拟化、200条分页、visible订阅与每session投影缓存；旧“全局版本让所有会话重算”描述过时，旧reference全读仍需核对。",
+      "retainedOrMigratedScope": "锚点/动态高度/旧引用热点、100会话与10万总事件fixture、10个热点/并发负载、键盘/手机Web；Android退出。",
+      "closeCondition": "硬件/构建/数据规模/时间内存和结果可复现，关键阅读/输入无丢失；不拿函数数量当性能完成。",
+      "successorTasks": [
+        "WD-105",
+        "WD-503",
+        "WD-506"
+      ],
+      "successorIssues": [
+        740,
+        770,
+        773
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:00Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/88"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/88#issuecomment-7611299343",
+      "migrationUpdatedAt": "2026-12-11T05:43:58Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 90,
+      "originalTitle": "[NP-48][M3] 完整能力验收、升级流程与交付状态",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/90",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-11-22T17:50:51Z",
+      "priority": "P0",
+      "recommendation": "迁移后关闭",
+      "action": "superseded",
+      "planningFacts": "已有证据身份与发布说明基础；旧48项完整原生对等目标和当前产品范围不同。",
+      "retainedOrMigratedScope": "改为五条核心工作流与实际支持矩阵；新release-manifest分别绑定source/native/config/target，不以issue关闭率计完成。",
+      "closeCondition": "新发布总追踪/接受矩阵已建立，原失败和未触发有明确归属后superseded；不能说旧48项全部通过。",
+      "successorTasks": [
+        "WD-002",
+        "WD-507",
+        "WD-504"
+      ],
+      "successorIssues": [
+        728,
+        43,
+        771
+      ],
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-11T05:45:08Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/90"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/90#issuecomment-7611301081",
+      "migrationUpdatedAt": "2026-12-11T05:44:03Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "superseded; GitHub not_planned; 后继未实现范围不标完成"
+    },
+    {
+      "issue": 526,
+      "originalTitle": "[交互体验] 提问阻塞状态不清、位于顶部且缺少明确作答入口（参考 DSH）",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/526",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-07T21:45:27Z",
+      "priority": "P1",
+      "recommendation": "保留具体缺陷复验",
+      "action": "保留具体缺陷复验",
+      "planningFacts": "已有新的answer surface与近期修复；旧#636证据曾出现两题/长文本被Composer拦截，但未在当前head新浏览器复现。",
+      "retainedOrMigratedScope": "当前head重测两题、长URL/换行、后续工具输出、390/1280真实pointer、IME/键盘；异步待答与运行同时表达。",
+      "closeCondition": "禁止force点击掩盖遮挡；聊天回复不假装结构化题已确认；失败/刷新/秘密输入正确。已有修复不自动意味着此项完成。",
+      "successorTasks": [
+        "WD-012",
+        "WD-106"
+      ],
+      "successorIssues": [
+        737,
+        741
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:11Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/526"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/526#issuecomment-7611303059",
+      "migrationUpdatedAt": "2026-12-11T05:44:08Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 609,
+      "originalTitle": "[P2] feed/command_journal/native_event_envelopes 只增不减，且 command_journal 缺 turn_id 索引",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/609",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-07T21:31:24Z",
+      "priority": "P1",
+      "recommendation": "保留剩余、划掉已交子项",
+      "action": "保留剩余、划掉已交子项",
+      "planningFacts": "db.ts已有command_journal turn_id索引；store当前feed收敛保留状态转移。标题所说缺索引已不符合当前代码。",
+      "retainedOrMigratedScope": "journal/raw envelope/诊断/上传/Artifact生命周期；被活动任务/运行/未知命令引用者固定保留，清理留tombstone。",
+      "closeCondition": "索引子项先标完成，其他按保留策略/备份恢复/活动引用负例接受；不能TTL直接删除未决回执。",
+      "successorTasks": [
+        "WD-501"
+      ],
+      "successorIssues": [
+        609
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:16Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/609"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/609#issuecomment-7611305032",
+      "migrationUpdatedAt": "2026-12-11T05:44:13Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 716,
+      "originalTitle": "HTML 成果预览上方的文件控件占用过多显示空间",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/716",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-11T03:59:41Z",
+      "priority": "P1",
+      "recommendation": "保留并优先实现",
+      "action": "保留并优先实现",
+      "planningFacts": "Dock→DeliveredFile→FileEditor→HtmlPreview多层头部与固定iframe高度从源码可确认；本轮无当前live几何量测。",
+      "retainedOrMigratedScope": "一条主工具栏、详情收起、停靠/全宽/页内全屏、内容占剩余高度；保留文件身份和原有操作。",
+      "closeCondition": "桌面/手机同fixture前后截图与可用面积；Esc/焦点/返回/继续修改正确，不自动发送。",
+      "successorTasks": [
+        "WD-103"
+      ],
+      "successorIssues": [
+        716
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:20Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/716"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/716#issuecomment-7611306598",
+      "migrationUpdatedAt": "2026-12-11T05:44:17Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 717,
+      "originalTitle": "HTML 成果的外部资源拦截和加载失败提示不清",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/717",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-11T04:11:37Z",
+      "priority": "P1",
+      "recommendation": "保留并优先实现",
+      "action": "保留并优先实现",
+      "planningFacts": "issue正文已报告默认拦截CDN，允许联网后MathJax HTTP200且渲染；不能错误归因允许后仍普遍坏。",
+      "retainedOrMigratedScope": "分策略阻止、加载成功、404/超时/渲染失败；稳定iframe实例和版本提示，保留sandbox/CSP。",
+      "closeCondition": "blocked/allowed-success/allowed-failure明确；权限切换和声明表单恢复可用；本地fixture为CI、真实MathJax为补充。",
+      "successorTasks": [
+        "WD-104"
+      ],
+      "successorIssues": [
+        717
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:24Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/717"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/717#issuecomment-7611308095",
+      "migrationUpdatedAt": "2026-12-11T05:44:21Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 718,
+      "originalTitle": "核对 WebDCC 对 CC Switch 管理的 Provider 和原生 profile 的接入",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/718",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-11T03:59:45Z",
+      "priority": "P1",
+      "recommendation": "保留并纳入自配置",
+      "action": "保留并纳入自配置",
+      "planningFacts": "已有一般原生导入不证明CC Switch真实profile已兼容；其DSH集成不等于自动改sdk/sdk-minimal或默认模型。",
+      "retainedOrMigratedScope": "实际Host/账户/DSH_HOME/profile身份；新增/编辑/刷新/外部漂移与远端差异；外部档案只读导入。",
+      "closeCondition": "目标读回与实际调用绑定可证；不把WebDCC本机文件当远端状态，不让模型读复制明文key。",
+      "successorTasks": [
+        "WD-202",
+        "WD-203",
+        "WD-209"
+      ],
+      "successorIssues": [
+        747,
+        719,
+        753
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:29Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/718"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/718#issuecomment-7611309817",
+      "migrationUpdatedAt": "2026-12-11T05:44:26Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 719,
+      "originalTitle": "核验 DSH 第三方 Provider 的流式文字和图片请求",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/719",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-11T03:59:47Z",
+      "priority": "P1",
+      "recommendation": "保留具体故障",
+      "action": "保留具体故障",
+      "planningFacts": "用户报告非流式文字可用、流式复验超时、图片未成功；#721只补input/maxTokens配置，不能据此关闭。",
+      "retainedOrMigratedScope": "流式文字和图片分案验证请求构造、原生/HTTP阶段、model/limit/requestId；受控协议后按既有预算做真实路由验证。",
+      "closeCondition": "分别给真实输出与失败定位；unknown不重发、不改客户端身份绕过401/限制；只关闭已经证实修复的子故障。",
+      "successorTasks": [
+        "WD-109",
+        "WD-203"
+      ],
+      "successorIssues": [
+        744,
+        719
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:33Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/719"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/719#issuecomment-7611311534",
+      "migrationUpdatedAt": "2026-12-11T05:44:31Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    },
+    {
+      "issue": 720,
+      "originalTitle": "当前安装的更新在 systemd 构建 node-pty 时失败",
+      "url": "https://github.com/codezzzsleep/WebDCC/issues/720",
+      "planningState": "open",
+      "planningUpdatedAt": "2026-12-11T03:59:49Z",
+      "priority": "P0",
+      "recommendation": "保留P0发布阻塞",
+      "action": "保留P0发布阻塞",
+      "planningFacts": "issue报告systemd构建node-pty缺node-gyp，实例留旧版；本轮普通shell安装成功不证明目标环境修好。",
+      "retainedOrMigratedScope": "目标service账号/PATH工具链、冷安装/缓存和node-pty加载；空闲排空后正常发布，运行manifest读回。",
+      "closeCondition": "实际运行版本正确且交付链接/目录/发送排序/DSH首轮设置复查通过。未访问目标实例时只能标待目标验收。",
+      "successorTasks": [
+        "WD-008"
+      ],
+      "successorIssues": [
+        720
+      ],
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:44:38Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/720"
+      },
+      "migrationEvidence": "https://github.com/codezzzsleep/WebDCC/issues/720#issuecomment-7611313193",
+      "migrationUpdatedAt": "2026-12-11T05:44:35Z",
+      "linksVerified": {
+        "legacyToSuccessors": true,
+        "successorsToLegacy": true
+      },
+      "closureMeaning": "保持开放；只按明确子范围验收，不从已建任务推定完成"
+    }
+  ],
+  "originalClosedNpIssues": [
+    {
+      "issue": 51,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-11-24T16:16:35Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/51"
+      },
+      "action": "retain-source-delivery",
+      "policy": "保留已有源码交付范围，不因新路线重开；新回归另建具体缺陷。",
+      "relatedTasks": []
+    },
+    {
+      "issue": 53,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-11-17T12:44:42Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/53"
+      },
+      "action": "retain-source-delivery",
+      "policy": "保留已有源码交付范围，不因新路线重开；新回归另建具体缺陷。",
+      "relatedTasks": []
+    },
+    {
+      "issue": 55,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-11-17T12:44:48Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/55"
+      },
+      "action": "retain-source-delivery",
+      "policy": "保留已有源码交付范围，不因新路线重开；新回归另建具体缺陷。",
+      "relatedTasks": []
+    },
+    {
+      "issue": 61,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-11-17T12:44:53Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/61"
+      },
+      "action": "retain-source-delivery",
+      "policy": "保留已有源码交付范围，不因新路线重开；新回归另建具体缺陷。",
+      "relatedTasks": []
+    },
+    {
+      "issue": 64,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:29Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/64"
+      },
+      "action": "scope-exit",
+      "policy": "保持原生元数据一比一要求退出；平台任务与注意力是新范围。",
+      "relatedTasks": [
+        "WD-301",
+        "WD-305",
+        "WD-106"
+      ]
+    },
+    {
+      "issue": 71,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-11-17T12:45:04Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/71"
+      },
+      "action": "retain-source-delivery",
+      "policy": "保留已有源码交付范围，不因新路线重开；新回归另建具体缺陷。",
+      "relatedTasks": []
+    },
+    {
+      "issue": 72,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:04Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/72"
+      },
+      "action": "scope-exit",
+      "policy": "官方账号登录保持退出；API Provider 凭据仍是核心。",
+      "relatedTasks": [
+        "WD-202"
+      ]
+    },
+    {
+      "issue": 73,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:31Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/73"
+      },
+      "action": "scope-exit",
+      "policy": "不重开全量 MCP 富管理/marketplace；受管 MCP/skill 用资源合同承接。",
+      "relatedTasks": [
+        "WD-204",
+        "WD-205",
+        "WD-206",
+        "WD-207",
+        "WD-208",
+        "WD-209"
+      ]
+    },
+    {
+      "issue": 74,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:23Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/74"
+      },
+      "action": "scope-exit",
+      "policy": "不重开全量 MCP 富管理/marketplace；受管 MCP/skill 用资源合同承接。",
+      "relatedTasks": [
+        "WD-204",
+        "WD-205",
+        "WD-206",
+        "WD-207",
+        "WD-208",
+        "WD-209"
+      ]
+    },
+    {
+      "issue": 78,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-11-17T12:44:58Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/78"
+      },
+      "action": "retain-source-delivery",
+      "policy": "保留已有源码交付范围，不因新路线重开；新回归另建具体缺陷。",
+      "relatedTasks": []
+    },
+    {
+      "issue": 80,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:13Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/80"
+      },
+      "action": "native-scope-exit",
+      "policy": "DSH 原生日程由 Host 管理，有限原生出口见 #81；跨 Harness 持久调度为新范围。",
+      "relatedTasks": [
+        "WD-401",
+        "WD-402",
+        "WD-403",
+        "WD-404",
+        "WD-405",
+        "WD-406",
+        "WD-407",
+        "WD-510"
+      ]
+    },
+    {
+      "issue": 83,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:26Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/83"
+      },
+      "action": "scope-exit",
+      "policy": "语音/实时平台继续退出本轮。",
+      "relatedTasks": []
+    },
+    {
+      "issue": 85,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:16Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/85"
+      },
+      "action": "limited-native-outlet",
+      "policy": "Action Cards/Forge/share 走有限原生出口，不建专用管理页。",
+      "relatedTasks": [
+        "WD-510"
+      ]
+    },
+    {
+      "issue": 86,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:18Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/86"
+      },
+      "action": "limited-native-outlet",
+      "policy": "Action Cards/Forge/share 走有限原生出口，不建专用管理页。",
+      "relatedTasks": [
+        "WD-510"
+      ]
+    },
+    {
+      "issue": 87,
+      "observed": {
+        "state": "closed",
+        "state_reason": "not_planned",
+        "updated_at": "2026-12-06T11:23:20Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/87"
+      },
+      "action": "limited-native-outlet",
+      "policy": "Action Cards/Forge/share 走有限原生出口，不建专用管理页。",
+      "relatedTasks": [
+        "WD-510"
+      ]
+    },
+    {
+      "issue": 89,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-11-17T13:37:43Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/89"
+      },
+      "action": "retain-source-delivery",
+      "policy": "保留已有源码交付范围，不因新路线重开；新回归另建具体缺陷。",
+      "relatedTasks": []
+    }
+  ],
+  "additionalHistoricalIssues": [
+    {
+      "issue": 554,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-12-08T12:23:47Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/554"
+      },
+      "policy": "Android 停止后续维护；保留历史源码、测试及许可。",
+      "relatedTasks": [
+        "WD-505"
+      ]
+    },
+    {
+      "issue": 683,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-12-08T14:37:01Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/683"
+      },
+      "policy": "历史 CI closed 不能当当前绿灯；当前失败由 WD-003 处理。",
+      "relatedTasks": [
+        "WD-003"
+      ]
+    },
+    {
+      "issue": 615,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-12-07T10:59:43Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/615"
+      },
+      "policy": "保留已关闭状态；对应修复是 PR #630，不能把 Issue 编号当 PR。",
+      "relatedTasks": [
+        "WD-105"
+      ]
+    },
+    {
+      "issue": 616,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-12-07T10:32:38Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/616"
+      },
+      "policy": "保留已关闭状态；对应修复是 PR #629。",
+      "relatedTasks": [
+        "WD-105"
+      ]
+    },
+    {
+      "issue": 714,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-12-11T04:05:29Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/714"
+      },
+      "policy": "保留 PR #721 的配置修复；不连带证明 #719 流式/图片成功。",
+      "relatedTasks": [
+        "WD-203"
+      ]
+    },
+    {
+      "issue": 715,
+      "observed": {
+        "state": "closed",
+        "state_reason": "completed",
+        "updated_at": "2026-12-11T04:08:17Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/715"
+      },
+      "policy": "保留 PR #722 的召回修复；发送/编辑/召回竞争仍按当前合同验收。",
+      "relatedTasks": [
+        "WD-110"
+      ]
+    }
+  ],
+  "pullRequestActions": [
+    {
+      "pullRequest": 708,
+      "url": "https://github.com/codezzzsleep/WebDCC/pull/708",
+      "taskId": "WD-007",
+      "successorIssue": 733,
+      "state": "open",
+      "merged": false,
+      "updatedAt": "2026-12-11T05:45:31Z",
+      "head": "b4d6935eefcc03b3e323e0ebef526d18db46ae86",
+      "base": "d75643da5615a40ddf2f44b196edea1ea714ad3a",
+      "action": "修改后再审；不合并、不回退",
+      "rationale": "当前 store 仍排同步并重建冲突；“同步已暂停”须与行为一致。",
+      "closeOrMergeCondition": "实现稳定暂停冲突状态或改为真实文案；保留两个覆盖方向；在当前 base 验证继续输入、多标签、恢复和发送。",
+      "evidenceBoundary": "本次只读回 PR 身份与状态，未运行 PR 专项测试或合并；现有 main 不能把未合并 PR 当作回归来源。"
+    },
+    {
+      "pullRequest": 709,
+      "url": "https://github.com/codezzzsleep/WebDCC/pull/709",
+      "taskId": "WD-006",
+      "successorIssue": 732,
+      "state": "open",
+      "merged": false,
+      "updatedAt": "2026-12-11T05:45:36Z",
+      "head": "665a31bd5872369d622d08ff760360a78b894f15",
+      "base": "d75643da5615a40ddf2f44b196edea1ea714ad3a",
+      "action": "方向认可；重基并竞争验证后再审",
+      "rationale": "revision CAS 防止旧控制器延迟失败覆盖已完成上传；上传 CAS 与草稿 CAS 分别验证。",
+      "closeOrMergeCondition": "最新 main 重基，独立 IndexedDB 连接竞争、旧记录迁移、取消/刷新/无 WebLocks 负例通过；接受 head 与实际合并树一致。",
+      "evidenceBoundary": "本次只读回 PR 身份与状态，未运行 PR 专项测试或合并；现有 main 不能把未合并 PR 当作回归来源。"
+    }
+  ],
+  "retainedIssuesOutsideOriginalSnapshot": [
+    723,
+    725
+  ],
+  "outsideSnapshot": [
+    {
+      "issue": 723,
+      "kind": "issue",
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:45:46Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/723"
+      },
+      "relatedPullRequest": 724,
+      "disposition": "保留 Codex 0.177 兼容跟踪；本地基线含相关修改不等于远端合并、原生或部署接受。"
+    },
+    {
+      "issue": 724,
+      "kind": "pull_request",
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:45:41Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/pull/724"
+      },
+      "relatedIssue": 723,
+      "disposition": "保持独立兼容工作，不当作原方案两个开放 PR 的一部分；当前合并条件与 CI 由该 PR 自身验收。"
+    },
+    {
+      "issue": 725,
+      "kind": "issue",
+      "observed": {
+        "state": "open",
+        "state_reason": null,
+        "updated_at": "2026-12-11T05:20:54Z",
+        "url": "https://github.com/codezzzsleep/WebDCC/issues/725"
+      },
+      "disposition": "保留开放及完整 Watchdog 交接需求；不因本次治理重写、关闭或自动纳入已冻结的 58 项分母。"
+    }
+  ],
+  "releaseProfiles": {
+    "full-vnext": {
+      "gateTask": "WD-504",
+      "releaseRequired": [
+        "WD-001",
+        "WD-002",
+        "WD-003",
+        "WD-004",
+        "WD-005",
+        "WD-006",
+        "WD-007",
+        "WD-008",
+        "WD-009",
+        "WD-010",
+        "WD-011",
+        "WD-012",
+        "WD-101",
+        "WD-102",
+        "WD-103",
+        "WD-104",
+        "WD-105",
+        "WD-106",
+        "WD-107",
+        "WD-108",
+        "WD-109",
+        "WD-110",
+        "WD-111",
+        "WD-112",
+        "WD-201",
+        "WD-202",
+        "WD-203",
+        "WD-204",
+        "WD-205",
+        "WD-206",
+        "WD-207",
+        "WD-208",
+        "WD-209",
+        "WD-210",
+        "WD-301",
+        "WD-302",
+        "WD-303",
+        "WD-304",
+        "WD-305",
+        "WD-306",
+        "WD-307",
+        "WD-401",
+        "WD-402",
+        "WD-403",
+        "WD-404",
+        "WD-405",
+        "WD-406",
+        "WD-407",
+        "WD-501",
+        "WD-503",
+        "WD-505",
+        "WD-506",
+        "WD-507",
+        "WD-509"
+      ],
+      "deferredTasks": [
+        "WD-502",
+        "WD-508",
+        "WD-510"
+      ],
+      "rule": "必交任务done及适用证据齐全；三Harness目标逐家通过。部分/补丁版本须另有明确scope，不冒充完整交付。"
+    },
+    "stage-or-patch": {
+      "rule": "协调者列具体scope、适配支持、必需证据和退出条件；所有启用能力仍遵守activationGates"
+    }
+  },
+  "activationGates": [
+    {
+      "capability": "AI管理写入口",
+      "requires": [
+        "WD-509:相关管理token与秘密出口验收",
+        "WD-207:调用身份与权限",
+        "WD-206:DSH实际身份方案（只约束该适配）"
+      ],
+      "rule": "允许并行编码，未满足前不得对目标启用管理写"
+    },
+    {
+      "capability": "无人值守/并行自动派发",
+      "requires": [
+        "WD-503:最小并发/队列上限薄切片",
+        "WD-403:unknown与stop语义",
+        "WD-405:在线监督与恢复"
+      ],
+      "rule": "压力调优可后置；有界准入和恢复先于启用"
+    }
+  ],
+  "coordination": {
+    "mode": "single-authority-same-host-cli",
+    "executionStatusAuthority": "操作者提供的唯一实时协调入口与账本；本文件不签发 claim、不保存会话身份，也不与其同步维护状态副本。",
+    "catalogImport": {
+      "tasks": 58,
+      "dependencyPolicy": "依赖全部 done 后才 ready；planned、GitHub open/closed、milestone 和评论不授予编辑资格。"
+    },
+    "workflow": [
+      "恢复当前会话已有尝试；核对 nextActions 和通知。",
+      "使用稳定请求身份取得有效 grant 后，声明路径、资源、工作树与验证范围。",
+      "只在独立 worktree 和已授予路径写入；扩大范围先更新 claim。",
+      "租约过期先 reconciling，保留锁并核对旧 writer、原命令和副作用；未知结果先查询，不自动重发。",
+      "停止编辑并提交不可变 head，独立审阅后由指定集成者验证实际集成树并接受。"
+    ],
+    "notAuthority": [
+      "GitHub assignee",
+      "GitHub label",
+      "Issue/PR comment",
+      "此 JSON 的 taskMap 或 GitHub 状态"
+    ],
+    "productServiceBoundary": "这是现有本机 day-0 开发协调，不是 WD-301…307 的产品服务、可信管理身份、自动心跳或后台调度验收。"
+  },
+  "verification": {
+    "status": "readback-verified",
+    "legacyIssueCount": 40,
+    "originalClosedNpCount": 16,
+    "taskCount": 58,
+    "milestoneCount": 5,
+    "legacyOpenAtVerification": 31,
+    "legacyClosedAsNotPlanned": [
+      42,
+      54,
+      60,
+      65,
+      67,
+      68,
+      70,
+      84,
+      90
+    ],
+    "checks": [
+      "58 项任务 Issue、阶段及依赖与任务卡一致。",
+      "40 项旧 Issue 正文指向迁移说明和真实后继；后继正文反向引用旧项；总追踪列全部映射。",
+      "9 个迁移关闭项读回 state_reason=not_planned，后继保持自身验收，未冒称 completed。",
+      "16 个原已关 NP 保持关闭，与原 40 开放项和新增问题分开。",
+      "两个原开放 PR 的状态、head/base 和合并条件保留。",
+      "本机协调账本包含全部 58 任务及原依赖；运行态只由协调工具维护。"
+    ],
+    "evidenceLayers": {
+      "documentReview": "mapping consistency verified; independent current-head review required before acceptance",
+      "githubReadback": "verified at verifiedAt; remote governance existed before this attempt",
+      "source": "document/data change only; no product behavior implemented",
+      "browser": "not applicable",
+      "native": "not run; no claim",
+      "liveProvider": "not run; no claim",
+      "deployment": "not run; no claim"
+    },
+    "limits": [
+      "远端状态会变化；执行关闭/合并前按原 Issue/PR ID 重新读回。",
+      "未读取原治理操作回执或审计时间线，不能仅凭当前链接反推所有先后顺序；未重做既有远端操作。",
+      "原执行包的完整历史索引和原始探针未提供；历史结论保留为来源判断。",
+      "公开映射接受、GitHub 治理、任务源码接受、本地集成、真实原生与部署分别记录。"
+    ]
+  },
+  "rollback": {
+    "source": "回退本 JSON 提交；不影响协调账本、原生运行、数据库或远端 Issue。",
+    "github": "本次无远端写入。后续治理如误关，按原 ID 与操作记录重开并说明；不删除历史，不重复提交未知结果。"
+  }
+}

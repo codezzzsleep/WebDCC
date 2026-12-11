@@ -234,6 +234,69 @@
   .artifact-tile, .browser-search { border: 1px solid CanvasText; }
 }
 
+/* WD-103: keep Artifact controls in one compact file toolbar and preserve the
+   preview surface when the panel expands. */
+.dock-artifact .dock-head { min-height: 40px; height: 40px; flex: none; gap: 6px; padding: 4px 10px; }
+.dock-with-file-toolbar > .dock-head { display: none; }
+.dock-display-menu { position: relative; flex: none; }
+.dock-display-menu > summary { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 30px; padding: 3px 8px; list-style: none; }
+.dock-display-menu > summary::-webkit-details-marker, .file-editor-more > summary::-webkit-details-marker, .html-preview-menu > summary::-webkit-details-marker, .delivered-file-more > summary::-webkit-details-marker { display: none; }
+.dock-display-menu > summary::marker, .file-editor-more > summary::marker, .html-preview-menu > summary::marker, .delivered-file-more > summary::marker { content: ''; }
+.dock-display-options { position: absolute; z-index: 190; top: calc(100% + 6px); right: 0; min-width: 132px; padding: 4px; border: 1px solid var(--border-l2); border-radius: 9px; background: var(--bg); box-shadow: var(--shadow-pop); }
+.dock-display-options button { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; text-align: left; font-size: 12px; }
+.dock-display-options button:hover, .dock-display-options button[aria-pressed='true'] { background: var(--bg-subtle); color: var(--text); }
+.dock-mode-wide { flex: 1 1 100%; width: 100%; max-width: none; border-left: 0; }
+.session-columns:has(.dock-mode-wide) > .main { display: none; }
+.session-columns:has(.dock-mode-wide) > .panel-resize { display: none; }
+.dock-mode-fullscreen { position: fixed; inset: 0; z-index: 180; width: 100%; max-width: none; flex: none; border: 0; }
+.dock-mode-fullscreen .dock-head { min-height: 48px; height: 48px; }
+.dock-artifact .dock-body:has(.delivered-file) { overflow: visible; }
+.delivered-file { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0; overflow: visible; }
+.delivered-file .file-preview { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0; overflow: visible; }
+.delivered-file-status { display: flex; flex: none; align-items: center; gap: 8px; min-height: 38px; margin: 0; padding: 4px 10px; border: 0; border-bottom: 1px solid var(--border-l1); }
+.delivered-file-status p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 11px; }
+.delivered-file-more { position: relative; flex: none; }
+.delivered-file-more > summary { list-style: none; }
+.delivered-file-more-content { display: grid; gap: 6px; min-width: 210px; max-width: min(420px, calc(100vw - 32px)); font-size: 11px; }
+.delivered-file-more-content p { margin: 0; overflow-wrap: anywhere; }
+.delivered-file-more-content code { overflow-wrap: anywhere; }
+.delivered-file-more-content .row-actions { flex-wrap: wrap; gap: 6px; }
+.delivered-file-error { flex: none; margin: 0; padding: 6px 10px; }
+.file-editor-head { position: relative; display: flex; flex: none; align-items: center; flex-wrap: nowrap; gap: 6px; height: 40px; min-height: 40px; margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--border-l1); }
+.file-editor-title { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; }
+.file-editor-name { min-width: 0; overflow: hidden; color: var(--text); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.file-editor-draft, .file-delivery-status { flex: none; color: var(--text-tertiary); font-size: 10px; white-space: nowrap; }
+.file-delivery-status { max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+.file-preview-tabs { flex: none; flex-wrap: nowrap; gap: 2px; padding: 2px; }
+.file-preview-tabs .btn { min-height: 28px; padding: 3px 7px; font-size: 11px; }
+.file-editor-head > .spacer { flex: 0 0 0; }
+.file-editor-head .file-download { flex: none; }
+.file-editor-more { position: relative; flex: none; }
+.file-editor-more > summary { display: inline-flex; align-items: center; min-height: 30px; padding: 3px 8px; list-style: none; }
+.file-editor-menu { position: absolute; z-index: 200; top: calc(100% + 6px); right: 0; display: grid; gap: 8px; width: min(320px, calc(100vw - 24px)); max-height: min(70dvh, 480px); overflow: auto; padding: 10px; border: 1px solid var(--border-l2); border-radius: 10px; background: var(--bg); box-shadow: var(--shadow-pop); }
+.file-editor-details { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 3px 8px; margin: 0; font-size: 11px; }
+.file-editor-details dt { color: var(--text-tertiary); }
+.file-editor-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.file-editor-details code { font-size: 10px; }
+.file-editor-menu > .btn { justify-self: start; }
+.html-file-preview { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; gap: 0; }
+.html-preview-menu { position: absolute; z-index: 24; top: 6px; right: 6px; }
+.html-preview-menu > summary { min-height: 28px; padding: 3px 7px; opacity: .9; }
+.html-preview-menu .file-preview-actions { position: absolute; top: calc(100% + 5px); right: 0; display: grid; gap: 7px; min-width: 190px; margin: 0; padding: 10px; border: 1px solid var(--border-l2); border-radius: 9px; background: var(--bg); box-shadow: var(--shadow-pop); font-size: 11px; }
+.html-file-preview iframe { flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; max-height: none; }
+@media (max-width: 767px) {
+  .dock-artifact .dock-head { min-height: 40px; height: 40px; padding: 4px 8px; }
+  .dock-display-menu > summary span { display: none; }
+  .file-editor-head { gap: 4px; padding-inline: 6px; }
+  .file-editor-title { gap: 4px; }
+  .file-editor-name { font-size: 11px; }
+  .file-delivery-status { max-width: 46px; font-size: 9px; }
+  .file-preview-tabs .btn { padding-inline: 5px; }
+  .file-editor-head .file-download, .file-editor-more > summary { padding-inline: 6px; }
+  .delivered-file-status { min-height: 38px; padding-inline: 8px; }
+  .dock-mode-fullscreen .dock-head { min-height: 44px; height: 44px; }
+}
+
 .delivered-file { padding: 24px; min-width: 0; }
 .delivered-file-status { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border-l2); }
 .delivered-file-status p { margin: 0 0 8px; }
@@ -246,3 +309,10 @@
 @media (min-width: 1024px) {
   .agent-side-panel { flex-basis: var(--panel-width, 360px); max-width: var(--panel-width, min(420px, 32vw)); }
 }
+
+/* These artifact rules follow the shared workspace defaults so their compact
+   spacing wins over the older delivered-file padding. */
+.dock-artifact .delivered-file { padding: 0; }
+.dock-artifact .delivered-file-status { min-height: 38px; margin: 0; padding: 4px 10px; border: 0; border-bottom: 1px solid var(--border-l1); }
+.dock-artifact .delivered-file-status p { margin: 0; }
+.dock-artifact .html-file-preview iframe { flex: 1 1 auto; height: 100%; min-height: 0; max-height: none; }

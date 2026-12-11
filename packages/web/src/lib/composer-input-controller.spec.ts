@@ -1,12 +1,16 @@
 import { expect, it } from 'vitest';
 import { ComposerInputController, type ComposerInputCapabilities, type PreparedPart } from './composer-input-controller.js';
 import { DraftController, type InputDraft } from './draft-controller.js';
-import { UploadController, type UploadTask } from './upload-controller.js';
+import { UploadController, UploadTaskConflictError, type UploadTask } from './upload-controller.js';
 
 function controls() {
   const draftValues = new Map<string, InputDraft<PreparedPart>>(); const tasks = new Map<string, UploadTask>();
   const drafts = new DraftController<PreparedPart>({ getDraft: async id => draftValues.get(id), putDraft: async draft => { draftValues.set(draft.sessionId, structuredClone(draft)); } });
-  const uploads = new UploadController({ store: { getUpload: async id => tasks.get(id), listUploads: async id => [...tasks.values()].filter(task => task.sessionId === id), putUpload: async task => { tasks.set(task.id, task); } } });
+  const uploads = new UploadController({ store: { getUpload: async id => tasks.get(id), listUploads: async id => [...tasks.values()].filter(task => task.sessionId === id), putUpload: async (task, expectedRevision) => {
+    const current = tasks.get(task.id); const revision = current?.revision ?? 0;
+    if (revision !== expectedRevision) throw new UploadTaskConflictError(current);
+    const committed = { ...task, revision: revision + 1 }; tasks.set(task.id, committed); return committed;
+  } } });
   const capability: ComposerInputCapabilities = { contentTypes: ['text', 'image', 'file'], inputModalities: ['text', 'image'], intents: ['send', 'queue', 'steer'], running: false };
   return { drafts, uploads, tasks, capability, composer: new ComposerInputController(drafts, uploads, () => capability) };
 }
@@ -49,7 +53,11 @@ it('attachment hashing blocks Enter in its original Session and cannot append in
   let finish!: () => void;
   const digest = new Promise<string>(resolve => { finish = () => resolve('a'.repeat(64)); });
   const uploads = new UploadController({ digest: async () => digest, store: { getUpload: async id => tasks.get(id),
-    listUploads: async id => [...tasks.values()].filter(task => task.sessionId === id), putUpload: async task => { tasks.set(task.id, task); } } });
+    listUploads: async id => [...tasks.values()].filter(task => task.sessionId === id), putUpload: async (task, expectedRevision) => {
+      const current = tasks.get(task.id); const revision = current?.revision ?? 0;
+      if (revision !== expectedRevision) throw new UploadTaskConflictError(current);
+      const committed = { ...task, revision: revision + 1 }; tasks.set(task.id, committed); return committed;
+    } } });
   const composer = new ComposerInputController(drafts, uploads, () => capability);
   const selecting = composer.addAttachment(new File(['data'], 'file.txt', { type: 'text/plain' }), 'file');
   expect(composer.reason('send')).toContain('正在准备');

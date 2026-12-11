@@ -805,6 +805,21 @@ export class Store {
       .all(sessionId) as EventRow[]).map(toEvent);
   }
 
+  /** Restart safety needs every unmatched turn, including autonomous turns
+   * without a journal. Read only identities, never historical event bodies. */
+  unfinishedTurnIds(sessionId: string): (string | null)[] {
+    // Force the existing session/kind prefix index on both sides. EXCEPT
+    // deduplicates turns while avoiding an N×history correlated scan when
+    // optional covering indexes are skipped for a live database executor.
+    const rows = this.db.prepare(`SELECT turn_id FROM events INDEXED BY events_native_item
+      WHERE session_id = ? AND kind = 'turn.started'
+      EXCEPT
+      SELECT turn_id FROM events INDEXED BY events_native_item
+      WHERE session_id = ? AND kind = 'turn.completed'`)
+      .all(sessionId, sessionId) as { turn_id: string }[];
+    return rows.map(row => row.turn_id === '' ? null : row.turn_id);
+  }
+
   hasEvent(sessionId: string, filter: { kind?: EventKind; turnId?: string; itemKey?: string }): boolean {
     const clauses = ['session_id = ?']; const values = [sessionId];
     const filters: [string, string | undefined][] = [['kind', filter.kind], ['turn_id', filter.turnId], ['item_key', filter.itemKey]];

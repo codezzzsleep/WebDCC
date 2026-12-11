@@ -180,11 +180,29 @@ it.each(['new', 'session'] as const)('%s Codex slash cannot bypass failed file p
 
 it('product catalog preserves failure reasons, retries, routes terminal commands, and keeps unknown command drafts', async () => {
   const h = await fixture();
+  let releaseFirstRead!: () => void;
+  const firstRead = new Promise<void>(resolve => { releaseFirstRead = resolve; });
   try {
-    let reads = 0;
-    h.adapter.slashCommands = async () => { if (++reads === 1) throw new Error('Native Host denied command discovery'); return [{ name: '/theme', route: 'native-terminal', source: 'Native CLI' }]; };
+    let reads = 0, catalogUnavailable = true;
+    h.adapter.slashCommands = async () => {
+      const read = ++reads;
+      if (read === 1) await firstRead;
+      if (catalogUnavailable) throw new Error('Native Host denied command discovery');
+      return [{ name: '/theme', route: 'native-terminal', source: 'Native CLI' }];
+    };
+    // Initialization can cancel a catalog effect. A discarded read must not
+    // consume the fixture outage before the user sees it and explicitly retries.
     await h.page.getByTestId('composer-input').fill('/');
-    await h.page.getByText('原生指令目录读取失败：Native Host denied command discovery').waitFor();
+    await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
+    await h.page.getByTestId('composer-input').fill('');
+    await expect.poll(() => h.page.getByTestId('slash-menu').count()).toBe(0);
+    const failedResponse = h.page.waitForResponse(response => response.url().endsWith('/slash-commands'));
+    releaseFirstRead();
+    expect((await (await failedResponse).json() as { status: string }).status).toBe('error');
+    await h.page.getByTestId('composer-input').fill('/');
+    await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
+    await h.page.getByText('原生指令目录读取失败：Native Host denied command discovery').waitFor({ timeout: 5_000 });
+    catalogUnavailable = false;
     await h.page.getByRole('button', { name: '重新读取指令' }).click();
     await h.page.getByTestId('slash-menu').getByRole('button', { name: '/theme', exact: false }).click();
     await h.page.getByTestId('composer-input').press('Enter');
@@ -196,7 +214,7 @@ it('product catalog preserves failure reasons, retries, routes terminal commands
     await h.page.getByText('当前原生目录没有此指令，请核对名称或重新读取目录').waitFor();
     expect(h.ctx.store.allEvents(h.session.id).filter(event => event.kind === 'user.message')).toHaveLength(0);
     expect(await h.page.getByTestId('composer-input').inputValue()).toBe('/not-a-native-command\n  original');
-  } finally { await h.close(); }
+  } finally { releaseFirstRead(); await h.close(); }
 });
 
 it('Claude /model stays on its native SDK route and is not intercepted by the Web model picker', async () => {

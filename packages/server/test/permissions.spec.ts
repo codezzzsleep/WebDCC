@@ -93,6 +93,27 @@ it('NP-07 native disallowed profiles cannot be selected through colon aliases', 
   } finally { await ctx.close(); }
 });
 
+it('NP-07 Claude managed-policy and unknown-policy restrictions reject direct session mode changes before the native setter', async () => {
+  const ctx = await createTestApp();
+  const adapter = new FakeAdapter({ id: 'claude-code' });
+  Object.defineProperty(adapter, 'kind', { value: 'real' });
+  let writes = 0;
+  adapter.listAccessModes = async () => [
+    { id: 'default', label: '默认', allowed: true, implemented: true },
+    { id: 'auto', label: '自动', allowed: false, implemented: true, reason: '机器策略无法确认' },
+    { id: 'bypassPermissions', label: '跳过权限', allowed: false, implemented: true, reason: '受管策略禁止' },
+  ];
+  adapter.setAccessMode = async (_sessionId, mode) => { writes++; return { accessMode: mode }; };
+  ctx.manager.registerAdapter(adapter);
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx, 'claude-code');
+    await expect(ctx.manager.setAccessMode(sessionId, 'auto')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(ctx.manager.setAccessMode(sessionId, 'bypassPermissions')).rejects.toMatchObject({ statusCode: 400 });
+    expect(writes).toBe(0);
+    expect(ctx.store.getSession(sessionId)?.permissions).toMatchObject({ requested: null, effective: 'default', phase: 'observed' });
+  } finally { await ctx.close(); }
+});
+
 it('NP-04/07 serializes concurrent permission and model controls against the current native instance', async () => {
   const ctx = await createTestApp();
   const adapter: AgentAdapter = new FakeAdapter({ id: 'codex' });

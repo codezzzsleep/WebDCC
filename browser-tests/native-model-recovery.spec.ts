@@ -51,6 +51,9 @@ it.each([1280, 390])('offers readable Provider continuation before a failure, ex
     const page = await browser.newPage({ viewport: { width, height: 844 } }); await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice(10), url: base }]);
     await page.goto(`${base}/s/${session.id}`);
     expect(await page.getByTestId('error-card').count()).toBe(0);
+    // The composer is rendered before session metadata has hydrated. Wait for
+    // this session's model before exercising its Harness-specific menu.
+    await expect.poll(() => page.getByTestId('model-menu').getAttribute('data-model')).toBe('parent');
     await page.getByTestId('model-menu').click();
     await page.getByTestId('model-option').first().focus(); await page.keyboard.press('End');
     expect(await page.getByTestId('readable-provider-choice').evaluate(element => element === document.activeElement)).toBe(true);
@@ -82,10 +85,17 @@ it.each([1280, 390])('offers readable Provider continuation before a failure, ex
     expect(sends).toBe(0); expect(ctx.store.listSessions().filter(s => s.parentId === session.id)).toHaveLength(1);
     expect(ctx.store.allEvents(session.id)).toEqual(before);
     const current = ctx.store.getSession(session.id)!;
-    expect(current.lastUsedAt).toEqual(expect.any(String));
-    expect({ ...current, lastUsedAt: source?.lastUsedAt }).toEqual({ ...source, lastUsedAt: source?.lastUsedAt });
+    expect(current).toEqual(source);
     expect(ctx.store.getDraft(session.id).text).toBe('keep my unsent work');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // Browsing and preparing a continuation leave both sessions unsent. Only
+    // an explicit send changes recent-use ordering, on the destination alone.
+    expect(linked.lastUsedAt).toBeUndefined();
+    await expect.poll(() => page.getByTestId('send-button').isEnabled()).toBe(true);
+    await page.getByTestId('send-button').click();
+    await expect.poll(() => sends).toBe(1);
+    expect(ctx.store.getSession(linked.id)?.lastUsedAt).toEqual(expect.any(String));
+    expect(ctx.store.getSession(session.id)).toEqual(source);
   } finally { await browser?.close(); await ctx.close(); }
 }, 60_000);
 

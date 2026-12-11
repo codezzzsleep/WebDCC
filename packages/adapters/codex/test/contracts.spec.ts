@@ -41,7 +41,7 @@ describe('NP-02/07 pinned Codex contracts', () => {
     expect(() => validateNativeResult('thread/turns/list', response)).toThrow('Invalid');
   });
 
-  it.each(['0.172.0', '0.173.0'])('selects native %s for changed moderation responses without reusing an older validator', async nativeVersion => {
+  it.each(['0.172.0', '0.173.0', '0.177.0'])('selects native %s for changed moderation responses without reusing an older validator', async nativeVersion => {
     const item = { type: 'agentMessage', id: 'item', text: 'answer', moderation: { moderated: true,
       display: { version: 1, mode: 'hide', replacement: { kind: 'wellbeingPromptHelpline' } } } };
     const response = { data: [{ id: 'turn', status: 'completed', items: [item] }], nextCursor: null, backwardsCursor: null };
@@ -76,4 +76,15 @@ describe('NP-02/07 pinned Codex contracts', () => {
     expect(value('model_catalog_json=')).toBe(path); expect(value('model=')).toBe(model);
     expect(() => new CodexAdapter().buildLaunchSpec({ sessionId: 's', cwd: '/tmp', providerId: 'unsafe', provider: { id: 'nested.unsafe', name: 'name', protocols: ['openai-responses'], baseUrl: 'https://example.com' } })).toThrow('配置键');
   });
+});
+
+
+it('validates 0.177 history client IDs without sharing the 0.173 validator', () => {
+  const response = { data: [{ id: 'turn', status: 'completed', items: [],
+    clientTurnId: 'client-turn', metadata: { data: [], nextCursor: null } }] };
+  expect(() => validateNativeResult('thread/turns/list', response, '0.173.0')).not.toThrow();
+  expect(() => validateNativeResult('thread/turns/list', response, '0.177.0')).not.toThrow();
+  response.data[0]!.clientTurnId = 42 as unknown as string;
+  expect(() => validateNativeResult('thread/turns/list', response, '0.177.0')).toThrow('Invalid');
+  expect(() => validateNativeResult('thread/turns/list', response, '0.173.0')).not.toThrow();
 });

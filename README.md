@@ -1,18 +1,22 @@
 # WebDCC
 
-WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界面驱动三个彼此平级的原装 Agent：
+WebDCC 是部署在个人服务器上的 Agent 注意力与管理控制台，用同一套界面驱动三个彼此平级的原装 Agent：
 
 - DeepSeek Harness（DSH）
 - Codex
 - Claude Code
 
-WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。完整边界和协议以 [SPEC.md](SPEC.md) 为准。
+WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。
+
+当前产品边界、规范顺序、历史条款替代关系和全部 WD 任务的章节入口以 [产品合同与决定](docs/product/DECISIONS.md) 为准。[源码基线快照](docs/product/CURRENT-BASELINE.json) 分别记录远端 main、开发基线、支持版本、schema 和部署未知项；[SPEC.md](SPEC.md) 保留 v1 历史协议与验收记录。开发者另读 [AGENTS.md](AGENTS.md) 并从当前协调入口取得有效认领。
+
+下一阶段围绕稳定阅读与输入、AI 在授权范围内管理 Provider/skill/MCP、跨 Harness 任务协作和持久定时执行展开。这些是实施目标；通用管理服务、平台任务和跨三家调度仍待交付，不能从文档推定已经可用。
 
 能力状态、逐项接受证据和原生版本升级顺序见 [原生能力交付与升级](docs/native-delivery-and-upgrades.md)。源码接入、源码检查与真实原生接受分别记录。
 
 ## 当前状态
 
-当前 `main` 已包含：
+基线快照记录的源码已包含以下能力；实际安装版本和目标部署验收另行核对：
 
 - DSH 风格的三栏网页 UI，支持亮暗色、响应式布局和移动端抽屉
 - 三个 Agent 的独立会话、流式输出、审批、提问、任务/计划/目标面板
@@ -28,7 +32,7 @@ WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示�
 
 Claude Provider 的高级选项及编辑表单可填写可选的 **Sonnet 模型 ID**。使用该 Provider 实际支持的 ID；原生选择 `sonnet` 时会采用此映射。它通过 `ANTHROPIC_DEFAULT_SONNET_MODEL` 生效，不指定或强制子 Agent 使用 Sonnet，也不改变主会话所选模型。留空沿用原生配置，保存后在下一次原生运行启动时生效，已有连接不会自动重启。
 
-M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会明确标出已通过、失败和未实现项目。
+历史 M8 的 138 项双遍验收报告继续保留已通过、失败和未实现项目；后续范围与发布门禁按当前产品合同，不把历史范围退出标为原生验收通过。
 
 <a id="使用-web-artifacts先安装-skill"></a>
 
@@ -50,7 +54,7 @@ M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会
 
 **要让 Agent 按 WebDCC 的约定交付文件和生成交互表单，请在“设置 → 扩展与交付”中启用平台提供的 [`webdcc-artifacts` Skill](packages/server/src/skills/webdcc-artifacts/SKILL.md)，或按下表手工安装。** 它说明交付目录、文件链接、公式、SVG、Mermaid 和 Artifact JSON 的格式，以及交互记录的保存方式。页面渲染能力由 WebDCC 提供，Skill 负责让 Agent 了解如何使用。
 
-平台选择支持按 Harness 的默认值、工作区覆盖和会话覆盖，初始关闭。Codex 0.172.0 通过原生额外 Skill 根接入，Claude Code 通过原生本地插件接入；下一次原生运行启动生效，现有运行不自动重启。DSH 在实际 Host 原生目录安装。平台不覆盖用户现有扩展，目录已发现与本轮已加载分别核对。
+平台选择支持按 Harness 的默认值、工作区覆盖和会话覆盖，初始关闭。已审核的 Codex 0.172.0、0.173.0、0.177.0 通过原生额外 Skill 根接入，Claude Code 通过原生本地插件接入；下一次原生运行启动生效，现有运行不自动重启。DSH 在实际 Host 原生目录安装。平台不覆盖用户现有扩展，目录已发现与本轮已加载分别核对。
 
 在已部署 Artifacts 功能的版本中，可从“会话信息 → 交付指南 → 下载 Skill”取得 `SKILL.md`，也可直接取用上面的仓库文件。将它放入**实际运行该 Agent 的账户和配置环境**：
 
@@ -66,11 +70,11 @@ M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会
 
 Session Manager 已按平台选择为 Codex/Claude 准备上述扩展。DSH 的远端安装及三个 Agent 的统一自动生效管理尚未提供。“带到对话”会把指南放进可编辑草稿，由用户发送。[架构 Discussion #501](https://github.com/codezzzsleep/WebDCC/discussions/501) 中更广的 Skills、MCP 和文件资源协调仍需分别落实，接入边界是原生扩展机制和完整原生能力。
 
-## 原生 Android 客户端
+## 历史 Android 客户端
 
 [Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
 
-Android 使用独立版本号。当前源码为 **3.9.0 / versionCode 13**，对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。Android 与网页版分别迭代，不要求功能同时更新。
+Android 已退出后续维护，不纳入 Web/server 里程碑或发布对等验收；移动端继续支持手机 Web。仓库保留 Android **3.9.0 / versionCode 13** 历史源码、WebDCC v1.1 对应 APK、既有修复及许可记录。构建来源和当时验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)；[Android README](android/README.md) 中的操作与构建步骤仅供查阅这份历史源码，不构成当前维护或构建保证。
 
 ## 架构
 
@@ -117,7 +121,7 @@ pnpm build
 
 GitHub Actions 的 `CI` 工作流在 PR 创建或更新、向 `main` 推送时运行，也可从 Actions 页面手动触发。工作流使用 Node.js 24 和 `packageManager` 锁定的 pnpm，独立显示类型、Lint、原生协议清单和构建结果；单元测试和浏览器测试各分为 4 组并行运行，覆盖完整测试集。浏览器检查先安装 Chromium 并校验固定原生测试基线。各组的测试日志和生成的 `web_review/evidence` 报告作为 artifact 保留 7 天；真实 Agent 验收仍按各自验收流程执行。
 
-本轮修复合同和 48 项进度见 [实施 SPEC](web_review/WebDCC_NATIVE_PARITY_SPEC.md) 和 [修复进度](web_review/IMPLEMENTATION_PROGRESS.md)。该合同替代旧 SPEC 中与原生历史、PTY 和 DSH 原生入口冲突的范围条款。
+历史原生修复合同和 48 项进度见 [实施 SPEC](web_review/WebDCC_NATIVE_PARITY_SPEC.md) 和 [修复进度](web_review/IMPLEMENTATION_PROGRESS.md)。它们保留原生历史、PTY 和 DSH 入口的实现依据；当前产品范围及其替代关系统一见产品合同，不自动把这些深层入口列为后续主路线图。
 
 使用域名或 HTTPS 代理时，设置 `WDCC_PUBLIC_ORIGINS=https://你的域名`，并用 `WDCC_TRUST_PROXY` 指定实际代理地址/CIDR；代理保留外部 Host 头。默认不信任 forwarded headers，非法 Host/Origin 被拒绝。HTTPS 响应使用 Secure Cookie。上传的 HTML/SVG 作为下载返回。
 
@@ -176,7 +180,7 @@ pnpm accept:m9                 # 含快速 e2e、L1 黄金比对和 L2 Playwrigh
 
 ## 界面说明
 
-当前 UI 设计决定记录在 [docs/ui-harness.md](docs/ui-harness.md)，包括 DSH 风格视觉、三个 Agent 的平级关系、会话接续、停靠区和窄屏行为。
+[docs/ui-harness.md](docs/ui-harness.md) 保留 DSH 风格视觉、三个 Agent 的平级关系、会话接续、停靠区和窄屏行为的实现说明。当前边界由产品合同统一规定：使用官方 Harness 标志，Provider 身份与状态独立；会话内 Provider 切换按三家各自原生语义执行。
 
 2026-12-01 已审核的[完整 UI 图稿](docs/design/ui-review-20261130/README.md)落实为全页面布局、按用户输入分页搜索的对话目录、会话成果目录和宽预览、表单/记录切页及原生扩展入口。改版前的源码基线为 [`v1.2.0`](https://github.com/codezzzsleep/WebDCC/tree/v1.2.0)。[实现与验收范围](docs/ui-redesign-implementation.md)分别记录源码与原生发现、目标部署状态。
 
@@ -188,4 +192,4 @@ WebDCC 使用 [MIT License](LICENSE)。第三方组件和字体保留各自的�
 
 - 不要把 API Key、Cookie、访问 token 或服务器地址提交到仓库。
 - 平台 Provider Key 只保存在服务端数据目录的权限受限 secrets 文件中，不返回原文。DSH Provider 的密钥使用所连接 Host 的原生凭据接口保存：先预览并确认独立 `apiKeyEnv` 引用，再单独确认密钥保存目标。其他 Provider 已声明使用的引用不能在此入口覆盖；新建 Provider 不改变默认模型，密钥不会写入 WebDCC 数据库或配置预览。
-- 测试和验收使用临时 HOME、配置目录、数据目录和动态端口。
+- 测试和验收使用隔离的运行配置、数据目录、浏览器目录和动态端口，不修改其他运行的全局环境。

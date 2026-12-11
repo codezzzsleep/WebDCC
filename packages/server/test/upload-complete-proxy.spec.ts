@@ -33,7 +33,11 @@ it('completes a byte-exact upload through a proxy that forwards POST bodies as c
     const uploads = new UploadController({ endpoint: `${base}/api/uploads`, store: {
       getUpload: async id => tasks.get(id),
       listUploads: async id => [...tasks.values()].filter(task => task.sessionId === id),
-      putUpload: async task => { tasks.set(task.id, task); },
+      putUpload: async (task, expectedRevision) => {
+        const committed = { ...task, revision: expectedRevision + 1 };
+        tasks.set(task.id, committed);
+        return structuredClone(committed);
+      },
     } });
     const bytes = Buffer.from('original upload\r\n代理字节');
     const task = await uploads.create('draft', new File([bytes], 'proxy.txt', { type: 'text/plain' }), 'file');
