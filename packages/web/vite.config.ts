@@ -32,7 +32,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         // 只预缓存应用外壳；/api 永不缓存
         runtimeCaching: [{
-          urlPattern: ({ request, url }) => url.origin === self.location.origin && url.pathname.startsWith('/assets/')
+          urlPattern: ({ request, url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/assets/')
             && (request.destination === 'script' || request.destination === 'style'),
           handler: 'CacheFirst',
           options: { cacheName: 'webdcc-lazy-assets', cacheableResponse: { statuses: [200] },
