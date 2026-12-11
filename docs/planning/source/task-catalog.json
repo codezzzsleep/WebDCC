@@ -1,0 +1,3590 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11",
+  "timezone": "Asia/Shanghai",
+  "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+  "statusMeaning": "全部为规划；未创建GitHub后继、未认领、未执行产品修改。taskId不是GitHub编号。",
+  "importRules": [
+    "先更新基线并按依赖设置ready/blocked",
+    "现有文件路径需开工核对；新增路径是建议，可按ADR调整",
+    "共享资源只有一个有效持有人；一个任务可拆子卡但保留父验收",
+    "source完成与native/deployment验收分开"
+  ],
+  "releaseProfiles": {
+    "full-vnext": {
+      "gateTask": "WD-504",
+      "releaseRequired": [
+        "WD-001",
+        "WD-002",
+        "WD-003",
+        "WD-004",
+        "WD-005",
+        "WD-006",
+        "WD-007",
+        "WD-008",
+        "WD-009",
+        "WD-010",
+        "WD-011",
+        "WD-012",
+        "WD-101",
+        "WD-102",
+        "WD-103",
+        "WD-104",
+        "WD-105",
+        "WD-106",
+        "WD-107",
+        "WD-108",
+        "WD-109",
+        "WD-110",
+        "WD-111",
+        "WD-112",
+        "WD-201",
+        "WD-202",
+        "WD-203",
+        "WD-204",
+        "WD-205",
+        "WD-206",
+        "WD-207",
+        "WD-208",
+        "WD-209",
+        "WD-210",
+        "WD-301",
+        "WD-302",
+        "WD-303",
+        "WD-304",
+        "WD-305",
+        "WD-306",
+        "WD-307",
+        "WD-401",
+        "WD-402",
+        "WD-403",
+        "WD-404",
+        "WD-405",
+        "WD-406",
+        "WD-407",
+        "WD-501",
+        "WD-503",
+        "WD-505",
+        "WD-506",
+        "WD-507",
+        "WD-509"
+      ],
+      "deferredTasks": [
+        "WD-502",
+        "WD-508",
+        "WD-510"
+      ],
+      "rule": "必交任务done及适用证据齐全；三Harness目标逐家通过。部分/补丁版本须另有明确scope，不冒充完整交付。"
+    },
+    "stage-or-patch": {
+      "rule": "协调者列具体scope、适配支持、必需证据和退出条件；所有启用能力仍遵守activationGates"
+    }
+  },
+  "activationGates": [
+    {
+      "capability": "AI管理写入口",
+      "requires": [
+        "WD-509:相关管理token与秘密出口验收",
+        "WD-207:调用身份与权限",
+        "WD-206:DSH实际身份方案（只约束该适配）"
+      ],
+      "rule": "允许并行编码，未满足前不得对目标启用管理写"
+    },
+    {
+      "capability": "无人值守/并行自动派发",
+      "requires": [
+        "WD-503:最小并发/队列上限薄切片",
+        "WD-403:unknown与stop语义",
+        "WD-405:在线监督与恢复"
+      ],
+      "rule": "压力调优可后置；有界准入和恢复先于启用"
+    }
+  ],
+  "tasks": [
+    {
+      "taskId": "WD-001",
+      "phase": 0,
+      "priority": "P0",
+      "title": "固定产品边界、规范权威与源码基线",
+      "purpose": "让不同agent读到同一目标，消除旧SPEC与已实现扩展/Provider切换的冲突。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [],
+      "existingPaths": [
+        "AGENTS.md",
+        "README.md",
+        "SPEC.md",
+        "docs/ui-harness.md",
+        "docs/deploy.md"
+      ],
+      "proposedPaths": [
+        "docs/product/DECISIONS.md",
+        "docs/product/CURRENT-BASELINE.json"
+      ],
+      "exclusiveResources": [
+        "product-contract"
+      ],
+      "relatedIssues": [
+        42,
+        43,
+        54,
+        90
+      ],
+      "contractSections": [
+        "1",
+        "1.2",
+        "11"
+      ],
+      "implementationSteps": [
+        "核对当前main与本文快照的差异",
+        "提交决策表和边界交叉索引",
+        "由集成者按用户当前决定接受并发布唯一入口"
+      ],
+      "acceptance": [
+        "记录main、实际支持版本、schema及部署未知项，历史证据不改写",
+        "逐条替代“禁止平台扩展/禁止自动任务/换Provider新会话/双字母图标/Android维护”等旧规定",
+        "每个新任务能指到唯一权威章节；旧文档头部标历史适用范围",
+        "不把新增管理授权解释为绕过原生权限或允许任意外部发送"
+      ],
+      "evidenceRequired": [
+        "document-review"
+      ],
+      "rollback": "文档可回退；保留旧版本和替代关系，不删除历史规范。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/42",
+        "https://github.com/codezzzsleep/WebDCC/issues/43",
+        "https://github.com/codezzzsleep/WebDCC/issues/54",
+        "https://github.com/codezzzsleep/WebDCC/issues/90"
+      ]
+    },
+    {
+      "taskId": "WD-002",
+      "phase": 0,
+      "priority": "P0",
+      "title": "重整40个开放Issue、里程碑与认领账本",
+      "purpose": "把旧聚合项迁移成有边界任务，提供今天即可运行的协调流程。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "docs/roadmap/vnext/issue-map.json",
+        "coord/vnext:active-tasks.json"
+      ],
+      "exclusiveResources": [
+        "issue-admin",
+        "coordination-ledger"
+      ],
+      "relatedIssues": [
+        42,
+        90
+      ],
+      "contractSections": [
+        "1.2",
+        "8",
+        "11"
+      ],
+      "implementationSteps": [
+        "重新读取远端状态，与issue-actions逐条比对",
+        "先登记后继范围/退出项，再批量更新旧追踪与里程碑",
+        "将task-catalog导入协调账本，按依赖生成ready而非全部可领取"
+      ],
+      "acceptance": [
+        "40个开放issue和2个开放PR全部有处置、依据、后继及关闭条件",
+        "后继真实创建并互链前不关闭旧聚合项；superseded不写completed",
+        "建立阶段0–4的真实milestone并绑定任务，记录GitHub实际ID",
+        "单协调者签发claim；issue评论/标签不被当作原子锁"
+      ],
+      "evidenceRequired": [
+        "document-review",
+        "github-readback"
+      ],
+      "rollback": "保留操作清单与原状态，可撤销标签/里程碑并重开误关项；不删除issue。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/42",
+        "https://github.com/codezzzsleep/WebDCC/issues/90"
+      ]
+    },
+    {
+      "taskId": "WD-003",
+      "phase": 0,
+      "priority": "P0",
+      "title": "修复当前CI合同漂移与超时",
+      "purpose": "最新main的Browser 2/4与4/4失败，先恢复可信主线。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "browser-tests/session-settings.spec.ts",
+        "browser-tests/native-model-recovery.spec.ts",
+        "browser-tests/slash-commands.spec.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "ci-contract"
+      ],
+      "relatedIssues": [
+        58
+      ],
+      "contractSections": [
+        "4.1",
+        "12"
+      ],
+      "implementationSteps": [
+        "下载当前run完整日志/annotations，保留原失败",
+        "先写明#711/#713后的键盘与排序合同，再修预期或实现",
+        "独立定位slash用例和固定native基线；运行受影响分片及合并门禁"
+      ],
+      "acceptance": [
+        "End键到真实最后菜单项；管理Provider可键盘进入和返回",
+        "只读打开/准备接续不改变来源lastUsedAt，发送才更新",
+        "slash-commands:181超时定位到具体条件并修复，不能仅扩大超时/删用例",
+        "当前候选与合并后main的CI checks通过；分支保护实际状态单独核查"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "github-ci"
+      ],
+      "rollback": "回退错误测试变更，不回退已正确的发送排序与Provider入口；保护规则按已授权范围调整。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/58"
+      ]
+    },
+    {
+      "taskId": "WD-004",
+      "phase": 0,
+      "priority": "P0",
+      "title": "修复#632启动恢复漏读轮次边界",
+      "purpose": "无journal的未结束历史轮次会被误当可发送，已有生产代码微复现。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/server/src/manager.ts",
+        "packages/server/src/store.ts",
+        "packages/server/test/native-recovery-memory.spec.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/test/legacy-recovery.spec.ts"
+      ],
+      "exclusiveResources": [
+        "manager-lifecycle",
+        "store-queries"
+      ],
+      "relatedIssues": [
+        45,
+        46,
+        47
+      ],
+      "contractSections": [
+        "2",
+        "3",
+        "8.2"
+      ],
+      "implementationSteps": [
+        "复用evidence里的backend-recovery-probe在当前main确认失败",
+        "新增专用恢复查询或修selector，包含start/end及必要uncertain记录",
+        "验证失败前后、已完成对照和迟到代际；记录query读取规模"
+      ],
+      "acceptance": [
+        "仅turn.started无终态且无journal时，进入uncertain且adapter.send计数为0",
+        "匹配终态不误阻塞，多轮只检查当前未结束者",
+        "原生自主轮次、重复启动、旧notice与现有journal恢复均不丢保护",
+        "长历史使用明确边界的查询；其他#632性能优化保留"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-restart"
+      ],
+      "rollback": "必要时只恢复构造器查询到原安全路径；不整批revert #632或删除索引。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/45",
+        "https://github.com/codezzzsleep/WebDCC/issues/46",
+        "https://github.com/codezzzsleep/WebDCC/issues/47"
+      ]
+    },
+    {
+      "taskId": "WD-005",
+      "phase": 0,
+      "priority": "P1",
+      "title": "修复标题来源、原子更新和旧数据迁移",
+      "purpose": "自动首句被标成user阻止Codex/DSH原生标题，已复现。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/server/src/input-admission.ts",
+        "packages/server/src/manager.ts",
+        "packages/server/src/store.ts",
+        "packages/server/src/db.ts",
+        "packages/server/test/conversation-reset.spec.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/test/title-source.spec.ts"
+      ],
+      "exclusiveResources": [
+        "manager-lifecycle",
+        "store-queries",
+        "database-schema"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "4.2"
+      ],
+      "implementationSteps": [
+        "运行两Harness标题探针，枚举全部写标题入口",
+        "冻结titleRevision与conversation代际合同，再实现原子store方法",
+        "迁移样本覆盖user/native/null、人工和无法判断记录；暂不增加模型请求"
+      ],
+      "acceptance": [
+        "fallback能被当前代际原生标题替换，明确人工rename不能被迟到值覆盖",
+        "title/source/lock/revision/feed同事务；decoder识别fallback/native/user/agent",
+        "覆盖初始带title、fork、Watchdog、可读接续和Claude reset；reset沿用当前代际语义",
+        "只有完整证据证明自动来源才解锁旧数据，未知记录保留且能显式恢复自动标题"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "rollback": "新字段向前兼容；关闭自动更新仍能人工命名；不能用逆迁移把人工标题覆盖。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-006",
+      "phase": 0,
+      "priority": "P1",
+      "title": "审查并集成#709上传任务CAS",
+      "purpose": "防旧Composer控制器的延迟失败覆盖新上传完成。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/web/src/lib/input-preparation-store.ts",
+        "packages/web/src/lib/composer-input-controller.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "input-preparation"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "4.3"
+      ],
+      "implementationSteps": [
+        "对照#709实际diff确定精确文件范围，不能凭此卡猜文件名",
+        "基于最新main重基，检查CAS失败采用权威记录的行为",
+        "先验证独立上传状态，再集成；不顺带改草稿协议"
+      ],
+      "acceptance": [
+        "两个独立IndexedDB连接竞争，completed/fileId不被旧失败回退",
+        "旧记录revision缺失有明确兼容升级",
+        "取消/刷新/控制器重建和无WebLocks场景保持任务身份",
+        "重基后的PR head与实际合并树通过相应竞争测试"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser-indexeddb"
+      ],
+      "rollback": "保留向前兼容revision读取；出现阻塞可回退新控制器代码，已完成文件和上传任务不清空。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-007",
+      "phase": 0,
+      "priority": "P1",
+      "title": "稳定草稿冲突并修正#708文案",
+      "purpose": "每次输入清除又重建冲突状态会制造同步噪声，先固定合同。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-006"
+      ],
+      "existingPaths": [
+        "packages/web/src/lib/synced-input-draft-store.ts",
+        "packages/web/src/components/Composer.tsx"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "draft-sync",
+        "composer"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "4.3"
+      ],
+      "implementationSteps": [
+        "从#708 diff和SyncedInputDraftStore定位实际文件",
+        "记录保存/排队/错误清除路径，增加有界合并和冲突状态",
+        "持续输入+两端冲突+发送前校验的真实浏览器验收"
+      ],
+      "acceptance": [
+        "继续输入只更新本地draft，未解决的冲突提示稳定且不闪烁",
+        "两个选择说明覆盖方向，替换本机保留恢复副本",
+        "回执丢失、CAS冲突、刷新与多标签页均不丢用户文本",
+        "若未实现暂停则文案不得写同步已暂停；#708按实际行为修改后再接受"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "rollback": "可关闭远端自动同步并保留本地durable草稿；不能清库或覆盖用户输入作为恢复。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-008",
+      "phase": 0,
+      "priority": "P0",
+      "title": "解决#720并核对实际安装版本",
+      "purpose": "systemd构建node-pty找不到node-gyp使用户停留旧版本，需真实发布环境证据。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-003",
+        "WD-004"
+      ],
+      "existingPaths": [
+        "scripts/release.ts",
+        "scripts/build-server.ts",
+        "docs/deploy.md",
+        "pnpm-workspace.yaml"
+      ],
+      "proposedPaths": [
+        "scripts/release-environment-preflight.ts"
+      ],
+      "exclusiveResources": [
+        "release",
+        "toolchain"
+      ],
+      "relatedIssues": [
+        58,
+        720
+      ],
+      "contractSections": [
+        "10",
+        "12"
+      ],
+      "implementationSteps": [
+        "只读采集目标运行manifest、service环境与构建日志，区分源码和部署",
+        "修最小工具链声明/预检，避免依赖交互shell profile",
+        "按已有release锁/在线备份/兼容合同部署并读回"
+      ],
+      "acceptance": [
+        "目标service账号/PATH中固定Node/pnpm/Python/compiler/node-gyp可定位且node-pty可加载",
+        "最小systemd环境冷安装与缓存复用均有结果，失败不切current",
+        "会话/任务排空和数据库兼容检查后正常发布，manifest等于候选SHA",
+        "实际入口复查交付链接、排序、模型输入配置与三家核心会话，未验项单列"
+      ],
+      "evidenceRequired": [
+        "source",
+        "systemd",
+        "deployment"
+      ],
+      "rollback": "构建前失败保留旧服务；激活后按manifest兼容回滚或前滚；不拿旧DB覆盖新写入。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/58",
+        "https://github.com/codezzzsleep/WebDCC/issues/720"
+      ]
+    },
+    {
+      "taskId": "WD-009",
+      "phase": 0,
+      "priority": "P0",
+      "title": "恢复可信的M9回放与证据基线",
+      "purpose": "当前33场景0完整通过，不能把未核对golden当发布门禁。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "scripts/l1-replay.ts",
+        "scripts/accept-m9.ts",
+        "fixtures/traces",
+        "docs/specs/SPEC-M9.md"
+      ],
+      "proposedPaths": [
+        "docs/acceptance/vnext/trace-classification.json"
+      ],
+      "exclusiveResources": [
+        "replay-baseline"
+      ],
+      "relatedIssues": [
+        57,
+        90
+      ],
+      "contractSections": [
+        "11",
+        "12"
+      ],
+      "implementationSteps": [
+        "重跑不带write-expected的L1并保存原结果",
+        "按Agent/场景核对预期与原生证据；只在审查后更新golden",
+        "建立新核心门禁清单和长尾历史清单，核验未触发仍失败"
+      ],
+      "acceptance": [
+        "逐个分类33个GOLDEN差异和16个NOT_TRIGGERED，标产品/格式/缺证/退出范围",
+        "以独立原生依据审查预期，禁止只由被测reducer生成正确答案",
+        "当前需支持核心场景有足够不可变轨迹；历史失败保留",
+        "报告绑定source/schema/config/target并区分source/native/live"
+      ],
+      "evidenceRequired": [
+        "source",
+        "captured-real-replay"
+      ],
+      "rollback": "保留原轨迹、原golden及变更解释；不覆盖历史报告。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/57",
+        "https://github.com/codezzzsleep/WebDCC/issues/90"
+      ]
+    },
+    {
+      "taskId": "WD-010",
+      "phase": 1,
+      "priority": "P1",
+      "title": "维护核心原生映射与回放一致性",
+      "purpose": "保留未知事件和真实语义，修#44/#50剩余合同而不追逐全部深层UI。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-009"
+      ],
+      "existingPaths": [
+        "packages/adapters/dsh/src/adapter.ts",
+        "packages/adapters/codex/src/adapter.ts",
+        "packages/adapters/dsh/src/translator.ts",
+        "packages/protocol/src/turn.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "dsh-adapter",
+        "codex-adapter",
+        "turn-contract"
+      ],
+      "relatedIssues": [
+        44,
+        50
+      ],
+      "contractSections": [
+        "2",
+        "12"
+      ],
+      "implementationSteps": [
+        "按当前已用方法提取最小映射矩阵",
+        "针对不一致项复现再修，分Harness子PR",
+        "同一原生轨迹比较生产投影与回放，保留输入身份"
+      ],
+      "acceptance": [
+        "DSH生产与回放对无语义事件的处理一致，不补伪用户语义",
+        "已使用Codex request/notification/child/phase逐项有明确映射或unknown",
+        "未知反向请求保持明确拒绝与原始证据，不假成功",
+        "原生库存未支持方法不会因能力页改名而被误判已验收"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "captured-real-replay"
+      ],
+      "rollback": "按单映射恢复前实现；未知事件仍保留，不能删除原件或改原生帧。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/44",
+        "https://github.com/codezzzsleep/WebDCC/issues/50"
+      ]
+    },
+    {
+      "taskId": "WD-011",
+      "phase": 1,
+      "priority": "P1",
+      "title": "补齐三Harness恢复与所有权适用矩阵",
+      "purpose": "把已实现的owner保护转成可用恢复出口，避免自动任务建立在未确认状态上。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-004"
+      ],
+      "existingPaths": [
+        "packages/server/src/native-owners.ts",
+        "packages/server/src/native-hot-recovery.ts",
+        "packages/adapters/dsh/src/host.ts",
+        "docs/native-hot-recovery.md"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "native-recovery",
+        "native-owner"
+      ],
+      "relatedIssues": [
+        45,
+        46,
+        52
+      ],
+      "contractSections": [
+        "8.2",
+        "12"
+      ],
+      "implementationSteps": [
+        "更新旧issue已实现项，不重复写reconnect",
+        "按实际版本列原生观察/释放能力及不可证明边界",
+        "使用受控故障与既有真实轨迹验证，目标平台欠账单列"
+      ],
+      "acceptance": [
+        "旧writer仍活/已退/未知分别处理，lease超时不替代退出证据",
+        "WS断开、Host重启、认证过期、双UI变化、active child各有结果",
+        "原生无readback能力时显示限制和合法新会话出口",
+        "WebDCC恢复/对账不新增业务输入或重试意图，未知不重发；原生同一已接受turn的正常后续模型请求保留其身份、权限与费用事实"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "target-smoke"
+      ],
+      "rollback": "保留uncertain/阻塞保护与原始运行；禁用自动恢复增强比重发安全。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/45",
+        "https://github.com/codezzzsleep/WebDCC/issues/46",
+        "https://github.com/codezzzsleep/WebDCC/issues/52"
+      ]
+    },
+    {
+      "taskId": "WD-012",
+      "phase": 1,
+      "priority": "P1",
+      "title": "核验审批、提问和实际权限",
+      "purpose": "平台自配置和调度必须继续遵守原生权限与问题回执。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/server/src/interactions.ts",
+        "packages/adapters/claude/src/adapter.ts",
+        "packages/web/src/components/Timeline.tsx"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "interaction-contract",
+        "claude-adapter"
+      ],
+      "relatedIssues": [
+        48,
+        49,
+        526
+      ],
+      "contractSections": [
+        "4.1",
+        "7",
+        "9.4"
+      ],
+      "implementationSteps": [
+        "按#48/#49现行代码更新已交付范围",
+        "对当前仍需的交互建立3–6条核心行为与恢复负例",
+        "只补具体缺口并关联WD-106等待队列"
+      ],
+      "acceptance": [
+        "requested/effective/unknown区别明确，managed restriction不能被菜单绕过",
+        "阻塞与非阻塞问题、分组答案、secret、URL/form均保持原生身份",
+        "保存答案/已发送/原生确认不是同一状态；刷新仍能正确操作",
+        "配置授权不自动提高原生权限，调度等待审批不能默认批准"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "rollback": "保留拒绝与unknown通路；关闭新增聚合入口不改变原生响应。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/48",
+        "https://github.com/codezzzsleep/WebDCC/issues/49",
+        "https://github.com/codezzzsleep/WebDCC/issues/526"
+      ]
+    },
+    {
+      "taskId": "WD-101",
+      "phase": 1,
+      "priority": "P1",
+      "title": "Diff默认软换行",
+      "purpose": "直接解决用户明确指出的最难受问题。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/DiffPreview.tsx",
+        "packages/web/src/index.css"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "diff-preview",
+        "global-css-diff"
+      ],
+      "relatedIssues": [
+        68
+      ],
+      "contractSections": [
+        "5"
+      ],
+      "implementationSteps": [
+        "固定当前pre/nowrap和520px问题的截图/几何证据",
+        "最小改动软换行与偏好；不顺带替换turn/file存储",
+        "覆盖真实浏览器长行、暗色、窄栏和原文字节"
+      ],
+      "acceptance": [
+        "默认换行且用户可关闭，窄停靠/390/840/1440px无页面级横向溢出",
+        "长URL/中文/tab/1000字符单行可读，逻辑行号不因显示换行增加",
+        "复制与下载保持原始patch字节，hunk-only fallback仍工作",
+        "快速切文件时旧响应不能覆盖当前文件"
+      ],
+      "evidenceRequired": [
+        "browser",
+        "visual-review"
+      ],
+      "rollback": "可回退显示样式或关闭软换行；原始patch不变化。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/68"
+      ]
+    },
+    {
+      "taskId": "WD-102",
+      "phase": 1,
+      "priority": "P2",
+      "title": "Diff视图、块引用与大文件",
+      "purpose": "在换行基础上补阅读与交付能力，避免一次渲染所有diff。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-101",
+        "WD-105"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/DiffPreview.tsx",
+        "packages/web/src/components/Timeline.tsx"
+      ],
+      "proposedPaths": [
+        "packages/web/src/components/DiffFileList.tsx"
+      ],
+      "exclusiveResources": [
+        "diff-preview",
+        "timeline"
+      ],
+      "relatedIssues": [
+        68
+      ],
+      "contractSections": [
+        "5.1",
+        "5.2"
+      ],
+      "implementationSteps": [
+        "测diff2html可支持程度并决定保留或局部替换",
+        "实现文件/块边界而非改变patch语义",
+        "报告性能与交互成本；批准后固定阈值"
+      ],
+      "acceptance": [
+        "统一/并排可切，窄屏退回统一并记住原偏好",
+        "上下文可折叠，改动块引用包含源文件/版本/轮次而不自动发送",
+        ">1MiB或5000变更行按已批准阈值分文件/块加载，截断可见",
+        "重命名、删除、二进制及10000行样本行为明确且可取消加载"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "performance"
+      ],
+      "rollback": "回退到统一按文件查看和下载patch，保留引用身份。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/68"
+      ]
+    },
+    {
+      "taskId": "WD-103",
+      "phase": 1,
+      "priority": "P1",
+      "title": "Artifact精简工具栏和显示模式",
+      "purpose": "解决#716多层控件挤压预览。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/Dock.tsx",
+        "packages/web/src/components/DeliveredFile.tsx",
+        "packages/web/src/components/FileEditor.tsx",
+        "packages/web/src/components/HtmlPreview.tsx",
+        "packages/web/src/index.css",
+        "packages/web/src/styles/workspace.css"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "artifact-layout",
+        "global-css-artifact"
+      ],
+      "relatedIssues": [
+        716,
+        68
+      ],
+      "contractSections": [
+        "6.1"
+      ],
+      "implementationSteps": [
+        "从真实现状采桌面/窄屏几何基线",
+        "把Dock/文件/预览多层工具栏收成统一shell",
+        "验证分栏拖动、键盘和历史选择，不改文件服务"
+      ],
+      "acceptance": [
+        "默认一条精简工具栏，路径/版本详情进入更多，预览获得剩余高度",
+        "停靠/全宽/浏览器内全屏可切换，Esc和返回恢复文件与焦点",
+        "1440x900顶部≤88px、390x844≤120px或经ADR批准替代目标",
+        "下载/源码/继续修改仍可达，截图给出前后内容可用面积"
+      ],
+      "evidenceRequired": [
+        "browser",
+        "visual-review"
+      ],
+      "rollback": "显示模式可回退，保存的文件/版本/表单不变。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/716",
+        "https://github.com/codezzzsleep/WebDCC/issues/68"
+      ]
+    },
+    {
+      "taskId": "WD-104",
+      "phase": 1,
+      "priority": "P1",
+      "title": "Artifact稳定预览与加载诊断",
+      "purpose": "解决#717权限/失败混淆及切源码重建iframe丢临时状态。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-103"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/HtmlPreview.tsx",
+        "packages/web/src/components/FileEditor.tsx",
+        "packages/server/src/artifact-file-routes.ts",
+        "packages/server/src/workspace-preview.ts",
+        "packages/server/src/workspace-preview-content.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "artifact-runtime"
+      ],
+      "relatedIssues": [
+        717
+      ],
+      "contractSections": [
+        "6.2",
+        "6.3"
+      ],
+      "implementationSteps": [
+        "检查#717已有MathJax成功证据，保留网络策略",
+        "固定preview instance生命周期，延伸已有错误桥与状态",
+        "测资源阻止/允许/失败/刷新和声明式表单恢复"
+      ],
+      "acceptance": [
+        "预览/源码切换与无关流式更新不重建同identity/revision实例",
+        "明确读取、就绪、资源警告、策略阻止、文件失效和版本变化",
+        "默认联网策略保留；允许后成功与404/超时各有不同提示",
+        "重复表单提交幂等，iframe消息验证来源与nonce，不暴露管理token"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "rollback": "回退到安全静态预览/下载；不以全开放网络或去sandbox恢复可用。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/717"
+      ]
+    },
+    {
+      "taskId": "WD-105",
+      "phase": 1,
+      "priority": "P1",
+      "title": "历史锚点和动态高度稳定",
+      "purpose": "复用已有虚拟化，解决滚动/重连/内容展开的阅读连续性。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-004"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/Timeline.tsx",
+        "packages/web/src/lib/store.ts",
+        "packages/web/src/lib/older-event-history.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "timeline",
+        "web-store"
+      ],
+      "relatedIssues": [
+        47,
+        63,
+        88
+      ],
+      "contractSections": [
+        "4.4"
+      ],
+      "implementationSteps": [
+        "先跑已有history-layout/older-history测试并记录实际瓶颈",
+        "按稳定item身份+相对偏移增强锚点，不重写分页",
+        "覆盖database rollback、feed reset和迟到页；联测Diff动态高度"
+      ],
+      "acceptance": [
+        "离开底部后新内容不拉回，显式回到底部才恢复跟随",
+        "prepend/图片/高亮/软换行重测后首可见item偏移≤8px或登记原因",
+        "主栏/停靠/刷新/深链保持正确窗口与来源代际",
+        "10万事件首屏不全水合；时间和节点/内存有可重复基线",
+        "阶段1以10个受控普通会话长跑2小时核验阅读/输入/锚点；任务与调度联合负载另归WD-503"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "performance"
+      ],
+      "rollback": "回退锚点增强而保留分页/水位保护；不清本地草稿。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/47",
+        "https://github.com/codezzzsleep/WebDCC/issues/63",
+        "https://github.com/codezzzsleep/WebDCC/issues/88"
+      ]
+    },
+    {
+      "taskId": "WD-106",
+      "phase": 1,
+      "priority": "P1",
+      "title": "统一注意力队列与会话状态行",
+      "purpose": "让用户一眼知道谁在等、谁完成，减少切会话查找。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-012",
+        "WD-005"
+      ],
+      "existingPaths": [
+        "packages/web/src/App.tsx",
+        "packages/web/src/components/Sidebar.tsx",
+        "packages/web/src/components/Timeline.tsx"
+      ],
+      "proposedPaths": [
+        "packages/web/src/components/AttentionQueue.tsx"
+      ],
+      "exclusiveResources": [
+        "app-shell",
+        "attention-state"
+      ],
+      "relatedIssues": [
+        48,
+        526
+      ],
+      "contractSections": [
+        "4.1"
+      ],
+      "implementationSteps": [
+        "复用已有完成/待答投影，定义单一摘要selector",
+        "先完成只读队列和定位，再接可安全聚合的动作",
+        "测多题、外部解决、重连、双标签及5–10会话"
+      ],
+      "acceptance": [
+        "五种摘要状态来自真实状态机，uncertain与非阻塞问题不被误译",
+        "跨会话审批/问题可定位并按原身份处理，重复动作返回已有回执",
+        "已读完成水位刷新保持；会话最近排序只由发送驱动",
+        "运行输出不造成会话行反复位移；用户能辨别等待原因"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser"
+      ],
+      "rollback": "隐藏聚合面板可退回原会话处理，不改原生interaction state。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/48",
+        "https://github.com/codezzzsleep/WebDCC/issues/526"
+      ]
+    },
+    {
+      "taskId": "WD-107",
+      "phase": 1,
+      "priority": "P2",
+      "title": "使用官方Harness标志",
+      "purpose": "按用户决定替换DS/CX/CC，同时保持身份清晰。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/AgentMark.tsx",
+        "docs/ui-harness.md",
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "proposedPaths": [
+        "packages/web/src/assets/brands"
+      ],
+      "exclusiveResources": [
+        "brand-assets"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "1.2",
+        "4.1"
+      ],
+      "implementationSteps": [
+        "取官方品牌资产和来源记录",
+        "适配当前AgentMark尺寸及可访问名称",
+        "目视关键四处入口与暗色，不新增镜像实现测试"
+      ],
+      "acceptance": [
+        "官方来源与允许分发方式有记录，资源随包自托管",
+        "Harness为主标识，Provider另行标注，不按模型改Harness",
+        "浅/深色、小尺寸和无图标读屏标签可辨识",
+        "旧双字母强制规范同步更新，不新增图片生成依赖"
+      ],
+      "evidenceRequired": [
+        "visual-review",
+        "source-attribution"
+      ],
+      "rollback": "恢复文字后备标识不影响业务。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-108",
+      "phase": 1,
+      "priority": "P2",
+      "title": "收束高级原生界面与退出账号管理",
+      "purpose": "减少主界面膨胀，保留必要原生出口和正确性底座。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/NativeControls.tsx",
+        "packages/web/src/pages/Capabilities.tsx",
+        "docs/ui-harness.md"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "native-ui-surface"
+      ],
+      "relatedIssues": [
+        69,
+        70,
+        75,
+        76,
+        77,
+        81,
+        82,
+        84
+      ],
+      "contractSections": [
+        "1.1",
+        "8.1"
+      ],
+      "implementationSteps": [
+        "列入口与使用目的，按主流程/高级/退出归类",
+        "先隐藏或移动入口，再评估无使用路径代码",
+        "逐个核对导航和后备出口，不整批revert"
+      ],
+      "acceptance": [
+        "账号登录/充值/余额和Teams管理不再是主工作流或本路线门槛",
+        "metadata/section/review/terminal等已实现能力移入高级，不删除owner/journal",
+        "原生任务进展、停止和错误仍可用",
+        "每个收缩范围有迁移/退出说明，现有数据不丢失"
+      ],
+      "evidenceRequired": [
+        "browser",
+        "document-review"
+      ],
+      "rollback": "通过显示开关恢复旧入口；数据结构与原件留存。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/69",
+        "https://github.com/codezzzsleep/WebDCC/issues/70",
+        "https://github.com/codezzzsleep/WebDCC/issues/75",
+        "https://github.com/codezzzsleep/WebDCC/issues/76",
+        "https://github.com/codezzzsleep/WebDCC/issues/77",
+        "https://github.com/codezzzsleep/WebDCC/issues/81",
+        "https://github.com/codezzzsleep/WebDCC/issues/82",
+        "https://github.com/codezzzsleep/WebDCC/issues/84"
+      ]
+    },
+    {
+      "taskId": "WD-109",
+      "phase": 1,
+      "priority": "P1",
+      "title": "核验附件与模型能力链路",
+      "purpose": "区分文件上传、会话关联、原生接收和模型支持。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-006"
+      ],
+      "existingPaths": [
+        "packages/server/src/input-admission.ts",
+        "packages/web/src/components/Composer.tsx",
+        "packages/adapters/dsh/src/adapter.ts",
+        "packages/adapters/claude/src/adapter.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "input-admission",
+        "attachments"
+      ],
+      "relatedIssues": [
+        60,
+        719
+      ],
+      "contractSections": [
+        "2",
+        "4.3",
+        "7.3"
+      ],
+      "implementationSteps": [
+        "读取#713/#721与现有attachment contracts，更新已交付范围",
+        "对三家逐路径做有界受控/必要live检查",
+        "只修真实缺口并与WD-203分开记录配置与传输证据"
+      ],
+      "acceptance": [
+        "上传完成不等于已关联/已进模型，状态和失败可区分",
+        "图片与普通文件按三家原生通路处理，远端DSH路径不可假本机",
+        "换模型后能力变化可解释，失败保留草稿与附件身份",
+        "回复/刷新/断线后不会重复附件提交或用失效fileId发送"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "rollback": "拒绝不支持格式并保留文件，不假装成功或扩大原生文件权限。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/60",
+        "https://github.com/codezzzsleep/WebDCC/issues/719"
+      ]
+    },
+    {
+      "taskId": "WD-110",
+      "phase": 1,
+      "priority": "P1",
+      "title": "收口发送、队列、召回和停止",
+      "purpose": "#62旧缺口多已交付，需要完整行为验收而非继续加入口。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-006",
+        "WD-011"
+      ],
+      "existingPaths": [
+        "packages/server/src/command-execution.ts",
+        "packages/web/src/components/Composer.tsx",
+        "docs/queue-text-editing.md"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "queue-contract",
+        "composer"
+      ],
+      "relatedIssues": [
+        62
+      ],
+      "contractSections": [
+        "4.3"
+      ],
+      "implementationSteps": [
+        "核对#640/#722及当前队列合同",
+        "运行发送/召回/取消竞争的现有回归，补具体漏例",
+        "形成#62逐行为结论，关闭前不扩充已完成范围"
+      ],
+      "acceptance": [
+        "排队文本/附件编辑、召回当前Composer保留最终原文与顺序",
+        "运行中steer/下一轮/停止按照原生支持明确区分",
+        "召回与派发竞争只有一个结果；未知接收不当作可编辑草稿重发",
+        "原范围已实现者可按源码交付关闭，剩余真实native验收独立链接"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "rollback": "保留旧队列记录/commandId；退回只读等待不会重复发送。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/62"
+      ]
+    },
+    {
+      "taskId": "WD-111",
+      "phase": 1,
+      "priority": "P2",
+      "title": "收口原生计划与子任务投影",
+      "purpose": "保留原生事实与停止能力，新平台任务另建。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-010",
+        "WD-011"
+      ],
+      "existingPaths": [
+        "packages/web/src/components/TaskPanel.tsx",
+        "packages/web/src/components/CodexChildStop.tsx",
+        "packages/protocol/src/turn.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "native-task-projection"
+      ],
+      "relatedIssues": [
+        65,
+        66,
+        84
+      ],
+      "contractSections": [
+        "8.1"
+      ],
+      "implementationSteps": [
+        "核对#648/#652及近期投影补丁",
+        "固定core投影和高级Teams退出范围",
+        "用当前轨迹与必要原生受控用例验证，更新旧issue"
+      ],
+      "acceptance": [
+        "原生todo/goal/子任务保持原生ID、父子关系与真实完成语义",
+        "子任务停止命中正确原生turn并留下确认/未知回执",
+        "历史恢复与外部改变不复活已删除计划",
+        "新TaskService仅关联这些证据，不反向把任务done写成原生完成"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "captured-real-replay"
+      ],
+      "rollback": "保留原事件与只读投影，禁用有问题的操作按钮而不伪造完成。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/65",
+        "https://github.com/codezzzsleep/WebDCC/issues/66",
+        "https://github.com/codezzzsleep/WebDCC/issues/84"
+      ]
+    },
+    {
+      "taskId": "WD-112",
+      "phase": 1,
+      "priority": "P2",
+      "title": "原生历史发现与显式关联",
+      "purpose": "目录已存在但不是完整关联，补清楚且有所有权保护的恢复入口。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-011",
+        "WD-105"
+      ],
+      "existingPaths": [
+        "packages/server/src/native-history.ts",
+        "packages/server/src/native-history-stages.ts",
+        "packages/web/src/components/NativeHistoryDirectory.tsx"
+      ],
+      "proposedPaths": [
+        "packages/server/src/native-history-association.ts"
+      ],
+      "exclusiveResources": [
+        "native-history-association",
+        "manager-lifecycle"
+      ],
+      "relatedIssues": [
+        63
+      ],
+      "contractSections": [
+        "4.4",
+        "8.3"
+      ],
+      "implementationSteps": [
+        "按三种Harness列出目录与关联真实能力差异",
+        "只为已验证安全路径实现关联与稳定引用，统一经过生命周期服务",
+        "覆盖重复关联、活动writer、丢回执、Host切换与历史读取失败"
+      ],
+      "acceptance": [
+        "目录搜索/分页/预览复用既有实现；Host+Harness+nativeId确定原生身份",
+        "已关联会话优先跳转，不能创建两个混淆的权威Web会话",
+        "显式关联按原生能力检查writer/权限/历史；不复制文本冒充resume",
+        "离线/缺权限/不支持关联各自说明，缺可信接管时保持只读和合法新会话出口"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "rollback": "关闭新增关联入口，保留目录与既有绑定；不删除原生会话或强夺owner。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/63"
+      ]
+    },
+    {
+      "taskId": "WD-201",
+      "phase": 2,
+      "priority": "P1",
+      "title": "实现统一配置变更合同",
+      "purpose": "AI自配置必须可校验、幂等、读回和恢复。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001",
+        "WD-004"
+      ],
+      "existingPaths": [
+        "packages/server/src/providers.ts",
+        "packages/server/src/command-journal.ts",
+        "packages/server/src/db.ts"
+      ],
+      "proposedPaths": [
+        "packages/protocol/src/managed-resources.ts",
+        "packages/server/src/resources/change-service.ts"
+      ],
+      "exclusiveResources": [
+        "database-schema",
+        "management-contract"
+      ],
+      "relatedIssues": [
+        54,
+        59,
+        67
+      ],
+      "contractSections": [
+        "7.1",
+        "7.2"
+      ],
+      "implementationSteps": [
+        "以已有Provider原子秘密写与原生settings为基础冻结DTO",
+        "实现一个Provider绑定薄切片及变更日志",
+        "将旧网页CRUD接到同一服务，防两种写入绕过CAS"
+      ],
+      "acceptance": [
+        "inspect/plan/apply/verify/rollback有revision、payloadHash、idempotencyKey与目标身份",
+        "先查同key/payload原回执，再检查新操作revision；成功自身改变revision不妨碍幂等查询",
+        "文件/API与DB部分成功、崩溃、响应丢失都能读回对账",
+        "rollback仅撤销仍匹配自有写入的内容，外部改动保留冲突"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-fault",
+        "native-readback"
+      ],
+      "rollback": "开关关闭AI写入口；保留旧记录与回执，已写原生配置按CAS反向计划撤销。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/54",
+        "https://github.com/codezzzsleep/WebDCC/issues/59",
+        "https://github.com/codezzzsleep/WebDCC/issues/67"
+      ]
+    },
+    {
+      "taskId": "WD-202",
+      "phase": 2,
+      "priority": "P1",
+      "title": "统一Provider来源、绑定和CC Switch互操作",
+      "purpose": "配置一次可理解地投放，避免平台行与DSH路由混淆。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-201"
+      ],
+      "existingPaths": [
+        "packages/server/src/providers.ts",
+        "packages/server/src/native-settings.ts",
+        "packages/web/src/pages/Providers.tsx"
+      ],
+      "proposedPaths": [
+        "packages/server/src/resources/provider-bindings.ts"
+      ],
+      "exclusiveResources": [
+        "provider-registry"
+      ],
+      "relatedIssues": [
+        59,
+        79,
+        718
+      ],
+      "contractSections": [
+        "7.3"
+      ],
+      "implementationSteps": [
+        "定义逻辑Provider与各Harness binding投影",
+        "接现有导入/Host设置/原生读回，保留未知字段与来源",
+        "覆盖外部修改、同名冲突、切Provider及旧query状态"
+      ],
+      "acceptance": [
+        "平台Provider/外部来源/DSH Host路由是关联实体，不假设secretRef自动互认",
+        "CC Switch只读发现与外部变更能刷新，平台不争抢外部owner",
+        "RPC使用Host/revision权威目标；文件安装需实际账户/home/profile",
+        "轮次边界切换保留现有回执和Codex fork/Claude resume/DSH selectModel差异"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "native-controlled"
+      ],
+      "rollback": "暂停受管投放、保留只读导入；按来源撤销平台拥有节点而不改外部档案。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/59",
+        "https://github.com/codezzzsleep/WebDCC/issues/79",
+        "https://github.com/codezzzsleep/WebDCC/issues/718"
+      ]
+    },
+    {
+      "taskId": "WD-203",
+      "phase": 2,
+      "priority": "P1",
+      "title": "验证Provider文字流式和图像",
+      "purpose": "保留#719具体故障，不能以模型配置表单存在替代链路成功。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-202",
+        "WD-109"
+      ],
+      "existingPaths": [
+        "scripts/probe-dsh.ts",
+        "packages/adapters/dsh/src/adapter.ts"
+      ],
+      "proposedPaths": [
+        "docs/acceptance/vnext/provider-matrix.json"
+      ],
+      "exclusiveResources": [
+        "provider-acceptance"
+      ],
+      "relatedIssues": [
+        719,
+        718
+      ],
+      "contractSections": [
+        "7.3",
+        "12"
+      ],
+      "implementationSteps": [
+        "先使用受控端点核对实际请求结构和流协议",
+        "在可用目标上做最小真实文字/图片探针",
+        "修具体不兼容并保留请求数/使用量和限制"
+      ],
+      "acceptance": [
+        "每条证据绑定Host/版本/协议/Provider/model与输入能力",
+        "流式文字和图片分别验证原生接收、模型响应、终态及刷新",
+        "401/403/限流/超时明确区分配置、权限、上游和未知结果",
+        "真实调用用既有授权预算，先保存ID，不盲重试"
+      ],
+      "evidenceRequired": [
+        "native-controlled",
+        "live-provider",
+        "target-smoke"
+      ],
+      "rollback": "将未通过组合标不可用并保留原配置，禁止全局关能力门禁。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/719",
+        "https://github.com/codezzzsleep/WebDCC/issues/718"
+      ]
+    },
+    {
+      "taskId": "WD-204",
+      "phase": 2,
+      "priority": "P1",
+      "title": "建立Skill版本与来源目录",
+      "purpose": "从单Artifact开关扩为可管理资源，不接管个人原生skill。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-201"
+      ],
+      "existingPaths": [
+        "packages/server/src/platform-extensions.ts",
+        "packages/server/src/backup.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/src/resources/skill-registry.ts",
+        "packages/server/src/resources/bindings.ts"
+      ],
+      "exclusiveResources": [
+        "resource-registry"
+      ],
+      "relatedIssues": [
+        67,
+        54
+      ],
+      "contractSections": [
+        "7.4",
+        "10"
+      ],
+      "implementationSteps": [
+        "迁移现有extensionSettings为兼容读写适配",
+        "实现内容存储、manifest及来源所有权",
+        "验证安装/升级/停用/删除在被使用和外部改动时的行为"
+      ],
+      "acceptance": [
+        "内置/用户或AI自编/外部只读来源明确，内容hash和版本可追踪",
+        "全局/工作区/会话desired绑定保留真实原生作用域",
+        "同名冲突和外部drift不覆盖，旧Artifact开关有兼容迁移",
+        "自编skill内容、绑定和版本可备份恢复，内置包可重建"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-migration",
+        "backup-restore"
+      ],
+      "rollback": "回到旧Artifact兼容视图；新增内容不删除，绑定可停用。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/67",
+        "https://github.com/codezzzsleep/WebDCC/issues/54"
+      ]
+    },
+    {
+      "taskId": "WD-205",
+      "phase": 2,
+      "priority": "P1",
+      "title": "按原生机制投放Skill",
+      "purpose": "把已写入、原生发现和本轮加载分开核对。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-204"
+      ],
+      "existingPaths": [
+        "packages/adapters/codex/src/adapter.ts",
+        "packages/adapters/claude/src/adapter.ts",
+        "packages/adapters/dsh/src/adapter.ts",
+        "packages/server/src/platform-extensions.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/src/resources/native-bindings.ts"
+      ],
+      "exclusiveResources": [
+        "codex-extensions",
+        "claude-extensions",
+        "dsh-extensions"
+      ],
+      "relatedIssues": [
+        67
+      ],
+      "contractSections": [
+        "7.4"
+      ],
+      "implementationSteps": [
+        "拆三Harness子卡，各自申请adapter范围",
+        "复用现有Artifact部署代码扩通用binding",
+        "按实际版本读回目录和加载证据；无法确认记录unknown"
+      ],
+      "acceptance": [
+        "Codex额外根仅在0.172/0.173审核能力上启用",
+        "Claude本地插件保留原生preset/settingSources，热卸载不可伪装成功",
+        "DSH远端投放有实际Host路径/原生API证明，否则显示unsupported",
+        "三个事实分别展示，运行轮次不被偷偷重启，原生既有工具/权限不变"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "native-discovery"
+      ],
+      "rollback": "只移除平台仍拥有的扩展引用，保留用户同名文件与当前运行。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/67"
+      ]
+    },
+    {
+      "taskId": "WD-206",
+      "phase": 2,
+      "priority": "P1",
+      "title": "验证MCP可信会话身份与原生作用域",
+      "purpose": "所有AI管理写入的技术前置，DSH共享Host尤其不能猜。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "packages/adapters/codex/src/adapter.ts",
+        "packages/adapters/claude/src/adapter.ts",
+        "packages/adapters/dsh/src/native.ts"
+      ],
+      "proposedPaths": [
+        "docs/adr/management-session-identity.md",
+        "packages/server/src/control-api/identity.ts"
+      ],
+      "exclusiveResources": [
+        "mcp-identity-contract"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "7.4"
+      ],
+      "implementationSteps": [
+        "按锁定版本列可用原生MCP配置与作用域",
+        "以最小只读echo/身份服务做隔离原生试验",
+        "形成通过/受限/不支持矩阵和具体binding合同，不泛化上游latest"
+      ],
+      "acceptance": [
+        "Codex/Claude独立运行和DSH scoped transport分别证明可信caller",
+        "A/B会话、子Agent、重连、generation变化及撤销不串权限",
+        "token不进入日志/页面/工具结果，模型自报sessionId不能授权",
+        "没有可信身份的适配只读，不开放config/task/schedule/title写入；CLI后备同样验证"
+      ],
+      "evidenceRequired": [
+        "native-controlled",
+        "isolation-probe",
+        "source"
+      ],
+      "rollback": "默认关闭该适配管理写入口；不会阻断普通原生会话。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-207",
+      "phase": 2,
+      "priority": "P1",
+      "title": "管理API、CLI与MCP共用服务",
+      "purpose": "让AI能实际操作，不把skill当万能脚本。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-201",
+        "WD-206"
+      ],
+      "existingPaths": [
+        "packages/server/src/rest.ts",
+        "packages/server/src/auth.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/src/control-api/routes.ts",
+        "packages/server/src/control-api/mcp.ts",
+        "packages/server/src/control-api/cli.ts",
+        "packages/server/src/control-api/policy.ts"
+      ],
+      "exclusiveResources": [
+        "management-gateway",
+        "rest-registration"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "7.1",
+        "7.2",
+        "7.4"
+      ],
+      "implementationSteps": [
+        "定义能力授权与调用身份，复用现有认证外围",
+        "先最小inspect/plan/apply/receipt，再接必要资源目录",
+        "对跨工作区、旧token、重复调用和部分失败做负例"
+      ],
+      "acceptance": [
+        "三入口调用同一配置服务、相同CAS/回执/作用域",
+        "首次授权内正常计划自动apply，越界和缺凭据才请求人",
+        "只返回脱敏secretRef/configured/source；没有任意shell/DB工具",
+        "短期凭据绑定session/workspace/generation，撤销与过期实际生效"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "browser"
+      ],
+      "rollback": "关闭管理gateway不影响普通网页和原生会话；已有操作继续可读回。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-208",
+      "phase": 2,
+      "priority": "P1",
+      "title": "交付六个系统基础Skill",
+      "purpose": "提供一致可自举工作流，同时给模型选择实现方案的空间。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-205",
+        "WD-207"
+      ],
+      "existingPaths": [
+        "packages/server/src/skills/webdcc-artifacts/SKILL.md"
+      ],
+      "proposedPaths": [
+        "packages/server/src/skills/webdcc-bootstrap",
+        "packages/server/src/skills/webdcc-configure",
+        "packages/server/src/skills/webdcc-collaborate",
+        "packages/server/src/skills/webdcc-schedule",
+        "packages/server/src/skills/webdcc-doctor"
+      ],
+      "exclusiveResources": [
+        "system-skills"
+      ],
+      "relatedIssues": [
+        67
+      ],
+      "contractSections": [
+        "7",
+        "8",
+        "9"
+      ],
+      "implementationSteps": [
+        "以06合同编写真正系统包，复用Artifacts已有内容",
+        "加入manifest/兼容版本/发现与更新流程",
+        "三家分别检查目录发现；实际使用证据不等同发现"
+      ],
+      "acceptance": [
+        "六包职责和版本清楚，不硬编码个人路径/凭据或虚构当前工具",
+        "每包先发现能力再调用，缺工具/unsupported能说明并保存恢复点",
+        "更新用户AI自编skill走受管变更，不修改官方system prompt或策略文件",
+        "工具目录与初始上下文成本可见；只为需要的会话投放"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-discovery",
+        "workflow-review"
+      ],
+      "rollback": "回退包绑定到前一版本，保留用户override和新产物。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/67"
+      ]
+    },
+    {
+      "taskId": "WD-209",
+      "phase": 2,
+      "priority": "P1",
+      "title": "首次启动到AI自主配置的闭环",
+      "purpose": "用户不再手改多个原生配置文件。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-202",
+        "WD-205",
+        "WD-207",
+        "WD-208"
+      ],
+      "existingPaths": [
+        "packages/web/src/pages/Providers.tsx",
+        "packages/web/src/App.tsx"
+      ],
+      "proposedPaths": [
+        "packages/web/src/pages/Bootstrap.tsx",
+        "docs/acceptance/vnext/bootstrap.md"
+      ],
+      "exclusiveResources": [
+        "bootstrap-flow"
+      ],
+      "relatedIssues": [
+        54,
+        59,
+        67,
+        718
+      ],
+      "contractSections": [
+        "7.1",
+        "7.2"
+      ],
+      "implementationSteps": [
+        "实现可恢复bootstrap状态与doctor清单",
+        "用干净隔离环境完成一次，再测试已有外部配置",
+        "记录实际安装/发现/加载及费用请求，给用户简短结果"
+      ],
+      "acceptance": [
+        "全新环境只需首个Harness/凭据和范围授权，AI完成后续配置/skill/MCP",
+        "已有环境先只读发现，不覆盖外部资源或偷偷升级原生",
+        "中途关闭/断网/部分成功后从原operation继续，不重复写入",
+        "三个Harness逐一给可用或受限结果，无身份方案时明确阻塞而不伪装完成"
+      ],
+      "evidenceRequired": [
+        "browser",
+        "native-controlled",
+        "target-smoke"
+      ],
+      "rollback": "可停在只读诊断；已验证配置保留，撤销未成功绑定按CAS。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/54",
+        "https://github.com/codezzzsleep/WebDCC/issues/59",
+        "https://github.com/codezzzsleep/WebDCC/issues/67",
+        "https://github.com/codezzzsleep/WebDCC/issues/718"
+      ]
+    },
+    {
+      "taskId": "WD-210",
+      "phase": 2,
+      "priority": "P2",
+      "title": "让当前工作模型可选设置会话标题",
+      "purpose": "满足用户同模型命名意图，不增加专用小模型请求。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-005",
+        "WD-207",
+        "WD-208"
+      ],
+      "existingPaths": [
+        "packages/server/src/manager.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/src/control-api/session-metadata.ts"
+      ],
+      "exclusiveResources": [
+        "title-contract"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "4.2"
+      ],
+      "implementationSteps": [
+        "在系统skill中提供可选命名指令与metadata工具",
+        "复用WD-005原子标题方法",
+        "测迟到、重连、人工改名与没有调用该工具的后备"
+      ],
+      "acceptance": [
+        "当前会话工具只能命名自己授权的会话与当前代际",
+        "默认只替换fallback/空值，人工锁/原生已命名不被自动覆盖",
+        "expectedTitleRevision/幂等回执/长度过滤有效",
+        "说明正常tool loop可能增加推理轮次，不承诺严格单HTTP，也不阻塞任务"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled"
+      ],
+      "rollback": "停用工具保留原生/fallback标题，不发额外推理请求。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-301",
+      "phase": 3,
+      "priority": "P1",
+      "title": "Task与Attempt数据模型",
+      "purpose": "给任务协作独立权威，不复用原生todo或native owner表。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001",
+        "WD-201"
+      ],
+      "existingPaths": [
+        "packages/server/src/db.ts"
+      ],
+      "proposedPaths": [
+        "packages/protocol/src/tasks.ts",
+        "packages/server/src/tasks/store.ts",
+        "packages/server/src/tasks/service.ts"
+      ],
+      "exclusiveResources": [
+        "database-schema",
+        "task-contract"
+      ],
+      "relatedIssues": [
+        65,
+        66
+      ],
+      "contractSections": [
+        "8.1",
+        "10"
+      ],
+      "implementationSteps": [
+        "先冻结最小DTO与状态转换表",
+        "实现独立store/service及单调revision",
+        "迁移由唯一schema持有者集成，旧数据与URL保持"
+      ],
+      "acceptance": [
+        "Task/Attempt/Claim/Review分别可追踪，依赖与范围有校验",
+        "ready/claimed/running/review/blocked/reconciling/done/cancelled合法转换明确",
+        "旧attempt历史不被新接手覆盖，native任务仅关联证据",
+        "空库/旧库/失败回滚/两进程升级有一致结果",
+        "review前writer停止编辑；返工新attempt；orphaned只是attempt原因；cancel/blocked与占用同步收束"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-migration"
+      ],
+      "rollback": "停止新增任务仍能读旧attempt；不降schema删除记录。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/65",
+        "https://github.com/codezzzsleep/WebDCC/issues/66"
+      ]
+    },
+    {
+      "taskId": "WD-302",
+      "phase": 3,
+      "priority": "P1",
+      "title": "原子认领、续租与失联核对",
+      "purpose": "防重复认领和未知执行被重做。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-301",
+        "WD-011"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "packages/server/src/tasks/leases.ts",
+        "packages/server/src/tasks/reconcile.ts"
+      ],
+      "exclusiveResources": [
+        "task-leases"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "8.2"
+      ],
+      "implementationSteps": [
+        "将原子事务与认证身份接入TaskService",
+        "实现宿主心跳与故障核对，区分任务与native lease",
+        "用并发/进程中断/迟到回执验证状态机"
+      ],
+      "acceptance": [
+        "100并发claim只有一个成功，生成attempt/fencingToken",
+        "renew/submit/release验证当前持有者和revision，旧token被拒",
+        "过期进入reconciling；旧writer未知不变ready，不自动重发",
+        "心跳/审批等待/主动释放/强制停止都有有界状态与回执",
+        "同key旧回执先于新revision检查；comment不需执行token；accept/cancel/force-release由明确角色授权"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-concurrency",
+        "process-fault"
+      ],
+      "rollback": "关闭自动重新分派，保留占用和诊断；由有证据的协调恢复。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-303",
+      "phase": 3,
+      "priority": "P1",
+      "title": "worktree隔离与排他资源",
+      "purpose": "防多个Agent改同一工作目录或共享迁移。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-301",
+        "WD-302"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "packages/server/src/tasks/worktrees.ts",
+        "packages/server/src/tasks/resource-locks.ts"
+      ],
+      "exclusiveResources": [
+        "worktree-service"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "8.3"
+      ],
+      "implementationSteps": [
+        "以真实临时Git仓库验证目录身份",
+        "实现创建/检查/保留/回收计划，不给模型任意rm能力",
+        "测试路径别名、同名分支、脏树、并发与已合并回收"
+      ],
+      "acceptance": [
+        "同repo别名规范到git common dir，一个attempt一个branch/worktree",
+        "创建失败可对账，脏worktree和未知文件永不自动清理",
+        "重叠路径/迁移/协议/全局CSS锁按服务端合同拒绝或显式排班",
+        "释放/接手保留base/head和patch，不自动merge"
+      ],
+      "evidenceRequired": [
+        "source",
+        "real-git"
+      ],
+      "rollback": "禁用自动创建/回收；保留已有worktree和任务引用。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-304",
+      "phase": 3,
+      "priority": "P1",
+      "title": "最小协作MCP工具",
+      "purpose": "让不同Harness按同一合同领任务和交接。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-207",
+        "WD-302",
+        "WD-303"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "packages/server/src/control-api/task-tools.ts"
+      ],
+      "exclusiveResources": [
+        "task-mcp"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "8.4"
+      ],
+      "implementationSteps": [
+        "固定工具schema和最小描述，按需返回任务详情",
+        "接可信会话通道与作用域",
+        "跑A认领/B冲突/A失联/B核对接手及旧token拒绝"
+      ],
+      "acceptance": [
+        "list/get/claim/heartbeat/submit/release/comment共用TaskService",
+        "caller由连接派生，不能自报别人session或跨范围完成",
+        "响应含任务revision/attempt/token/下一步，不载入全部会话全文",
+        "不同Harness交接同一任务可恢复，不需要共享隐藏上下文"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled"
+      ],
+      "rollback": "关闭MCP写工具可回单协调者操作；任务账本不丢。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-305",
+      "phase": 3,
+      "priority": "P1",
+      "title": "任务看板与注意力接入",
+      "purpose": "把认领/阻塞/待审/失联转为可读操作。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-301",
+        "WD-302",
+        "WD-106"
+      ],
+      "existingPaths": [
+        "packages/web/src/App.tsx"
+      ],
+      "proposedPaths": [
+        "packages/web/src/pages/Tasks.tsx",
+        "packages/web/src/components/TaskAttemptPanel.tsx"
+      ],
+      "exclusiveResources": [
+        "task-ui",
+        "app-shell"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "8.1",
+        "8.2"
+      ],
+      "implementationSteps": [
+        "先只读列/详情，再接认领与提交动作",
+        "复用AttentionQueue显示待审和reconciling",
+        "测试多标签/旧revision/取消/刷新/窄屏"
+      ],
+      "acceptance": [
+        "看板状态源于服务端，不乐观假完成；冲突读回当前占用",
+        "每个任务可查分支、scope、租约、尝试和成果",
+        "人工改派/释放同样经过服务端核对，不绕过旧writer",
+        "原生Plan/Todo与平台任务身份在界面明确区分"
+      ],
+      "evidenceRequired": [
+        "browser",
+        "source"
+      ],
+      "rollback": "保留服务/MCP可用；隐藏新看板不触及原生面板。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-306",
+      "phase": 3,
+      "priority": "P1",
+      "title": "接入协调者与合并队列",
+      "purpose": "把任务产物收束成可审查集成，避免所有agent自行merge。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-304"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "docs/ops/merge-queue.md",
+        "packages/server/src/tasks/reviews.ts"
+      ],
+      "exclusiveResources": [
+        "merge-queue"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "8.3"
+      ],
+      "implementationSteps": [
+        "先沿用02单集成者规则，定义review receipt",
+        "实现候选head/base及接受证据绑定",
+        "用两个相交PR和一个独立PR验证排队/拒绝/重验"
+      ],
+      "acceptance": [
+        "开发提交不可变head，独立review和merge权限分开",
+        "base变动/新commit使受影响证据重新核对，未审核代码不偷带",
+        "共享文件与schema按队列串行集成，失败主线先恢复",
+        "产品协调服务不自动获得GitHub凭据或无限写仓库权"
+      ],
+      "evidenceRequired": [
+        "workflow-review",
+        "source"
+      ],
+      "rollback": "停用自动合并，仅保留可审查候选与任务成果。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-307",
+      "phase": 3,
+      "priority": "P1",
+      "title": "跨Harness并行协作验收",
+      "purpose": "证明不同agent都能按协议做对，而非只在同一种模型内演示。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-304",
+        "WD-305",
+        "WD-306"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "docs/acceptance/vnext/collaboration.json"
+      ],
+      "exclusiveResources": [
+        "collaboration-acceptance"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "8",
+        "11"
+      ],
+      "implementationSteps": [
+        "先受控压力与故障，再少量原生能力验收",
+        "故意制造重叠文件与失联，核对工作树和回执",
+        "发布明确支持组合与未通过条件"
+      ],
+      "acceptance": [
+        "至少10个受控会话竞争/续租/掉线无重复占用和越scope提交",
+        "Codex/Claude/DSH各有真实原生身份通路证据；受限适配不冒充通过",
+        "三种角色跨Harness完成实现→审阅→交接，成果版本可追踪",
+        "旧writer迟到/取消/服务重启/协调者重启不覆盖新attempt"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "performance",
+        "target-smoke"
+      ],
+      "rollback": "降低并发并关闭未通过适配的管理写入口；保留单协调者后备。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-401",
+      "phase": 3,
+      "priority": "P1",
+      "title": "Schedule规则、时区和Occurrence模型",
+      "purpose": "调度需可持久解释，不能只靠setTimeout。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-201"
+      ],
+      "existingPaths": [
+        "packages/server/src/db.ts"
+      ],
+      "proposedPaths": [
+        "packages/protocol/src/schedules.ts",
+        "packages/server/src/scheduler/store.ts",
+        "packages/server/src/scheduler/time.ts"
+      ],
+      "exclusiveResources": [
+        "database-schema",
+        "schedule-contract"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "9.1",
+        "9.2"
+      ],
+      "implementationSteps": [
+        "冻结时区/DST/misfire/overlap默认值",
+        "实现纯时间计算与持久结构",
+        "边界用例核验后由schema持有者集成"
+      ],
+      "acceptance": [
+        "at/cron或固定间隔有明确区别；IANA时区和未来5次预览",
+        "(scheduleId,scheduledForUTC)唯一；pending且无派发意图时可CAS更新同UTC快照并留旧版，claim时冻结",
+        "规则排除的pending可取消；claimed先核对派发意图，dispatched另行stop；终态不复活，显式补一次另建手动意图",
+        "DST缺失/重复时点、时间前后跳、规则错误可预测"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-migration"
+      ],
+      "rollback": "停用所有新调度并保留规则/运行记录；不删旧表。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-402",
+      "phase": 3,
+      "priority": "P1",
+      "title": "持久调度Worker与幂等派发",
+      "purpose": "关浏览器后仍执行，重启不能重复创建会话或发送。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-401",
+        "WD-004",
+        "WD-207"
+      ],
+      "existingPaths": [
+        "packages/server/src/dispatcher.ts",
+        "packages/server/src/main.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/src/scheduler/worker.ts",
+        "packages/server/src/scheduler/dispatch.ts"
+      ],
+      "exclusiveResources": [
+        "scheduler-worker",
+        "dispatcher-integration"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "9.2"
+      ],
+      "implementationSteps": [
+        "复用dispatcher的持久命令入口而非裸调adapter",
+        "实现到期扫描，timer仅作加速器",
+        "在所有提交窗口插故障，核对run/session/command计数"
+      ],
+      "acceptance": [
+        "到期先持久run与快照，两worker只能有一个取得派发租约",
+        "create-session与send分别有稳定命令ID/回执，sessionId落库后发送",
+        "create后/send前、native提交后/ACK前崩溃均查回原结果",
+        "浏览器关闭仍派发，重复tick不新增业务输入"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-concurrency",
+        "process-fault"
+      ],
+      "rollback": "停用worker停止未来派发；已运行任务只按显式停止意图处理。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-403",
+      "phase": 3,
+      "priority": "P1",
+      "title": "错过执行、重试、取消与未知结果",
+      "purpose": "给自动执行明确失败语义，避免重复付费/副作用。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-402",
+        "WD-011"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "packages/server/src/scheduler/recovery.ts",
+        "packages/server/src/scheduler/policies.ts"
+      ],
+      "exclusiveResources": [
+        "schedule-recovery"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "9.2",
+        "9.4"
+      ],
+      "implementationSteps": [
+        "明确未入账失败/持久failed/已接收/unknown四类",
+        "接准入、run lease和已有Watchdog边界",
+        "测重启、provider限流、停用竞争、旧worker迟到、DST补跑"
+      ],
+      "acceptance": [
+        "周期默认30分钟宽限最多补最近一次，one-off missed保留待处理",
+        "overlap默认跳过，选queued默认上限1/有效30分钟；waiting/stopping/uncertain占运行槽，超时不直接释放",
+        "同attempt响应丢失只查回；已证实未接受且持久failed的策略重试创建新attempt",
+        "user pause/stop压过未来触发与Watchdog，未知native接收不重发"
+      ],
+      "evidenceRequired": [
+        "source",
+        "process-fault",
+        "native-controlled"
+      ],
+      "rollback": "关闭自动重试/补跑，保留missed/uncertain和人工可读恢复入口。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-404",
+      "phase": 3,
+      "priority": "P1",
+      "title": "日程界面与AI创建流程",
+      "purpose": "用户说一次需求，AI给可解释时间表并按授权自动建立。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-401",
+        "WD-207",
+        "WD-208",
+        "WD-403"
+      ],
+      "existingPaths": [
+        "packages/web/src/App.tsx"
+      ],
+      "proposedPaths": [
+        "packages/web/src/pages/Schedules.tsx",
+        "packages/server/src/control-api/schedule-tools.ts"
+      ],
+      "exclusiveResources": [
+        "schedule-ui",
+        "schedule-mcp"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "9.1"
+      ],
+      "implementationSteps": [
+        "共用schedule service工具与页面",
+        "将系统skill自然语言流程接typed规则，不直接写cron文件",
+        "验证常见一次性/每天/每周例子和错误澄清"
+      ],
+      "acceptance": [
+        "创建/修改前可读时区、未来5次、任务内容、Harness/Provider和并发策略",
+        "已授权范围内AI可自动apply，缺关键时间/越预算才询问",
+        "暂停未来与停止本次分开，运行记录可定位会话/结果/unknown",
+        "刷新、旧revision、多标签及移动布局行为一致"
+      ],
+      "evidenceRequired": [
+        "browser",
+        "source",
+        "native-controlled"
+      ],
+      "rollback": "停止新建入口，已有计划可只读并可安全停用。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-405",
+      "phase": 3,
+      "priority": "P1",
+      "title": "常驻监督与冷启动恢复",
+      "purpose": "产品唤醒依赖在线宿主，服务必须能重启恢复。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-402",
+        "WD-008"
+      ],
+      "existingPaths": [
+        "docs/deploy.md",
+        "packages/server/src/main.ts"
+      ],
+      "proposedPaths": [
+        "docs/ops/scheduler-service.md"
+      ],
+      "exclusiveResources": [
+        "deployment-service"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "9.1",
+        "9.2",
+        "12"
+      ],
+      "implementationSteps": [
+        "明确server常驻模式与关闭网页的区别",
+        "提供最小监督/配置及health指标",
+        "在目标账户重启/关闭浏览器/停机再上线演练"
+      ],
+      "acceptance": [
+        "systemd服务异常退出可恢复且重读同一schedule/run账本",
+        "服务不在时missed按既定策略处理，未假称关机仍执行",
+        "健康检查包含worker滞后/队列与最后tick，不能只看HTTP200",
+        "发布排空/恢复保留运行身份，不丢uncertain或重新派发"
+      ],
+      "evidenceRequired": [
+        "systemd",
+        "deployment",
+        "process-fault"
+      ],
+      "rollback": "停用调度worker但保留WebDCC核心服务；恢复后按missed策略而非补全部。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-406",
+      "phase": 3,
+      "priority": "P1",
+      "title": "关联DSH原生日程而不双重触发",
+      "purpose": "现有DSH schedule是独立owner，不能重复平台计时。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-401"
+      ],
+      "existingPaths": [
+        "packages/adapters/dsh/src/native.ts",
+        "packages/adapters/dsh/src/adapter.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/src/scheduler/native-dsh.ts"
+      ],
+      "exclusiveResources": [
+        "dsh-schedule"
+      ],
+      "relatedIssues": [
+        80
+      ],
+      "contractSections": [
+        "9.3"
+      ],
+      "implementationSteps": [
+        "复用已有schedule create/edit/run/list合同",
+        "新增owner投影和关联，不复制任务",
+        "测Host更换、旧revision、外部编辑和迁移中断"
+      ],
+      "acceptance": [
+        "native-dsh记录Host/nativeScheduleId/updatedAt/能力版本，profile未知明示",
+        "读取/编辑遵守原生expectedUpdatedAt与实际能力",
+        "原生日程不进入平台worker；未确认原日程停止不激活迁移替代",
+        "外部相似日程仅提示，不能宣称平台可全局阻止"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled"
+      ],
+      "rollback": "保留原生日程由DSH运行，移除平台关联不会删除原生计划。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/80"
+      ]
+    },
+    {
+      "taskId": "WD-407",
+      "phase": 3,
+      "priority": "P1",
+      "title": "三Harness定时执行验收",
+      "purpose": "证明用户要的可唤醒自动任务实际可用。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-403",
+        "WD-404",
+        "WD-405",
+        "WD-406"
+      ],
+      "existingPaths": [],
+      "proposedPaths": [
+        "docs/acceptance/vnext/scheduler.json"
+      ],
+      "exclusiveResources": [
+        "scheduler-acceptance"
+      ],
+      "relatedIssues": [],
+      "contractSections": [
+        "9",
+        "11"
+      ],
+      "implementationSteps": [
+        "先执行无外部费用的故障矩阵",
+        "按实际支持版本验证三Harness冷创建/恢复",
+        "分别核对scheduler派发租约、原生writer身份/代际和run→create-session→send回执链；此卡不依赖平台Task服务"
+      ],
+      "acceptance": [
+        "每家至少一次浏览器关闭后的受控执行和结果查询",
+        "重复worker/重启/ACK丢失/编辑停用/审批/超时/DST矩阵通过",
+        "真实Provider在授权预算内最小验证，缺条件记录blocked",
+        "同一occurrence仅有一个活动派发尝试；ACK未知不重派，原生writer冲突/未知时阻塞并保留回执"
+      ],
+      "evidenceRequired": [
+        "source",
+        "native-controlled",
+        "live-provider",
+        "deployment"
+      ],
+      "rollback": "对未通过组合禁用自动执行、保留手动运行和历史记录。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": []
+    },
+    {
+      "taskId": "WD-501",
+      "phase": 4,
+      "priority": "P1",
+      "title": "持久回执与原件留存/归档",
+      "purpose": "#609索引和部分feed已做，剩余GC不能破坏幂等与恢复。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-004",
+        "WD-201"
+      ],
+      "existingPaths": [
+        "packages/server/src/command-journal.ts",
+        "packages/server/src/native-events.ts",
+        "packages/server/src/store.ts",
+        "packages/server/src/backup.ts",
+        "docs/feed-retention.md"
+      ],
+      "proposedPaths": [
+        "packages/server/src/retention.ts"
+      ],
+      "exclusiveResources": [
+        "retention-contract",
+        "store-queries"
+      ],
+      "relatedIssues": [
+        56,
+        609
+      ],
+      "contractSections": [
+        "10"
+      ],
+      "implementationSteps": [
+        "标记已完成turn_id索引与feed修复，不重复新建",
+        "先做当前表保留根和可扩展引用接口，后续task/schedule接入时注册",
+        "模拟长期数据、清理中崩溃、恢复旧备份及重复命令"
+      ],
+      "acceptance": [
+        "按queue/owner/任务/调度/未读成果引用定义pin roots，新模块必须注册引用",
+        "unknown和活动回执不按年龄删除；已归档命令有幂等tombstone",
+        "feed状态转移/离线水位/原件重建和备份恢复不丢语义",
+        "清理支持dry-run、分批中断恢复及真实增长测量"
+      ],
+      "evidenceRequired": [
+        "source",
+        "database-fault",
+        "performance",
+        "backup-restore"
+      ],
+      "rollback": "关闭GC即可止损；归档可恢复，发布初期不做不可逆硬删除。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/56",
+        "https://github.com/codezzzsleep/WebDCC/issues/609"
+      ]
+    },
+    {
+      "taskId": "WD-502",
+      "phase": 4,
+      "priority": "P2",
+      "title": "按实际边界减小核心模块",
+      "purpose": "控制后续堆积，不进行无收益全仓重写。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-201",
+        "WD-301",
+        "WD-401"
+      ],
+      "existingPaths": [
+        "packages/server/src/manager.ts",
+        "packages/server/src/rest.ts",
+        "packages/server/src/store.ts",
+        "packages/web/src/lib/store.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "manager-lifecycle",
+        "rest-registration",
+        "web-store"
+      ],
+      "relatedIssues": [
+        44
+      ],
+      "contractSections": [
+        "3",
+        "10"
+      ],
+      "implementationSteps": [
+        "根据实际增量找边界而非按行数拆类",
+        "先纯读取/DTO/路由，再状态服务",
+        "运行受影响合同与集成验收，记录删除的重复路径"
+      ],
+      "acceptance": [
+        "新资源/任务/调度在独立服务，manager只协调生命周期",
+        "提取行为保持、公共接口与调用方清晰，无双份状态权威",
+        "每个抽取对应当前工作流或两个真实使用点",
+        "合并可逐块回退，不同时替换所有adapter/DB/frontend store"
+      ],
+      "evidenceRequired": [
+        "source",
+        "integration"
+      ],
+      "rollback": "每次抽取独立提交，可回到兼容facade；不改变持久格式。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/44"
+      ]
+    },
+    {
+      "taskId": "WD-503",
+      "phase": 4,
+      "priority": "P1",
+      "title": "容量、并发准入和可观察预算",
+      "purpose": "几十个Agent与定时任务需要有界负载。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-302",
+        "WD-402"
+      ],
+      "existingPaths": [
+        "packages/server/src/dispatcher.ts",
+        "packages/server/src/hub.ts",
+        "packages/web/src/lib/store.ts"
+      ],
+      "proposedPaths": [
+        "packages/server/src/admission-limits.ts"
+      ],
+      "exclusiveResources": [
+        "admission-limits",
+        "streaming"
+      ],
+      "relatedIssues": [
+        70,
+        88
+      ],
+      "contractSections": [
+        "4.4",
+        "9.4"
+      ],
+      "implementationSteps": [
+        "先测当前瓶颈与已有bounded updates",
+        "在平台准入处限流，保留原生内部retry语义",
+        "验证流式/任务/调度共享负载和取消恢复"
+      ],
+      "acceptance": [
+        "Provider/工作区平台派发并发与队列有上限，取消/失败释放正确",
+        "一个慢Provider不阻塞其他Provider；等待审批和运行槽策略明确",
+        "记录实际usage，缺价格/原生内部调用观测不报假费用上限",
+        "5/10/30受控会话吞吐/内存/长输出有基线，10会话2小时无输入丢失"
+      ],
+      "evidenceRequired": [
+        "performance",
+        "source",
+        "browser"
+      ],
+      "rollback": "降低并发/停止新派发，已有任务正常结束或显式停止。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/70",
+        "https://github.com/codezzzsleep/WebDCC/issues/88"
+      ]
+    },
+    {
+      "taskId": "WD-504",
+      "phase": 4,
+      "priority": "P1",
+      "title": "端到端发布与恢复验收",
+      "purpose": "把源码交付落实为用户可使用的稳定版本。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-008",
+        "WD-106",
+        "WD-209",
+        "WD-307",
+        "WD-407"
+      ],
+      "existingPaths": [
+        "docs/real-trajectory-acceptance.md",
+        "scripts/release.ts"
+      ],
+      "proposedPaths": [
+        "docs/acceptance/vnext/release-manifest.json"
+      ],
+      "exclusiveResources": [
+        "release",
+        "full-acceptance"
+      ],
+      "relatedIssues": [
+        58,
+        90
+      ],
+      "contractSections": [
+        "11",
+        "12"
+      ],
+      "implementationSteps": [
+        "选择明确release candidate并冻结验收身份",
+        "先按releaseRequired核对每项done及所需证据；联测定时绑定Task时先取得attempt/worktree/范围锁，认领失败不得发送",
+        "复用仍有效轨迹、只补受影响真实验证",
+        "完成部署读回、回滚演练与用户工作流检查"
+      ],
+      "acceptance": [
+        "实际manifest/source/schema/config/Host与报告一致",
+        "三家发送/审批/成果/Provider/自配置/协作/调度关键路径逐项有适用证据",
+        "更新/回滚或前滚/数据库恢复演练不重发未知输入",
+        "发布说明明确未支持版本/环境，源码关闭率不当完成率",
+        "full-vnext门禁要求所有releaseRequired及三家目标证据；受限阶段版本不能记完整发布",
+        "联合调度/Task中，暂停和释放各自对账；worker租约、task token、native writer三个代际互不替代；未知不补派"
+      ],
+      "evidenceRequired": [
+        "deployment",
+        "native-controlled",
+        "live-provider",
+        "backup-restore"
+      ],
+      "rollback": "按数据库兼容矩阵回滚或前滚，绝不恢复旧DB覆盖新写入。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/58",
+        "https://github.com/codezzzsleep/WebDCC/issues/90"
+      ]
+    },
+    {
+      "taskId": "WD-505",
+      "phase": 0,
+      "priority": "P1",
+      "title": "退出Android维护并清理历史说明",
+      "purpose": "用户明确Android不归本轮维护，停止错误扩张。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001"
+      ],
+      "existingPaths": [
+        "README.md",
+        "android/README.md",
+        "docs/progress.md",
+        "docs/native-delivery-and-upgrades.md"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "product-docs"
+      ],
+      "relatedIssues": [
+        554
+      ],
+      "contractSections": [
+        "1.1"
+      ],
+      "implementationSteps": [
+        "清点README/发布说明/任务中的Android承诺",
+        "更新当前入口并链接历史归档",
+        "确认Web/server构建与许可证不受影响"
+      ],
+      "acceptance": [
+        "写清Android停止后续维护，移动Web继续支持",
+        "保留源码/版本/许可证和已有修复，不强删或盲revert #631/#686/#688",
+        "现有CI并无Android job，不虚构删除工作",
+        "历史进度加日期/范围说明，新追踪不再要求Android对等"
+      ],
+      "evidenceRequired": [
+        "document-review"
+      ],
+      "rollback": "文档可恢复，历史源码与许可未移除。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/554"
+      ]
+    },
+    {
+      "taskId": "WD-506",
+      "phase": 4,
+      "priority": "P2",
+      "title": "可访问性与移动Web主流程",
+      "purpose": "退出Android不等于放弃手机浏览器。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-101",
+        "WD-103",
+        "WD-106",
+        "WD-305",
+        "WD-404"
+      ],
+      "existingPaths": [
+        "packages/web/src/components",
+        "packages/web/src/index.css"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "accessibility-review"
+      ],
+      "relatedIssues": [
+        88
+      ],
+      "contractSections": [
+        "4",
+        "5",
+        "6"
+      ],
+      "implementationSteps": [
+        "以五条产品主路径列检查清单",
+        "真实浏览器测键盘/输入法/视口变化",
+        "截图/录屏与问题对应关闭"
+      ],
+      "acceptance": [
+        "390/840/1440布局无非预期页面溢出，抽屉/面板能返回原位置",
+        "键盘焦点、Esc层级、读屏名称、对比度和触摸目标可用",
+        "输入法组合输入不触发误发送/快捷键，草稿保留",
+        "只补实际缺陷，不把每个组件重写一遍"
+      ],
+      "evidenceRequired": [
+        "browser",
+        "visual-review"
+      ],
+      "rollback": "按局部样式/行为回退，不触及后端原生状态。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/88"
+      ]
+    },
+    {
+      "taskId": "WD-507",
+      "phase": 2,
+      "priority": "P2",
+      "title": "让能力与证据状态准确",
+      "purpose": "#645已有方法级接入统计，剩余是验证与实际环境绑定。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-001",
+        "WD-009"
+      ],
+      "existingPaths": [
+        "packages/server/src/capability-registry.ts",
+        "packages/server/src/capability-implementations.ts",
+        "packages/web/src/pages/Capabilities.tsx"
+      ],
+      "proposedPaths": [
+        "docs/acceptance/vnext/capability-evidence.json"
+      ],
+      "exclusiveResources": [
+        "capability-registry"
+      ],
+      "relatedIssues": [
+        43,
+        90
+      ],
+      "contractSections": [
+        "1.1",
+        "12"
+      ],
+      "implementationSteps": [
+        "保留#645方法级统计，映射新核心用户能力",
+        "接入有身份的证据记录，不从issue关闭率推断",
+        "测配置/Host/版本变化造成的失效与刷新"
+      ],
+      "acceptance": [
+        "sourceImplemented与nativeVerified分开，未知保持未知",
+        "当前source/version/schema/config/target不匹配的旧证据不作当前通过",
+        "新增配置/任务/调度能力显示实际适配支持与限制",
+        "不为账号/插件全组合或退出功能维持无限完成分母"
+      ],
+      "evidenceRequired": [
+        "source",
+        "browser",
+        "document-review"
+      ],
+      "rollback": "回到明确unverified视图，保留证据原件，不虚构全部false或全部true。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/43",
+        "https://github.com/codezzzsleep/WebDCC/issues/90"
+      ]
+    },
+    {
+      "taskId": "WD-508",
+      "phase": 0,
+      "priority": "P2",
+      "title": "补齐增量异步检查与脚本类型范围",
+      "purpose": "降低新模块漏await和构建脚本漂移风险。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-003"
+      ],
+      "existingPaths": [
+        "eslint.config.js",
+        "packages/web/tsconfig.json",
+        "tsconfig.scripts.json",
+        ".github/workflows/ci.yml"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "toolchain",
+        "ci-contract"
+      ],
+      "relatedIssues": [
+        58
+      ],
+      "contractSections": [
+        "10",
+        "12"
+      ],
+      "implementationSteps": [
+        "列当前lint/tsconfig实际缺口",
+        "先对新模块和改动路径启用规则",
+        "小批修实质问题并记录余项，不改业务权限"
+      ],
+      "acceptance": [
+        "新增管理/任务/调度模块有promise处理检查和明确豁免依据",
+        "Vite/构建配置纳入适合的独立类型检查而不污染Node/DOM类型",
+        "基线遗留按可审查批次处理，不一次制造全仓无关变更",
+        "检查失败真实阻断对应门禁，不隐藏warning换绿"
+      ],
+      "evidenceRequired": [
+        "source"
+      ],
+      "rollback": "可回退规则范围，保留已修实质缺陷；不改测试预期。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/58"
+      ]
+    },
+    {
+      "taskId": "WD-509",
+      "phase": 2,
+      "priority": "P1",
+      "title": "把新凭据和调度内容纳入最小留存",
+      "purpose": "AI管理引入新的token/secretRef与输入，必须沿用现有脱敏保护。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-201",
+        "WD-207"
+      ],
+      "existingPaths": [
+        "packages/server/src/interaction-recorder.ts",
+        "packages/server/src/native-events.ts",
+        "packages/server/src/backup.ts"
+      ],
+      "proposedPaths": [],
+      "exclusiveResources": [
+        "diagnostic-policy"
+      ],
+      "relatedIssues": [
+        56
+      ],
+      "contractSections": [
+        "7.1",
+        "10"
+      ],
+      "implementationSteps": [
+        "清点新服务的秘密来源与可见出口",
+        "接既有redactor/secret政策和备份权限",
+        "用合成秘密做端到端泄漏检查并保留限制"
+      ],
+      "acceptance": [
+        "管理token/用户凭据不进入工具返回、日志、草稿、任务、导出与预览",
+        "secretRef不被当作可公开secret值，受控密钥输入单独处理",
+        "跨chunk/nested错误/重启/备份恢复有针对验证",
+        "诊断失败与预算耗尽不改变原生输入或伪造成功"
+      ],
+      "evidenceRequired": [
+        "source",
+        "export-scan",
+        "backup-restore"
+      ],
+      "rollback": "关闭可选诊断或AI写入口；保留必要身份/回执，不能丢恢复状态。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/56"
+      ]
+    },
+    {
+      "taskId": "WD-510",
+      "phase": 4,
+      "priority": "P3",
+      "title": "定义远程原生出口的有限范围",
+      "purpose": "#81/#82真实欠账保留，但不阻塞核心控制台。",
+      "status": "planned",
+      "sourceBaseline": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "dependsOn": [
+        "WD-011",
+        "WD-108"
+      ],
+      "existingPaths": [
+        "packages/server/src/dsh-native-surface.ts",
+        "packages/server/src/native-terminal.ts"
+      ],
+      "proposedPaths": [
+        "docs/adr/native-exit-scope.md"
+      ],
+      "exclusiveResources": [
+        "native-exit"
+      ],
+      "relatedIssues": [
+        81,
+        82
+      ],
+      "contractSections": [
+        "1.1",
+        "8.3"
+      ],
+      "implementationSteps": [
+        "只读核对当前出口与未覆盖场景",
+        "写有限范围ADR，必要时以独立小PR补认证/资源缺陷",
+        "具体接管或终端扩展需后续明确需求，不在此任务扩成IDE"
+      ],
+      "acceptance": [
+        "当前DSH只读入口如实说明，不宣称已支持全部交互",
+        "认证/basePath/资源加载/Host身份明确，远端能力按真实接口",
+        "同会话接管必须证明旧writer退出，无法证明保持限制",
+        "三家无缝接管不再是主产品发布门槛，合法外部入口有说明"
+      ],
+      "evidenceRequired": [
+        "document-review",
+        "native-controlled"
+      ],
+      "rollback": "保持只读或关闭有风险接管，保存历史和原生身份。",
+      "implementationDiscretion": "内部模块组织、组件细节与局部实现可自主决定；不得改变上位行为合同或扩大任务范围。",
+      "assignee": null,
+      "claim": null,
+      "commonInvariants": [
+        "保留原生系统提示词、输入原文、权限与执行循环",
+        "未知原生接收结果不自动重发",
+        "不覆盖人工或外部维护配置",
+        "测试/源码/原生/部署状态分别记录"
+      ],
+      "review": "独立审阅者核对当前head与行为证据；集成者持有合并权",
+      "sourceUrls": [
+        "https://github.com/codezzzsleep/WebDCC/issues/81",
+        "https://github.com/codezzzsleep/WebDCC/issues/82"
+      ]
+    }
+  ]
+}
