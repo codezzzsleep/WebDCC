@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 21,
+  "ledgerRevision": 22,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T21:45:43Z",
+  "updatedAt": "2026-12-11T22:09:00Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -110,15 +110,15 @@
         "executionHost": "root@1.95.205.126"
       },
       "issuedAt": "2026-12-11T19:39:03Z",
-      "expiresAt": "2026-12-12T00:30:23Z",
-      "renewBy": "2026-12-11T22:00:23Z",
-      "lastCheckpoint": "WD-101 source/styles and browser spec pass the targeted server browser suite 2/2. Browser assertions cover mobile/tablet/desktop overflow, logical line count, mobile no-wrap internal scroll, raw patch bytes, hunk-only fallback and a delayed stale file response. Screenshot evidence at 390/840/1440px is saved. Targeted ESLint and web typecheck pass. No deployment or full-suite run.",
+      "expiresAt": "2026-12-12T01:09:00Z",
+      "renewBy": "2026-12-11T22:39:00Z",
+      "lastCheckpoint": "WD-101 commit 41f4cf68 pushed from server worktree and draft PR #781 opened against acf6847, linked to #738. Source, styles and browser regression are the only changed files. Targeted browser suite is 2/2, ESLint and web typecheck pass, screenshots are saved. Reused copyText fallback after independent review.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointAt": "2026-12-11T21:45:43Z",
+      "checkpointAt": "2026-12-11T22:09:00Z",
       "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/tmp/wdcc-wd101-diff-wrap WDCC_EVIDENCE_ROOT=/opt/webdcc-dev/evidence/wd101-diff-wrap PLAYWRIGHT_BROWSERS_PATH=/opt/webdcc-test/runtime/browsers pnpm exec vitest run --config vitest.browser.config.ts browser-tests/diff-preview-wrap.spec.ts --maxWorkers=1 --minWorkers=1",
@@ -132,7 +132,10 @@
         ],
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
         "tempData": "/tmp/wdcc-wd101-diff-wrap and TMPDIR cleaned"
-      }
+      },
+      "pullRequest": 781,
+      "pullRequestState": "draft_open",
+      "pullRequestHead": "41f4cf6794fdcd59e9fb8dba433ae9a8ecbcc53c"
     },
     {
       "taskId": "WD-003",
@@ -175,11 +178,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T00:30:23Z",
-      "renewBy": "2026-12-11T22:00:23Z",
+      "expiresAt": "2026-12-12T01:09:00Z",
+      "renewBy": "2026-12-11T22:39:00Z",
       "status": "active",
-      "lastCheckpoint": "WD-003 follow-up now strengthens the stale-response scenario by holding first request until a second successful catalog is visible, then releasing old failure; Provider settings test returns via keyboard history and reopens menu with keyboard. Tests not rerun yet. Original 30-second timeout root cause remains unknown pending targeted trace or reproduction.",
-      "checkpointAt": "2026-12-11T21:45:43Z",
+      "lastCheckpoint": "Revised session-settings keyboard return and slash stale-response specs are present in the server worktree; independent review accepts the stale-response assertions and flags natural focus restoration as optional. Targeted tests have not run on this revised diff. Original slash timeout causality remains unknown.",
+      "checkpointAt": "2026-12-11T22:09:00Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -509,6 +512,19 @@
       "testResult": "2/2 browser tests passed at one worker",
       "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
       "note": "Targeted visual, viewport, byte-preservation, hunk-only, and stale-response acceptance passed. Typecheck and targeted lint passed. Server service remained active."
+    },
+    {
+      "ledgerRevision": 22,
+      "kind": "wd101_draft_pr_published",
+      "at": "2026-12-11T22:09:00Z",
+      "taskId": "WD-101",
+      "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "commit": "41f4cf6794fdcd59e9fb8dba433ae9a8ecbcc53c",
+      "pullRequest": 781,
+      "pullRequestState": "draft_open",
+      "testResult": "targeted browser 2/2, targeted ESLint and web typecheck passed",
+      "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
+      "note": "Independent review requested copy fallback; implementation now reuses copyText. Full CI and deployment acceptance remain pending."
     }
   ]
 }
