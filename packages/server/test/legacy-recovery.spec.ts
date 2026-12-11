@@ -141,7 +141,7 @@ it('preserves an existing uncertainty notice and journal recovery across repeate
   appendTurnStart(store, journalSessionId, 'journal-turn');
   db.close();
 
-  let sends = { count: 0 };
+  const sends = { count: 0 };
   db = openDb(databasePath);
   store = new Store(db);
   let manager = recoveringManager(store, directory, sends);
