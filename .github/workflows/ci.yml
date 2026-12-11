@@ -45,7 +45,7 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: pnpm lint
+        run: pnpm lint --max-warnings 0
 
       - name: Check native inventory
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
