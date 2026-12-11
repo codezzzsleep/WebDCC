@@ -26,8 +26,16 @@ it('opens and reloads an HTML delivery from reply links and the session output l
     await page.goto(`${base}/s/${sessionId}`);
     const file = page.getByTestId('delivered-file');
     const confirmPreview = async (): Promise<void> => {
-      await browserExpect(file.getByText('当前工作区文件可读取', { exact: true })).toBeVisible();
+      await browserExpect(file.getByRole('status', { name: '当前工作区文件可读取' })).toHaveAttribute('aria-label', '当前工作区文件可读取');
+      await browserExpect(file.getByRole('link', { name: '下载', exact: true })).toBeVisible();
+      await browserExpect(file.getByRole('button', { name: '源码', exact: true })).toBeVisible();
       await browserExpect(file.frameLocator('iframe').getByRole('heading', { name: 'Delivered report' })).toBeVisible();
+      const previewMenu = file.locator('.html-preview-menu');
+      await browserExpect(previewMenu.locator('summary')).toBeVisible();
+      await previewMenu.locator('summary').click();
+      await browserExpect(file.getByLabel('允许页面联网')).toBeVisible();
+      await browserExpect(file.getByRole('button', { name: '刷新预览', exact: true })).toBeVisible();
+      await previewMenu.locator('summary').click();
     };
     for (const label of ['Absolute delivery', 'Sandbox delivery', 'Relative delivery']) {
       await page.getByRole('link', { name: label, exact: true }).click();
@@ -53,17 +61,58 @@ it.each(['codex', 'claude-code', 'dsh'])('%s observes actual artifact files and 
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage(); const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
-    for (const width of [1280, 390]) {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const { width, height } = viewport;
       await writeFile(join(workspace.path, 'deliverables/需求 清单.md'), `# 初版 ${width}`);
-      await page.setViewportSize({ width, height: 900 }); await page.goto(`${base}/s/${sessionId}`);
+      await page.setViewportSize(viewport); await page.goto(`${base}/s/${sessionId}`);
       await browserExpect(page.getByRole('button', { name: '对话目录', exact: true })).toHaveCount(0);
       await page.getByTestId('composer-input').fill(`原始草稿 ${width}`);
       await page.getByTestId('open-artifacts').click();
       await page.getByTestId('artifact-catalog').getByRole('link', { name: /需求 清单.md/ }).click();
       const file = page.getByTestId('delivered-file');
-      await browserExpect(file.getByRole('status')).toHaveText('当前工作区文件可读取');
+      await browserExpect(file.getByRole('status', { name: '当前工作区文件可读取' })).toHaveAttribute('aria-label', '当前工作区文件可读取');
       await browserExpect(file.getByRole('heading', { name: `初版 ${width}`, exact: true })).toBeVisible();
+      await browserExpect(file.getByRole('link', { name: '下载', exact: true })).toBeVisible();
+      await browserExpect(file.getByRole('button', { name: '预览', exact: true })).toBeVisible();
+      await browserExpect(file.getByRole('button', { name: '源码', exact: true })).toBeVisible();
+      await file.locator('.file-editor-more > summary').click();
+      await browserExpect(file.locator('.file-editor-details')).toContainText('需求 清单.md');
+      await browserExpect(file.locator('.file-editor-details')).toContainText('版本');
+      await file.locator('.file-editor-more > summary').click();
+      const toolbarGeometry = await page.getByTestId('dock').evaluate(element => {
+        const height = (selector: string): number => element.querySelector<HTMLElement>(selector)?.getBoundingClientRect().height ?? 0;
+        const dock = height('.dock-head'), file = height('.file-editor-head');
+        return { dock, file, total: dock + file };
+      });
+      console.info(`WD103_ARTIFACT_GEOMETRY ${JSON.stringify({ width, height, ...toolbarGeometry })}`);
+      expect(toolbarGeometry.total).toBeLessThanOrEqual(width < 768 ? 120 : 88);
+      if (process.env['WDCC_ARTIFACT_EVIDENCE_DIR']) await page.screenshot({ path: join(process.env['WDCC_ARTIFACT_EVIDENCE_DIR'], `artifact-valid-${agent}-${width}.png`) });
+      const dock = page.getByTestId('dock'), displayMenu = dock.locator('.dock-display-menu');
+      await displayMenu.locator('summary').click(); await page.getByTestId('dock-mode-wide').click();
+      await browserExpect(dock).toHaveAttribute('data-display-mode', 'wide');
+      const wideLayout = await dock.evaluate(element => {
+        const columns = element.closest('.session-columns'), main = columns?.querySelector<HTMLElement>('.main');
+        return { panelWidth: element.getBoundingClientRect().width, columnsWidth: columns?.getBoundingClientRect().width ?? 0, mainDisplay: main === null || main === undefined ? '' : getComputedStyle(main).display };
+      });
+      expect(wideLayout.panelWidth).toBeGreaterThanOrEqual(wideLayout.columnsWidth - 2);
+      expect(wideLayout.mainDisplay).toBe('none');
+      await page.keyboard.press('Escape'); await browserExpect(dock).toHaveAttribute('data-display-mode', 'docked');
+      await browserExpect(displayMenu.locator('summary')).toBeFocused();
+      await displayMenu.locator('summary').click(); await page.getByTestId('dock-mode-fullscreen').click();
+      const fullscreenBox = await dock.boundingBox();
+      expect(fullscreenBox).toMatchObject({ x: 0, y: 0, width, height });
+      await page.keyboard.press('Escape'); await browserExpect(dock).toHaveAttribute('data-display-mode', 'docked');
+      await browserExpect(displayMenu.locator('summary')).toBeFocused();
+      await browserExpect(file.getByRole('heading', { name: `初版 ${width}`, exact: true })).toBeVisible();
+      if (width < 768) {
+        await displayMenu.locator('summary').click(); await page.getByTestId('dock-mode-fullscreen').click();
+        await page.getByTestId('dock-back').click();
+        await browserExpect(dock).toHaveAttribute('data-display-mode', 'docked');
+        await browserExpect(displayMenu.locator('summary')).toBeFocused();
+        await browserExpect(file.getByRole('heading', { name: `初版 ${width}`, exact: true })).toBeVisible();
+      }
       await writeFile(join(workspace.path, 'deliverables/需求 清单.md'), `# 当前版 ${width}`);
+      await file.locator('.file-editor-more > summary').click();
       await file.getByRole('button', { name: '继续修改', exact: true }).click();
       await browserExpect(file.getByRole('alert')).toContainText('文件已变化');
       await browserExpect(page.getByTestId('handoff-dialog')).toHaveCount(0);
@@ -83,6 +132,8 @@ it.each(['codex', 'claude-code', 'dsh'])('%s observes actual artifact files and 
       await page.getByTestId('open-artifacts').click();
       await page.getByTestId('artifact-catalog').getByRole('link', { name: /missing.md/ }).click();
       await browserExpect(file.getByRole('status')).toHaveText('当前工作区找不到这份成果');
+      await browserExpect(page.getByTestId('dock').locator('.dock-display-menu > summary')).toBeVisible();
+      await file.locator('.delivered-file-more > summary').click();
       await browserExpect(file.getByRole('button', { name: '继续修改', exact: true })).toBeDisabled();
       if (process.env['WDCC_ARTIFACT_EVIDENCE_DIR']) await page.screenshot({ path: join(process.env['WDCC_ARTIFACT_EVIDENCE_DIR'], `file-missing-${agent}-${width}.png`) });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -110,6 +161,7 @@ it('discards late artifact reads and recovers a failed continuation/recheck with
       const response = await route.fetch(); await gate; await route.fulfill({ response }).catch(() => undefined);
     });
     await page.goto(`${base}/s/${sessionId}`); await page.getByTestId('composer-input').fill('保留草稿');
+    await browserExpect.poll(() => ctx.store.getDraft(sessionId).text).toBe('保留草稿');
     const firstRead = page.waitForRequest(request => request.url().includes('artifact-file?') && new URL(request.url()).searchParams.get('path') === 'deliverables/a.md');
     await page.goto(`${base}/s/${sessionId}?${new URLSearchParams({ dock: 'files', path: 'deliverables/a.md', source: String(answer.seq) })}`); await firstRead;
     await page.getByTestId('open-artifacts').click(); await page.getByTestId('artifact-catalog').getByRole('link', { name: /b.md/ }).click();
@@ -117,10 +169,12 @@ it('discards late artifact reads and recovers a failed continuation/recheck with
     await browserExpect(file).not.toContainText('OLD A');
     await page.route('**/artifact-file/continue', route => route.fulfill({ status: 409, json: { error: 'Controlled version change' } }));
     await page.route('**/artifact-file?**', route => route.fulfill({ status: 503, json: { error: 'Controlled read failure' } }));
+    await file.locator('.file-editor-more > summary').click();
     await file.getByRole('button', { name: '继续修改', exact: true }).click();
     await browserExpect(file.getByRole('alert')).toContainText('重新核对失败');
     await browserExpect(page.getByTestId('handoff-dialog')).toHaveCount(0);
     await page.unroute('**/artifact-file?**'); await page.unroute('**/artifact-file/continue');
+    await file.locator('.delivered-file-more > summary').click();
     await file.getByRole('button', { name: '重新核对', exact: true }).click();
     await browserExpect(file.getByRole('heading', { name: 'CURRENT B', exact: true })).toBeVisible();
     await page.getByTestId('dock-close').click(); await browserExpect(page.getByTestId('composer-input')).toHaveValue('保留草稿');

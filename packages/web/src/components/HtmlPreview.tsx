@@ -29,12 +29,15 @@ export function HtmlPreview({ workspaceId, fileId, path, version, content, exter
     return () => window.removeEventListener('message', message);
   }, [onEscape]);
   return <div className="html-file-preview" data-testid="html-preview">
-    <div className="file-preview-actions">
-      <span className="muted">{content === undefined ? '页面效果' : '正在预览未保存的编辑'}</span>
-      <button type="button" className="btn small" onClick={() => setRevision(value => value + 1)}>刷新预览</button>
-      <label><input type="checkbox" checked={external} onChange={event => onExternal(event.target.checked)} />允许页面联网</label>
-      {url === undefined ? null : <a href={url} target="_blank" rel="noreferrer">新窗口预览</a>}
-    </div>
+    <details className="html-preview-menu">
+      <summary className="btn small" aria-label="预览设置">预览设置</summary>
+      <div className="file-preview-actions">
+        <span className="muted">{content === undefined ? '页面效果' : '正在预览未保存的编辑'}</span>
+        <button type="button" className="btn small" onClick={() => setRevision(value => value + 1)}>刷新预览</button>
+        <label><input type="checkbox" checked={external} onChange={event => onExternal(event.target.checked)} />允许页面联网</label>
+        {url === undefined ? null : <a href={url} target="_blank" rel="noreferrer">新窗口预览</a>}
+      </div>
+    </details>
     {loading ? <p role="status">正在加载页面…</p> : null}
     {error ? <p className="file-editor-error" role="alert">{error}</p> : null}
     {resourceError ? <p className="file-editor-error" role="status">{resourceError}</p> : null}

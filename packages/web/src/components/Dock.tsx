@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FsListResponse, FsReadResponse } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { useStoreVersion } from '../lib/hooks.js';
@@ -20,6 +20,8 @@ export type DockState =
   | { kind: 'artifact-guide' }
   | { kind: 'files'; workspaceId: string; path?: string; sourceSeq?: number };
 
+type DockDisplayMode = 'docked' | 'wide' | 'fullscreen';
+
 interface DockProps {
   state: DockState;
   mainSessionId: string;
@@ -32,6 +34,39 @@ interface DockProps {
 /** 右侧停靠区：并排对照另一个会话，或查看 diff、工作区文件。手机上全屏打开 */
 export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff, onLocate }: DockProps): React.ReactElement {
   useStoreVersion();
+  const [displayMode, setDisplayMode] = useState<DockDisplayMode>('docked');
+  const displayMenu = useRef<HTMLDetailsElement>(null);
+  const displayTrigger = useRef<HTMLElement>(null);
+  const hasDisplayModes = state.kind === 'files' || state.kind === 'artifact';
+  const fileToolbarActive = state.kind === 'files' && state.sourceSeq !== undefined && state.path !== undefined;
+  const exitDisplayMode = useCallback((): void => {
+    setDisplayMode('docked');
+    requestAnimationFrame(() => displayTrigger.current?.focus());
+  }, []);
+  useEffect(() => {
+    if (displayMode === 'docked') return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      exitDisplayMode();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [displayMode, exitDisplayMode]);
+  const backButton = <button type="button" className="icon-btn dock-back" data-testid="dock-back" aria-label={displayMode === 'docked' ? '返回主栏' : '返回停靠显示'} onClick={hasDisplayModes && displayMode !== 'docked' ? exitDisplayMode : onClose}>
+    <Icon name="arrowLeft" size={18} />
+  </button>;
+  const displayButton = hasDisplayModes ? <details className="dock-display-menu" ref={displayMenu}>
+    <summary ref={displayTrigger} className="btn small" aria-label="显示方式" title="显示方式"><Icon name="columns" size={15} /><span>显示</span></summary>
+    <div className="dock-display-options" aria-label="Artifact 显示方式">
+      <button type="button" aria-pressed={displayMode === 'docked'} data-testid="dock-mode-docked" onClick={() => { setDisplayMode('docked'); if (displayMenu.current) displayMenu.current.open = false; }}>停靠</button>
+      <button type="button" aria-pressed={displayMode === 'wide'} data-testid="dock-mode-wide" onClick={() => { setDisplayMode('wide'); if (displayMenu.current) displayMenu.current.open = false; }}>全宽</button>
+      <button type="button" aria-pressed={displayMode === 'fullscreen'} data-testid="dock-mode-fullscreen" onClick={() => { setDisplayMode('fullscreen'); if (displayMenu.current) displayMenu.current.open = false; }}>全屏</button>
+    </div>
+  </details> : null;
+  const closeButton = <button type="button" className="icon-btn" onClick={hasDisplayModes && displayMode !== 'docked' ? exitDisplayMode : onClose} aria-label={displayMode === 'docked' ? '关闭停靠区' : '退出扩展显示'} title={displayMode === 'docked' ? '关闭' : '退出扩展显示'} data-testid="dock-close">
+    <Icon name="x" size={16} />
+  </button>;
   const session = state.kind === 'session' ? store.getSession(state.sessionId) : undefined;
   const sameAsMain = state.kind === 'session' && state.sessionId === mainSessionId;
 
@@ -40,11 +75,9 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff, onLo
   }, [state]);
 
   return (
-    <aside className={`dock ${state.kind === 'session' ? 'dock-session' : 'dock-artifact'}`} data-testid="dock" aria-label="停靠区">
+    <aside className={`dock ${state.kind === 'session' ? 'dock-session' : 'dock-artifact'} ${hasDisplayModes ? `dock-mode-${displayMode}` : ''} ${fileToolbarActive ? 'dock-with-file-toolbar' : ''}`} data-testid="dock" data-display-mode={hasDisplayModes ? displayMode : undefined} aria-label="停靠区">
       <div className="dock-head">
-        <button type="button" className="icon-btn dock-back" data-testid="dock-back" aria-label="返回主栏" onClick={onClose}>
-          <Icon name="arrowLeft" size={18} />
-        </button>
+        {fileToolbarActive ? null : backButton}
         {state.kind === 'session' ? (
           <>
             <AgentMark agent={session?.agent ?? ''} />
@@ -69,9 +102,8 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff, onLo
             移到主栏
           </button>
         ) : null}
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭停靠区" title="关闭" data-testid="dock-close">
-          <Icon name="x" size={16} />
-        </button>
+        {fileToolbarActive ? null : displayButton}
+        {fileToolbarActive ? null : closeButton}
       </div>
       <div className="dock-body">
         {sameAsMain ? (
@@ -84,8 +116,8 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff, onLo
         {state.kind === 'artifact' ? <ArtifactFormPanel key={`${state.sessionId}:${state.seq}:${state.offset}`} {...state} onHandoff={onHandoff} /> : null}
         {state.kind === 'artifact-guide' ? <ArtifactGuide onHandoff={onHandoff} /> : null}
         {state.kind === 'files' ? state.sourceSeq !== undefined && state.path !== undefined
-          ? <DeliveredFile key={`${mainSessionId}:${state.sourceSeq}:${state.path}`} sessionId={mainSessionId} workspaceId={state.workspaceId} seq={state.sourceSeq} path={state.path} onHandoff={onHandoff} />
-          : <FilesView key={`${state.workspaceId}:${state.path ?? ''}`} workspaceId={state.workspaceId} initialFile={state.path} /> : null}
+          ? <DeliveredFile key={`${mainSessionId}:${state.sourceSeq}:${state.path}`} sessionId={mainSessionId} workspaceId={state.workspaceId} seq={state.sourceSeq} path={state.path} onHandoff={onHandoff} onExitDisplay={exitDisplayMode} toolbarStart={backButton} toolbarEnd={<>{displayButton}{closeButton}</>} />
+          : <FilesView key={`${state.workspaceId}:${state.path ?? ''}`} workspaceId={state.workspaceId} initialFile={state.path} onExitDisplay={exitDisplayMode} /> : null}
       </div>
       {(state.kind === 'artifact' || state.kind === 'files' && state.sourceSeq !== undefined) && onLocate ? <footer className="artifact-source"><span>来源：本会话交付消息</span><button type="button" className="btn small" onClick={() => onLocate(state.kind === 'artifact' ? state.seq : state.sourceSeq!)}><Icon name="target" size={14} />定位原消息</button></footer> : null}
       {state.kind === 'session' && !sameAsMain ? <div className="dock-foot">并排只是对照着看；要给它发消息，就"移到主栏"。</div> : null}
@@ -93,7 +125,7 @@ export function Dock({ state, mainSessionId, onClose, onPromote, onHandoff, onLo
   );
 }
 
-function FilesView({ workspaceId, initialFile }: { workspaceId: string; initialFile?: string }): React.ReactElement {
+function FilesView({ workspaceId, initialFile, onExitDisplay }: { workspaceId: string; initialFile?: string; onExitDisplay: () => void }): React.ReactElement {
   const [location, setLocation] = useState({ workspaceId, path: '' });
   const path = location.workspaceId === workspaceId ? location.path : '';
   const [linkedFile, setLinkedFile] = useState(initialFile);
@@ -194,7 +226,7 @@ function FilesView({ workspaceId, initialFile }: { workspaceId: string; initialF
           ))}
         </ul>
       ) : null}
-      {preview !== null && preview.workspaceId === workspaceId ? <FileEditor key={`${workspaceId}:${preview.file.path}`} workspaceId={workspaceId} initial={preview.file} /> : null}
+      {preview !== null && preview.workspaceId === workspaceId ? <FileEditor key={`${workspaceId}:${preview.file.path}`} workspaceId={workspaceId} initial={preview.file} onExitDisplay={onExitDisplay} /> : null}
     </div>
   );
 }
