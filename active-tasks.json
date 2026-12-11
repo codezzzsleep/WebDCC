@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 16,
+  "ledgerRevision": 17,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T20:38:44Z",
+  "updatedAt": "2026-12-11T21:08:20Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -44,7 +44,9 @@
           "docs/product/DECISIONS.md",
           "docs/product/CURRENT-BASELINE.json"
         ],
-        "exclusiveResources": ["product-contract"],
+        "exclusiveResources": [
+          "product-contract"
+        ],
         "overlapCheckEvidence": "origin/main acf6847, GH issue #727 and all active task labels checked; no remote coordination branch existed before initialization"
       },
       "workspace": {
@@ -52,11 +54,11 @@
         "branch": "wd/WD-001-product-contract/e7397985-160b-49b1-b9c8-a67fa6e00c7f"
       },
       "issuedAt": "2026-12-11T18:32:45Z",
-      "expiresAt": "2026-12-11T22:32:45Z",
-      "renewBy": "2026-12-11T19:32:45Z",
-      "lastCheckpoint": "Independent review accepted WD-001 at head 470a4747. CI run 48856297298 is still running on the exact head; its unit shards and static/build are green, browser shards are running. Awaiting all browser shards before marking task accepted.",
+      "expiresAt": "2026-12-11T23:08:20Z",
+      "renewBy": "2026-12-11T21:38:20Z",
+      "lastCheckpoint": "Documentation PR #779 remains draft and exact-head CI run 48856258532 failed in browser shards 2/4 and 4/4. Independent document review accepted; awaiting follow-up and integration.",
       "checkpointCommit": "470a4747",
-      "checkpointAt": "2026-12-11T19:16:24Z",
+      "checkpointAt": "2026-12-11T21:08:20Z",
       "reviewRound": 3,
       "independentReviewFindingsAddressed": true,
       "independentReviewAcceptedAt": "2026-12-11T19:20:21Z",
@@ -88,13 +90,18 @@
       },
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "scope": {
-      "allowedPaths": [
-        "packages/web/src/components/DiffPreview.tsx",
-        "packages/web/src/index.css",
-        "browser-tests/diff-preview-wrap.spec.ts"
-      ],
-      "proposedPaths": ["browser-tests/diff-preview-wrap.spec.ts"],
-        "exclusiveResources": ["diff-preview", "global-css-diff"],
+        "allowedPaths": [
+          "packages/web/src/components/DiffPreview.tsx",
+          "packages/web/src/index.css",
+          "browser-tests/diff-preview-wrap.spec.ts"
+        ],
+        "proposedPaths": [
+          "browser-tests/diff-preview-wrap.spec.ts"
+        ],
+        "exclusiveResources": [
+          "diff-preview",
+          "global-css-diff"
+        ],
         "overlapCheckEvidence": "origin/main acf6847 and active task ledger checked; no existing DiffPreview browser/unit test found"
       },
       "workspace": {
@@ -103,14 +110,15 @@
         "executionHost": "root@1.95.205.126"
       },
       "issuedAt": "2026-12-11T19:39:03Z",
-      "expiresAt": "2026-12-11T23:39:03Z",
-      "renewBy": "2026-12-11T20:39:03Z",
-      "lastCheckpoint": "Fresh server checkout confirms Dock.tsx already renders DiffPreview. Reverted the unnecessary Dock.tsx path expansion, which came from inspecting the stale local checkout. A new browser regression spec remains proposed because no existing DiffPreview coverage exists. No source edits yet.",
+      "expiresAt": "2026-12-11T23:08:20Z",
+      "renewBy": "2026-12-11T21:38:20Z",
+      "lastCheckpoint": "No source edits yet. Fresh server checkout confirms Dock.tsx renders DiffPreview. WD-003 browser validation runs first due server memory limits.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
-      "externalMessageAuthorityAdded": false
+      "externalMessageAuthorityAdded": false,
+      "checkpointAt": "2026-12-11T21:08:20Z"
     },
     {
       "taskId": "WD-003",
@@ -140,7 +148,9 @@
           ".github/workflows/ci.yml"
         ],
         "proposedPaths": [],
-        "exclusiveResources": ["ci-contract"],
+        "exclusiveResources": [
+          "ci-contract"
+        ],
         "overlapCheckEvidence": "origin/main acf6847; active WD-101 uses DiffPreview and CSS only; no path overlap"
       },
       "workspace": {
@@ -151,15 +161,21 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-11T22:22:27Z",
-      "renewBy": "2026-12-11T21:22:27Z",
+      "expiresAt": "2026-12-11T23:08:20Z",
+      "renewBy": "2026-12-11T21:38:20Z",
       "status": "active",
-      "lastCheckpoint": "WD-003 changed only the three authorized browser specs (+42/-7); diff --check passes. No test/build process is active. Browser shards 2/4 and 4/4 remain queued for a low-memory server window; webdcc-test.service remains active at PID 2643912.",
-      "checkpointAt": "2026-12-11T20:22:27Z",
+      "lastCheckpoint": "Three authorized browser specs changed (+42/-7); diff check passes. Browser shard 2/4 passed 125/125 in 754.60s. Shard 4/4 was interrupted with SIGINT after MemAvailable fell below 300 MiB and Chromium entered D-state. This is a resource stop, not a test failure. All processes exited and memory recovered. service PID 2643912 unchanged. Independent review identified slash stale-response coverage and timeout root cause as remaining.",
+      "checkpointAt": "2026-12-11T21:08:20Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
-      "externalMessageAuthorityAdded": false
+      "externalMessageAuthorityAdded": false,
+      "verification": {
+        "browserShard2": "38 files, 125 tests passed, exit 0, 754.60s",
+        "browserShard4": "SIGINT exit 130 at MemAvailable about 238 MiB while Chromium was in D-state. Resource stop, not a test result.",
+        "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f",
+        "servicePidBeforeAndAfter": 2643912
+      }
     },
     {
       "taskId": "WD-004",
@@ -188,8 +204,13 @@
           "packages/server/test/native-recovery-memory.spec.ts",
           "packages/server/test/legacy-recovery.spec.ts"
         ],
-        "proposedPaths": ["packages/server/test/legacy-recovery.spec.ts"],
-        "exclusiveResources": ["manager-lifecycle", "store-queries"],
+        "proposedPaths": [
+          "packages/server/test/legacy-recovery.spec.ts"
+        ],
+        "exclusiveResources": [
+          "manager-lifecycle",
+          "store-queries"
+        ],
         "overlapCheckEvidence": "origin/main acf6847; WD-101 and WD-003 files/resources are disjoint; no other manager-lifecycle or store-queries claim exists"
       },
       "workspace": {
@@ -200,17 +221,23 @@
         "evidenceRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/evidence"
       },
       "issuedAt": "2026-12-11T19:50:47Z",
-      "expiresAt": "2026-12-11T23:38:44Z",
-      "renewBy": "2026-12-11T21:08:44Z",
+      "expiresAt": "2026-12-12T00:08:20Z",
+      "renewBy": "2026-12-11T21:38:20Z",
       "status": "active",
-      "lastCheckpoint": "WD-004 implementation and regression tests complete in the three allowed files. Targeted legacy-recovery and native-recovery-memory tests passed 5/5 at one worker. diff --check passes; test DB temp directory cleaned; evidence dir empty. No typecheck/build/native run. webdcc-test.service PID 2643912 and DSH PID 2644195 unchanged.",
-      "checkpointAt": "2026-12-11T20:38:44Z",
+      "lastCheckpoint": "Implementation and tests in three allowed files. Independent source review accepted. Targeted legacy-recovery and native-recovery-memory tests passed 5/5 at one worker in 3.51s. diff check passes, DB test data cleaned, no typecheck/build/native acceptance. webdcc-test PID 2643912 and DSH PID 2644195 unchanged.",
+      "checkpointAt": "2026-12-11T21:08:20Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
         "result": "2 files, 5 tests passed in 3.51s",
         "diffCheck": "passed",
-        "testDataCleanup": "no residual database files",
-        "unrun": ["typecheck", "build", "other tests", "native acceptance"]
+        "testDataCleanup": "No residual database files",
+        "unrun": [
+          "typecheck",
+          "build",
+          "other tests",
+          "native acceptance"
+        ],
+        "independentReview": "Accepted by read-only reviewer. Query-plan/read-scale measurement remains a nonblocking evidence gap."
       },
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -354,7 +381,10 @@
       "ledgerRevision": 12,
       "kind": "repository_identity_corrected",
       "at": "2026-12-11T19:53:55Z",
-      "tasks": ["WD-001", "WD-003"],
+      "tasks": [
+        "WD-001",
+        "WD-003"
+      ],
       "note": "Corrected canonicalGitCommonDir to match actual worktrees: WD-001 uses the local /root/WebDCC clone; WD-003 uses the server clone /opt/webdcc-dev/main/.git. No claim scope or source files changed."
     },
     {
@@ -364,7 +394,9 @@
       "taskId": "WD-101",
       "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
       "claimId": "claim-WD-101-da9c59da-a45c-4a28-96e8-baa95360bb32",
-      "addedPaths": ["packages/web/src/components/Dock.tsx"],
+      "addedPaths": [
+        "packages/web/src/components/Dock.tsx"
+      ],
       "reason": "Initial source review concluded the visible diff used an inline Dock.tsx DiffView. This was based on the stale local checkout and was corrected in revision 14.",
       "sourceEvidence": "Superseded by revision 14 after checking the server worktree at origin/main acf6847, where Dock.tsx imports and renders DiffPreview."
     },
@@ -374,7 +406,9 @@
       "at": "2026-12-11T20:15:57Z",
       "taskId": "WD-101",
       "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
-      "removedPaths": ["packages/web/src/components/Dock.tsx"],
+      "removedPaths": [
+        "packages/web/src/components/Dock.tsx"
+      ],
       "reason": "The server clone at acf6847 shows Dock.tsx imports and renders DiffPreview. The earlier scope expansion was based on the stale local checkout and was unnecessary. No source edits were made under the expanded scope."
     },
     {
@@ -399,6 +433,18 @@
       "newRenewBy": "2026-12-11T21:08:44Z",
       "testResult": "legacy-recovery.spec.ts + native-recovery-memory.spec.ts, 5/5 passed",
       "note": "Targeted unit tests completed at one worker. DB test data was removed; no other validation was run. Service and DSH processes remained unchanged. Independent source review remains required."
+    },
+    {
+      "ledgerRevision": 17,
+      "kind": "claims_checkpointed_and_renewed",
+      "at": "2026-12-11T21:08:20Z",
+      "tasks": [
+        "WD-001",
+        "WD-101",
+        "WD-003",
+        "WD-004"
+      ],
+      "note": "WD-003 shard 2 passed. Shard 4 stopped at the memory threshold before completing and is not recorded as failed. WD-004 targeted server recovery tests passed and source review accepted. WD-001 and WD-101 checkpoints retained with renewed claims."
     }
   ]
 }
