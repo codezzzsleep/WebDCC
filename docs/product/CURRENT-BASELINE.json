@@ -1,0 +1,116 @@
+{
+  "formatVersion": 1,
+  "observedAt": "2026-12-11T18:49:28Z",
+  "repository": {
+    "url": "https://github.com/codezzzsleep/WebDCC",
+    "defaultBranch": "main",
+    "mainCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+    "mainCommitDate": "2026-12-10",
+    "worktreeUsedForReview": "isolated worktrees based on the verified remote main commit",
+    "databaseSchemaCurrent": 18
+  },
+  "toolchain": {
+    "nodeRequired": ">=24",
+    "nodeObservedInWorkspace": "v26.13.0",
+    "pnpmLocked": "12.18.0",
+    "typescriptLocked": "5.9.3"
+  },
+  "nativeCompatibility": {
+    "dshLocked": "0.2.2-rc.1",
+    "codexCompatible": [
+      "0.167.0",
+      "0.168.0",
+      "0.169.0",
+      "0.172.0",
+      "0.173.0"
+    ],
+    "claudeCodeLocked": "2.1.335",
+    "claudeAgentSdkLocked": "0.3.335",
+    "sourceOfCompatibilityClaims": "docs/deploy.md and native-inventory.json"
+  },
+  "githubSnapshot": {
+    "observedAt": "2026-12-11T18:49:28Z",
+    "openIssueCount": 84,
+    "vnextTaskCount": 58,
+    "vnextLabels": {
+      "status:blocked": 54,
+      "status:deferred": 3,
+      "status:in-progress": 1
+    },
+    "openPullRequests": [
+      708,
+      709,
+      724,
+      777,
+      778
+    ],
+    "taskStatusAuthority": "active-tasks.json on coord/vnext; GitHub labels are a display only"
+  },
+  "ciSnapshot": {
+    "runId": 48710965612,
+    "headCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+    "conclusion": "failure",
+    "successfulJobs": [
+      "Static checks and build",
+      "Unit tests (1/4)",
+      "Unit tests (2/4)",
+      "Unit tests (3/4)",
+      "Unit tests (4/4)",
+      "Browser tests (1/4)",
+      "Browser tests (3/4)"
+    ],
+    "failedJobs": [
+      "Browser tests (2/4)",
+      "Browser tests (4/4)",
+      "CI checks"
+    ],
+    "failureDetails": "The failed browser job logs did not expose test names in the available GitHub log output. WD-003 owns current-head diagnosis."
+  },
+  "testDeploymentSnapshot": {
+    "role": "isolated WebDCC deployment-test instance",
+    "service": "webdcc-test.service",
+    "serviceState": "active",
+    "serviceUser": "webdcc-test",
+    "servicePort": 8787,
+    "httpPort80Owner": "nginx",
+    "unauthenticatedRootStatus": 401,
+    "releaseDirectoryName": "d75643da-main-20261208-hh2eHS",
+    "releaseCommit": "d75643da5615a40ddf2f44b196edea1ea714ad3a",
+    "releaseBuiltAt": "2026-12-02T08:40:15.757171+00:00",
+    "releaseSourceFingerprint": "1d256331be05494ee34d38ecf1faf9bb015fd784922f694fb7e3809926913cd6",
+    "releaseSchemaFingerprint": "b9cd59c39203699d40ca80e4b8abeee6d7cf5c5202f5aa58d923da733d6cb34e",
+    "releaseDatabaseCompatibility": {
+      "minimum": 0,
+      "maximum": 18
+    },
+    "databaseSchemaObservedReadOnly": 18,
+    "nodeRuntimeObserved": "v26.13.0",
+    "nativeCommandsObserved": {
+      "codex": "0.172.0",
+      "dsh": "0.2.2-rc.1",
+      "claude": "not present in the service PATH or searched runtime directories"
+    },
+    "secretsFileMetadata": {
+      "present": true,
+      "mode": "0600",
+      "contentsRead": false
+    },
+    "candidateCommitDeployed": false
+  },
+  "acceptanceStateAtBaseline": {
+    "currentMainSourceTests": "not rerun in this task worktree yet",
+    "currentMainBrowserTests": "not rerun in this task worktree yet",
+    "currentMainNativeAcceptance": "not run",
+    "currentMainLiveProviderAcceptance": "not run",
+    "currentMainDeploymentAcceptance": "not run",
+    "previousM9ReportCommit": "4080e26",
+    "previousM9ReportAppliesToCurrentMain": false
+  },
+  "coordination": {
+    "branch": "coord/vnext",
+    "epoch": 1,
+    "ledgerRevision": 2,
+    "ledgerCommit": "6fd3f672",
+    "activeClaim": "WD-001 / e7397985-160b-49b1-b9c8-a67fa6e00c7f"
+  }
+}

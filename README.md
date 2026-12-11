@@ -8,6 +8,8 @@ WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界�
 
 WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。完整边界和协议以 [SPEC.md](SPEC.md) 为准。
 
+vNext 产品范围和当前决定见[产品合同](docs/product/DECISIONS.md)。其中与早期范围冲突的部分，以新合同为准，包括共用扩展、Provider 切换、Android 维护和跨会话协作。任务状态与验收结果单独记录，规划源文件快照不代表实时状态。
+
 能力状态、逐项接受证据和原生版本升级顺序见 [原生能力交付与升级](docs/native-delivery-and-upgrades.md)。源码接入、源码检查与真实原生接受分别记录。
 
 ## 当前状态
@@ -28,7 +30,7 @@ WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示�
 
 Claude Provider 的高级选项及编辑表单可填写可选的 **Sonnet 模型 ID**。使用该 Provider 实际支持的 ID；原生选择 `sonnet` 时会采用此映射。它通过 `ANTHROPIC_DEFAULT_SONNET_MODEL` 生效，不指定或强制子 Agent 使用 Sonnet，也不改变主会话所选模型。留空沿用原生配置，保存后在下一次原生运行启动时生效，已有连接不会自动重启。
 
-M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会明确标出已通过、失败和未实现项目。
+M8 的完整 138 项双遍验收报告保留为历史能力记录，并明确标出已通过、失败和未实现项目。vNext 的交付范围与完成门禁以[产品合同](docs/product/DECISIONS.md)和 WD-504 发布任务为准。
 
 <a id="使用-web-artifacts先安装-skill"></a>
 
@@ -70,7 +72,7 @@ Session Manager 已按平台选择为 Codex/Claude 准备上述扩展。DSH 的�
 
 [Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
 
-Android 使用独立版本号。当前源码为 **3.9.0 / versionCode 13**，对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。Android 与网页版分别迭代，不要求功能同时更新。
+Android 使用独立版本号。当前源码为 **3.9.0 / versionCode 13**，对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。Android 源码和许可记录保留，但不再属于 vNext 维护目标；手机端继续通过移动 Web 支持。
 
 ## 架构
 
