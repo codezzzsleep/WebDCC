@@ -2,10 +2,61 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 1,
+  "ledgerRevision": 2,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T18:22:27Z",
-  "claims": [],
+  "updatedAt": "2026-12-11T18:32:45Z",
+  "claims": [
+    {
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "attemptNumber": 1,
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "taskContractRevision": "sha256: d015d7e9f621ee5f8ba3267b1eaa359b363b88d118c014355026b4d091618636",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+      "coordinationEpoch": 1,
+      "owner": {
+        "agentId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+        "sessionReference": "goal:01a26611-6455-7391-96ea-e734fee66d02",
+        "identityVerifiedBy": "primary coordinator issued claim to its own active goal session"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "scope": {
+        "allowedPaths": [
+          "AGENTS.md",
+          "README.md",
+          "SPEC.md",
+          "docs/ui-harness.md",
+          "docs/deploy.md",
+          "docs/product/DECISIONS.md",
+          "docs/product/CURRENT-BASELINE.json"
+        ],
+        "proposedPaths": [
+          "docs/product/DECISIONS.md",
+          "docs/product/CURRENT-BASELINE.json"
+        ],
+        "exclusiveResources": ["product-contract"],
+        "overlapCheckEvidence": "origin/main acf6847, GH issue #727 and all active task labels checked; no remote coordination branch existed before initialization"
+      },
+      "workspace": {
+        "worktreePath": "/root/WebDCC-wd001",
+        "branch": "wd/WD-001-product-contract/e7397985-160b-49b1-b9c8-a67fa6e00c7f"
+      },
+      "issuedAt": "2026-12-11T18:32:45Z",
+      "expiresAt": "2026-12-11T22:32:45Z",
+      "renewBy": "2026-12-11T19:32:45Z",
+      "lastCheckpoint": "Worktree prepared at verified main; source review completed; no product files edited yet.",
+      "status": "active",
+      "expiryAction": "reconciling_before_reassignment",
+      "mergeAuthority": "designated integrator only with existing user authority",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false
+    }
+  ],
   "history": [
     {
       "ledgerRevision": 1,
@@ -14,7 +65,18 @@
       "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
       "coordinationEpoch": 1,
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-      "note": "Single coordinator ledger initialized from verified origin/main. No task claims issued yet."
+      "note": "Single coordinator ledger initialized from verified origin/main."
+    },
+    {
+      "ledgerRevision": 2,
+      "kind": "claim_issued",
+      "at": "2026-12-11T18:32:45Z",
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "coordinationEpoch": 1,
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "contractRevision": "sha256: d015d7e9f621ee5f8ba3267b1eaa359b363b88d118c014355026b4d091618636"
     }
   ]
 }
