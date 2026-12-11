@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 20,
+  "ledgerRevision": 21,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T21:33:20Z",
+  "updatedAt": "2026-12-11T21:45:43Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -112,14 +112,27 @@
       "issuedAt": "2026-12-11T19:39:03Z",
       "expiresAt": "2026-12-12T00:30:23Z",
       "renewBy": "2026-12-11T22:00:23Z",
-      "lastCheckpoint": "WD-101 source and CSS changes plus new browser regression spec are in the authorized worktree. `git diff --check` passes. No tests/build/typecheck run. Browser acceptance and screenshot evidence remain pending a dedicated window.",
+      "lastCheckpoint": "WD-101 source/styles and browser spec pass the targeted server browser suite 2/2. Browser assertions cover mobile/tablet/desktop overflow, logical line count, mobile no-wrap internal scroll, raw patch bytes, hunk-only fallback and a delayed stale file response. Screenshot evidence at 390/840/1440px is saved. Targeted ESLint and web typecheck pass. No deployment or full-suite run.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointAt": "2026-12-11T21:30:23Z",
-      "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap"
+      "checkpointAt": "2026-12-11T21:45:43Z",
+      "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
+      "verification": {
+        "command": "WDCC_TEST_DATA_ROOT=/tmp/wdcc-wd101-diff-wrap WDCC_EVIDENCE_ROOT=/opt/webdcc-dev/evidence/wd101-diff-wrap PLAYWRIGHT_BROWSERS_PATH=/opt/webdcc-test/runtime/browsers pnpm exec vitest run --config vitest.browser.config.ts browser-tests/diff-preview-wrap.spec.ts --maxWorkers=1 --minWorkers=1",
+        "result": "1 file, 2 tests passed, exit 0",
+        "eslint": "targeted ESLint passed for DiffPreview.tsx and diff-preview-wrap.spec.ts",
+        "webTypecheck": "pnpm --filter @webdcc/web typecheck passed",
+        "screenshots": [
+          "diff-wrap-390.png",
+          "diff-wrap-840.png",
+          "diff-wrap-1440.png"
+        ],
+        "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
+        "tempData": "/tmp/wdcc-wd101-diff-wrap and TMPDIR cleaned"
+      }
     },
     {
       "taskId": "WD-003",
@@ -165,8 +178,8 @@
       "expiresAt": "2026-12-12T00:30:23Z",
       "renewBy": "2026-12-11T22:00:23Z",
       "status": "active",
-      "lastCheckpoint": "Browser shard 2/4 passed 125/125; shard 4/4 was interrupted at the 300MiB safety threshold with Chromium in D-state and is recorded as resource interruption. Evidence logs retained and temporary data cleaned. PR #780 CI independently confirms remaining WD-003 session-settings and native-model-recovery expectations still fail. Slash delayed-response regression/failure-root distinction remains under review; no test is currently running.",
-      "checkpointAt": "2026-12-11T21:30:23Z",
+      "lastCheckpoint": "WD-003 follow-up now strengthens the stale-response scenario by holding first request until a second successful catalog is visible, then releasing old failure; Provider settings test returns via keyboard history and reopens menu with keyboard. Tests not rerun yet. Original 30-second timeout root cause remains unknown pending targeted trace or reproduction.",
+      "checkpointAt": "2026-12-11T21:45:43Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -175,7 +188,8 @@
         "browserShard2": "38 files, 125 tests passed, exit 0, 754.60s",
         "browserShard4": "SIGINT exit 130 at MemAvailable about 238 MiB while Chromium was in D-state. Resource stop, not a test result.",
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f",
-        "servicePidBeforeAndAfter": 2643912
+        "servicePidBeforeAndAfter": 2643912,
+        "followup": "Source edits limited to the two allowed specs; reviewer follow-up requested; no test has run on revised diff."
       }
     },
     {
@@ -485,6 +499,16 @@
       "pullRequest": 780,
       "pullRequestState": "draft_open",
       "note": "Only the authorized test file prefer-const lint error was corrected. Worktree is clean; no tests run. New PR CI is pending."
+    },
+    {
+      "ledgerRevision": 21,
+      "kind": "checkpoint_wd101_browser_acceptance",
+      "at": "2026-12-11T21:45:43Z",
+      "taskId": "WD-101",
+      "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
+      "testResult": "2/2 browser tests passed at one worker",
+      "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
+      "note": "Targeted visual, viewport, byte-preservation, hunk-only, and stale-response acceptance passed. Typecheck and targeted lint passed. Server service remained active."
     }
   ]
 }
