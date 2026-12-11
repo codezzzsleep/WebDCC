@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 24,
+  "ledgerRevision": 25,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T22:33:30Z",
+  "updatedAt": "2026-12-11T22:34:15Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -184,11 +184,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T01:20:00Z",
-      "renewBy": "2026-12-11T22:50:00Z",
+      "expiresAt": "2026-12-12T01:34:15Z",
+      "renewBy": "2026-12-11T23:04:15Z",
       "status": "active",
-      "lastCheckpoint": "PR #781 CI and independent triage distinguish two confirmed baseline failures (session-settings focus; native-model-recovery lastUsedAt), one PR#724 historical artifact failure not seen on current main, and one DSH timed-question failure only in PR#781, unknown attribution. Revised WD-003 specs now fix query ordering and coordinate two slash requests with deferred HTTP responses. A targeted 3-spec run failed the first attempt: query-order assertion and slash menu did not initiate a second read. Test setup is revised again; no new test yet. Original slash 30s timeout causality remains unknown.",
-      "checkpointAt": "2026-12-11T22:33:30Z",
+      "lastCheckpoint": "Scheduled a targeted rerun of the three corrected browser specs for 22:35-22:45 UTC on the target server, with one worker and isolated temporary data; no test process is active.",
+      "checkpointAt": "2026-12-11T22:34:15Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -555,6 +555,16 @@
         "WD-004"
       ],
       "note": "WD-101 targeted browser, lint, and web typecheck are green; full PR CI has triaged browser failures. WD-003 has revised tests awaiting another targeted run after earlier test setup failures. A short server window is scheduled. WD-004 PR still awaits its full checks and remains draft."
+    },
+    {
+      "ledgerRevision": 25,
+      "kind": "claim_renewed_for_targeted_test_window",
+      "at": "2026-12-11T22:34:15Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "newExpiresAt": "2026-12-12T01:34:15Z",
+      "newRenewBy": "2026-12-11T23:04:15Z",
+      "note": "Revised three-spec suite gets a short, single-worker server window. No full shards or other tests in this window."
     }
   ]
 }
