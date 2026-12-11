@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 29,
+  "ledgerRevision": 30,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T23:05:34Z",
+  "updatedAt": "2026-12-11T23:32:36Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -184,11 +184,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T02:05:34Z",
-      "renewBy": "2026-12-11T23:35:34Z",
+      "expiresAt": "2026-12-12T02:32:36Z",
+      "renewBy": "2026-12-11T23:55:36Z",
       "status": "active",
-      "lastCheckpoint": "Slash stale response setup now completes first/current GET phases. Phase-gated run confirms route state but test still times out after stale response completion; exact awaited step is unknown. Next short single-test diagnostic will add markers around command click, input value/focus, Enter, and pending-native-command notice. Historical original main 30s timeout remains unknown. No processes currently running; webdcc-test PID 2643912 active.",
-      "checkpointAt": "2026-12-11T23:05:34Z",
+      "lastCheckpoint": "Targeted stale-response request phases succeed, but the slash test still times out after current catalog and dialog patch. Static inspection shows the expected “pending native command” notice is rendered only inside NativeControls when SessionHeader nativeOpen is true; the test now attempts to open it but last run did not record inner markers. Next one-test diagnostic adds bounded step markers to identify whether command selection, Enter, control dialog, or notice is blocked. No product behavior change inferred; historical 30s root cause remains unknown.",
+      "checkpointAt": "2026-12-11T23:32:36Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -202,7 +202,8 @@
         "evidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/targeted-revised-specs-rerun.log",
         "targetedRevisedRun2": "Three-spec run 127s: session-settings 8/8, native-model-recovery 5/5 pass; slash stale response expects 2 API requests but only 1 GET was observed. Slash-only run 66.71s: 11/12, same test fails count assumption; prior response monitor counted all methods. No product failure inferred.",
         "latestEvidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/slash-commands-only-rerun.log",
-        "phaseGatedRun": "Single slash test 30s timeout despite stale request workflow reaching current catalog and stale completion marker. Need pinpoint post-catalog action wait before preserving final assertions."
+        "phaseGatedRun": "Single slash test 30s timeout despite stale request workflow reaching current catalog and stale completion marker. Need pinpoint post-catalog action wait before preserving final assertions.",
+        "nativeDialogDiagnostic": "First attempt after adding dialog open timed out; log had only test-level timeout, no phase markers (markers were added afterward). Next scheduled one-test diagnostic will emit phase state."
       }
     },
     {
@@ -611,6 +612,16 @@
         "WD-004"
       ],
       "note": "All active claims extended. WD-003 next run is a single-test diagnostic only; historical CI 30s cause remains unknown. No test process active."
+    },
+    {
+      "ledgerRevision": 30,
+      "kind": "renew_wd003_for_bounded_slash_diagnostic",
+      "at": "2026-12-11T23:32:36Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "newExpiresAt": "2026-12-12T02:32:36Z",
+      "newRenewBy": "2026-12-11T23:55:36Z",
+      "note": "Schedule one slash test with bounded step markers; no full suites and no timeout changes."
     }
   ]
 }
