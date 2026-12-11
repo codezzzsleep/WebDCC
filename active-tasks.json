@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 14,
+  "ledgerRevision": 16,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T20:15:57Z",
+  "updatedAt": "2026-12-11T20:38:44Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -151,10 +151,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-11T21:44:30Z",
-      "renewBy": "2026-12-11T20:14:30Z",
+      "expiresAt": "2026-12-11T22:22:27Z",
+      "renewBy": "2026-12-11T21:22:27Z",
       "status": "active",
-      "lastCheckpoint": "Grant issued against current ledger revision 9. Workspace and evidence paths verified absent. Agent must re-read current ledger before editing.",
+      "lastCheckpoint": "WD-003 changed only the three authorized browser specs (+42/-7); diff --check passes. No test/build process is active. Browser shards 2/4 and 4/4 remain queued for a low-memory server window; webdcc-test.service remains active at PID 2643912.",
+      "checkpointAt": "2026-12-11T20:22:27Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -199,10 +200,18 @@
         "evidenceRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/evidence"
       },
       "issuedAt": "2026-12-11T19:50:47Z",
-      "expiresAt": "2026-12-11T22:50:47Z",
-      "renewBy": "2026-12-11T20:50:47Z",
+      "expiresAt": "2026-12-11T23:38:44Z",
+      "renewBy": "2026-12-11T21:08:44Z",
       "status": "active",
-      "lastCheckpoint": "Request hash corrected against live #730 body. Scope is disjoint from WD-003/WD-101. Worktree/test/evidence paths verified absent; no changes begun.",
+      "lastCheckpoint": "WD-004 implementation and regression tests complete in the three allowed files. Targeted legacy-recovery and native-recovery-memory tests passed 5/5 at one worker. diff --check passes; test DB temp directory cleaned; evidence dir empty. No typecheck/build/native run. webdcc-test.service PID 2643912 and DSH PID 2644195 unchanged.",
+      "checkpointAt": "2026-12-11T20:38:44Z",
+      "verification": {
+        "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
+        "result": "2 files, 5 tests passed in 3.51s",
+        "diffCheck": "passed",
+        "testDataCleanup": "no residual database files",
+        "unrun": ["typecheck", "build", "other tests", "native acceptance"]
+      },
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -367,6 +376,29 @@
       "attemptId": "da9c59da-a45c-4a28-96e8-baa95360bb32",
       "removedPaths": ["packages/web/src/components/Dock.tsx"],
       "reason": "The server clone at acf6847 shows Dock.tsx imports and renders DiffPreview. The earlier scope expansion was based on the stale local checkout and was unnecessary. No source edits were made under the expanded scope."
+    },
+    {
+      "ledgerRevision": 15,
+      "kind": "claim_renewed_with_checkpoint",
+      "at": "2026-12-11T20:22:27Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "claimId": "claim-WD-003-6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "newExpiresAt": "2026-12-11T22:22:27Z",
+      "newRenewBy": "2026-12-11T21:22:27Z",
+      "checkpoint": "Three authorized browser specs are modified; diff --check passes; no tests running; server service PID unchanged."
+    },
+    {
+      "ledgerRevision": 16,
+      "kind": "checkpoint_recorded_and_claim_renewed",
+      "at": "2026-12-11T20:38:44Z",
+      "taskId": "WD-004",
+      "attemptId": "423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "claimId": "claim-WD-004-423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "newExpiresAt": "2026-12-11T23:38:44Z",
+      "newRenewBy": "2026-12-11T21:08:44Z",
+      "testResult": "legacy-recovery.spec.ts + native-recovery-memory.spec.ts, 5/5 passed",
+      "note": "Targeted unit tests completed at one worker. DB test data was removed; no other validation was run. Service and DSH processes remained unchanged. Independent source review remains required."
     }
   ]
 }
