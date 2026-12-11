@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 19,
+  "ledgerRevision": 20,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T21:30:23Z",
+  "updatedAt": "2026-12-11T21:33:20Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -225,8 +225,8 @@
       "expiresAt": "2026-12-12T00:16:14Z",
       "renewBy": "2026-12-11T21:46:14Z",
       "status": "active",
-      "lastCheckpoint": "Draft PR #780 commit 92b0b1f9 is open. Its initial CI run exposed an in-scope prefer-const lint error, which is being fixed, plus two browser behavior failures assigned to WD-003. Source review and targeted recovery tests remain accepted.",
-      "checkpointAt": "2026-12-11T21:30:23Z",
+      "lastCheckpoint": "PR #780 head advanced to 69a938f3 to fix the in-scope prefer-const lint failure. Worktree clean and diff check passes. CI rerunning; no tests rerun locally. Browser acceptance failures are separately assigned to WD-003.",
+      "checkpointAt": "2026-12-11T21:33:20Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
         "result": "2 files, 5 tests passed in 3.51s",
@@ -239,7 +239,7 @@
           "native acceptance"
         ],
         "independentReview": "Accepted by read-only reviewer. Query-plan/read-scale measurement remains a nonblocking evidence gap.",
-        "latestPrCI": "Run 48877855619 failed lint on let sends at legacy-recovery.spec.ts:144. Browser shards also failed session-settings and native-model-recovery tests; those behavior contracts are handled by WD-003."
+        "latestPrCI": "Run 48877855619 failed lint on let sends; corrected in commit 69a938f3. New PR checks are pending."
       },
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
@@ -247,7 +247,8 @@
       "externalMessageAuthorityAdded": false,
       "pullRequest": 780,
       "pullRequestState": "draft_open",
-      "pullRequestHead": "92b0b1f9e40549832515f704037124f3edef1c58"
+      "pullRequestHead": "69a938f3677668c637425c83cc27cf15bdadbab1",
+      "latestCorrectionCommit": "69a938f3677668c637425c83cc27cf15bdadbab1"
     }
   ],
   "history": [
@@ -473,6 +474,17 @@
         "WD-004"
       ],
       "note": "WD-101 implementation is in progress with screenshots reserved under an external evidence root. WD-003 shard2 passed and shard4 resource-interrupted. WD-004 PR #780 CI exposed a simple lint issue and browser expectations assigned to WD-003."
+    },
+    {
+      "ledgerRevision": 20,
+      "kind": "checkpoint_pr_lint_correction",
+      "at": "2026-12-11T21:33:20Z",
+      "taskId": "WD-004",
+      "attemptId": "423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "commit": "69a938f3677668c637425c83cc27cf15bdadbab1",
+      "pullRequest": 780,
+      "pullRequestState": "draft_open",
+      "note": "Only the authorized test file prefer-const lint error was corrected. Worktree is clean; no tests run. New PR CI is pending."
     }
   ]
 }
