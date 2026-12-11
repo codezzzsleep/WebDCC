@@ -13,7 +13,8 @@
       "0.168.0",
       "0.169.0",
       "0.172.0",
-      "0.173.0"
+      "0.173.0",
+      "0.177.0"
     ],
     "dsh": [
       "0.2.2-rc.1",
@@ -40,6 +41,11 @@
       "nativeVersion": "0.173.0",
       "path": "packages/adapters/codex/src/json-schema/compatibility-0.173.0.schemas.json",
       "sha256": "b10b8bc4435e24ea060b2b3f5e6126f651f6412f5c94929d3eea742b5b9d1387"
+    },
+    "codexCompatibility177": {
+      "nativeVersion": "0.177.0",
+      "path": "packages/adapters/codex/src/json-schema/compatibility-0.177.0.schemas.json",
+      "sha256": "528e16aef99b3217422008d32ef19452f77746f3c3e0f31705295e4398f9dcf0"
     },
     "codexQuestionModes": {
       "path": "packages/adapters/codex/src/schema-experimental/question-modes.schemas.json",
