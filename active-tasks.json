@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 26,
+  "ledgerRevision": 27,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T22:38:30Z",
+  "updatedAt": "2026-12-11T22:45:14Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -54,11 +54,11 @@
         "branch": "wd/WD-001-product-contract/e7397985-160b-49b1-b9c8-a67fa6e00c7f"
       },
       "issuedAt": "2026-12-11T18:32:45Z",
-      "expiresAt": "2026-12-12T01:38:30Z",
-      "renewBy": "2026-12-11T23:08:30Z",
-      "lastCheckpoint": "Documentation PR #779 remains draft and exact-head CI run 48856258532 failed in browser shards 2/4 and 4/4. Independent document review accepted; awaiting follow-up and integration.",
+      "expiresAt": "2026-12-12T01:45:14Z",
+      "renewBy": "2026-12-11T23:15:14Z",
+      "lastCheckpoint": "PR #779 remains draft; product contract independently accepted, baseline and historical scope notices complete. Full PR CI browser failures documented in current baseline; no integration/merge yet.",
       "checkpointCommit": "470a4747",
-      "checkpointAt": "2026-12-11T22:38:30Z",
+      "checkpointAt": "2026-12-11T22:45:14Z",
       "reviewRound": 3,
       "independentReviewFindingsAddressed": true,
       "independentReviewAcceptedAt": "2026-12-11T19:20:21Z",
@@ -110,15 +110,15 @@
         "executionHost": "root@1.95.205.126"
       },
       "issuedAt": "2026-12-11T19:39:03Z",
-      "expiresAt": "2026-12-12T01:38:30Z",
-      "renewBy": "2026-12-11T23:08:30Z",
-      "lastCheckpoint": "Draft PR #781 head 41f4cf67 includes localStorage wrap preference, existing copyText fallback, raw patch copy and original-file download. Targeted browser spec passed 2/2 after these final changes; eslint and web typecheck passed; screenshots at 390/840/1440 retained. Independent review accepted source/visual functionality. PR full CI run 48885981707: static/build+unit passed, browser shards report unrelated/known or unconfirmed failures (see verification). No merge/deployment.",
+      "expiresAt": "2026-12-12T01:45:14Z",
+      "renewBy": "2026-12-11T23:15:14Z",
+      "lastCheckpoint": "PR #781 remains draft at 41f4cf67. Focused browser 2/2, targeted ESLint, and web typecheck passed. Visual review accepted after persisted preference, copyText fallback, and byte-preserving download/copy were added. Full PR CI browser failures are separately triaged and mostly baseline/unconfirmed; no merge/deployment.",
       "status": "active",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointAt": "2026-12-11T22:38:30Z",
+      "checkpointAt": "2026-12-11T22:45:14Z",
       "evidenceRoot": "/opt/webdcc-dev/evidence/wd101-diff-wrap",
       "verification": {
         "targetedBrowser": "diff-preview-wrap.spec.ts, 2/2 passed with maxWorkers=1",
@@ -184,11 +184,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T01:38:30Z",
-      "renewBy": "2026-12-11T23:08:30Z",
+      "expiresAt": "2026-12-12T01:45:14Z",
+      "renewBy": "2026-12-11T23:15:14Z",
       "status": "active",
-      "lastCheckpoint": "Targeted revised 3-spec server run completed in 127s. session-settings 8/8 and native-model-recovery 5/5 pass. slash case failed at expectation that exactly one API request arrived; observed two initial requests (likely React development effect replay). Test setup is being adjusted to gate all initial stale requests before reopening and releasing them. No source defect inferred; original CI 30s timeout cause remains unknown.",
-      "checkpointAt": "2026-12-11T22:38:30Z",
+      "lastCheckpoint": "Revised 3-spec targeted run: session-settings 8/8 and native-model-recovery 5/5 passed. Slash-only run completed 11/12, stale-response case still failed because the route counted all methods; evidence shows exactly one GET catalog request before close, with earlier count=2 including a non-GET. Another slash-only diagnostic window is active to gate GET catalog requests by phase without assuming duplicate calls. Historical CI 30s timeout remains unknown.",
+      "checkpointAt": "2026-12-11T22:45:14Z",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -199,7 +199,9 @@
         "pr781": "run 48885981707 CI triaged; targeted diff test passes; some unrelated/current-base browser failures",
         "revisedTargetedRun": "127s; session-settings 8/8 and native-model-recovery 5/5 pass; slash test fails setup assertion because 2 intercepted requests arrived instead of 1; likely development StrictMode effect replay, to verify",
         "servicePid": "2643912",
-        "evidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/targeted-revised-specs-rerun.log"
+        "evidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/targeted-revised-specs-rerun.log",
+        "targetedRevisedRun2": "Three-spec run 127s: session-settings 8/8, native-model-recovery 5/5 pass; slash stale response expects 2 API requests but only 1 GET was observed. Slash-only run 66.71s: 11/12, same test fails count assumption; prior response monitor counted all methods. No product failure inferred.",
+        "latestEvidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/slash-commands-only-rerun.log"
       }
     },
     {
@@ -246,11 +248,11 @@
         "evidenceRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/evidence"
       },
       "issuedAt": "2026-12-11T19:50:47Z",
-      "expiresAt": "2026-12-12T01:38:30Z",
-      "renewBy": "2026-12-11T23:08:30Z",
+      "expiresAt": "2026-12-12T01:45:14Z",
+      "renewBy": "2026-12-11T23:15:14Z",
       "status": "active",
-      "lastCheckpoint": "PR #780 head 69a938f3 fixes lint. Latest CI run 48880126160 still fails two browser shards on WD-003-owned session-settings and native-model-recovery behavior; static/build and all units pass. No additional source change or test run; draft PR open.",
-      "checkpointAt": "2026-12-11T22:38:30Z",
+      "lastCheckpoint": "PR #780 remains draft at 69a938f3. Local targeted recovery tests 5/5 and independent source review pass; CI lint is corrected, while current browser shards still fail in WD-003-owned tests. No merge.",
+      "checkpointAt": "2026-12-11T22:45:14Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
         "result": "2 files, 5 tests passed in 3.51s",
@@ -574,6 +576,19 @@
       "taskId": "WD-003",
       "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
       "note": "Revised targeted browser run: session-settings and native-model-recovery pass; slash test needs to account for two initial requests. No test process remains; service unchanged. Historical timeout cause remains unknown."
+    },
+    {
+      "ledgerRevision": 27,
+      "kind": "checkpoint_wd003_revised_targeted_results",
+      "at": "2026-12-11T22:45:14Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "testResults": {
+        "session-settings": "8/8 passed",
+        "native-model-recovery": "5/5 passed",
+        "slash-commands": "initial revised run 11/12; stale request test setup incorrectly expected two GET requests, observed one GET; no regression conclusion"
+      },
+      "note": "A short, single-spec diagnostic rerun is scheduled. Old CI timeout cause remains unknown."
     }
   ]
 }
