@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "purpose": "Reviewed, redacted capability evidence; inventory presence and issue closure never imply acceptance.",
+  "binding": {
+    "identity": ["sourceCommit", "sourceFingerprint", "nativeVersion", "schemaHash", "databaseSchemaVersion", "configurationFingerprint", "target.hostId", "target.os", "target.profile", "target.hostFingerprint", "target.connectionRevision"],
+    "coverage": "A record names one agent, capability, route and the exact complete method set. Null/unknown bindings never match.",
+    "source": "sourceCommit identifies the captured report provenance; executable-source equality uses the exact build sourceFingerprint. A docs-only evidence registration commit may differ without changing executable source. Development without a build fingerprint is unbound.",
+    "layers": ["source", "browser", "native-controlled", "captured-real-replay", "live-provider", "deployment"],
+    "nativeVerified": "Only current live-provider evidence can verify native behavior; other layers remain separately visible.",
+    "updates": "Evidence changes require source review and a rebuild. Failure/blocked/not-triggered takes precedence over a pass for the same binding. Preserve original reports when replacing records.",
+    "reference": "Repository-relative docs/ path to a redacted report. Do not include credentials, signed URLs, server-private paths or session transcripts."
+  },
+  "records": [],
+  "limitations": [
+    "No current environment-bound native acceptance is registered. Unknown is not failure or success.",
+    "The WD-009 trace-classification audit preserves 33 failed goldens and 16 untriggered checks; it is historical captured replay evidence and grants no current native pass.",
+    "Configuration management is partially wired through existing native mechanisms. Platform Task/Attempt and cross-Harness scheduling remain planned services.",
+    "Account, subscription, Teams, Forge, voice, IDE and Android combinations are outside the product completion denominator; native method inventory remains available for diagnostics."
+  ]
+}
