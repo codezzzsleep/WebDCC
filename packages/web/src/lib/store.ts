@@ -176,6 +176,7 @@ export class AppStore {
   private readonly syncedLegacyDrafts = new SyncedInputDraftStore(this.preparationStore, new UploadController({ store: this.preparationStore }));
   private readonly draftRecovery = new Map<string, (input: Extract<Command, { op: 'send' }>) => boolean>();
   private readonly draftAppenders = new Map<string, (text: string) => Promise<void>>();
+  private readonly draftRecalls = new Map<string, (recall: () => Promise<void>) => Promise<void>>();
 
   readonly connection: SyncConnection;
   readonly dshQuestionWaits: DshQuestionWaits;
@@ -1064,26 +1065,33 @@ export class AppStore {
     await this.refreshQueue(sessionId);
   }
 
-  queuedTextEditor(sessionId: string, commandId: string): { text: string; revision: string; images: { fileId: string; name?: string }[]; contentParts?: InputContent } | undefined {
-    const row = this.durableQueue.get(sessionId)?.find(input => input.commandId === commandId);
-    const revision = this.queueOrderRevisions.get(sessionId);
-    if (row === undefined || revision === undefined || this.queueOrderMutations.has(sessionId)
-      || !isQueueInputReorderable(row) || row.input.contentParts?.parts.some(part => part.type === 'text' && part.elements?.length)) return undefined;
-    return { text: row.input.text, revision, images: (row.input.images ?? []).map(image => ({ fileId: image.fileId, name: image.name })), ...(row.input.contentParts === undefined ? {} : { contentParts: publicInputContent(row.input.contentParts) }) };
+  bindDraftRecall(sessionId: string, apply: (recall: () => Promise<void>) => Promise<void>): () => void {
+    this.draftRecalls.set(sessionId, apply);
+    this.notify(sessionId);
+    return () => { if (this.draftRecalls.get(sessionId) === apply) this.draftRecalls.delete(sessionId); };
   }
 
-  async editQueuedText(sessionId: string, commandId: string, text: string, replacementId: string, expectedRevision: string, images?: string[], contentParts?: InputContent): Promise<void> {
-    if (this.queueOrderMutations.has(sessionId)) throw new Error('队列修改正在提交，请稍后重试');
-    this.queueOrderMutations.add(sessionId); this.notify();
+  canRecallQueuedInput(sessionId: string, commandId: string): boolean {
+    const row = this.durableQueue.get(sessionId)?.find(input => input.commandId === commandId);
+    return this.draftRecalls.has(sessionId) && !this.queueOrderMutations.has(sessionId) && row !== undefined && isQueueInputReorderable(row);
+  }
+
+  async recallQueuedToComposer(sessionId: string, commandId: string): Promise<void> {
+    const apply = this.draftRecalls.get(sessionId);
+    if (apply === undefined || !this.canRecallQueuedInput(sessionId, commandId)) throw new Error('请在主栏打开仍在排队的消息');
+    this.queueOrderMutations.add(sessionId); this.notify(sessionId);
     try {
-      const result = await api.editQueuedText(sessionId, commandId, text, replacementId, expectedRevision, images, contentParts);
-      // The original immutable command is cancelled by the server. Never
-      // replay it from this browser's outbox after its replacement is accepted.
-      this.outbox.delete(commandId);
-      await cache.deleteOutbox(commandId).catch(() => undefined);
-      this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(item => item.clientCommandId !== commandId));
-      this.applyQueueSnapshot(sessionId, result);
-    } finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(); }
+      await apply(async () => {
+        try { await api.recallQueuedInput(sessionId, commandId); }
+        catch (error) {
+          if (!(error instanceof TypeError)) throw error;
+          await api.recallQueuedInput(sessionId, commandId);
+        }
+        this.outbox.delete(commandId);
+        await cache.deleteOutbox(commandId).catch(() => undefined);
+        this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(item => item.clientCommandId !== commandId));
+      });
+    } finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(sessionId); }
   }
 
   getHot(sessionId: string): HotItem[] {

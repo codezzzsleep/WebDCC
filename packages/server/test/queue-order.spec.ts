@@ -4,6 +4,33 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTestApp, seedWorkspaceAndSession } from './helpers.js';
 
+it('returns only the selected unsent input to its draft and preserves attachment metadata across retries', async () => {
+  const ctx = await createTestApp();
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx);
+    const other = await seedWorkspaceAndSession(ctx);
+    ctx.store.setDraft(sessionId, 'Existing draft', ['draft-file'], { contentParts: { version: 1, parts: [
+      { type: 'text', text: 'Existing draft' }, { type: 'file', fileId: 'draft-file', name: 'notes.md' },
+    ] } });
+    ctx.store.journal.claim({ op: 'send', clientCommandId: 'unsent', sessionId, text: 'Queued input' });
+    ctx.store.journal.enqueue('unsent', sessionId, 'unsent-turn', { text: 'Queued input', contentParts: { version: 1, parts: [
+      { type: 'text', text: 'Queued input' }, { type: 'image', fileId: 'queued-image', name: 'photo.png', path: '/private/cached.png' },
+    ] } });
+    const recall = (id: string) => ctx.app.inject({ method: 'POST', url: `/api/sessions/${id}/queue/unsent/recall`, headers: { cookie: ctx.cookie } });
+    expect((await recall(other.sessionId)).statusCode).toBe(409);
+    expect((await recall(sessionId)).statusCode).toBe(200);
+    const draft = ctx.store.getDraft(sessionId);
+    expect(draft).toMatchObject({ text: 'Existing draft\n\nQueued input', revision: 2, fileIds: ['draft-file', 'queued-image'] });
+    expect(draft.contentParts?.parts.filter(part => part.type !== 'text')).toEqual([
+      { type: 'file', fileId: 'draft-file', name: 'notes.md' }, { type: 'image', fileId: 'queued-image', name: 'photo.png' },
+    ]);
+    expect(ctx.store.journal.queue(sessionId)).toEqual([]);
+    expect((await recall(sessionId)).statusCode).toBe(200);
+    expect(ctx.store.getDraft(sessionId)).toEqual(draft);
+    expect(ctx.store.allEvents(sessionId)).toEqual([]);
+  } finally { await ctx.close(); }
+});
+
 it('reorders an accepted queue using the observed version while retaining exact inputs and admission identities', async () => {
   const ctx = await createTestApp({ delayMs: 60000 });
   try {

@@ -25,7 +25,7 @@ import type {
   ExtensionPreferences,
   ExtensionSettings,
 } from '@webdcc/protocol';
-import { initialPermissions, isClaudeQueryConfiguration, isCodexSubagentPreferences, isDshQuestionAnswers, normalizeQuestionAnswer, ulid } from '@webdcc/protocol';
+import { initialPermissions, isClaudeQueryConfiguration, isCodexSubagentPreferences, isDshQuestionAnswers, isInputContent, isQueueInputReorderable, normalizeQuestionAnswer, publicInputContent, ulid } from '@webdcc/protocol';
 import type { Db } from './db.js';
 import { CommandJournal, payloadHash } from './command-journal.js';
 import { NativeHistoryStore } from './native-history.js';
@@ -1019,6 +1019,38 @@ export class Store {
 
   queueSnapshot(sessionId: string): QueueSnapshot {
     return this.db.transaction(() => ({ inputs: this.journal.queue(sessionId), revision: this.maxFeedSeq(), orderRevision: this.journal.orderRevision(sessionId) }))();
+  }
+
+  recallQueuedInput(sessionId: string, commandId: string): { patch: FeedPatch; feedSeq: number } | undefined {
+    return this.db.transaction(() => {
+      const receipt = this.journal.get(commandId);
+      if (receipt?.sessionId === sessionId && receipt.state === 'cancelled' && (receipt.result as { restoredToDraft?: boolean } | undefined)?.restoredToDraft === true) return undefined;
+      const row = this.journal.queue(sessionId).find(input => input.commandId === commandId);
+      if (row === undefined || !isQueueInputReorderable(row)) throw Object.assign(new Error('消息已离开可修改队列，请刷新后核对'), { statusCode: 409 });
+      const draft = this.getDraft(sessionId);
+      const recalled = row.input.contentParts === undefined ? undefined : publicInputContent(row.input.contentParts);
+      const separator = draft.text && row.input.text ? '\n\n' : '';
+      const text = draft.text + separator + row.input.text;
+      const collaborationMode = draft.contentParts?.collaborationMode ?? recalled?.collaborationMode;
+      const content: InputContent = { version: 1, ...(collaborationMode === undefined ? {} : { collaborationMode }), parts: [
+        ...(draft.contentParts?.parts ?? [
+          ...(draft.text === '' ? [] : [{ type: 'text' as const, text: draft.text }]),
+          ...draft.fileIds.map(fileId => ({ type: 'image' as const, fileId })),
+        ]),
+        ...(separator === '' ? [] : [{ type: 'text' as const, text: separator }]),
+        ...(recalled?.parts ?? [
+          ...(row.input.text === '' ? [] : [{ type: 'text' as const, text: row.input.text }]),
+          ...(row.input.images ?? []).map(({ fileId }) => ({ type: 'image' as const, fileId })),
+        ]),
+      ] };
+      if (text.length > 1_000_000 || !isInputContent(content, text)) throw Object.assign(new Error('合并后的草稿超出输入上限，请先整理当前草稿'), { statusCode: 409 });
+      const fileIds = [...new Set(content.parts.flatMap(part => 'fileId' in part ? [part.fileId] : []))];
+      this.journal.cancel(sessionId, commandId);
+      this.journal.state(commandId, 'cancelled', { restoredToDraft: true });
+      this.setDraft(sessionId, text, fileIds, { expectedRevision: draft.revision, contentParts: content });
+      const patch = { queueRevision: Date.now() };
+      return { patch, feedSeq: this.appendFeed(sessionId, patch) };
+    }).immediate();
   }
 
   reorderQueue(sessionId: string, commandIds: readonly string[], expectedRevision: string): { snapshot: QueueSnapshot; patch: FeedPatch; feedSeq: number } {

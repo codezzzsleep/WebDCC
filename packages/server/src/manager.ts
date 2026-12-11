@@ -1294,6 +1294,15 @@ export class SessionManager {
     });
   }
 
+  async recallQueuedInput(sessionId: string, commandId: string): Promise<void> {
+    await this.control(sessionId, async () => {
+      this.requireSession(sessionId);
+      if (this.queuePreparations.has(sessionId)) throw Object.assign(new Error('队列正在准备发送，请稍后重新读取'), { statusCode: 409 });
+      const change = this.store.recallQueuedInput(sessionId, commandId);
+      if (change !== undefined) this.queueChanged(sessionId, change);
+    });
+  }
+
   async editQueuedText(sessionId: string, commandId: string, replacementId: string, text: string, expectedRevision: string, images?: string[], contentParts?: InputContent): Promise<QueueSnapshot> {
     if (this.queuePreparations.has(sessionId)) throw Object.assign(new Error('队列正在准备发送，请稍后重新读取'), { statusCode: 409 });
     return this.control(sessionId, async () => {
