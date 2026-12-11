@@ -3,8 +3,9 @@ import type { ArtifactFileObservation } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { FileEditor } from './FileEditor.js';
 
-export function DeliveredFile({ sessionId, workspaceId, seq, path, onHandoff }: {
-  sessionId: string; workspaceId: string; seq: number; path: string; onHandoff: (text: string) => void;
+export function DeliveredFile({ sessionId, workspaceId, seq, path, onHandoff, onExitDisplay, toolbarStart, toolbarEnd }: {
+  sessionId: string; workspaceId: string; seq: number; path: string; onHandoff: (text: string) => void; onExitDisplay: () => void;
+  toolbarStart?: React.ReactNode; toolbarEnd?: React.ReactNode;
 }): React.ReactElement {
   const [observation, setObservation] = useState<ArtifactFileObservation>();
   const [busy, setBusy] = useState(false);
@@ -47,16 +48,33 @@ export function DeliveredFile({ sessionId, workspaceId, seq, path, onHandoff }: 
       } else setError(cause instanceof Error ? cause.message : String(cause));
     } finally { if (!controller.signal.aborted) setBusy(false); }
   };
-  return <section className="delivered-file" data-testid="delivered-file">
-    <div className="delivered-file-status">
-      <p role="status">{busy ? '正在核对当前文件…' : observation?.status === 'available' ? '当前工作区文件可读取' : observation?.status === 'missing' ? '当前工作区找不到这份成果' : '尚未确认文件可读取'}</p>
-      {observation ? <small>核对于 {new Date(observation.observedAt).toLocaleString()} · 打开的是工作区当前文件</small> : null}
-      {observation?.reason ? <p>{observation.reason}</p> : null}
-      {observation?.file ? <details><summary>文件信息</summary><div>{observation.file.size} 字节</div>{observation.file.version ? <code>SHA-256 {observation.file.version}</code> : <p>文件超过完整读取上限，暂不能核对内容版本。</p>}</details> : null}
-      <div className="row-actions"><button type="button" className="btn small" disabled={busy} onClick={refresh}>重新核对</button>
-        <button type="button" className="btn primary small" disabled={busy || observation?.status !== 'available' || !observation.file?.version} onClick={() => void handoff()}>{changed ? '按当前版本继续修改' : '继续修改'}</button></div>
-      {error ? <p className="status-failed" role="alert">{error}</p> : null}
+  const statusText = busy ? '正在核对当前文件…' : observation?.status === 'available' ? '当前工作区文件可读取' : observation?.status === 'missing' ? '当前工作区找不到这份成果' : '尚未确认文件可读取';
+  const details = <div className="delivered-file-more-content">
+    {observation ? <p>核对于 {new Date(observation.observedAt).toLocaleString()} · 打开的是工作区当前文件</p> : null}
+    {observation?.reason ? <p>{observation.reason}</p> : null}
+    {observation?.file ? <p>{observation.file.size} 字节{observation.file.version ? <> · SHA-256 <code>{observation.file.version}</code></> : ' · 文件超过完整读取上限，暂不能核对内容版本。'}</p> : null}
+    <div className="row-actions">
+      <button type="button" className="btn small" disabled={busy} onClick={refresh}>重新核对</button>
+      <button type="button" className="btn primary small" disabled={busy || observation?.status !== 'available' || !observation.file?.version} onClick={() => void handoff()}>{changed ? '按当前版本继续修改' : '继续修改'}</button>
     </div>
-    {observation?.status === 'available' && observation.file ? <FileEditor workspaceId={workspaceId} initial={observation.file} /> : null}
+  </div>;
+  return <section className="delivered-file" data-testid="delivered-file">
+    {observation?.status === 'available' && observation.file ? <>
+      <FileEditor workspaceId={workspaceId} initial={observation.file} onExitDisplay={onExitDisplay}
+        toolbarStart={toolbarStart} toolbarEnd={toolbarEnd}
+        toolbarStatus={<span className="file-delivery-status" role="status" aria-label={statusText}>{busy ? '核对中' : '可读取'}</span>}
+        toolbarDetails={details} />
+      {error ? <p className="status-failed delivered-file-error" role="alert">{error}</p> : null}
+    </> : <div className="delivered-file-status">
+      {toolbarStart}
+      <p role="status" title={statusText}>{statusText}</p>
+      <span className="spacer" />
+      <details className="delivered-file-more">
+        <summary className="btn small">更多</summary>
+        {details}
+      </details>
+      {toolbarEnd}
+      {error ? <p className="status-failed" role="alert">{error}</p> : null}
+    </div>}
   </section>;
 }

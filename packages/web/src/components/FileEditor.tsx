@@ -43,7 +43,15 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', event => { if (hasDrafts()) { event.preventDefault(); event.returnValue = ''; } });
 }
 
-export function FileEditor({ workspaceId, initial }: { workspaceId: string; initial: FsReadResponse }): React.ReactElement {
+export function FileEditor({ workspaceId, initial, onExitDisplay, toolbarStart, toolbarEnd, toolbarStatus, toolbarDetails }: {
+  workspaceId: string;
+  initial: FsReadResponse;
+  onExitDisplay?: () => void;
+  toolbarStart?: React.ReactNode;
+  toolbarEnd?: React.ReactNode;
+  toolbarStatus?: React.ReactNode;
+  toolbarDetails?: React.ReactNode;
+}): React.ReactElement {
   const key = `${workspaceId}:${initial.path}`;
   const cached = getDraft(key);
   const [file, setFile] = useState<FsReadResponse>(() => cached === undefined ? initial : { ...initial, version: cached.version, content: cached.baseContent });
@@ -64,6 +72,7 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
   const diagram = /\.(mmd|mermaid)$/i.test(file.path);
   const switchable = html || markdown || diagram;
   const binary = file.readOnlyReason?.startsWith('二进制') === true;
+  const name = file.path.split('/').at(-1) ?? file.path;
 
   useEffect(() => {
     if (initial.version === fileRef.current.version) return;
@@ -104,22 +113,37 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
 
   return (
     <section className="file-preview" data-testid="file-preview">
-      <div className="file-editor-head">
-        <span className="file-editor-name">{file.path}</span>
-        {dirty ? <span className="muted" role="status">未保存 · 草稿已暂存</span> : saved ? <span className="muted" role="status">已保存</span> : null}
-        <span className="spacer" />
-        <a className="btn small" href={api.rawUrl(workspaceId, file.path)} download={file.path.split('/').at(-1)} title={dirty ? '下载磁盘中已保存的原文件' : undefined}>下载</a>
+      <div className="file-editor-head" data-testid="file-preview-toolbar">
+        {toolbarStart}
+        <div className="file-editor-title" title={file.path}>
+          <span className="file-editor-name">{name}</span>
+          {dirty ? <span className="file-editor-draft" role="status">未保存</span> : saved ? <span className="file-editor-draft" role="status">已保存</span> : null}
+          {toolbarStatus}
+        </div>
         {switchable ? <div className="file-preview-tabs" aria-label="查看方式"><button type="button" className={`btn small ${view === 'preview' ? 'primary' : ''}`} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>{html ? '页面' : '预览'}</button><button type="button" className={`btn small ${view === 'source' ? 'primary' : ''}`} aria-pressed={view === 'source'} onClick={() => setView('source')}>源码</button></div> : null}
-        {image ? <a href={api.rawUrl(workspaceId, file.path)} target="_blank" rel="noreferrer">打开原图</a> : binary ? null : !editing ? <button type="button" className="btn small" disabled={!file.editable} onClick={() => { setEditing(true); setView('source'); }}>编辑</button> : <>
-          <button type="button" className="btn primary small" disabled={saving || !dirty || !file.editable} onClick={() => void save()}>{saving ? '保存中…' : '保存'}</button>
-          <button type="button" className="btn small" disabled={saving} onClick={() => void reload(true)}>取消编辑</button>
-        </>}
+        <span className="spacer" />
+        <a className="btn small file-download" href={api.rawUrl(workspaceId, file.path)} download={name} title={dirty ? '下载磁盘中已保存的原文件' : undefined}>下载</a>
+        <details className="file-editor-more">
+          <summary className="btn small" aria-label="更多文件操作">更多</summary>
+          <div className="file-editor-menu">
+            <dl className="file-editor-details"><dt>路径</dt><dd><code>{file.path}</code></dd>
+              {file.version ? <><dt>版本</dt><dd><code>{file.version}</code></dd></> : null}
+              {file.readOnlyReason ? <><dt>说明</dt><dd>{file.readOnlyReason}</dd></> : null}
+            </dl>
+            {toolbarDetails}
+            {image ? <a className="btn small" href={api.rawUrl(workspaceId, file.path)} target="_blank" rel="noreferrer">打开原图</a> : null}
+            {binary ? null : !editing ? <button type="button" className="btn small" disabled={!file.editable} onClick={() => { setEditing(true); setView('source'); }}>编辑</button> : <div className="row-actions">
+              <button type="button" className="btn primary small" disabled={saving || !dirty || !file.editable} onClick={() => void save()}>{saving ? '保存中…' : '保存'}</button>
+              <button type="button" className="btn small" disabled={saving} onClick={() => void reload(true)}>取消编辑</button>
+            </div>}
+          </div>
+        </details>
+        {toolbarEnd}
       </div>
       {error !== null ? <div className="file-editor-error" role="alert">{error} <button type="button" className="link-button" disabled={saving} onClick={() => void reload()}>重新加载</button></div> : null}
-      {file.readOnlyReason !== undefined && !image && !pdf && (!html || view === 'source') ? <p className="muted">{file.readOnlyReason}</p> : null}
       {image ? <ImagePreview src={imagePreviewUrl(api.rawUrl(workspaceId, file.path))} alt={file.path} />
         : pdf ? <iframe className="document-preview" title={file.path} src={`${api.rawUrl(workspaceId, file.path)}&preview=pdf`} />
-        : html && view === 'preview' ? <HtmlPreview workspaceId={workspaceId} path={file.path} version={file.version} content={dirty ? text : undefined} external={previewExternal} onExternal={setPreviewExternal} />
+        : html && view === 'preview' ? <HtmlPreview workspaceId={workspaceId} path={file.path} version={file.version} content={dirty ? text : undefined} external={previewExternal} onExternal={setPreviewExternal} onEscape={onExitDisplay} />
         : binary ? <p className="muted">此文件不支持页内预览，可直接下载。</p>
         : diagram && view === 'preview' ? <MermaidDiagram source={text} />
         : markdown && view === 'preview' ? <MarkdownWorkspace.Provider value={workspaceId}><Markdown text={text} /></MarkdownWorkspace.Provider>
