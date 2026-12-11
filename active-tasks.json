@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 10,
+  "ledgerRevision": 11,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T19:44:30Z",
+  "updatedAt": "2026-12-11T19:50:47Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -22,7 +22,7 @@
       },
       "repoIdentity": {
         "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
-        "canonicalGitCommonDir": "/root/WebDCC/.git"
+        "canonicalGitCommonDir": "/opt/webdcc-dev/main/.git"
       },
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "scope": {
@@ -84,7 +84,7 @@
       },
       "repoIdentity": {
         "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
-        "canonicalGitCommonDir": "/root/WebDCC/.git"
+        "canonicalGitCommonDir": "/opt/webdcc-dev/main/.git"
       },
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "scope": {
@@ -155,6 +155,54 @@
       "renewBy": "2026-12-11T20:14:30Z",
       "status": "active",
       "lastCheckpoint": "Grant issued against current ledger revision 9. Workspace and evidence paths verified absent. Agent must re-read current ledger before editing.",
+      "expiryAction": "reconciling_before_reassignment",
+      "mergeAuthority": "designated integrator only with existing user authority",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false
+    },
+    {
+      "taskId": "WD-004",
+      "attemptId": "423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "attemptNumber": 1,
+      "claimId": "claim-WD-004-423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "requestId": "423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "taskContractRevision": "sha256: 0ce657858f1c09e3303c6b56e893c151b3f9c7565d6d6f5b7d71a108ea7ccae3",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+      "coordinationEpoch": 1,
+      "owner": {
+        "agentId": "/root/architecture_backend",
+        "sessionReference": "collaboration:/root/architecture_backend",
+        "identityVerifiedBy": "existing collaboration channel and coordinator grant"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/opt/webdcc-dev/main/.git"
+      },
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "scope": {
+        "allowedPaths": [
+          "packages/server/src/manager.ts",
+          "packages/server/src/store.ts",
+          "packages/server/test/native-recovery-memory.spec.ts",
+          "packages/server/test/legacy-recovery.spec.ts"
+        ],
+        "proposedPaths": ["packages/server/test/legacy-recovery.spec.ts"],
+        "exclusiveResources": ["manager-lifecycle", "store-queries"],
+        "overlapCheckEvidence": "origin/main acf6847; WD-101 and WD-003 files/resources are disjoint; no other manager-lifecycle or store-queries claim exists"
+      },
+      "workspace": {
+        "worktreePath": "/opt/webdcc-dev/wd004",
+        "branch": "wd/WD-004-legacy-recovery-boundary/423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+        "executionHost": "root@1.95.205.126",
+        "testDataRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/test-data",
+        "evidenceRoot": "/opt/webdcc-test/validation/wd004-restore-boundary/evidence"
+      },
+      "issuedAt": "2026-12-11T19:50:47Z",
+      "expiresAt": "2026-12-11T22:50:47Z",
+      "renewBy": "2026-12-11T20:50:47Z",
+      "status": "active",
+      "lastCheckpoint": "Request hash corrected against live #730 body. Scope is disjoint from WD-003/WD-101. Worktree/test/evidence paths verified absent; no changes begun.",
       "expiryAction": "reconciling_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -278,6 +326,20 @@
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "observedLedgerRevision": 9,
       "note": "Granted after verifying issue #729, nonoverlapping WD-101 resources, and product-contract dependency acceptance at PR #779 head 470a4747. Scope and server worktree fixed as listed in active claim."
+    },
+    {
+      "ledgerRevision": 11,
+      "kind": "claim_granted",
+      "at": "2026-12-11T19:50:47Z",
+      "taskId": "WD-004",
+      "attemptId": "423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "claimId": "claim-WD-004-423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "requestId": "423c3d4d-95b8-48a0-b1c4-bb5431af4676",
+      "coordinationEpoch": 1,
+      "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
+      "observedLedgerRevision": 10,
+      "contractRevision": "sha256: 0ce657858f1c09e3303c6b56e893c151b3f9c7565d6d6f5b7d71a108ea7ccae3",
+      "note": "Granted after re-reading current issue #730 hash and confirming exact disjoint resource/path scope. WD-001 product contract review is accepted, while its source/CI acceptance remains separate. Server uses the common dev git clone with a private worktree and test data."
     }
   ]
 }
