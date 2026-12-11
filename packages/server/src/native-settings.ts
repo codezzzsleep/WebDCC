@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readDshHostIdentity, verifiedDshHostClient, type DshHostClient, type DshHostIdentity } from '@webdcc/adapter-dsh';
-import type { DshCredentialUpdate, DshDefaultModelUpdate, DshProviderCreate, DshProviderSetup, DshProviderSetupResult, DshSettingsPreview, DshSettingsTarget, DshSettingsView } from '@webdcc/protocol';
+import type { DshCredentialUpdate, DshDefaultModelUpdate, DshModelInput, DshProviderCreate, DshProviderSetup, DshProviderSetupResult, DshSettingsPreview, DshSettingsTarget, DshSettingsView } from '@webdcc/protocol';
 import type { DshConnection, DshConnectionStore } from './dsh-connection.js';
 import { dshCapabilities, OFFICIAL_DSH_PROVIDERS } from './dsh-capabilities.js';
 import { jsonValueEqual as equal } from './json-value-equal.js';
@@ -26,6 +26,23 @@ function assertBaseURL(value: unknown): asserts value is string {
   let url: URL;
   try { url = new URL(value); } catch { throw error('Base URL 无效'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '' || url.hash !== '') throw error('Base URL 必须是不含凭据的 HTTP(S) 地址');
+}
+
+function assertModelInput(value: unknown): asserts value is DshModelInput[] | undefined {
+  if (value === undefined) return;
+  if (!Array.isArray(value) || value.length === 0 || value.some(input => input !== 'text' && input !== 'image') || new Set(value).size !== value.length) {
+    throw error('模型输入类型必须是文字、图片或两者');
+  }
+}
+
+function setupModel(model: unknown): { id: string; name: string; input?: DshModelInput[]; maxTokens?: number } {
+  const value = typeof model === 'string' ? { id: model } : record(model);
+  const { id, input, maxTokens } = value;
+  if (typeof id !== 'string' || id.trim() === '') throw error('模型 ID 必须是非空字符串');
+  if (Object.keys(value).some(key => key !== 'id' && key !== 'input' && key !== 'maxTokens')) throw error('模型配置字段无效');
+  assertModelInput(input);
+  if (maxTokens !== undefined && (typeof maxTokens !== 'number' || !Number.isSafeInteger(maxTokens) || maxTokens <= 0)) throw error('模型容量必须是正整数');
+  return { id: id.trim(), name: id.trim(), ...(input === undefined ? {} : { input }), ...(maxTokens === undefined ? {} : { maxTokens }) };
 }
 
 function createPlan(context: Context, namespace: Namespace, providerKey: string, profile: Record<string, unknown>): Plan {
@@ -120,7 +137,8 @@ export class DshSettingsService {
   private async providerPlan(value: unknown, creating = false): Promise<Plan> {
     // Keep the official-provider refusal independent of connection availability.
     if (OFFICIAL_DSH_PROVIDERS.has(String(record(value)['providerKey']))) throw error('官方 Provider 由 DSH 原生设置管理', 409);
-    const body = validate(value, ['targetId', 'expectedRevision', 'providerKey', 'model', 'previousModel', 'name', 'baseURL', 'apiKeyEnv', 'reasoningEfforts', 'contextWindow', 'maxTokens', ...(creating ? ['api'] : [])]) as unknown as DshProviderCreate;
+    const body = validate(value, ['targetId', 'expectedRevision', 'providerKey', 'model', 'previousModel', 'name', 'baseURL', 'apiKeyEnv', 'reasoningEfforts', 'contextWindow', 'maxTokens', 'input', ...(creating ? ['api'] : [])]) as unknown as DshProviderCreate;
+    assertModelInput(body.input);
     if (creating && (!providerAPIs.includes(body.api) || !body.baseURL || !body.apiKeyEnv)) throw error('新增 Provider 需要接口类型、Base URL 和独立 apiKeyEnv');
     if (body.baseURL !== undefined) assertBaseURL(body.baseURL);
     for (const size of [body.contextWindow, body.maxTokens]) if (size != null && (!Number.isSafeInteger(size) || size <= 0)) throw error('模型容量必须是正整数');
@@ -143,7 +161,8 @@ export class DshSettingsService {
     const previous = index < 0 ? {} : models[index]!;
     const next: Record<string, unknown> = { ...previous, id: body.model, ...(body.name === undefined ? index < 0 ? { name: body.model } : {} : { name: body.name }),
       ...(body.reasoningEfforts == null ? {} : { reasoningEfforts: Object.fromEntries(body.reasoningEfforts.map(effort => [effort, effort])) }),
-      ...(body.contextWindow === undefined ? {} : { contextWindow: body.contextWindow }), ...(body.maxTokens === undefined ? {} : { maxTokens: body.maxTokens }) };
+      ...(body.contextWindow === undefined ? {} : { contextWindow: body.contextWindow }), ...(body.maxTokens === undefined ? {} : { maxTokens: body.maxTokens }),
+      ...(body.input === undefined ? {} : { input: body.input }) };
     for (const field of ['reasoningEfforts', 'contextWindow', 'maxTokens'] as const) if (body[field] === null) delete next[field];
     const ops: SetOp[] = [];
     const changes: DshSettingsPreview['changes'] = [];
@@ -223,16 +242,16 @@ export class DshSettingsService {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.requestId)) throw error('新增 Provider 请求 ID 无效');
     if (!providerAPIs.includes(body.api)) throw error('DSH 接口协议无效');
     assertBaseURL(body.baseURL);
-    if (!Array.isArray(body.models) || body.models.length === 0 || body.models.some(model => typeof model !== 'string' || model.trim() === '')) throw error('DSH 至少需要一个模型 ID');
-    const models = body.models.map(model => model.trim());
-    if (new Set(models).size !== models.length) throw error('模型 ID 不能重复');
+    if (!Array.isArray(body.models) || body.models.length === 0) throw error('DSH 至少需要一个模型 ID');
+    const models = body.models.map(setupModel);
+    if (new Set(models.map(model => model.id)).size !== models.length) throw error('模型 ID 不能重复');
     if (body.apiKey !== undefined && (typeof body.apiKey !== 'string' || body.apiKey.trim() === '')) throw error('需要非空 API 密钥');
 
     // One request ID identifies both native writes, including a retry after a lost response.
     const stem = body.requestId.replaceAll('-', '');
     const providerKey = `webdcc-${stem}`;
     const apiKeyEnv = `WEBDCC_${stem.toUpperCase()}`;
-    const profile = { displayName: body.name.trim(), api: body.api, baseURL: body.baseURL.trim(), apiKeyEnv, models: models.map(id => ({ id, name: id })) };
+    const profile = { displayName: body.name.trim(), api: body.api, baseURL: body.baseURL.trim(), apiKeyEnv, models };
     const context = await this.context(body.targetId);
     const namespace = this.namespace(context, 'llm-pi-ai');
     const providers = record(record(namespace.value)['providers']);

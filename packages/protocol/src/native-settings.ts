@@ -25,6 +25,8 @@ export interface DshSettingsView {
   defaultModelRevision: number;
 }
 
+export type DshModelInput = 'text' | 'image';
+
 export interface DshProviderUpdate {
   targetId: string;
   expectedRevision: number;
@@ -37,6 +39,7 @@ export interface DshProviderUpdate {
   reasoningEfforts?: string[] | null;
   contextWindow?: number | null;
   maxTokens?: number | null;
+  input?: DshModelInput[];
 }
 
 export interface DshDefaultModelUpdate {
@@ -60,6 +63,12 @@ export interface DshProviderCreate extends DshProviderUpdate {
   apiKeyEnv: string;
 }
 
+export interface DshProviderModelSetup {
+  id: string;
+  input?: DshModelInput[];
+  maxTokens?: number;
+}
+
 export interface DshProviderSetup {
   targetId: string;
   expectedRevision: number;
@@ -67,7 +76,7 @@ export interface DshProviderSetup {
   name: string;
   baseURL: string;
   api: DshProviderCreate['api'];
-  models: string[];
+  models: (string | DshProviderModelSetup)[];
   apiKey?: string;
 }
 

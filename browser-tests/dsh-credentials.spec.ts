@@ -49,6 +49,9 @@ it('Chromium previews references, cancels keys, saves to the exact account and c
     await create.getByLabel('Provider 名称', { exact: true }).fill('自部署');
     await create.getByLabel('Base URL', { exact: true }).fill('https://third.example/v1');
     await create.getByLabel('模型 ID', { exact: true }).fill('third-model, fourth-model');
+    const firstModel = create.getByRole('group', { name: 'third-model', exact: true });
+    await firstModel.getByLabel('输入类型', { exact: true }).selectOption('text-image');
+    await firstModel.getByLabel('最大输出 tokens', { exact: true }).fill('65536');
     const thirdSecret = 'fixture-third-key-with-hyphens';
     const createKey = create.getByLabel('API Key', { exact: true });
     await browserExpect(createKey).toHaveAttribute('type', 'password');
@@ -69,7 +72,7 @@ it('Chromium previews references, cancels keys, saves to the exact account and c
     await browserExpect(providerSelect.locator('option:checked')).toHaveText('自部署');
     const third = await providerSelect.inputValue();
     const thirdProfile = (host.state.namespaces[0]!.value['providers'] as Record<string, Record<string, unknown>>)[third]!;
-    expect(thirdProfile).toMatchObject({ displayName: '自部署', baseURL: 'https://third.example/v1', api: 'openai-completions', models: [{ id: 'third-model' }, { id: 'fourth-model' }] });
+    expect(thirdProfile).toMatchObject({ displayName: '自部署', baseURL: 'https://third.example/v1', api: 'openai-completions', models: [{ id: 'third-model', input: ['text', 'image'], maxTokens: 65536 }, { id: 'fourth-model' }] });
     const reference = String(thirdProfile['apiKeyEnv']);
     expect(reference).toMatch(/^WEBDCC_[A-F0-9]+$/);
     expect(host.calls.filter(call => call.method === 'settings/mutate')).toHaveLength(writesBefore + 1);

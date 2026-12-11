@@ -18,7 +18,7 @@ async function setup() {
 it('NP-12 a preview is read-only and editing model B preserves A, its name, omitted effort, other providers and the default model', async () => {
   const { host, ctx, input, patch } = await setup();
   const before = structuredClone(host.state);
-  const payload = { ...input, contextWindow: 333 };
+  const payload = { ...input, contextWindow: 333, input: ['text', 'image'] };
   const preview = await ctx.app.inject({ method: 'POST', url: '/api/dsh/provider/preview', headers: { cookie: ctx.cookie }, payload });
   expect(preview.statusCode).toBe(200);
   expect(preview.json()).toMatchObject({ target: { url: host.url, scope: 'host-profile' }, changes: [{ path: ['providers', 'target', 'models', '1'] }] });
@@ -28,7 +28,7 @@ it('NP-12 a preview is read-only and editing model B preserves A, its name, omit
   const current = response.json<DshSettingsView>();
   expect(current.provider['models']).toEqual([
     { id: 'a', name: 'Model A', reasoningEfforts: { high: 'high' }, contextWindow: 111, unknown: 'keep A' },
-    { id: 'b', name: 'Model B', reasoningEfforts: { low: 'low', high: 'high' }, contextWindow: 333, maxTokens: 222, unknown: 'keep B' },
+    { id: 'b', name: 'Model B', reasoningEfforts: { low: 'low', high: 'high' }, contextWindow: 333, maxTokens: 222, unknown: 'keep B', input: ['text', 'image'] },
   ]);
   expect(current.defaultModel).toEqual({ provider: 'target', model: 'a', reasoningEffort: 'high' });
   expect(host.state.namespaces[1]).toEqual(before.namespaces[1]);

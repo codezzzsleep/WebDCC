@@ -23,6 +23,7 @@ it('NP-12 browser edits preserve draft on a stale save, preview the Host and sep
     await model.getByRole('button', { name: '编辑', exact: true }).click();
     const context = page.getByLabel('上下文长度');
     await context.fill('333');
+    await page.getByLabel('输入类型', { exact: true }).selectOption('text-image');
     await page.getByRole('button', { name: '查看变更' }).click();
     const preview = page.getByTestId('dsh-settings-preview');
     await preview.waitFor();
@@ -46,7 +47,7 @@ it('NP-12 browser edits preserve draft on a stale save, preview the Host and sep
     const providers = host.state.namespaces[0]!.value['providers'] as Record<string, { models: Record<string, unknown>[] }>;
     expect(providers['target']?.models).toEqual([
       { id: 'a', name: 'Model A', reasoningEfforts: { high: 'high' }, contextWindow: 111, unknown: 'keep A' },
-      { id: 'b', name: 'Model B', reasoningEfforts: { low: 'low', high: 'high' }, maxTokens: 222, unknown: 'keep B', contextWindow: 333 },
+      { id: 'b', name: 'Model B', reasoningEfforts: { low: 'low', high: 'high' }, maxTokens: 222, unknown: 'keep B', contextWindow: 333, input: ['text', 'image'] },
     ]);
     expect(host.state.namespaces[1]!.value['model']).toBe('a');
     await page.getByRole('button', { name: '将 b 设为默认' }).click();
