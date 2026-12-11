@@ -435,3 +435,18 @@ M9 期间这些地方出了问题，只做不改变设计的最小修复，并�
 5. **M8 棘轮。** 7 项回归（AG-codex-08/11/12、AG-claude-12、DOCK-01/03、MOB-01/02）中已针对性通过的要让它们在完整棘轮里重新验证；goal continuation 的阻塞处理完以后，按 `accept:m8` 完整跑两遍并把报告提交。M8 的通过数只许增不许减。
 
 以上 1–5 完成后，按第 9 节出最终报告。
+
+
+## 10. WD-009：当前捕获轨迹与Golden审计（2026-12-11）
+
+在源码 head `75e61180e73a1ac690f8ce2475e2722cf934597e` 上，使用 Node 24.24.0 / pnpm 12.18.0、未传 `--write-expected` 重跑 L1，结果为 33 个场景、3,681 帧、33 条 GOLDEN 差异和 16 条 NOT_TRIGGERED，退出码 1。逐个完整差异路径、哈希和分类见 [`docs/acceptance/vnext/trace-classification.json`](../acceptance/vnext/trace-classification.json)：33 个 fixture 共 2,062 条差异路径，列表完整，不截断。
+
+该报告绑定确切 source commit 和回放脚本哈希；以 `TraceFrame`、`TurnView`、事件、不变量、原生谓词及三个 adapter 源码指纹绑定 schema；用命令、Node/pnpm、package/lockfile 哈希及每份 `meta.json` 哈希绑定配置；每个目标由 Harness、模型、模式及 native/model/reference 捕获内容指纹绑定。Claude 的 Harness 版本从原生 init 帧读出；Codex/DSH 捕获没有可用的运行时版本记录，因此显式记为未记录，不能推导当前运行版本。此处 target 是不可变捕获轨迹，不表示运行了当前原生、Provider 或部署目标。
+
+这 33 份 expected 暂全部列为核心门禁；当前没有证据或范围决定能把某场景降为历史长尾或范围退出。Claude/Codex 有模型层捕获，DSH 以 attach 模式捕获、没有 `model.jsonl`。33 个轨迹均有原生帧和最终回答参照；本次没有 I5 最终回答差异，但这不能证明中间 TurnView 正确。
+
+本次分类没有发现可仅凭独立证据确认并安全重写的 Golden。所有旧文件保持不变；禁止运行 `l1:update` 来消除失败。差异候选涉及原生状态通知、工具/文件变更、步骤身份、用量字段和回放序号；逐帧归类需要结合原生帧及页面/工具参照，不能由同一个 reducer 自证。
+
+16 条 NOT_TRIGGERED 中，S04/S05 三种 Harness 均缺少原生审批请求与决定帧（12 条）；Claude S08 的 SDK 原生帧包含 `AskUserQuestion` 及回答，但现有谓词只检查 `canUseTool` 通道，故两条属于探测器漏检；Codex S08 有带 `questions` 的异步原生消息，但没有用户回答帧，故请求表达和回答证据须分开处理。谓词实现文件不在 WD-009 授权路径内，本任务只记录事实，不在此修改检测器。
+
+证据层分别记录为：source replay 已执行且失败；captured-real-replay 已执行且保留这些失败；当前 native、live-provider、deployment 均未执行。当前 M9 acceptance 仍须失败，直至独立审查确认 Golden 差异、修复已证实产品回归、为缺失场景取得证据或经产品决定将其退出门禁。不得把“回放脚本运行成功”或格式相似当成 M9 通过。
