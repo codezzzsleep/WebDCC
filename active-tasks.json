@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 11,
+  "ledgerRevision": 12,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T19:50:47Z",
+  "updatedAt": "2026-12-11T19:53:55Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -22,7 +22,7 @@
       },
       "repoIdentity": {
         "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
-        "canonicalGitCommonDir": "/opt/webdcc-dev/main/.git"
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
       },
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "scope": {
@@ -129,7 +129,7 @@
       },
       "repoIdentity": {
         "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
-        "canonicalGitCommonDir": "/root/WebDCC/.git"
+        "canonicalGitCommonDir": "/opt/webdcc-dev/main/.git"
       },
       "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
       "scope": {
@@ -340,6 +340,13 @@
       "observedLedgerRevision": 10,
       "contractRevision": "sha256: 0ce657858f1c09e3303c6b56e893c151b3f9c7565d6d6f5b7d71a108ea7ccae3",
       "note": "Granted after re-reading current issue #730 hash and confirming exact disjoint resource/path scope. WD-001 product contract review is accepted, while its source/CI acceptance remains separate. Server uses the common dev git clone with a private worktree and test data."
+    },
+    {
+      "ledgerRevision": 12,
+      "kind": "repository_identity_corrected",
+      "at": "2026-12-11T19:53:55Z",
+      "tasks": ["WD-001", "WD-003"],
+      "note": "Corrected canonicalGitCommonDir to match actual worktrees: WD-001 uses the local /root/WebDCC clone; WD-003 uses the server clone /opt/webdcc-dev/main/.git. No claim scope or source files changed."
     }
   ]
 }
