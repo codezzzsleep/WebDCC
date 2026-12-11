@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
   "coordinationEpoch": 1,
-  "ledgerRevision": 4,
+  "ledgerRevision": 7,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T18:59:48Z",
+  "updatedAt": "2026-12-11T19:16:24Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -32,6 +32,11 @@
           "SPEC.md",
           "docs/ui-harness.md",
           "docs/deploy.md",
+          "docs/specs/SPEC-M8.md",
+          "docs/specs/SPEC-M9.md",
+          "web_review/WebDCC_NATIVE_PARITY_SPEC.md",
+          "web_review/WebDCC_IMPLEMENTATION_CONSTRAINTS.md",
+          "web_review/IMPLEMENTATION_PROGRESS.md",
           "docs/product/DECISIONS.md",
           "docs/product/CURRENT-BASELINE.json"
         ],
@@ -49,9 +54,11 @@
       "issuedAt": "2026-12-11T18:32:45Z",
       "expiresAt": "2026-12-11T22:32:45Z",
       "renewBy": "2026-12-11T19:32:45Z",
-      "lastCheckpoint": "Drafted product decision register, supersession notices, and verified source/deployment baseline. JSON validation, six-document relative-link check, and git diff --check pass. Documentation change is ready for independent review.",
-      "checkpointCommit": "36a4f39d",
-      "checkpointAt": "2026-12-11T18:59:48Z",
+      "lastCheckpoint": "Addressed independent review in commits 74b335d1 and 470a4747: exact CI evidence, complete DSH compatibility range, five legacy document notices, and README authority now align. JSON validation, 11-document relative-link check, and diff check pass. Second review and current PR CI are pending.",
+      "checkpointCommit": "470a4747",
+      "checkpointAt": "2026-12-11T19:16:24Z",
+      "reviewRound": 3,
+      "independentReviewFindingsAddressed": true,
       "pullRequest": 779,
       "pullRequestState": "draft_open",
       "status": "active",
@@ -103,6 +110,46 @@
       "commit": "36a4f39d",
       "pullRequest": 779,
       "note": "Draft PR published for independent review. Source and deployment acceptance remain unclaimed as completed."
+    },
+    {
+      "ledgerRevision": 5,
+      "kind": "scope_expanded_after_review",
+      "at": "2026-12-11T19:03:46Z",
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "addedPaths": [
+        "docs/specs/SPEC-M8.md",
+        "docs/specs/SPEC-M9.md",
+        "web_review/WebDCC_NATIVE_PARITY_SPEC.md",
+        "web_review/WebDCC_IMPLEMENTATION_CONSTRAINTS.md",
+        "web_review/IMPLEMENTATION_PROGRESS.md"
+      ],
+      "reason": "Independent contract review found these documents continue to assert historical authority and task scope. WD-001 requires a unique current authority and supersession notices.",
+      "reviewFindings": [
+        "CI failure log contains the failing scenario names and exact assertions.",
+        "Current source inventory also lists DSH 0.2.2-rc.5 and 0.2.3-alpha.2 as compatible."
+      ]
+    },
+    {
+      "ledgerRevision": 6,
+      "kind": "review_findings_addressed",
+      "at": "2026-12-11T19:09:24Z",
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "commit": "74b335d1",
+      "note": "Corrected exact CI evidence and DSH versions; added scope/authority notices to five historic contract/progress files; removed README's assertion that the legacy 48-item SPEC is the current repair contract."
+    },
+    {
+      "ledgerRevision": 7,
+      "kind": "authority_pointer_corrected",
+      "at": "2026-12-11T19:16:24Z",
+      "taskId": "WD-001",
+      "attemptId": "e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "claimId": "claim-WD-001-e7397985-160b-49b1-b9c8-a67fa6e00c7f",
+      "commit": "470a4747",
+      "note": "Independent review found README's first paragraph still assigned complete product scope to SPEC.md. Updated it to point v1 protocol detail to SPEC and current product scope to the product contract."
     }
   ]
 }
