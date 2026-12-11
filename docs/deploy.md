@@ -8,7 +8,7 @@
 
 | 组件 | 锁定版本 | 检测命令 | 备注 |
 |---|---|---|---|
-| Node.js | **>=24** | `node -v` | 以 package.json engines 为准。历史开发机为 26.13.0；本次开发 shell 为 24.24.0，目标服务账号和 PATH 尚未核对 |
+| Node.js | **>=24** | `node -v` | 以 package.json engines 为准。此前部署指南记录服务器 Node.js 为 26.13.0；本次未复核该历史记录。开发 shell 为 24.24.0，当前目标服务账号和 PATH 未知 |
 | pnpm | **12.18.0** | `pnpm -v` | `packageManager` 字段已锁定；`onlyBuiltDependencies: [esbuild]` |
 | TypeScript | **5.9.3** | `pnpm exec tsc -v` | 精确依赖见 package.json；历史选型时受 typescript-eslint 的 TS 7 支持限制 |
 | DeepSeek Harness（DSH） | **0.2.2-rc.1** 基线；兼容 **0.2.2-rc.5、0.2.3-alpha.2** | `dsh --version` | 实际采用认证 Host 的版本和 catalog；alpha.2 为 experimental。本地 CLI 不证明远端 Host/profile |
