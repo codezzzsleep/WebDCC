@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
   "coordinationEpoch": 2,
-  "ledgerRevision": 34,
+  "ledgerRevision": 35,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-12T08:56:32Z",
+  "updatedAt": "2026-12-12T09:24:21Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -184,11 +184,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T11:56:32Z",
-      "renewBy": "2026-12-12T09:31:32Z",
+      "expiresAt": "2026-12-12T12:24:21Z",
+      "renewBy": "2026-12-12T09:59:21Z",
       "status": "active",
-      "lastCheckpoint": "On 1.95.205.126, the single slash-catalog browser test passed 1/1 under one worker (11 skipped; 11.55s), without source changes. The previous timeout did not reproduce; original failures remain preserved. Next run only the three WD-003 changed browser spec files serially, then stop and checkpoint.",
-      "checkpointAt": "2026-12-12T08:56:32Z",
+      "lastCheckpoint": "On 1.95.205.126, the bounded rerun of all three WD-003 changed browser specs passed 25/25 with one worker in 120.46s. The individual slash catalog test also passed 1/1; prior failures remain preserved and no source files changed. Next inspect and rerun the failed GitHub CI jobs for PR #782, then decide whether target full shards are needed.",
+      "checkpointAt": "2026-12-12T09:24:21Z",
       "expiryAction": "reconcile_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -211,6 +211,14 @@
           "sourceChanged": false,
           "servicePid": "2643912",
           "historicalTimeout": "not reproduced; original failed logs preserved"
+        },
+        "handoffThreeSpecRun": {
+          "result": "3 files, 25/25 passed; session-settings 8/8, native-model-recovery 5/5, slash-commands 12/12",
+          "durationSeconds": 120.46,
+          "log": "/opt/webdcc-dev/evidence/wd003-6490ba7f/three-specs-handoff-rerun.log",
+          "host": "1.95.205.126",
+          "sourceChanged": false,
+          "servicePid": "2643912"
         }
       }
     },
@@ -680,6 +688,24 @@
       "servicePid": "2643912",
       "next": "run the three authorized WD-003 changed browser spec files serially; no full shard yet",
       "note": "The historical timeout was not reproduced. Preserve the original CI and diagnostic failures; do not mark the entire WD-003 blocker complete."
+    },
+    {
+      "ledgerRevision": 35,
+      "kind": "checkpoint_wd003_three_changed_browser_specs_passed",
+      "at": "2026-12-12T09:24:21Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "results": {
+        "session-settings": "8/8 pass",
+        "native-model-recovery": "5/5 pass",
+        "slash-commands": "12/12 pass",
+        "total": "25/25 pass"
+      },
+      "durationSeconds": 120.46,
+      "evidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/three-specs-handoff-rerun.log",
+      "servicePid": "2643912",
+      "sourceChanged": false,
+      "next": "inspect current PR #782 failed jobs and rerun the failed CI jobs"
     }
   ]
 }
