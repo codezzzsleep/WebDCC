@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
-  "coordinationEpoch": 1,
-  "ledgerRevision": 31,
+  "coordinatorId": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
+  "coordinationEpoch": 2,
+  "ledgerRevision": 33,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-11T23:22:00Z",
+  "updatedAt": "2026-12-12T08:04:57Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -56,7 +56,7 @@
       "issuedAt": "2026-12-11T18:32:45Z",
       "expiresAt": "2026-12-12T02:05:34Z",
       "renewBy": "2026-12-11T23:35:34Z",
-      "lastCheckpoint": "PR #779 remains draft; product contract independently accepted, baseline and historical scope notices complete. Full PR CI browser failures documented in current baseline; no integration/merge yet.",
+      "lastCheckpoint": "PR #779 remains draft; product contract independently accepted, baseline and historical scope notices complete. Full PR CI browser failures documented in current baseline; no integration/merge yet. Handoff check 2026-12-12: prior coordinator WebDCC session is idle; task worktrees clean and no test/agent process remains. Claim expired and reconciled; draft PR/evidence retained.",
       "checkpointCommit": "470a4747",
       "checkpointAt": "2026-12-11T23:05:34Z",
       "reviewRound": 3,
@@ -64,8 +64,8 @@
       "independentReviewAcceptedAt": "2026-12-11T19:20:21Z",
       "pullRequest": 779,
       "pullRequestState": "draft_open",
-      "status": "active",
-      "expiryAction": "reconciling_before_reassignment",
+      "status": "expired",
+      "expiryAction": "reconciled_handoff_no_agent_or_test_process; draft PR remains open",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false
@@ -112,9 +112,9 @@
       "issuedAt": "2026-12-11T19:39:03Z",
       "expiresAt": "2026-12-12T02:05:34Z",
       "renewBy": "2026-12-11T23:35:34Z",
-      "lastCheckpoint": "PR #781 remains draft at 41f4cf67. Focused browser 2/2, targeted ESLint, and web typecheck passed. Visual review accepted after persisted preference, copyText fallback, and byte-preserving download/copy were added. Full PR CI browser failures are separately triaged and mostly baseline/unconfirmed; no merge/deployment.",
-      "status": "active",
-      "expiryAction": "reconciling_before_reassignment",
+      "lastCheckpoint": "PR #781 remains draft at 41f4cf67. Focused browser 2/2, targeted ESLint, and web typecheck passed. Visual review accepted after persisted preference, copyText fallback, and byte-preserving download/copy were added. Full PR CI browser failures are separately triaged and mostly baseline/unconfirmed; no merge/deployment. Handoff check 2026-12-12: prior coordinator WebDCC session is idle; task worktrees clean and no test/agent process remains. Claim expired and reconciled; draft PR/evidence retained.",
+      "status": "expired",
+      "expiryAction": "reconciled_handoff_no_agent_or_test_process; draft PR remains open",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
@@ -151,12 +151,12 @@
       "requestId": "wd003-claim-project-docs-ci-20261211T194114Z",
       "taskContractRevision": "sha256: ec58d38419d0e6e02edba2f446129cc1981f0eeccbccd501509b35d3e0741232",
       "coordinationMode": "coordinator_ledger",
-      "coordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
-      "coordinationEpoch": 1,
+      "coordinatorId": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
+      "coordinationEpoch": 2,
       "owner": {
-        "agentId": "/root/project_docs_ci",
-        "sessionReference": "Codex collaboration subagent /root/project_docs_ci; no separate WebDCC native session ID exposed",
-        "identityVerifiedBy": "existing collaboration channel and coordinator grant"
+        "agentId": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
+        "sessionReference": "User-directed resumption; WebDCC session 01M9K12RSBZP08HZQFSSDR8C45",
+        "identityVerifiedBy": "explicit user handoff; previous session record queried idle; no active agent/test process or dirty task worktree on 1.95.205.126"
       },
       "repoIdentity": {
         "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
@@ -184,12 +184,12 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T02:22:00Z",
-      "renewBy": "2026-12-11T23:52:00Z",
+      "expiresAt": "2026-12-12T10:04:57Z",
+      "renewBy": "2026-12-12T08:34:57Z",
       "status": "active",
-      "lastCheckpoint": "Slash diagnostic after current catalog and command submit reached NativeControls step. Source check found store.requestNativeCommand automatically opens SessionHeader native dialog. Test then clicked toggle and immediately asserted dialog, likely closing the already-open panel. Next minimal fix waits for automatic dialog without clicking, then checks pending command notice. No marker diagnostic has confirmed behavior yet; historical 30s root cause is pending one focused run.",
+      "lastCheckpoint": "Resumed after verified handoff. Continue only one focused slash-commands browser test on 1.95.205.126. Do not change timeout or run full shards. Prior evidence indicates /theme submission auto-opens NativeControls; current test may toggle it closed. Diagnose with a minimal wait/assertion, then preserve failure if unresolved.",
       "checkpointAt": "2026-12-11T23:22:00Z",
-      "expiryAction": "reconciling_before_reassignment",
+      "expiryAction": "reconcile_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
@@ -253,8 +253,8 @@
       "issuedAt": "2026-12-11T19:50:47Z",
       "expiresAt": "2026-12-12T02:05:34Z",
       "renewBy": "2026-12-11T23:35:34Z",
-      "status": "active",
-      "lastCheckpoint": "PR #780 remains draft at 69a938f3. Local targeted recovery tests 5/5 and independent source review pass; CI lint is corrected, while current browser shards still fail in WD-003-owned tests. No merge.",
+      "status": "expired",
+      "lastCheckpoint": "PR #780 remains draft at 69a938f3. Local targeted recovery tests 5/5 and independent source review pass; CI lint is corrected, while current browser shards still fail in WD-003-owned tests. No merge. Handoff check 2026-12-12: prior coordinator WebDCC session is idle; task worktrees clean and no test/agent process remains. Claim expired and reconciled; draft PR/evidence retained.",
       "checkpointAt": "2026-12-11T23:05:34Z",
       "verification": {
         "command": "WDCC_TEST_DATA_ROOT=/opt/webdcc-test/validation/wd004-restore-boundary/test-data pnpm exec vitest run packages/server/test/legacy-recovery.spec.ts packages/server/test/native-recovery-memory.spec.ts --maxWorkers=1 --minWorkers=1",
@@ -270,7 +270,7 @@
         "independentReview": "Accepted by read-only reviewer. Query-plan/read-scale measurement remains a nonblocking evidence gap.",
         "latestPrCI": "Run 48880126160 static/build+unit pass; Browser2 session-settings failures, Browser4 native-model-recovery lastUsedAt failures; these are current WD-003 scope. Source fix itself passed 5 targeted local tests."
       },
-      "expiryAction": "reconciling_before_reassignment",
+      "expiryAction": "reconciled_handoff_no_agent_or_test_process; draft PR remains open",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
@@ -631,6 +631,36 @@
       "taskId": "WD-003",
       "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
       "note": "Source shows command request auto-opens native controls. Test extra toggle likely closes it. Next minimal focused rerun removes click and awaits auto-open dialog."
+    },
+    {
+      "ledgerRevision": 32,
+      "kind": "coordinator_handoff_epoch_2",
+      "at": "2026-12-12T08:04:57Z",
+      "previousCoordinatorId": "/root@codex-thread-01a26611-6455-7391-96ea-e734fee66d02",
+      "coordinatorId": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
+      "coordinationEpoch": 2,
+      "verification": {
+        "previousWebDCCSessionId": "01M9K12RSBZP08HZQFSSDR8C45",
+        "previousSessionStatus": "idle",
+        "previousSessionUpdatedAt": "2026-12-12T02:52:18.824Z",
+        "targetHost": "1.95.205.126",
+        "activeTaskOrTestProcesses": 0,
+        "taskWorktreesClean": true
+      },
+      "authority": "user explicitly instructed Codex to resume the saved session and continue WebDCC work",
+      "note": "User-directed handoff. Expired WD-001, WD-101, and WD-004 claims reconciled; their open draft PRs and evidence remain. WD-003 is handed to the resumed coordinator in the next ledger revision."
+    },
+    {
+      "ledgerRevision": 33,
+      "kind": "claim_handoff_wd003_bounded_diagnostic",
+      "at": "2026-12-12T08:04:57Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "owner": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
+      "expiresAt": "2026-12-12T10:04:57Z",
+      "renewBy": "2026-12-12T08:34:57Z",
+      "worktree": "/opt/webdcc-dev/wd003",
+      "note": "Same attempt and PR branch retained across explicit coordinator handoff. One focused test only; no source edit until the phase behavior is confirmed."
     }
   ]
 }
