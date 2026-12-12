@@ -99,7 +99,24 @@ it('searches Provider catalogs and restores keyboard focus across selection and 
     expect(await model.evaluate(element => document.activeElement === element)).toBe(true);
     await model.click(); await search.fill('research'); expect(await page.getByTestId('model-option').count()).toBe(3);
     await search.press('ArrowDown'); expect(await page.getByTestId('model-option').first().evaluate(element => document.activeElement === element)).toBe(true);
-    await page.keyboard.press('End'); expect(await page.getByTestId('model-option').last().evaluate(element => document.activeElement === element)).toBe(true);
+    // End includes actions after the model choices, including Provider settings.
+    await page.keyboard.press('End');
+    const manageProviders = page.getByRole('menuitem', { name: '管理 Provider', exact: true });
+    expect(await manageProviders.evaluate(element => document.activeElement === element)).toBe(true);
+    await page.keyboard.press('Enter'); await page.waitForURL('**/settings/providers?agent=codex');
+    expect(await page.getByTestId('providers-page').isVisible()).toBe(true);
+    await page.goBack();
+    await expect.poll(() => {
+      const location = new URL(page.url());
+      return location.pathname === '/new' && location.searchParams.get('w') === workspace.id && location.searchParams.get('agent') === 'codex';
+    }).toBe(true);
+    await model.focus();
+    await page.keyboard.press('Enter');
+    const returnedSearch = page.getByRole('searchbox', { name: '搜索模型或 Provider' });
+    expect(await returnedSearch.evaluate(element => document.activeElement === element)).toBe(true);
+    await returnedSearch.fill('research');
+    await page.keyboard.press('ArrowDown');
+    expect(await page.getByTestId('model-option').first().evaluate(element => document.activeElement === element)).toBe(true);
     await page.keyboard.press('Home'); await page.keyboard.press('Enter');
     await expect.poll(() => model.getAttribute('data-model')).toBe('alpha');
     await model.click(); await page.getByRole('button', { name: '思考强度', exact: true }).click();
