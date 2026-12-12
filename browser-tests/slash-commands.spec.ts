@@ -64,16 +64,18 @@ it('Codex new-session menu reads all commands, applies Web choices without creat
   } finally { await browser?.close(); await ctx.close(); }
 }, 60_000);
 
-async function fixture(agent: 'codex' | 'claude-code' | 'dsh' = 'codex') {
+async function fixture(agent: 'codex' | 'claude-code' | 'dsh' = 'codex', managedSession = false) {
   const ctx = await createSourceTestApp();
   const workspace = ctx.store.createWorkspace('slash browser', ctx.dataDir);
-  const session = ctx.store.createSession({ workspaceId: workspace.id, agent });
-  ctx.store.updateSession(session.id, { nativeId: 'slash-native' });
   const adapter: AgentAdapter = new FakeAdapter({ id: agent });
-  adapter.nativeState = () => ({ nativeId: 'slash-native', turnActive: false });
+  adapter.nativeState = async () => ({ nativeId: 'slash-native', turnActive: false });
   adapter.nativeCatalog = async () => ({ actions: [] });
   adapter.slashCommands = async () => [{ name: '/goal', route: 'native-control', source: 'fixture native catalog' }, { name: '/theme', route: 'native-terminal' }];
   ctx.manager.registerAdapter(adapter);
+  const session = managedSession
+    ? await ctx.manager.createSession({ workspaceId: workspace.id, agent })
+    : ctx.store.createSession({ workspaceId: workspace.id, agent });
+  if (!managedSession) ctx.store.updateSession(session.id, { nativeId: 'slash-native' });
   await ctx.app.listen({ host: '127.0.0.1', port: 0 });
   const address = ctx.app.server.address(); if (!address || typeof address === 'string') throw new Error('No listener');
   const base = `http://127.0.0.1:${address.port}`;
@@ -179,24 +181,99 @@ it.each(['new', 'session'] as const)('%s Codex slash cannot bypass failed file p
 });
 
 it('product catalog preserves failure reasons, retries, routes terminal commands, and keeps unknown command drafts', async () => {
-  const h = await fixture();
+  const h = await fixture('codex', true);
+  // Keep stale catalog responses pending until the reopened menu has a current result.
+  let releaseStaleResponses!: () => void;
+  const staleResponseGate = new Promise<void>(resolve => { releaseStaleResponses = resolve; });
+  const pendingStaleResponses: Promise<void>[] = [];
+  const catalogPaths: string[] = [];
+  let catalogRequests = 0;
+  let catalogPhase: 'stale' | 'current' = 'stale';
+
+  await h.page.route('**/api/sessions/*/slash-commands', async route => {
+    if (route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+
+    catalogRequests++;
+    catalogPaths.push(new URL(route.request().url()).pathname);
+    if (catalogPhase === 'stale') {
+      let finishStaleResponse!: () => void;
+      const staleResponseFinished = new Promise<void>(resolve => { finishStaleResponse = resolve; });
+      pendingStaleResponses.push(staleResponseFinished);
+      await staleResponseGate;
+      try {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            agent: 'codex',
+            commands: [],
+            status: 'error',
+            revision: '',
+            reason: '原生指令目录读取失败：Native Host denied command discovery',
+          }),
+        });
+      } catch { /* A stale response can finish after its request is cancelled. */ }
+      finally { finishStaleResponse(); }
+      return;
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        agent: 'codex',
+        commands: [{ name: '/theme', route: 'native-terminal', source: 'Native CLI' }],
+        status: 'ready',
+        revision: 'current-catalog',
+      }),
+    });
+  });
+
   try {
-    let reads = 0;
-    h.adapter.slashCommands = async () => { if (++reads === 1) throw new Error('Native Host denied command discovery'); return [{ name: '/theme', route: 'native-terminal', source: 'Native CLI' }]; };
-    await h.page.getByTestId('composer-input').fill('/');
-    await h.page.getByText('原生指令目录读取失败：Native Host denied command discovery').waitFor();
-    await h.page.getByRole('button', { name: '重新读取指令' }).click();
-    await h.page.getByTestId('slash-menu').getByRole('button', { name: '/theme', exact: false }).click();
-    await h.page.getByTestId('composer-input').press('Enter');
-    await h.page.getByText('待执行原生指令：', { exact: false }).waitFor();
-    expect(await h.page.getByTestId('composer-input').inputValue()).toBe('/theme');
-    await h.page.getByRole('button', { name: '关闭', exact: true }).click();
-    await h.page.getByTestId('composer-input').fill('/not-a-native-command\n  original');
-    await h.page.getByTestId('composer-input').press('Enter');
+    const input = h.page.getByTestId('composer-input');
+    const menu = h.page.getByTestId('slash-menu');
+
+    await input.fill('/');
+    await menu.waitFor();
+    await h.page.getByText('正在读取原生命令目录…').waitFor();
+    await expect.poll(() => pendingStaleResponses.length).toBeGreaterThan(0);
+    const stalePath = `/api/sessions/${h.session.id}/slash-commands`;
+    expect(catalogPaths.every(path => path === stalePath)).toBe(true);
+
+    await input.fill('');
+    await expect.poll(() => menu.count()).toBe(0);
+    const staleResponses = [...pendingStaleResponses];
+    catalogPhase = 'current';
+
+    await input.fill('/');
+    await menu.waitFor();
+    await h.page.getByRole('button', { name: '/theme', exact: false }).waitFor();
+    await expect.poll(() => catalogRequests).toBeGreaterThan(staleResponses.length);
+    expect(catalogPaths.every(path => path === stalePath)).toBe(true);
+
+    const themeCommand = menu.getByRole('button', { name: '/theme', exact: false });
+    releaseStaleResponses();
+    await Promise.all(staleResponses);
+    await themeCommand.waitFor();
+    expect(await h.page.getByText('原生指令目录读取失败：Native Host denied command discovery').count()).toBe(0);
+
+    await themeCommand.click();
+    await input.press('Enter');
+    expect(await input.inputValue()).toBe('/theme');
+    const nativeDialog = h.page.getByRole('dialog', { name: '原生控制台' });
+    await nativeDialog.waitFor({ timeout: 3_000 });
+    await nativeDialog.getByText('待执行原生指令：', { exact: false }).waitFor({ timeout: 3_000 });
+    await nativeDialog.getByRole('button', { name: '关闭', exact: true }).click({ timeout: 3_000 });
+
+    await input.fill('/not-a-native-command\n  original');
+    await input.press('Enter');
     await h.page.getByText('当前原生目录没有此指令，请核对名称或重新读取目录').waitFor();
     expect(h.ctx.store.allEvents(h.session.id).filter(event => event.kind === 'user.message')).toHaveLength(0);
-    expect(await h.page.getByTestId('composer-input').inputValue()).toBe('/not-a-native-command\n  original');
-  } finally { await h.close(); }
+    expect(await input.inputValue()).toBe('/not-a-native-command\n  original');
+  } finally { releaseStaleResponses(); await h.close(); }
 });
 
 it('Claude /model stays on its native SDK route and is not intercepted by the Web model picker', async () => {
