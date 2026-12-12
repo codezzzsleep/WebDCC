@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
   "coordinationEpoch": 2,
-  "ledgerRevision": 33,
+  "ledgerRevision": 34,
   "baseCommit": "acf6847273f5415ce7ad0ad6db3dbdeb924d4c5f",
-  "updatedAt": "2026-12-12T08:04:57Z",
+  "updatedAt": "2026-12-12T08:56:32Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -184,11 +184,11 @@
         "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f"
       },
       "issuedAt": "2026-12-11T19:44:30Z",
-      "expiresAt": "2026-12-12T10:04:57Z",
-      "renewBy": "2026-12-12T08:34:57Z",
+      "expiresAt": "2026-12-12T11:56:32Z",
+      "renewBy": "2026-12-12T09:31:32Z",
       "status": "active",
-      "lastCheckpoint": "Resumed after verified handoff. Continue only one focused slash-commands browser test on 1.95.205.126. Do not change timeout or run full shards. Prior evidence indicates /theme submission auto-opens NativeControls; current test may toggle it closed. Diagnose with a minimal wait/assertion, then preserve failure if unresolved.",
-      "checkpointAt": "2026-12-11T23:22:00Z",
+      "lastCheckpoint": "On 1.95.205.126, the single slash-catalog browser test passed 1/1 under one worker (11 skipped; 11.55s), without source changes. The previous timeout did not reproduce; original failures remain preserved. Next run only the three WD-003 changed browser spec files serially, then stop and checkpoint.",
+      "checkpointAt": "2026-12-12T08:56:32Z",
       "expiryAction": "reconcile_before_reassignment",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -204,7 +204,14 @@
         "latestEvidenceLog": "/opt/webdcc-dev/evidence/wd003-6490ba7f/slash-commands-only-rerun.log",
         "phaseGatedRun": "Single slash test 30s timeout despite stale request workflow reaching current catalog and stale completion marker. Need pinpoint post-catalog action wait before preserving final assertions.",
         "nativeDialogDiagnostic": "First attempt after adding dialog open timed out; log had only test-level timeout, no phase markers (markers were added afterward). Next scheduled one-test diagnostic will emit phase state.",
-        "dialogDiagnostic": "Source shows native command request triggers nativeOpen=true effect; test may click toggle closed. Proposed fix removes extra toggle and waits for automatically opened dialog."
+        "dialogDiagnostic": "Source shows native command request triggers nativeOpen=true effect; test may click toggle closed. Proposed fix removes extra toggle and waits for automatically opened dialog.",
+        "handoffSlashDiagnostic": {
+          "result": "1/1 pass, 11.55s, single worker",
+          "log": "/opt/webdcc-dev/evidence/wd003-6490ba7f/slash-catalog-handoff-rerun.log",
+          "sourceChanged": false,
+          "servicePid": "2643912",
+          "historicalTimeout": "not reproduced; original failed logs preserved"
+        }
       }
     },
     {
@@ -661,6 +668,18 @@
       "renewBy": "2026-12-12T08:34:57Z",
       "worktree": "/opt/webdcc-dev/wd003",
       "note": "Same attempt and PR branch retained across explicit coordinator handoff. One focused test only; no source edit until the phase behavior is confirmed."
+    },
+    {
+      "ledgerRevision": 34,
+      "kind": "checkpoint_wd003_handoff_slash_diagnostic_passed",
+      "at": "2026-12-12T08:56:32Z",
+      "taskId": "WD-003",
+      "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
+      "result": "single slash-catalog browser test 1/1 passed on 1.95.205.126; 11 skipped; one worker; 11.55s",
+      "evidenceRoot": "/opt/webdcc-dev/evidence/wd003-6490ba7f",
+      "servicePid": "2643912",
+      "next": "run the three authorized WD-003 changed browser spec files serially; no full shard yet",
+      "note": "The historical timeout was not reproduced. Preserve the original CI and diagnostic failures; do not mark the entire WD-003 blocker complete."
     }
   ]
 }
