@@ -61,7 +61,7 @@ export function rebuildNativeProjection(source: NativeProjectionSource, options:
     else if (!['accepted', 'duplicate-projection'].includes(summary.disposition)) entry = { id: summary.id, status: 'unverified', reason: 'source-not-accepted' };
     else if (summary.schemaHash !== source.schemaHash) entry = { id: summary.id, status: 'unsupported', reason: 'source-schema-not-supported' };
     else if (summary.payloadCoverage !== 'redacted' || source.restricted(summary.sessionId)) entry = { id: summary.id, status: 'unavailable', reason: 'source-payload-not-available' };
-    else if (!['codex', 'claude-code', 'dsh'].includes(summary.agent) || summary.nativeId === null || summary.nativeId === ''
+    else if (!['codex', 'claude-code', 'dsh', 'antigravity'].includes(summary.agent) || summary.nativeId === null || summary.nativeId === ''
       || summary.ownerId === null || !Number.isSafeInteger(summary.generation) || Number(summary.generation) < 1) entry = { id: summary.id, status: 'unverified', reason: 'native-source-identity-incomplete' };
     else {
       let detail: NativeEnvelopeDetail | undefined;

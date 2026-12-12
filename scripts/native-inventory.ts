@@ -55,11 +55,15 @@ for (const statement of sdk.statements) {
 }
 for (const agent of ['codex', 'claude-code']) entries.push({ agent, method: 'native-cli-surface', role: 'action', capabilityId: `${agent}.native-cli` });
 entries.push({ agent: 'dsh', method: 'native-web-surface', role: 'action', capabilityId: 'dsh.native-web' });
+const antigravityPath = 'fixtures/antigravity/acp-catalog.json';
+const antigravityText = await readFile(antigravityPath, 'utf8');
+const antigravity = JSON.parse(antigravityText) as { nativeVersion: string; methods: Record<string, Entry['role']> };
+for (const [method, role] of Object.entries(antigravity.methods)) entries.push({ agent: 'antigravity', method, role, capabilityId: `antigravity.${method === 'session/request_permission' ? 'permissions' : method === 'session/update' ? 'updates' : 'session'}`, ...(role === 'internal' ? { reason: 'ACP protocol negotiation; no separate user action.' } : {}) });
 const inventory = {
   formatVersion: 1,
-  baseline: { codex: '0.167.0', 'claude-code': '0.3.335', claudeCli: '2.1.335', dsh: '0.2.2-rc.1', os: 'linux' },
-  compatibleVersions: { codex: SUPPORTED_CODEX_VERSIONS, dsh: SUPPORTED_DSH_VERSIONS },
-  sources: { codex: { path: codexPath, sha256: hash(codexText) }, codexCompatibility: { nativeVersion: '0.169.0', path: codexCompatibilityPath, sha256: hash(codexCompatibilityText) }, codexCompatibility172: { nativeVersion: '0.172.0', path: codexCompatibility172Path, sha256: hash(codexCompatibility172Text) }, codexCompatibility173: { nativeVersion: '0.173.0', path: codexCompatibility173Path, sha256: hash(codexCompatibility173Text) }, codexQuestionModes: { path: codexQuestionPath, sha256: hash(codexQuestionText) }, dsh: { path: dshPath, sha256: hash(dshText) }, dshCompatibility: dshCompatibilitySources, claude: { path: '@anthropic-ai/claude-agent-sdk/sdk.d.ts', sha256: hash(sdkText) } },
+  baseline: { antigravity: antigravity.nativeVersion, codex: '0.167.0', 'claude-code': '0.3.335', claudeCli: '2.1.335', dsh: '0.2.2-rc.1', os: 'linux' },
+  compatibleVersions: { antigravity: [antigravity.nativeVersion], codex: SUPPORTED_CODEX_VERSIONS, dsh: SUPPORTED_DSH_VERSIONS },
+  sources: { antigravity: { path: antigravityPath, sha256: hash(antigravityText) }, codex: { path: codexPath, sha256: hash(codexText) }, codexCompatibility: { nativeVersion: '0.169.0', path: codexCompatibilityPath, sha256: hash(codexCompatibilityText) }, codexCompatibility172: { nativeVersion: '0.172.0', path: codexCompatibility172Path, sha256: hash(codexCompatibility172Text) }, codexCompatibility173: { nativeVersion: '0.173.0', path: codexCompatibility173Path, sha256: hash(codexCompatibility173Text) }, codexQuestionModes: { path: codexQuestionPath, sha256: hash(codexQuestionText) }, dsh: { path: dshPath, sha256: hash(dshText) }, dshCompatibility: dshCompatibilitySources, claude: { path: '@anthropic-ai/claude-agent-sdk/sdk.d.ts', sha256: hash(sdkText) } },
   entries: entries.sort((a, b) => `${a.agent}:${a.method}`.localeCompare(`${b.agent}:${b.method}`)),
 };
 const output = JSON.stringify(inventory, null, 2) + '\n';

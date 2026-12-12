@@ -203,6 +203,12 @@ importers:
         specifier: ^8.22.2
         version: 8.22.2
 
+  packages/adapters/antigravity:
+    dependencies:
+      '@webdcc/protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+
   packages/adapters/claude:
     dependencies:
       '@anthropic-ai/claude-agent-sdk':
@@ -257,6 +263,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.7
         version: 11.3.7
+      '@webdcc/adapter-antigravity':
+        specifier: workspace:*
+        version: link:../adapters/antigravity
       '@webdcc/adapter-claude':
         specifier: workspace:*
         version: link:../adapters/claude

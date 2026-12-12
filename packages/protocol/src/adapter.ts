@@ -22,7 +22,7 @@ import type { ClaudeQueryConfiguration } from './claude-configuration.js';
 import type { DshApprovalAttempt, DshApprovalDelivery } from './dsh-interactions.js';
 import type { DshQuestionAttempt, DshQuestionDelivery } from './dsh-question-replies.js';
 
-export type AgentId = 'dsh' | 'codex' | 'claude-code';
+export type AgentId = 'dsh' | 'codex' | 'claude-code' | 'antigravity';
 
 export type CodexInputMode = 'default' | 'plan';
 export interface CodexInputModeCatalog {

@@ -4,7 +4,7 @@ import type { AgentId } from '@webdcc/protocol';
  * An absent method is unmapped, not a claim that the native API is unsupported.
  * Keep method names exact: broad inventory groups can include unimplemented siblings. */
 const implementations: Record<AgentId, Map<string, string[]>> = {
-  codex: new Map(), 'claude-code': new Map(), dsh: new Map(),
+  codex: new Map(), 'claude-code': new Map(), dsh: new Map(), antigravity: new Map(),
 };
 function register(agent: AgentId, source: string, methods: string[]): void {
   for (const method of methods) implementations[agent].set(method, [...(implementations[agent].get(method) ?? []), source]);
@@ -34,6 +34,11 @@ register('dsh', 'packages/adapters/dsh/src/native.ts', [
   'commands/execute', 'settings/mutate', 'goals/create', 'goals/edit', 'goals/pause', 'goals/resume',
   'goals/complete', 'goals/clear', 'schedule/create', 'schedule/edit', 'schedule/run',
   'subagents/prompt', 'subagents/interruptByUser', 'job/kill', 'actionCards/act',
+]);
+
+register('antigravity', 'packages/adapters/antigravity/src/adapter.ts', [
+  'session/new', 'session/load', 'session/prompt', 'session/cancel', 'session/set_model',
+  'session/set_mode', 'session/set_config_option', 'session/update', 'session/request_permission',
 ]);
 
 export function capabilityMethodImplementation(agent: AgentId, method: string) {

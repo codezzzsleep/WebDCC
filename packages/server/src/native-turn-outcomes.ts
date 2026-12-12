@@ -83,7 +83,7 @@ export function rebuildNativeTurnOutcomes(source: NativeTurnOutcomeSource, optio
     else if (!['accepted', 'duplicate-projection'].includes(row.disposition)) entry = { id: row.id, status: 'unverified', reason: 'source-not-accepted' };
     else if (row.schemaHash !== source.schemaHash) entry = { id: row.id, status: 'unsupported', reason: 'source-schema-not-supported' };
     else if (row.payloadCoverage !== 'redacted' || source.restricted(row.sessionId)) entry = { id: row.id, status: 'unavailable', reason: 'source-payload-not-available' };
-    else if (!['codex', 'claude-code', 'dsh'].includes(row.agent) || !row.nativeId || !row.ownerId || !row.nativeTurnId && source.context === undefined
+    else if (!['codex', 'claude-code', 'dsh', 'antigravity'].includes(row.agent) || !row.nativeId || !row.ownerId || !row.nativeTurnId && source.context === undefined
       || !Number.isSafeInteger(row.generation) || Number(row.generation) < 1) entry = { id: row.id, status: 'unverified', reason: 'native-source-identity-incomplete' };
     else {
       try { detail = source.get(row.id); } catch { /* Invalid saved source stays explicit. */ }

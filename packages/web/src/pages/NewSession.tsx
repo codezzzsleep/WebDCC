@@ -289,7 +289,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
               </span>{' '}
               里开始
             </h1>
-            <p>先选 Harness，再从它的 Provider 和模型中选择；每个 Harness 保留自己的工具、提示词和权限。</p>
+            <p>先选 Harness，再选择它的模型和配置；每个 Harness 保留自己的工具、提示词和权限。</p>
             {loaded && workspaceId !== '' && workspace === undefined ? <p role="status">原工作区已归档或移除，草稿仍保留。请恢复工作区，或从上方重新选择后继续。</p> : null}
           </div>
 
