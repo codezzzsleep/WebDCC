@@ -1,10 +1,16 @@
-/** 三个 Harness 的展示信息，以及"Provider + 模型"选择的共用逻辑 */
+/** Harness 展示信息，以及模型选择的共用逻辑。 */
 import type { AccessModeOption, AgentMeta, MetaResponse, ProviderDto } from '@webdcc/protocol';
 
-export const AGENT_IDS = ['dsh', 'codex', 'claude-code'] as const;
+export const AGENT_IDS = ['dsh', 'codex', 'claude-code', 'antigravity'] as const;
 export type AgentKey = (typeof AGENT_IDS)[number];
 
 export const AGENT_TEXT: Record<AgentKey, { name: string; mark: string; strength: string; nativeLabel: string }> = {
+  antigravity: {
+    name: 'Antigravity',
+    mark: 'AG',
+    strength: '使用 Antigravity CLI 的原生登录、模型、工具和技能。',
+    nativeLabel: 'Antigravity 原生配置',
+  },
   dsh: {
     name: 'DeepSeek Harness',
     mark: 'DS',
@@ -49,6 +55,7 @@ export function isCompatible(agent: string, provider: ProviderDto): boolean {
 }
 
 export function incompatibleReason(agent: string): string {
+  if (agent === 'antigravity') return 'Antigravity 使用官方 CLI 登录和原生模型配置';
   if (agent === 'dsh') return 'DSH 当前没有可用 Provider';
   if (agent === 'codex') return '没有 OpenAI Responses 地址，Codex 用不了';
   return '没有 Anthropic 兼容地址，Claude Code 用不了';
@@ -150,6 +157,10 @@ export function rememberModel(agent: string, providerId: string | null, model: s
 
 export function modelGroups(agent: string, meta: AgentMeta | undefined, providers: ProviderDto[]): ModelGroup[] {
   const groups: ModelGroup[] = [];
+  if (agent === 'antigravity') {
+    groups.push({ key: 'antigravity-native', providerId: null, title: 'Antigravity 原生配置', models: (meta?.models ?? []).map(model => model.id), disabled: false, note: '使用官方 CLI 登录和模型目录' });
+    return groups;
+  }
   if (agent === 'dsh') {
     groups.push({ key: 'dsh-provider', providerId: null, title: 'DSH Provider', models: (meta?.models ?? []).map((model) => model.id), disabled: false, note: '模型由 DSH Provider 提供' });
   }
@@ -180,9 +191,9 @@ export function defaultChoice(agent: string, meta: AgentMeta | undefined, provid
   const rememberedReasoningLevel = rememberedReasoning(agent);
   const withDefaultReasoning = agent === 'claude-code' ? { reasoningEffort: rememberedReasoningLevel ?? 'medium' }
     : agent === 'codex' && rememberedReasoningLevel !== undefined ? { reasoningEffort: rememberedReasoningLevel } : {};
-  if (agent === 'dsh') {
+  if (agent === 'dsh' || agent === 'antigravity') {
     const models = (meta?.models ?? []).map((model) => model.id);
-    let model = models[0] ?? '';
+    let model = meta?.models?.find(model => model.isDefault)?.id ?? models[0] ?? '';
     if (storedModel !== undefined && storedModel.providerId === null && models.includes(storedModel.model)) model = storedModel.model;
     const declared = meta?.models?.find(option => option.id === model)?.reasoningEfforts ?? [];
     const reasoning = rememberedReasoningLevel !== undefined && declared.includes(rememberedReasoningLevel)
@@ -211,6 +222,7 @@ export function agentStatusLine(agent: string, meta: MetaResponse | null, provid
     if (dsh.mode === 'attach') return dsh.connected ? `已连接本机 DSH · ${hostOf(dsh.url)}` : '还没有连接 DSH';
     return dsh.connected ? 'WebDCC 自己拉起的 DSH' : 'DSH 未运行';
   }
+  if (agent === 'antigravity' && info.auth !== 'ok') return info.notes?.[0] ?? '请先在服务器登录 Antigravity CLI';
   const choice = defaultChoice(agent, info, providers);
   const provider = providers.find((item) => item.id === choice.providerId);
   const who = provider === undefined ? agentText(agent).nativeLabel : provider.name;
@@ -228,5 +240,5 @@ function hostOf(url: string | null): string {
 
 export function agentAvailable(agent: string, meta: MetaResponse | null): boolean {
   const info = meta?.agents[agent];
-  return info !== undefined && info.installed !== false && info.compatible !== false;
+  return info !== undefined && info.installed !== false && info.compatible !== false && (agent !== 'antigravity' || info.auth === 'ok');
 }

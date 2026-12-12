@@ -39,6 +39,7 @@ interface SessionState {
 }
 
 const ACCESS_MODES: Record<AgentId, { id: string; label: string }[]> = {
+  antigravity: [{ id: 'default', label: 'Default' }, { id: 'plan', label: 'Plan' }],
   dsh: [
     { id: 'read-only', label: '仅可查看' },
     { id: 'workspace-write', label: '工作区内修改' },

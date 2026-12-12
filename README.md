@@ -1,14 +1,17 @@
 # WebDCC
 
-WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界面驱动三个彼此平级的原装 Agent：
+WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界面驱动四个彼此平级的原装 Agent：
 
 - DeepSeek Harness（DSH）
 - Codex
 - Claude Code
+- Google Antigravity（官方 CLI 的 ACP 接口）
 
 WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。完整边界和协议以 [SPEC.md](SPEC.md) 为准。
 
 能力状态、逐项接受证据和原生版本升级顺序见 [原生能力交付与升级](docs/native-delivery-and-upgrades.md)。源码接入、源码检查与真实原生接受分别记录。
+
+Antigravity 的安装、登录、支持范围和验证状态见 [Antigravity 接入](docs/antigravity.md)。它直接使用官方 `agy acp`，模型与凭据由原生 CLI 管理。
 
 ## 当前状态
 

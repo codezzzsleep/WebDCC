@@ -370,7 +370,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }, [agent, mode, catalogReady, selectedModel]);
   // Claude's SDK accepts image content blocks; supportedModels does not expose
   // modalities. Actual Provider/model support remains the native result.
-  capabilitiesRef.current = { contentTypes: agent === 'codex' ? ['text', 'image', 'audio', 'skill'] : ['text', 'image', 'file'], inputModalities: agent === 'claude-code' ? ['text', 'image'] : selectedModel?.inputModalities,
+  capabilitiesRef.current = { contentTypes: agent === 'codex' ? ['text', 'image', 'audio', 'skill'] : agent === 'antigravity' ? ['text', 'image', 'audio', 'file'] : ['text', 'image', 'file'], inputModalities: agent === 'claude-code' ? ['text', 'image'] : selectedModel?.inputModalities,
     workspaceFileReferences: agent === 'codex', collaborationModes: agent === 'codex' ? inputModes.modes.map(mode => mode.id) : [],
     intents: running ? agent === 'codex' || agent === 'dsh' ? ['queue', 'steer'] : ['queue'] : ['send'], running,
     ...(mode.kind === 'new' && (workspaceId === '' || mode.unavailableWorkspace !== undefined) ? { unavailableReason: mode.unavailableWorkspace ?? '请先选择工作区' } : {}) };
@@ -395,12 +395,12 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }), [controls]);
   const currentReasoning = agent === 'dsh' && mode.kind === 'session'
     ? dshReasoningObservation.confirmed ? dshReasoningObservation.effort! : session?.reasoningEffort ?? '沿用原生'
-    : (agent === 'dsh' || agent === 'codex') && mode.kind === 'new' ? mode.choice.reasoningEffort ?? `沿用原生${selectedModel?.defaultReasoningEffort === undefined ? '' : `（默认 ${selectedModel.defaultReasoningEffort}）`}`
+    : (agent === 'dsh' || agent === 'codex' || agent === 'antigravity') && mode.kind === 'new' ? mode.choice.reasoningEffort ?? `沿用原生${selectedModel?.defaultReasoningEffort === undefined ? '' : `（默认 ${selectedModel.defaultReasoningEffort}）`}`
     : mode.kind === 'session' ? session?.reasoningEffort ?? '沿用原生' : (mode.choice.reasoningEffort ?? 'medium');
   const dshReasoningModel = mode.kind === 'session' && dshReasoningObservation.provider !== undefined && dshReasoningObservation.model !== undefined
     ? modelOptions.find(option => matchesDshRoute(option.id, dshReasoningObservation.provider!, dshReasoningObservation.model!)) : selectedModel;
   const reasoningEfforts: readonly string[] = agent === 'dsh' ? dshReasoningModel?.reasoningEfforts ?? [] : agent === 'claude-code' ? CLAUDE_REASONING_EFFORTS : selectedModel?.reasoningEfforts ?? [];
-  const reasoningNote = agent !== 'codex' ? undefined : !catalogReady ? '正在读取当前模型目录'
+  const reasoningNote = agent !== 'codex' && agent !== 'antigravity' ? undefined : !catalogReady ? '正在读取当前模型目录'
     : reasoningEfforts.length === 0 ? '当前模型目录不可得或未声明可调整的思考等级'
     : mode.kind === 'session' && session?.reasoningEffort !== undefined && !reasoningEfforts.includes(session.reasoningEffort) ? '当前档位未在当前模型目录中声明，请重新选择' : undefined;
   const currentProvider = providerOf(currentProviderId);
