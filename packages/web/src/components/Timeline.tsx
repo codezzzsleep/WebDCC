@@ -230,11 +230,22 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
 
   useEffect(() => {
     if (!stickToBottom || locating.current || editingQuestion() || newestInput === undefined) return;
+    let settleFrame = 0;
     const frame = requestAnimationFrame(() => {
       const element = scrollRef.current;
-      if (element !== null && !editingQuestion()) element.scrollTop = element.scrollHeight;
+      if (element === null || editingQuestion()) return;
+      element.scrollTop = element.scrollHeight;
+      // The virtualizer can measure the newly inserted input on the following
+      // frame. If that measurement grows the tail while we are still within
+      // the existing stick-to-bottom threshold, settle once more so the
+      // delivery status stays above the fixed Composer.
+      settleFrame = requestAnimationFrame(() => {
+        if (scrollRef.current !== element || editingQuestion()) return;
+        const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+        if (distance < 80) element.scrollTop = element.scrollHeight;
+      });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(settleFrame); };
   }, [newestInput, stickToBottom]);
 
   const onScroll = (): void => {
