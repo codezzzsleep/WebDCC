@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 51,
+  "ledgerRevision": 52,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-13T18:19:28Z",
+  "updatedAt": "2026-12-13T19:12:00Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -700,13 +700,15 @@
       "issuedAt": "2026-12-13T18:19:28Z",
       "expiresAt": "2026-12-13T21:19:28Z",
       "renewBy": "2026-12-13T18:49:28Z",
-      "status": "active",
-      "lastCheckpoint": "PR #724’s first commit 2946db99 is the independent 0.177 compatibility change (12 files); later commits mix unrelated existing PRs and features. Next: cherry-pick only the first commit on current main e4ece600, review schema/version gates, run focused adapter/inventory/typecheck on source, then reproduce documented no-model handshake on 1.95.205.126. Do not claim live-model approvals/history/recovery without evidence.",
+      "status": "completed",
+      "lastCheckpoint": "PR #724 merged as 1767ab12 after resetting it to only its independent Codex 0.177.0 compatibility commit. Current head 32199748 passed all 10 GitHub checks. Target official 0.177.0 isolated no-model handshake passed; Codex adapter suite 37 files/283 tests, adapter and scripts-inventory TypeScript checks, focused ESLint and native inventory passed. Full scripts tsconfig check on target was OOM-killed, but GitHub full check passed. #723 remains open for live-model/deployment acceptance.",
       "pullRequest": 723,
-      "pullRequestState": "open_linked_pr724_being_split",
+      "pullRequestState": "merged_source_live_acceptance_pending",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
-      "externalMessageAuthorityAdded": false
+      "externalMessageAuthorityAdded": false,
+      "mergeCommit": "1767ab12e444dbfe15484464c071496ae914e639",
+      "completedAt": "2026-12-13T19:03:08Z"
     }
   ],
   "history": [
@@ -1390,6 +1392,20 @@
         "packages/server/src/native-inventory.json",
         "scripts/native-inventory.ts"
       ]
+    },
+    {
+      "ledgerRevision": 52,
+      "kind": "wd517_pr724_merged_source_accepted",
+      "at": "2026-12-13T19:12:00Z",
+      "taskId": "WD-517",
+      "attemptId": "0ac282a0-db5e-4dd8-899a-b1cc428d00f3",
+      "pullRequest": 724,
+      "mergeCommit": "1767ab12e444dbfe15484464c071496ae914e639",
+      "githubChecks": "49148954611 all 10 pass",
+      "targetNoModel": "official codex-cli 0.177.0 isolated home passed; no turn/start/model request",
+      "adapterTests": "37 files / 283 tests passed",
+      "nativeInventory": "pass",
+      "issue723": "open for live-model and deployment validation"
     }
   ]
 }
