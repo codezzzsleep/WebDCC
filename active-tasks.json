@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 49,
+  "ledgerRevision": 50,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-13T15:50:00Z",
+  "updatedAt": "2026-12-13T16:42:00Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -637,12 +637,13 @@
       "expiresAt": "2026-12-13T18:33:34Z",
       "renewBy": "2026-12-13T16:03:34Z",
       "status": "active",
-      "lastCheckpoint": "Confirmed target screenshot shows first-submission steer row extends below the timeline box by 9.78px; after reload, waiting for persisted seq 614 makes latest-steer banner visible, so the test must synchronize on hydration. Issue #792 and #726 mapping are in place; no source changes yet.",
-      "pullRequest": 792,
-      "pullRequestState": "issue_open_no_pr_yet",
+      "lastCheckpoint": "PR #794 created after the 1365x900 steer status clipping was confirmed. Fix increases scrollable bottom padding from 8px to 24px; regression waits for recent-history watermark before asserting post-refresh steer summary. Target Codex/DSH focused browser cases pass 2/2; target web typecheck/ESLint and diff check pass; GitHub CI pending.",
+      "pullRequest": 794,
+      "pullRequestState": "open_ci_pending",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
-      "externalMessageAuthorityAdded": false
+      "externalMessageAuthorityAdded": false,
+      "checkpointCommit": "7a2ada2e4362c56f85def8fcbfd3de49bea371d4"
     }
   ],
   "history": [
@@ -1285,6 +1286,20 @@
       "path": "browser-tests/steer-visibility.spec.ts",
       "issue": "#729/#792",
       "evidence": "After reload, awaiting seq 614 establishes timeline hydration; latest-steer is present. Geometry overflow remains confirmed."
+    },
+    {
+      "ledgerRevision": 50,
+      "kind": "wd516_pr794_opened",
+      "at": "2026-12-13T16:42:00Z",
+      "taskId": "WD-516",
+      "attemptId": "cff49f24-c23e-48ec-b6c1-aade5b9ceef3",
+      "pullRequest": 794,
+      "headCommit": "7a2ada2e4362c56f85def8fcbfd3de49bea371d4",
+      "targetBrowser": "Codex and DSH long-timeline tests 2/2",
+      "targetTypecheck": "pass",
+      "targetLint": "pass",
+      "gitDiffCheck": "pass",
+      "githubCI": "pending"
     }
   ]
 }
