@@ -41,7 +41,11 @@ it.each(['codex', 'dsh'])('%s actually submitted steer appears at the current ex
     admit(); await browserExpect(bubble).toContainText('原生已接收');
     await bubble.getByText('从这条补充继续查看').click(); expect(page.url()).toContain(`#e-${event.seq}`);
     for (let i = 0; i < 350; i++) emit({ type: 'item.complete', nativeTurnId: 'original-native-turn', itemKey: `later-${i}`, kind: 'command', data: { command: `Much later action ${i}`, status: 'completed' } });
-    await page.reload(); await page.getByRole('button', { name: '定位补充位置' }).click();
+    // Wait for the recent history window to hydrate before checking the
+    // steer summary; reload() can resolve while the timeline is still empty.
+    await page.reload(); await page.getByText('Much later action 349', { exact: true }).waitFor();
+    await browserExpect(page.getByTestId('latest-steer')).toContainText('User steering at this exact point');
+    await page.getByRole('button', { name: '定位补充位置' }).click();
     await browserExpect(page.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' })).toBeVisible();
     expect(await page.getByTestId('user-message').filter({ hasText: 'User steering at this exact point' }).count()).toBe(0);
     expect(await page.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' }).count()).toBe(1);
@@ -50,6 +54,7 @@ it.each(['codex', 'dsh'])('%s actually submitted steer appears at the current ex
     const fresh = await browser.newPage({ viewport: { width: 1365, height: 900 } });
     await fresh.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await fresh.goto(`${base}/s/${session.id}`);
+    await fresh.getByText('Much later action 349', { exact: true }).waitFor();
     await browserExpect(fresh.getByTestId('latest-steer')).toContainText('User steering at this exact point');
     await fresh.getByRole('button', { name: '定位补充位置' }).click();
     await browserExpect(fresh.getByTestId('additional-user-input').filter({ hasText: 'User steering at this exact point' })).toBeVisible();
