@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 50,
+  "ledgerRevision": 51,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-13T16:42:00Z",
+  "updatedAt": "2026-12-13T18:19:28Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -644,6 +644,69 @@
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
       "checkpointCommit": "7a2ada2e4362c56f85def8fcbfd3de49bea371d4"
+    },
+    {
+      "taskId": "WD-517",
+      "attemptId": "0ac282a0-db5e-4dd8-899a-b1cc428d00f3",
+      "attemptNumber": 1,
+      "claimId": "claim-WD-517-0ac282a0-db5e-4dd8-899a-b1cc428d00f3",
+      "requestId": "wd517-codex-0177-compat-20261213T181928Z",
+      "taskContractRevision": "sha256:efda45e568def251c0deb142bf5b8c9beec1bc5cd0819b13ac128265ab685e71",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+      "coordinationEpoch": 3,
+      "owner": {
+        "agentId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+        "sessionReference": "goal:01a26d65-49f1-7363-9216-eb4704d0de43",
+        "identityVerifiedBy": "sole epoch-3 coordinator; PR #724 composed commit history reviewed and isolated the first Codex compatibility commit"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "e4ece6007cc296a67181385834d13ed35563c273",
+      "scope": {
+        "allowedPaths": [
+          "docs/codex-0.177-compatibility.md",
+          "docs/deploy.md",
+          "packages/adapters/codex/src/adapter.ts",
+          "packages/adapters/codex/src/context-models.json",
+          "packages/adapters/codex/src/controls.ts",
+          "packages/adapters/codex/src/json-schema/compatibility-0.177.0.schemas.json",
+          "packages/adapters/codex/src/versions.ts",
+          "packages/adapters/codex/test/contracts.spec.ts",
+          "packages/adapters/codex/test/permissions.spec.ts",
+          "packages/adapters/codex/test/version.spec.ts",
+          "packages/server/src/native-inventory.json",
+          "scripts/native-inventory.ts"
+        ],
+        "proposedPaths": [
+          "docs/codex-0.177-compatibility.md",
+          "packages/adapters/codex/src/json-schema/compatibility-0.177.0.schemas.json"
+        ],
+        "exclusiveResources": [
+          "codex-adapter",
+          "codex-protocol-schema",
+          "native-inventory"
+        ],
+        "overlapCheckEvidence": "Open PR #724 enumerated; split first independent Codex 0.177 compatibility commit only. PR #724 other commits duplicate WD-001/#779, #708/#709/#780/#781 or include separate evidence features; none has an active writer after PR classification. Current main e4ece600 read."
+      },
+      "workspace": {
+        "worktreePath": "/root/WebDCC-worktrees/wd517-codex-0177-20261213",
+        "branch": "fix/WD-517-codex-0177-20261213",
+        "executionHost": "root",
+        "targetEvidenceHost": "1.95.205.126"
+      },
+      "issuedAt": "2026-12-13T18:19:28Z",
+      "expiresAt": "2026-12-13T21:19:28Z",
+      "renewBy": "2026-12-13T18:49:28Z",
+      "status": "active",
+      "lastCheckpoint": "PR #724’s first commit 2946db99 is the independent 0.177 compatibility change (12 files); later commits mix unrelated existing PRs and features. Next: cherry-pick only the first commit on current main e4ece600, review schema/version gates, run focused adapter/inventory/typecheck on source, then reproduce documented no-model handshake on 1.95.205.126. Do not claim live-model approvals/history/recovery without evidence.",
+      "pullRequest": 723,
+      "pullRequestState": "open_linked_pr724_being_split",
+      "mergeAuthority": "designated integrator only with existing user authority",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false
     }
   ],
   "history": [
@@ -1300,6 +1363,33 @@
       "targetLint": "pass",
       "gitDiffCheck": "pass",
       "githubCI": "pending"
+    },
+    {
+      "ledgerRevision": 51,
+      "kind": "claim_issued_wd517_codex_0177",
+      "at": "2026-12-13T18:19:28Z",
+      "taskId": "WD-517",
+      "attemptId": "0ac282a0-db5e-4dd8-899a-b1cc428d00f3",
+      "claimId": "claim-WD-517-0ac282a0-db5e-4dd8-899a-b1cc428d00f3",
+      "issue": 723,
+      "sourceCommit": "2946db9962e0d12fea0d6ff29c0310907dc3faaa",
+      "baseCommit": "e4ece6007cc296a67181385834d13ed35563c273",
+      "expiresAt": "2026-12-13T21:19:28Z",
+      "renewBy": "2026-12-13T18:49:28Z",
+      "paths": [
+        "docs/codex-0.177-compatibility.md",
+        "docs/deploy.md",
+        "packages/adapters/codex/src/adapter.ts",
+        "packages/adapters/codex/src/context-models.json",
+        "packages/adapters/codex/src/controls.ts",
+        "packages/adapters/codex/src/json-schema/compatibility-0.177.0.schemas.json",
+        "packages/adapters/codex/src/versions.ts",
+        "packages/adapters/codex/test/contracts.spec.ts",
+        "packages/adapters/codex/test/permissions.spec.ts",
+        "packages/adapters/codex/test/version.spec.ts",
+        "packages/server/src/native-inventory.json",
+        "scripts/native-inventory.ts"
+      ]
     }
   ]
 }
