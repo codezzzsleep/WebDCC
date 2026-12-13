@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 52,
+  "ledgerRevision": 53,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-13T19:12:00Z",
+  "updatedAt": "2026-12-13T20:05:00Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -636,14 +636,15 @@
       "issuedAt": "2026-12-13T15:33:34Z",
       "expiresAt": "2026-12-13T18:33:34Z",
       "renewBy": "2026-12-13T16:03:34Z",
-      "status": "active",
-      "lastCheckpoint": "PR #794 created after the 1365x900 steer status clipping was confirmed. Fix increases scrollable bottom padding from 8px to 24px; regression waits for recent-history watermark before asserting post-refresh steer summary. Target Codex/DSH focused browser cases pass 2/2; target web typecheck/ESLint and diff check pass; GitHub CI pending.",
+      "status": "completed",
+      "lastCheckpoint": "Initial WD-516 fix merged as #794/e4ece600; current-main run 49144136705 passed, but the next combined PR #780 full browser shard still reported the old 7.78px comparison. Follow-up reopens and diagnoses scroll settling against the actual composer boundary.",
       "pullRequest": 794,
-      "pullRequestState": "open_ci_pending",
+      "pullRequestState": "merged_followup_regression_reopened",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointCommit": "7a2ada2e4362c56f85def8fcbfd3de49bea371d4"
+      "checkpointCommit": "7a2ada2e4362c56f85def8fcbfd3de49bea371d4",
+      "completedAt": "2026-12-13T18:01:30Z"
     },
     {
       "taskId": "WD-517",
@@ -709,6 +710,60 @@
       "externalMessageAuthorityAdded": false,
       "mergeCommit": "1767ab12e444dbfe15484464c071496ae914e639",
       "completedAt": "2026-12-13T19:03:08Z"
+    },
+    {
+      "taskId": "WD-516",
+      "attemptId": "837862cd-2cb4-48c2-94f1-115ceeb0de72",
+      "attemptNumber": 2,
+      "claimId": "claim-WD-516-837862cd-2cb4-48c2-94f1-115ceeb0de72",
+      "requestId": "wd516-followup-scroll-settle-20261213T200500Z",
+      "taskContractRevision": "sha256:9d7fa3c64f84f490ecfc61202f05625d268d1749da7d80488c30583e41fb79d2",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+      "coordinationEpoch": 3,
+      "owner": {
+        "agentId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+        "sessionReference": "goal:01a26d65-49f1-7363-9216-eb4704d0de43",
+        "identityVerifiedBy": "sole epoch-3 coordinator; issue #792 was created and scope written before source changes"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "c130c2ad6ced96738db375b1534cf0347a768b7d",
+      "scope": {
+        "allowedPaths": [
+          "packages/web/src/components/Timeline.tsx",
+          "packages/web/src/index.css",
+          "docs/roadmap/vnext/task-catalog.json",
+          "docs/roadmap/vnext/issue-map.json",
+          "browser-tests/steer-visibility.spec.ts"
+        ],
+        "proposedPaths": [],
+        "exclusiveResources": [
+          "timeline-scroll",
+          "global-css-timeline",
+          "release-task-map"
+        ],
+        "overlapCheckEvidence": "Steer-visibility browser spec transferred from WD-003 under coordinator epoch 3 after #792 hydration clarification; no other active claim writes Timeline, timeline CSS or the steer regression spec."
+      },
+      "workspace": {
+        "worktreePath": "/root/WebDCC-worktrees/wd516-steer-settle-20261214",
+        "branch": "fix/WD-516-steer-settle-20261214",
+        "executionHost": "root",
+        "targetEvidenceHost": "1.95.205.126"
+      },
+      "issuedAt": "2026-12-13T20:05:00Z",
+      "expiresAt": "2026-12-13T23:05:00Z",
+      "renewBy": "2026-12-13T20:35:00Z",
+      "status": "active",
+      "lastCheckpoint": "Issue #792 reopened because c130 PR #780 CI still reports a 7.78px timeline-box overflow after #794. Prior PR enlarged scroll padding but did not stabilize the boundary check. Target/source follow-up measures immediate and post-layout geometry, then ensures the complete status row is visible relative to the actual Composer boundary without weakening the contract.",
+      "pullRequest": null,
+      "pullRequestState": "issue_reopened_followup",
+      "mergeAuthority": "designated integrator only with existing user authority",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false,
+      "checkpointCommit": "7a2ada2e4362c56f85def8fcbfd3de49bea371d4"
     }
   ],
   "history": [
@@ -1406,6 +1461,20 @@
       "adapterTests": "37 files / 283 tests passed",
       "nativeInventory": "pass",
       "issue723": "open for live-model and deployment validation"
+    },
+    {
+      "ledgerRevision": 53,
+      "kind": "claim_renewed_wd516_after_postmerge_ci_regression",
+      "at": "2026-12-13T20:05:00Z",
+      "taskId": "WD-516",
+      "attemptId": "837862cd-2cb4-48c2-94f1-115ceeb0de72",
+      "claimId": "claim-WD-516-837862cd-2cb4-48c2-94f1-115ceeb0de72",
+      "previousAttemptId": "cff49f24-c23e-48ec-b6c1-aade5b9ceef3",
+      "issue": 792,
+      "baseCommit": "c130c2ad6ced96738db375b1534cf0347a768b7d",
+      "expiresAt": "2026-12-13T23:05:00Z",
+      "renewBy": "2026-12-13T20:35:00Z",
+      "reason": "PR #794 merged, but current-base GitHub run 49154473505 still fails the same steer boundary assertion; target/source needs post-layout measurement and a settled scroll fix."
     }
   ]
 }
