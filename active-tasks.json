@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 53,
+  "ledgerRevision": 54,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-13T20:05:00Z",
+  "updatedAt": "2026-12-13T20:31:00Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -757,13 +757,13 @@
       "expiresAt": "2026-12-13T23:05:00Z",
       "renewBy": "2026-12-13T20:35:00Z",
       "status": "active",
-      "lastCheckpoint": "Issue #792 reopened because c130 PR #780 CI still reports a 7.78px timeline-box overflow after #794. Prior PR enlarged scroll padding but did not stabilize the boundary check. Target/source follow-up measures immediate and post-layout geometry, then ensures the complete status row is visible relative to the actual Composer boundary without weakening the contract.",
-      "pullRequest": null,
-      "pullRequestState": "issue_reopened_followup",
+      "lastCheckpoint": "PR #795 adds a second guarded animation-frame scroll after virtualizer measurement; it stays within the same mounted timeline, outside question editing, and only within the existing 80px follow threshold. Current-main #780 rerun still failed the old geometry check before this fix. Target 126 Codex/DSH focused scenarios pass 2/2 on this new source; web typecheck/ESLint and diff check pass. Full GitHub CI pending.",
+      "pullRequest": 795,
+      "pullRequestState": "open_ci_pending",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
-      "checkpointCommit": "7a2ada2e4362c56f85def8fcbfd3de49bea371d4"
+      "checkpointCommit": "876ffba73e4561469f62fc9177fb9a07b440848a"
     }
   ],
   "history": [
@@ -1475,6 +1475,17 @@
       "expiresAt": "2026-12-13T23:05:00Z",
       "renewBy": "2026-12-13T20:35:00Z",
       "reason": "PR #794 merged, but current-base GitHub run 49154473505 still fails the same steer boundary assertion; target/source needs post-layout measurement and a settled scroll fix."
+    },
+    {
+      "ledgerRevision": 54,
+      "kind": "wd516_pr795_opened",
+      "at": "2026-12-13T20:31:00Z",
+      "taskId": "WD-516",
+      "attemptId": "837862cd-2cb4-48c2-94f1-115ceeb0de72",
+      "pullRequest": 795,
+      "headCommit": "876ffba73e4561469f62fc9177fb9a07b440848a",
+      "targetBrowser": "Codex/DSH 2/2",
+      "githubCI": "pending"
     }
   ]
 }
