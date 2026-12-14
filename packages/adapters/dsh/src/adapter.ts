@@ -3,7 +3,7 @@ import type { NativeTerminalAttachment, NativeTerminalOutput, NativeTerminalTarg
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { dshCatalogFingerprint, dshCatalogForRevision } from './catalog-revision.js';
 import type {
   AdapterEvent,
@@ -20,6 +20,8 @@ import type {
   TraceSink,
   TraceFrame,
   NativeHistoryRecord,
+  NativeSessionDirectory,
+  NativeSessionPreview,
   NativeSessionSearchResult,
   NativeJobOutput,
   NativeJobView,
@@ -63,7 +65,7 @@ import { dshCommandAliases, mapDshCommands, type DshCommandDescriptor } from './
 import { dshGoalChange, dshGoalProjection } from './goals.js';
 import { DSH_NATIVE_CONTROLS, dshNativeActionMetadata, dshNativeCall, dshNativeError, dshPublicValue, dshRevision, parseDshNativeAction } from './native.js';
 import { DshWorkspaceBridge } from './workspaces.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sameDshApproval, sameDshQuestionDelivery, isDshQuestionAttempt, type DshApprovalAttempt, type DshApprovalDelivery,
   type DshQuestionAttempt, type DshQuestionDelivery } from '@webdcc/protocol';
 import { dshSubagentCatalog, dshSubagentAddress, checkDshSubagentPage, dshSubagentSummary, dshSubagentDescriptorSeq, dshSubagentInputHash } from './subagents.js';
@@ -792,6 +794,109 @@ export class DshAdapter implements AgentAdapter {
       notes: ['此快照来自当前 Host 的只读 session/state，未恢复 Agent 或重发输入。',
         '队列身份是原生 rpcId，不是推测的 Web 命令编号。队列中未找到某个 rpcId 不能证明它从未接收。',
         'DSH 公开 API 未提供 profile 路径及持久 writer 释放凭证，因此此观察不解锁会话、不自动确认终态。'] };
+  }
+
+  private nativeDirectoryProfile(cwd: string, host: DshHostIdentity): string {
+    return createHash('sha256')
+      .update(JSON.stringify([host.fingerprint ?? host.url ?? 'dsh', resolve(cwd), host.version ?? '']))
+      .digest('hex');
+  }
+
+  private nativeDirectoryRevision(item: { sessionId: string; updatedAt: number; cwd?: string; projections?: { asOfSeq?: number; values?: Record<string, unknown> } }): string {
+    const title = typeof item.projections?.values?.['title'] === 'string' ? item.projections.values['title'] : '';
+    return createHash('sha256')
+      .update(JSON.stringify([item.sessionId, item.updatedAt, item.cwd ?? '', title, item.projections?.asOfSeq ?? null]))
+      .digest('hex');
+  }
+
+  async listNativeSessionDirectory(cwd: string, options: { offset: number; limit: number; query?: string }): Promise<NativeSessionDirectory> {
+    const client = await this.ensureSidecar();
+    const host = await this.hostIdentity();
+    requireDshBaseline(host);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const profileFingerprint = this.nativeDirectoryProfile(cwd, host);
+    const listed = await this.call<{ items?: { sessionId: string; updatedAt: number; blank?: boolean; parentSessionId?: string; origin?: string; cwd?: string; projections?: { asOfSeq?: number; values?: Record<string, unknown> } }[] }>(client, 'session/list', { _request: {} });
+    if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在读取目录期间已变化，请刷新目录', 409);
+    const targetCwd = resolve(cwd);
+    const needle = options.query?.toLowerCase();
+    const matched = (listed.items ?? [])
+      .filter(item => typeof item.sessionId === 'string' && item.sessionId !== ''
+        && item.origin !== 'subagent' && item.parentSessionId === undefined && item.blank !== true
+        && typeof item.cwd === 'string' && resolve(item.cwd) === targetCwd)
+      .map(item => {
+        const rawTitle = item.projections?.values?.['title'];
+        const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+        return { item, title };
+      })
+      .filter(({ title }) => needle === undefined || title.toLowerCase().includes(needle))
+      .sort((a, b) => b.item.updatedAt - a.item.updatedAt);
+    const slice = matched.slice(options.offset, options.offset + options.limit);
+    return {
+      agent: 'dsh',
+      profileFingerprint,
+      entries: slice.map(({ item, title }) => ({
+        nativeId: item.sessionId,
+        title,
+        lastModified: typeof item.updatedAt === 'number' ? item.updatedAt : 0,
+        revision: this.nativeDirectoryRevision(item),
+        ...(item.cwd === undefined ? {} : { cwd: item.cwd }),
+      })),
+      nextOffset: options.offset + slice.length,
+      hasMore: options.offset + slice.length < matched.length,
+      ...(options.query === undefined ? {} : { searchScope: 'title' as const }),
+    };
+  }
+
+  async previewNativeSession(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string; cursor?: string }): Promise<NativeSessionPreview> {
+    if (options.offset !== 0) throw dshNativeError('DSH 原生历史预览使用不透明游标', 400);
+    const beforeSeq = options.cursor === undefined ? undefined : Number(options.cursor);
+    if (beforeSeq !== undefined && (!/^\d+$/.test(options.cursor ?? '') || !Number.isSafeInteger(beforeSeq))) throw dshNativeError('DSH 原生历史预览游标无效', 400);
+    const client = await this.ensureSidecar();
+    const host = await this.hostIdentity();
+    requireDshBaseline(host);
+    const epoch = this.hostEpoch; const generation = this.muxGeneration;
+    const profileFingerprint = this.nativeDirectoryProfile(cwd, host);
+    if (profileFingerprint !== options.profileFingerprint) throw dshNativeError('原生目录 profile 已变化，请重新读取目录', 409);
+    const listed = await this.call<{ items?: { sessionId: string; updatedAt: number; blank?: boolean; parentSessionId?: string; origin?: string; cwd?: string; projections?: { asOfSeq?: number; values?: Record<string, unknown> } }[] }>(client, 'session/list', { _request: {} });
+    if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在预览期间已变化，请刷新目录', 409);
+    const targetCwd = resolve(cwd);
+    const matched = (listed.items ?? []).find(item => item.sessionId === nativeId && item.origin !== 'subagent' && item.parentSessionId === undefined);
+    if (matched === undefined || typeof matched.cwd !== 'string' || resolve(matched.cwd) !== targetCwd || this.nativeDirectoryRevision(matched) !== options.revision) {
+      throw dshNativeError('原生会话范围或元数据已变化，请刷新目录', 409);
+    }
+    const page = await this.call<DshPage>(client, 'session/page', {
+      request: {
+        address: { kind: 'session', sessionId: nativeId },
+        maxMessages: options.limit,
+        ...(beforeSeq === undefined ? {} : { beforeSeq }),
+      },
+    });
+    if (this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) throw dshNativeError('DSH Host 在预览期间已变化，请刷新目录', 409);
+    const messages: NativeSessionPreview['messages'] = [];
+    for (const entry of page.records) {
+      const event = entry.event;
+      const data = (event.data !== null && typeof event.data === 'object' ? event.data : {}) as Record<string, unknown>;
+      if (event.type === 'user/message') {
+        const source = (data['source'] !== null && typeof data['source'] === 'object' ? data['source'] : {}) as { kind?: string };
+        if (source.kind !== 'user') continue;
+        const content = Array.isArray(data['content']) ? data['content'] : [];
+        messages.push({ type: 'user', uuid: String(data['id'] ?? `seq-${event.seq}`), message: { content } });
+      } else if (event.type === 'assistant/message') {
+        const msg = (data['message'] !== null && typeof data['message'] === 'object' ? data['message'] : {}) as { content?: unknown };
+        const content = Array.isArray(msg.content) ? msg.content : [];
+        messages.push({ type: 'assistant', uuid: String(data['id'] ?? `seq-${event.seq}`), message: { content } });
+      }
+    }
+    const nextCursor = page.hasMore && page.records[0] !== undefined ? String(page.records[0].event.seq) : null;
+    return {
+      nativeId,
+      profileFingerprint,
+      revision: options.revision,
+      messages,
+      nextOffset: 0,
+      nextCursor,
+      hasMore: page.hasMore,
+    };
   }
 
   async listNativeSessions(options: { cursor?: string; query?: string } = {}): Promise<unknown> {

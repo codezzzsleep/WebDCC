@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { AccessModeOption, AdapterEvent, AgentAdapter, ApprovalDecision, CreateOpts, EventKind, LaunchSpec, ModelOption, NativeHistoryRecord, ProbeResult, RuntimeIdentity, SlashCommand, UserInput } from '@webdcc/protocol';
+import type { AccessModeOption, AdapterEvent, AgentAdapter, ApprovalDecision, CreateOpts, EventKind, LaunchSpec, ModelOption, NativeHistoryRecord, NativeSessionDirectory, NativeSessionPreview, ProbeResult, RuntimeIdentity, SlashCommand, UserInput } from '@webdcc/protocol';
 import { antigravityExecutorError, stableAtLeast, traceFrame } from '@webdcc/protocol';
 import { AcpConnection, AcpError, record, type Frame } from './rpc.js';
 
@@ -311,6 +311,124 @@ export class AntigravityAdapter implements AgentAdapter {
     const option = session.configOptions.find(option => option['category'] === 'thought_level' || option['id'] === 'thought_level');
     if (option === undefined || !Array.isArray(option['options']) || !option['options'].some(value => record(value)['value'] === effort)) throw new Error('Antigravity 没有提供此思考等级');
     await session.rpc.request('session/set_config_option', { sessionId: session.nativeId, configId: option['id'], value: effort });
+  }
+  private async withNativeDirectory<T>(cwd: string, read: (rpc: AcpConnection, profileFingerprint: string, init: Frame) => Promise<T>, onUpdate?: (frame: Frame) => void): Promise<T> {
+    const rpc = this.connection(cwd, {}, frame => {
+      if (frame['id'] !== undefined) void rpc.reject(frame['id'], -32601, 'Metadata discovery does not provide client tools').catch(() => undefined);
+      else onUpdate?.(frame);
+    });
+    try {
+      const init = await this.initialize(rpc);
+      const nativeVersion = typeof record(init['agentInfo'])['version'] === 'string' ? String(record(init['agentInfo'])['version']) : '';
+      const profileFingerprint = createHash('sha256').update(JSON.stringify([this.continuationProfile(), resolve(cwd), nativeVersion])).digest('hex');
+      return await read(rpc, profileFingerprint, init);
+    } finally { rpc.stop(); }
+  }
+  private nativeDirectoryRevision(entry: { sessionId: string; updatedAt: string; cwd: string; title: string }): string {
+    return createHash('sha256').update(JSON.stringify([entry.sessionId, entry.updatedAt, entry.cwd, entry.title])).digest('hex');
+  }
+  async listNativeSessionDirectory(cwd: string, options: { offset: number; limit: number; query?: string }): Promise<NativeSessionDirectory> {
+    return this.withNativeDirectory(cwd, async (rpc, profileFingerprint, init) => {
+      if (record(record(init['agentCapabilities'])['sessionCapabilities'])['list'] === undefined) {
+        throw Object.assign(new Error('Antigravity CLI 未提供原生会话目录'), { statusCode: 501 });
+      }
+      const targetCwd = resolve(cwd);
+      const result = await rpc.request('session/list', { cwd: targetCwd });
+      const rawSessions = Array.isArray(result['sessions']) ? result['sessions'].map(record) : [];
+      const needle = options.query?.toLowerCase();
+      const matched = rawSessions
+        .map(item => ({
+          sessionId: typeof item['sessionId'] === 'string' ? item['sessionId'] : '',
+          cwd: typeof item['cwd'] === 'string' ? item['cwd'] : '',
+          title: typeof item['title'] === 'string' ? item['title'].trim() : '',
+          updatedAt: typeof item['updatedAt'] === 'string' ? item['updatedAt'] : '',
+        }))
+        .filter(item => item.sessionId !== '' && item.cwd !== '' && resolve(item.cwd) === targetCwd)
+        .filter(item => needle === undefined || item.title.toLowerCase().includes(needle))
+        .map(item => {
+          const parsed = Date.parse(item.updatedAt);
+          return { ...item, lastModified: Number.isFinite(parsed) ? parsed : 0 };
+        })
+        .sort((a, b) => b.lastModified - a.lastModified);
+      const slice = matched.slice(options.offset, options.offset + options.limit);
+      return {
+        agent: 'antigravity',
+        profileFingerprint,
+        entries: slice.map(item => ({
+          nativeId: item.sessionId,
+          title: item.title,
+          lastModified: item.lastModified,
+          revision: this.nativeDirectoryRevision(item),
+          cwd: item.cwd,
+        })),
+        nextOffset: options.offset + slice.length,
+        hasMore: options.offset + slice.length < matched.length,
+        ...(options.query === undefined ? {} : { searchScope: 'title' as const }),
+      };
+    });
+  }
+  async previewNativeSession(cwd: string, nativeId: string, options: { offset: number; limit: number; revision: string; profileFingerprint: string }): Promise<NativeSessionPreview> {
+    const messages: NativeSessionPreview['messages'] = [];
+    let collecting = false;
+    let activeType: 'user' | 'assistant' | undefined;
+    let seq = 0;
+    return this.withNativeDirectory(cwd, async (rpc, profileFingerprint, init) => {
+      if (profileFingerprint !== options.profileFingerprint) throw Object.assign(new Error('原生目录 profile 已变化'), { statusCode: 409 });
+      const capabilities = record(init['agentCapabilities']);
+      if (record(capabilities['sessionCapabilities'])['list'] === undefined || capabilities['loadSession'] !== true) {
+        throw Object.assign(new Error('Antigravity CLI 未提供原生会话预览'), { statusCode: 501 });
+      }
+      const targetCwd = resolve(cwd);
+      const listed = await rpc.request('session/list', { cwd: targetCwd });
+      const rawSessions = Array.isArray(listed['sessions']) ? listed['sessions'].map(record) : [];
+      const found = rawSessions.map(item => ({
+        sessionId: typeof item['sessionId'] === 'string' ? item['sessionId'] : '',
+        cwd: typeof item['cwd'] === 'string' ? item['cwd'] : '',
+        title: typeof item['title'] === 'string' ? item['title'].trim() : '',
+        updatedAt: typeof item['updatedAt'] === 'string' ? item['updatedAt'] : '',
+      })).find(item => item.sessionId === nativeId);
+      if (found === undefined || found.cwd === '' || resolve(found.cwd) !== targetCwd || this.nativeDirectoryRevision(found) !== options.revision) {
+        throw Object.assign(new Error('原生会话范围或元数据已变化，请刷新目录'), { statusCode: 409 });
+      }
+      collecting = true;
+      try {
+        await rpc.request('session/load', { sessionId: nativeId, cwd: targetCwd, mcpServers: [] });
+      } finally {
+        collecting = false;
+        if (record(capabilities['sessionCapabilities'])['close'] !== undefined) {
+          await rpc.request('session/close', { sessionId: nativeId }).catch(() => undefined);
+        }
+      }
+      const slice = messages.slice(options.offset, options.offset + options.limit);
+      return {
+        nativeId,
+        profileFingerprint,
+        revision: options.revision,
+        messages: slice,
+        nextOffset: options.offset + slice.length,
+        hasMore: options.offset + slice.length < messages.length,
+      };
+    }, frame => {
+      if (!collecting || frame['method'] !== 'session/update') return;
+      const params = record(frame['params']);
+      if (params['sessionId'] !== nativeId) return;
+      const update = record(params['update']);
+      const kind = update['sessionUpdate'];
+      if (kind === 'user_message_chunk' || kind === 'agent_message_chunk') {
+        const content = record(update['content']);
+        if (content['type'] !== 'text' || typeof content['text'] !== 'string') return;
+        const type = kind === 'user_message_chunk' ? 'user' : 'assistant';
+        const last = messages.at(-1);
+        if (activeType === type && last !== undefined && typeof (last.message as { content?: unknown }).content === 'string') {
+          (last.message as { content: string }).content += content['text'];
+        } else {
+          messages.push({ type, uuid: `${type}-${++seq}`, message: { content: content['text'] } });
+          activeType = type;
+        }
+      } else if (kind === 'tool_call' || kind === 'tool_call_update' || kind === 'agent_thought_chunk') {
+        activeType = undefined;
+      }
+    });
   }
   async nativeCatalog(sessionId: string): Promise<unknown> { const session = this.session(sessionId); return { agentCapabilities: session.capabilities, models: this.models, modes: session.modes, configOptions: session.configOptions }; }
   async slashCommands(sessionId: string): Promise<SlashCommand[]> { return this.session(sessionId).commands; }

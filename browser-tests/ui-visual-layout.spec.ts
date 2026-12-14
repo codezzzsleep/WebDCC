@@ -135,23 +135,28 @@ it('opens native history in a right-hand drawer from the aligned new-session col
   let browser: Browser | undefined;
   try {
     const workspace = ctx.store.createWorkspace('项目工作区', ctx.dataDir);
-    const adapter: AgentAdapter = new FakeAdapter({ id: 'codex' });
     const profileFingerprint = 'a'.repeat(64);
     const revision = 'b'.repeat(64);
     const nativeId = 'native-history-fixture';
     const queries: Array<string | undefined> = [];
-    adapter.listNativeSessionDirectory = async (cwd, options) => {
-      expect(cwd).toBe(ctx.dataDir);
-      queries.push(options.query);
-      return { agent: 'codex', profileFingerprint, entries: [{ nativeId, title: '整理工作记录', lastModified: 1, revision }], nextOffset: 0, hasMore: false };
+    const registerHistoryAdapter = (id: 'codex' | 'claude-code' | 'dsh' | 'antigravity') => {
+      const adapter: AgentAdapter = new FakeAdapter({ id });
+      adapter.listNativeSessionDirectory = async (cwd, options) => {
+        expect(cwd).toBe(ctx.dataDir);
+        queries.push(options.query);
+        return { agent: id, profileFingerprint, entries: [{ nativeId, title: '整理工作记录', lastModified: 1, revision }], nextOffset: 0, hasMore: false };
+      };
+      adapter.previewNativeSession = async (cwd, requestedId, options) => {
+        expect(cwd).toBe(ctx.dataDir);
+        expect(requestedId).toBe(nativeId);
+        expect(options.revision).toBe(revision);
+        return { nativeId, profileFingerprint, revision, messages: [{ type: 'user', uuid: 'fixture-message', message: { content: '检查上次的工作记录' } }], nextOffset: 0, hasMore: false };
+      };
+      ctx.manager.registerAdapter(adapter);
     };
-    adapter.previewNativeSession = async (cwd, requestedId, options) => {
-      expect(cwd).toBe(ctx.dataDir);
-      expect(requestedId).toBe(nativeId);
-      expect(options.revision).toBe(revision);
-      return { nativeId, profileFingerprint, revision, messages: [{ type: 'user', uuid: 'fixture-message', message: { content: '检查上次的工作记录' } }], nextOffset: 0, hasMore: false };
-    };
-    ctx.manager.registerAdapter(adapter);
+    registerHistoryAdapter('codex');
+    registerHistoryAdapter('dsh');
+    registerHistoryAdapter('antigravity');
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 });
     browser = await chromium.launch({ headless: true });
     for (const width of [1440, 390]) {
@@ -183,6 +188,17 @@ it('opens native history in a right-hand drawer from the aligned new-session col
       await page.keyboard.press('Escape');
       await browserExpect(panel).toBeHidden();
       await browserExpect(trigger).toBeFocused();
+      if (width === 1440) {
+        for (const [id, title] of [['dsh', 'DeepSeek Harness 会话历史'], ['antigravity', 'Antigravity 会话历史']] as const) {
+          await page.getByTestId(`agent-card-${id}`).click();
+          await browserExpect(trigger).toBeVisible();
+          await trigger.click();
+          const agentPanel = page.getByRole('dialog', { name: title });
+          await browserExpect(agentPanel.getByRole('button', { name: '整理工作记录' })).toBeVisible();
+          await page.keyboard.press('Escape');
+          await browserExpect(agentPanel).toBeHidden();
+        }
+      }
       await page.close();
     }
   } finally { await browser?.close(); await ctx.close(); }

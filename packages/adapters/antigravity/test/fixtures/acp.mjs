@@ -22,13 +22,20 @@ createInterface({ input: process.stdin }).on('line', line => {
   const frame = JSON.parse(line);
   const params = frame.params ?? {};
   switch (frame.method) {
-    case 'initialize': result(frame.id, { protocolVersion: 1, agentInfo: { name: 'controlled-acp', version: '1.5.29' }, ...(mode === 'no-api-key' ? { authMethods: [{ id: 'gemini-api-key', name: 'Gemini API key' }] } : {}), agentCapabilities: { loadSession: true, sessionCapabilities: { close: {} }, ...(mode === 'media' ? { promptCapabilities: { image: true, audio: true, embeddedContext: true } } : {}) } }); break;
+    case 'initialize': result(frame.id, { protocolVersion: 1, agentInfo: { name: 'controlled-acp', version: '1.5.29' }, ...(mode === 'no-api-key' ? { authMethods: [{ id: 'gemini-api-key', name: 'Gemini API key' }] } : {}), agentCapabilities: { loadSession: true, sessionCapabilities: { close: {}, list: {} }, ...(mode === 'media' ? { promptCapabilities: { image: true, audio: true, embeddedContext: true } } : {}) } }); break;
     case 'authenticate':
       if (mode === 'no-api-key') { output({ id: frame.id, error: { code: -32602, message: 'GEMINI_API_KEY is not set; pass an API key in _meta.apiKey or set the GEMINI_API_KEY environment variable.' } }); break; }
       result(frame.id, {}); break;
     case 'session/new':
       if (mode === 'no-auth') { output({ id: frame.id, error: { code: -32000, message: 'Authentication required' } }); break; }
       result(frame.id, { sessionId: nativeId, ...catalog }); break;
+    case 'session/list':
+      result(frame.id, {
+        sessions: [
+          { sessionId: 'original-native', cwd: params.cwd, title: 'Antigravity 历史记录', updatedAt: '2026-12-14T18:00:00Z' },
+          { sessionId: 'other-workspace-session', cwd: '/tmp/other-workspace', title: '其他目录会话', updatedAt: '2026-12-14T18:10:00Z' },
+        ],
+      }); break;
     case 'session/load':
       sessionId = params.sessionId;
       update({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'earlier input' } });

@@ -113,6 +113,24 @@ describe('official Antigravity ACP transport (controlled server)', () => {
     expect(events.some(({ event }) => event.type === 'turn.end')).toBe(false);
     await expect.poll(() => events.some(({ event }) => event.type === 'turn.end' && event.status === 'interrupted')).toBe(true);
   });
+  it('lists and previews workspace native sessions through official ACP session/list and session/load', async () => {
+    const { adapter } = setup();
+    const cwd = process.cwd();
+    const directory = await adapter.listNativeSessionDirectory(cwd, { offset: 0, limit: 50 });
+    expect(directory.agent).toBe('antigravity');
+    expect(directory.entries).toHaveLength(1);
+    expect(directory.entries[0]).toMatchObject({ nativeId: 'original-native', title: 'Antigravity 历史记录', cwd });
+    const filtered = await adapter.listNativeSessionDirectory(cwd, { offset: 0, limit: 50, query: '不存在' });
+    expect(filtered.entries).toEqual([]);
+    expect(filtered.searchScope).toBe('title');
+    const entry = directory.entries[0]!;
+    const preview = await adapter.previewNativeSession(cwd, entry.nativeId, { offset: 0, limit: 50, revision: entry.revision, profileFingerprint: directory.profileFingerprint });
+    expect(preview.messages).toEqual([
+      { type: 'user', uuid: 'user-1', message: { content: 'earlier input' } },
+      { type: 'assistant', uuid: 'assistant-2', message: { content: 'earlier response' } },
+    ]);
+    await expect(adapter.previewNativeSession(cwd, entry.nativeId, { offset: 0, limit: 50, revision: '0'.repeat(64), profileFingerprint: directory.profileFingerprint })).rejects.toThrow('已变化');
+  });
   it('passes model, mode and thought choices through native controls and rejects unsupported input/providers', async () => {
     const { adapter, frames, options } = setup();
     await adapter.create({ ...options, model: 'native-other', accessMode: 'plan', reasoningEffort: 'high' });

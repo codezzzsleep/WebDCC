@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NativeSessionDirectory, NativeSessionDirectoryEntry, NativeSessionPreview } from '@webdcc/protocol';
+import { agentText } from '../lib/agents.js';
 import { api } from '../lib/api.js';
 import { Icon } from './Icon.js';
 import './NativeHistoryDirectory.css';
@@ -14,17 +15,17 @@ function messageText(message: unknown): string {
 export function NativeHistoryDirectory({ workspaceId, workspaceName, agent }: {
   workspaceId: string;
   workspaceName: string;
-  agent: 'codex' | 'claude-code';
+  agent: string;
 }): React.ReactElement {
   return <HistoryDirectory key={JSON.stringify([workspaceId, agent])} workspaceId={workspaceId} workspaceName={workspaceName} agent={agent} />;
 }
 
-function HistoryDirectory({ workspaceId, workspaceName, agent }: { workspaceId: string; workspaceName: string; agent: 'codex' | 'claude-code' }): React.ReactElement {
+function HistoryDirectory({ workspaceId, workspaceName, agent }: { workspaceId: string; workspaceName: string; agent: string }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const titleId = useId();
-  const agentName = agent === 'codex' ? 'Codex' : 'Claude Code';
+  const agentName = agentText(agent).name;
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [page, setPage] = useState<NativeSessionDirectory>();
@@ -152,7 +153,7 @@ function HistoryDirectory({ workspaceId, workspaceName, agent }: { workspaceId: 
                     <p>配置指纹 <code>{page.profileFingerprint.slice(0, 12)}</code></p>
                   </details>
                   {preview !== undefined ? <div className="row-actions">
-                    {agent === 'claude-code' && previewOffset > 0 ? <button type="button" className="btn small" disabled={busy}
+                    {previewOffset > 0 ? <button type="button" className="btn small" disabled={busy}
                       onClick={() => void read(entry, Math.max(0, previewOffset - 50))}>上一页预览</button> : null}
                     {preview.hasMore ? <button type="button" className="btn small" disabled={busy}
                       onClick={() => void read(entry, preview.nextOffset, preview.nextCursor ?? undefined)}>下一页预览</button> : null}
@@ -160,7 +161,7 @@ function HistoryDirectory({ workspaceId, workspaceName, agent }: { workspaceId: 
                 </section> : null}
               </li>)}</ul>}
             <div className="row-actions">
-              {agent === 'claude-code' && offset > 0 ? <button type="button" className="btn small" disabled={busy}
+              {offset > 0 ? <button type="button" className="btn small" disabled={busy}
                 onClick={() => { setQuery(submitted); void list(Math.max(0, offset - 50), submitted); }}>上一页</button> : null}
               {page.hasMore ? <button type="button" className="btn small" disabled={busy}
                 onClick={() => { setQuery(submitted); void list(page.nextOffset, submitted, page.nextCursor ?? undefined); }}>下一页</button> : null}
