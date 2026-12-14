@@ -238,7 +238,7 @@ export interface UpdateMessage {
 export interface AckMessage {
   op: 'ack';
   clientCommandId: string;
-  result: { ok: true; value?: unknown } | { ok: false; error: string; code?: string };
+  result: { ok: true; value?: unknown } | { ok: false; error: string; code?: string; admitted?: false };
   seq?: number;
 }
 

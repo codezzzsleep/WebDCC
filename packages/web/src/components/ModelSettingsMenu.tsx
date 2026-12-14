@@ -16,6 +16,7 @@ interface Props {
   onPick: (providerId: string | null, model: string) => void;
   onReadableContinuation?: () => void;
   providerSettingsLink?: ReactNode;
+  sessionPreset?: ReactNode;
   children: ReactNode;
 }
 
@@ -39,6 +40,7 @@ export function ModelSettingsMenu(props: Props): React.ReactElement {
     </> : <>
       <div className="model-search"><Icon name="search" size={15} /><input type="search" className="text-input" aria-label="搜索模型或 Provider" placeholder="搜索模型或 Provider" data-menu-search value={query} onChange={event => setQuery(event.target.value)} /></div>
       <div className="model-settings-list">
+        {props.sessionPreset}
         {groups.map(group => <div key={group.key} role="group" aria-label={group.title}>
           <div className="menu-group-title" title={group.reason ?? group.note}>{group.title}</div>
           {group.disabled ? <div className="menu-note">{group.reason}</div> : null}

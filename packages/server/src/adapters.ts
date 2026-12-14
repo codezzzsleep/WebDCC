@@ -14,7 +14,7 @@ export async function adapters(settings: AdapterSettings = {}): Promise<AgentAda
   const list: AgentAdapter[] = [];
   if (process.env['WDCC_ENABLE_ANTIGRAVITY'] !== '0') {
     const { AntigravityAdapter } = await import('@webdcc/adapter-antigravity');
-    list.push(new AntigravityAdapter());
+    list.push(new AntigravityAdapter({ apiKeyAuth: process.env['WDCC_ANTIGRAVITY_AUTH'] === 'gemini-api-key' }));
   }
   if (process.env['WDCC_ENABLE_CODEX'] !== '0') {
     const { CodexAdapter } = await import('@webdcc/adapter-codex');

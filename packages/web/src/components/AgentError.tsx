@@ -1,8 +1,19 @@
 import { Icon } from './Icon.js';
+import { antigravityExecutorError } from '@webdcc/protocol';
 import { EncryptedHistoryRecovery } from './EncryptedHistoryRecovery.js';
 
 /** Display only: the stored error remains the original native text. */
 export function AgentError({ message, sessionId }: { message: string; sessionId?: string }): React.ReactElement {
+  const executor = antigravityExecutorError(message);
+  if (executor) return <div className="error-card" data-testid="executor-error" role="alert">
+    <Icon name="alert" size={15} />
+    <div className="error-card-body">
+      <strong>{executor.title}</strong>
+      <p>{executor.hint}</p>
+      {executor.traceId ? <p>请求 ID <code style={{ overflowWrap: 'anywhere' }}>{executor.traceId}</code></p> : null}
+      <details><summary>查看原始错误</summary><pre className="output" tabIndex={0}>{message}</pre></details>
+    </div>
+  </div>;
   let fields: Record<string, unknown> | undefined;
   try {
     const parsed: unknown = JSON.parse(message);

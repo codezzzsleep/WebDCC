@@ -9,6 +9,8 @@ export interface DispatchResult {
   value?: unknown;
   error?: string;
   code?: string;
+  /** Only set when prior uncertainty blocked a new command before admission. */
+  admitted?: false;
 }
 
 const INTERRUPT_TTL_MS = 60_000;
@@ -39,7 +41,11 @@ export class CommandDispatcher {
           ...(command.contentParts === undefined ? {} : { contentParts: command.contentParts }),
           ...(command.intent === undefined ? {} : { delivery: command.intent }),
           ...(command.expectedTurnId === undefined ? {} : { expectedTurnId: command.expectedTurnId }) });
-      } catch (error) { return this.failure(error, false); }
+      } catch (error) {
+        // This command has not been admitted. Uncertainty belongs to the prior turn.
+        const failure = this.failure(error, false);
+        return failure.code === 'uncertain' ? { ...failure, admitted: false } : failure;
+      }
     }
     const sensitive = this.store.journal.isSensitive(command);
     if (sensitive && command.op === 'answer') {

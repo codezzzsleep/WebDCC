@@ -96,8 +96,10 @@ for (const [digest, document] of documents) {
   const fence = '`'.repeat(longest + 1);
   output.push(`### Document ${digest}`, '', 'Supplied by:', '', ...document.sources.map(source => `- ${source}`), '', `${fence}text`, document.text, fence, '');
 }
+const harnessIcons = await readFile(join(root, 'packages/web/src/assets/harness/LICENSE.txt'), 'utf8');
 const font = await readFile(join(root, 'packages/web/public/fonts/Montserrat-OFL.txt'), 'utf8');
 output.push('## Montserrat font', '', 'Source document: packages/web/public/fonts/Montserrat-OFL.txt', '', '```text', font.trimEnd(), '```', '');
+output.push('## Harness icons', '', 'Source [Lobe Icons](https://github.com/lobehub/lobe-icons), @lobehub/icons-static-svg 1.107.0. Brand marks belong to their respective owners.', '', '```text', harnessIcons.trimEnd(), '```', '');
 output.push('## Optional packages not installed on this generator platform', '', 'These packages were not read and their license texts are not represented above. Regenerate for a distribution that includes them.', '');
 for (const dependency of [...unavailable].sort()) output.push(`- ${dependency}`);
 await writeFile(join(root, 'THIRD_PARTY_NOTICES.md'), output.join('\n') + '\n');

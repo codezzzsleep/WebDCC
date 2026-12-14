@@ -7,8 +7,8 @@ import { AntigravityAdapter } from '../src/adapter.js';
 const fixture = fileURLToPath(new URL('./fixtures/acp.mjs', import.meta.url));
 const adapters: AntigravityAdapter[] = [];
 const opts = (sessionId = 'web-session'): CreateOpts => ({ sessionId, cwd: process.cwd(), providerId: null });
-function setup(mode?: string) {
-  const adapter = new AntigravityAdapter({ command: process.execPath, args: [fixture], env: { WDCC_TEST_ACP_MODE: mode ?? 'normal' } });
+function setup(mode?: string, extra?: { apiKeyAuth?: boolean }) {
+  const adapter = new AntigravityAdapter({ command: process.execPath, args: [fixture], env: { WDCC_TEST_ACP_MODE: mode ?? 'normal' }, ...extra });
   adapters.push(adapter);
   const events: { sessionId: string; event: AdapterEvent }[] = [];
   adapter.onEvent((sessionId, event) => events.push({ sessionId, event }));
@@ -24,6 +24,11 @@ describe('official Antigravity ACP transport (controlled server)', () => {
     expect(await adapter.listModels(null)).toEqual([{ id: 'native-default', label: 'Native default', isDefault: true, source: 'Antigravity ACP', reasoningEfforts: ['low', 'high'] }, { id: 'native-other', label: 'Other', isDefault: false, source: 'Antigravity ACP' }]);
     expect(adapter.accessModes().map(mode => mode.id)).toEqual(['default', 'plan']);
     expect(await setup('no-auth').adapter.probe()).toMatchObject({ installed: true, compatible: true, auth: 'missing' });
+    expect(await setup('no-api-key', { apiKeyAuth: true }).adapter.probe()).toMatchObject({ installed: true, compatible: true, auth: 'missing', notes: ['请配置 Gemini API Provider'] });
+    expect(await setup('media').adapter.listModels(null)).toEqual([
+      { id: 'native-default', label: 'Native default', isDefault: true, source: 'Antigravity ACP', inputModalities: ['text', 'image', 'audio'], reasoningEfforts: ['low', 'high'] },
+      { id: 'native-other', label: 'Other', isDefault: false, source: 'Antigravity ACP', inputModalities: ['text', 'image', 'audio'] },
+    ]);
   });
   it('preserves input bytes and projects messages, thought, tools, plans and unknown updates with runtime fencing', async () => {
     const { adapter, events, frames, options } = setup();

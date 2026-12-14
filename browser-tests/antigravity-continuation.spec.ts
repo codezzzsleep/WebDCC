@@ -1,0 +1,51 @@
+import { chromium, type Browser } from '@playwright/test';
+import { expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { AntigravityAdapter } from '../packages/adapters/antigravity/src/adapter.js';
+import { interruptedAntigravity } from '../packages/server/test/fixtures/antigravity-loss.js';
+import { createSourceTestApp } from './helpers.js';
+
+it('continues only after confirmation, preserving the draft and the old unknown receipt, and renders upstream failures as text', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  const fixture = fileURLToPath(new URL('../packages/adapters/antigravity/test/fixtures/acp.mjs', import.meta.url));
+  const adapter = new AntigravityAdapter({ command: process.execPath, args: [fixture] });
+  ctx.manager.registerAdapter(adapter);
+  try {
+    const { id } = await interruptedAntigravity(ctx.store, ctx.dataDir, adapter.continuationProfile());
+    const text = '⚠ agent executor error: generating and executing: Error 405, Message: <!doctypehtml><script>window.unwanted=1</script>block_traceid_tips {"traceid":"test-request-12345"}, Status: 405 Not Allowed, Details: []';
+    const base = { sessionId: id, turnId: 'earlier-turn' };
+    ctx.store.appendEvent({ ...base, kind: 'turn.started', itemKey: 'earlier-start', data: {} });
+    ctx.store.appendEvent({ ...base, kind: 'assistant.message', itemKey: 'earlier-message', data: { text } });
+    ctx.store.appendEvent({ ...base, kind: 'turn.completed', itemKey: 'earlier-end', data: { status: 'completed', durationMs: 10, answerItemKeys: ['earlier-message'] } });
+    await ctx.app.listen({ host: '127.0.0.1', port: 0 });
+    const address = ctx.app.server.address(); if (!address || typeof address === 'string') throw new Error('Missing test listener');
+    const origin = 'http://127.0.0.1:' + address.port;
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: origin }]);
+    await page.goto(origin + '/s/' + id);
+    const button = page.getByRole('button', { name: '继续此会话', exact: true });
+    await button.waitFor({ timeout: 12000 });
+    const draft = page.getByTestId('composer').locator('textarea').first();
+    await draft.fill('a brand new instruction'); await draft.press('Enter');
+    expect(await page.getByTestId('send-button').isDisabled()).toBe(true);
+    expect(await draft.inputValue()).toBe('a brand new instruction');
+    const card = page.getByTestId('executor-error');
+    expect(await card.innerText()).toContain('test-request-12345');
+    expect(await card.innerText()).not.toContain('doctypehtml');
+    expect(await page.getByText(/上游请求失败/).count()).toBe(1);
+    expect(await page.evaluate(() => 'unwanted' in window)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await button.click(); await expect.poll(() => page.getByTestId('send-button').isEnabled()).toBe(true);
+    expect(await draft.inputValue()).toBe('a brand new instruction');
+    expect(ctx.manager.getRuntime(id)).toBeUndefined();
+    expect(ctx.store.journal.get('old-input')?.state).toBe('uncertain');
+    await page.getByTestId('send-button').click();
+    await expect.poll(() => ctx.store.eventsOfKinds(id, ['turn.completed']).length, { timeout: 12000 }).toBe(2);
+    expect(ctx.store.getSession(id)?.nativeId).toBe('original-native');
+    expect(ctx.store.eventsOfKinds(id, ['user.message']).map(event => (event.data as { text: string }).text)).toEqual(['previous prompt', 'a brand new instruction']);
+    expect(ctx.store.journal.get('old-input')?.state).toBe('uncertain');
+    await page.reload(); await page.getByText(/上轮结果未知，已允许继续/).waitFor({ timeout: 10000 });
+    expect(await button.count()).toBe(0);
+  } finally { await browser?.close(); await ctx.close(); }
+});

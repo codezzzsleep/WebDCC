@@ -41,5 +41,7 @@ export interface NativeRecoveryCapabilities {
   nativeId?: string;
   canObserve: boolean;
   canReadHistory: boolean;
+  /** Explicitly leave the old receipt unknown and permit a new, distinct input. */
+  continuation?: { revision: string; turnId: string };
   reason?: string;
 }

@@ -25,7 +25,13 @@ describe('新会话默认选择', () => {
     expect(agentAvailable('antigravity', meta)).toBe(false);
     expect(agentStatusLine('antigravity', meta, [])).toBe('请登录官方 CLI');
     expect(agentAvailable('antigravity', { agents: { antigravity: { ...info, auth: 'ok' } } } as unknown as MetaResponse)).toBe(true);
-    expect(modelGroups('antigravity', info, [])).toEqual([expect.objectContaining({ providerId: null, models: ['first', 'native-default'], disabled: false })]);
+    expect(modelGroups('antigravity', info, [])).toEqual([expect.objectContaining({ providerId: null, models: ['first', 'native-default'], disabled: true })]);
+    const provider = { id: 'g', name: 'Gemini', baseUrl: 'https://example.test', protocols: ['gemini-api'], models: ['model'], hasKey: true, createdAt: '' };
+    expect(agentAvailable('antigravity', meta, [provider])).toBe(true);
+    expect(agentAvailable('antigravity', meta, [{ ...provider, hasKey: false }])).toBe(false);
+    expect(defaultChoice('antigravity', info, [provider])).toEqual({ providerId: 'g', model: 'model' });
+    expect(agentStatusLine('antigravity', meta, [provider])).toBe('Gemini · model');
+    expect(modelGroups('antigravity', info, [provider]).at(-1)).toMatchObject({ providerId: 'g', models: ['model'], disabled: false });
     expect(defaultChoice('antigravity', info, [])).toEqual({ providerId: null, model: 'native-default' });
   });
   it('shows the audited version list and keeps a fallback for other native runtimes', () => {

@@ -24,6 +24,9 @@ it('creates an Antigravity session from desktop/mobile cards and retains native 
       const card = page.getByTestId('agent-card-antigravity');
       await expect.poll(() => card.isEnabled()).toBe(true);
       expect(await page.locator('.agent-card').count()).toBe(4);
+      await expect.poll(() => page.locator('.agent-card .agent-mark img').evaluateAll(nodes =>
+        nodes.filter(node => node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0).length)).toBe(4);
+      expect(await page.locator('.agent-card').evaluateAll(nodes => new Set(nodes.map(node => node.getBoundingClientRect().top)).size)).toBe(1);
       await card.click();
       await expect.poll(() => card.getAttribute('aria-checked')).toBe('true');
       await expect.poll(() => page.getByTestId('composer').textContent()).toContain('沿用原生');

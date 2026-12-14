@@ -113,3 +113,19 @@ it('NP-05 a transactionally cached recent window resumes at its verified end wit
   await store.ensureSession('s');
   expect(mocks.events).not.toHaveBeenCalled(); expect(mocks.subscribe).toHaveBeenLastCalledWith('s', 10000);
 });
+
+it('rapidly reopening the same session never shares a cancelled read or lets it clear a replacement', async () => {
+  const store = new AppStore();
+  let finishOld!: (rows: StoredEvent[]) => void; let finishNew!: (rows: StoredEvent[]) => void;
+  mocks.getEvents.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+    .mockImplementationOnce(() => new Promise(resolve => { finishNew = resolve; }));
+  mocks.events.mockResolvedValue({ events: [event(6), event(7)], hasMore: true });
+  store.setCurrentSession('s'); const old = store.ensureSession('s');
+  store.setCurrentSession(null); store.setCurrentSession('s'); const current = store.ensureSession('s');
+  expect(old).not.toBe(current);
+  finishOld([event(1)]); await old;
+  expect(store.ensureSession('s')).toBe(current);
+  finishNew([]); await current;
+  expect(store.getEvents('s')).toEqual([event(6), event(7)]);
+  expect(mocks.subscribe).toHaveBeenCalledTimes(1); expect(mocks.subscribe).toHaveBeenCalledWith('s', 7);
+});

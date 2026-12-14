@@ -8,7 +8,7 @@ const disposition: Record<string, string> = { accepted: '已处理', observed: '
   'stale-owner': '旧实例记录', 'stale-generation': '旧代际已忽略', 'source-mismatch': '其他实例已忽略',
   'duplicate-projection': '重复记录已过滤', unowned: '未关联运行实例' };
 
-export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?: string }): React.ReactElement {
+export function NativeEventsPage({ initialSessionId = '', initialEnvelopeId }: { initialSessionId?: string; initialEnvelopeId?: number }): React.ReactElement {
   const [sessionId, setSessionId] = useState(initialSessionId);
   const [filter, setFilter] = useState(initialSessionId);
   const [records, setRecords] = useState<NativeEnvelopeSummary[]>([]);
@@ -42,6 +42,18 @@ export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?:
       .finally(() => { if (!cancelled && request === pageRequest.current) setBusy(false); });
     return () => { cancelled = true; pageRequest.current++; detailRequest.current++; };
   }, [filter, revision]);
+  useEffect(() => {
+    if (!initialSessionId || filter !== initialSessionId || initialEnvelopeId === undefined) return;
+    const request = ++detailRequest.current;
+    setDetailLoading(true); setDetail(undefined);
+    void api.nativeEvent(initialEnvelopeId).then(value => {
+      if (request !== detailRequest.current) return;
+      if (value.sessionId === filter && value.id === initialEnvelopeId) setDetail(value);
+      else setError('未找到对应会话的原生记录。');
+    }).catch(() => { if (request === detailRequest.current) setError('暂时无法读取对应的原生记录。'); })
+      .finally(() => { if (request === detailRequest.current) setDetailLoading(false); });
+    return () => { detailRequest.current++; };
+  }, [filter, initialSessionId, initialEnvelopeId, revision]);
   const show = async (id: number): Promise<void> => {
     if (detailLoading) return;
     const request = ++detailRequest.current;
@@ -84,6 +96,12 @@ export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?:
     {filter ? <NativeRecovery key={filter} sessionId={filter} refreshRevision={revision} onApplied={() => setRevision(value => value + 1)} /> : null}
     {error ? <p role="alert">{error}</p> : null}
     {detailLoading ? <p role="status">正在读取记录详情…</p> : null}
+    {detail === undefined ? null : <section aria-label="记录详情"><h2>记录 {detail.id}</h2>
+      {detail.readRedacted ? <p role="status">以下内容已按当前规则再次脱敏。</p> : null}
+      {detail.payloadCoverage === 'restricted' ? <p>敏感内容已省略。</p> : detail.payloadCoverage === 'oversize' ? <p>内容超过记录限额，原始接口证据不完整。</p> : detail.payloadCoverage === 'unavailable' ? <p>原始正文不可用，保留安全元数据与覆盖缺失标记。</p> : null}
+      {detail.rawEnvelopeId === null ? detail.source === 'mapping' ? <p>没有关联的原始接口记录。</p> : null : <button className="btn" onClick={() => { void show(detail.rawEnvelopeId!); }}>查看原始接口记录</button>}
+      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(detail, null, 2)}</pre>
+    </section>}
     {busy ? <p role="status">正在读取…</p> : null}
     <div style={{ overflowX: 'auto', maxWidth: '100%' }}><table style={{ minWidth: 560 }}><thead><tr><th>ID</th><th>接口</th><th>来源</th><th>状态</th><th>代际</th></tr></thead>
       <tbody>{records.map(record => <tr key={record.id}><td><button className="btn" onClick={() => { void show(record.id); }}>{record.id}</button></td>
@@ -93,11 +111,6 @@ export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?:
     {records.length === 0 && !busy && error ? <p className="muted">读取失败，因此无法判断是否存在记录。</p> : null}
     {error && records.length === 0 ? <button type="button" className="btn small" disabled={busy} onClick={() => setRevision(value => value + 1)}>重试读取记录</button> : null}
     <button className="btn" disabled={busy || records.length === 0 || next === 0} onClick={() => { void more(); }}>下一页</button>
-    {detail === undefined ? null : <section aria-label="记录详情"><h2>记录 {detail.id}</h2>
-      {detail.readRedacted ? <p role="status">以下内容已按当前规则再次脱敏。</p> : null}
-      {detail.payloadCoverage === 'restricted' ? <p>敏感内容已省略。</p> : detail.payloadCoverage === 'oversize' ? <p>内容超过记录限额，原始接口证据不完整。</p> : detail.payloadCoverage === 'unavailable' ? <p>原始正文不可用，保留安全元数据与覆盖缺失标记。</p> : null}
-      {detail.rawEnvelopeId === null ? detail.source === 'mapping' ? <p>没有关联的原始接口记录。</p> : null : <button className="btn" onClick={() => { void show(detail.rawEnvelopeId!); }}>查看原始接口记录</button>}
-      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(detail, null, 2)}</pre>
-    </section>}
+
   </div></div></main>;
 }

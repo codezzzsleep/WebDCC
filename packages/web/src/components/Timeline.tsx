@@ -15,6 +15,7 @@ import { ErrorBoundary } from './ErrorBoundary.js';
 import { Icon, Spinner, type IconName } from './Icon.js';
 import { Markdown, MarkdownSession, MarkdownWorkspace } from './Markdown.js';
 import { AgentError } from './AgentError.js';
+import { antigravityExecutorError } from '@webdcc/protocol';
 import { ElicitationForm } from './ElicitationForm.js';
 import { InputAttachments } from './InputAttachments.js';
 import { openDshSubagent } from '../lib/dsh-subagent-navigation.js';
@@ -22,10 +23,10 @@ import { DshQuestionWait, useDshQuestionWait } from './DshQuestionWait.js';
 import { ClaudeStructuredOutput } from './ClaudeStructuredOutput.js';
 import { OlderHistoryRecovery } from './OlderHistoryRecovery.js';
 import { CodexNativeToolStatus } from './CodexNativeToolStatus.js';
-import { HotRecoveryNotice, RecoveredHotItem } from './RecoveredHot.js';
+import { RecoveredHotItem } from './RecoveredHot.js';
 import { NativeTerminalResults } from './NativeTerminalResults.js';
 import { isIncompleteClaudeOutput, orderClaudeBlocks, presentClaudeOperationalEvent } from '@webdcc/protocol';
-import { CompletedRecoveryNotice, RecoveredCompletionCard } from './RecoveredCompletion.js';
+import { RecoveredCompletionCard } from './RecoveredCompletion.js';
 import { acceptQuestionAnswer, acceptSecretQuestionAnswer, clearQuestionDraft, markSecretQuestionEdited, questionDraftKey, questionDraftVersion, questionHasUnsavedChanges, readQuestionDraft, saveQuestionDraft, subscribeQuestionDrafts } from '../lib/question-drafts.js';
 import { awaitsQuestionAnswer, focusQuestion, latestQuestions, needsQuestionAnswer } from '../lib/question-navigation.js';
 import { CopyAnswerButton } from './CopyAnswerButton.js';
@@ -98,8 +99,10 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const pointerScrollActive = useRef(false);
   const suppressResetLoad = useRef(false);
   const touchStartY = useRef<number | undefined>(undefined);
+  const wheelRemainder = useRef(0);
+  const lastScrollTop = useRef(0);
   const userScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const scrollAnchor = useRef<{ sessionId: string; turnId: string; offset: number } | undefined>(undefined);
+  const scrollAnchor = useRef<{ sessionId: string; turnId: string; offset: number; before: number } | undefined>(undefined);
   const previousContent = useRef({ sessionId, count: turns.length, hotCount, lastTurnId: turns.at(-1)?.turnId });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const toggleTurn = useCallback((turnId: string) => setExpanded(previous => ({ ...previous, [turnId]: !previous[turnId] })), []);
@@ -128,6 +131,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     userScrollIntent.current = false;
     pointerScrollActive.current = false;
     touchStartY.current = undefined;
+    wheelRemainder.current = 0; lastScrollTop.current = 0;
     const area = scrollRef.current;
     if (area !== null) {
       suppressResetLoad.current = true;
@@ -210,9 +214,9 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
 
   useLayoutEffect(() => {
     const anchor = scrollAnchor.current;
-    if (anchor === undefined || anchor.sessionId !== sessionId) return;
+    if (anchor === undefined || anchor.sessionId !== sessionId || store.historyBoundary(sessionId) === anchor.before) return;
     const index = turns.findIndex(turn => turn.turnId === anchor.turnId);
-    if (index < 0) return;
+    if (index < 0) { scrollAnchor.current = undefined; return; }
     let attempts = 0;
     const restore = (): void => {
       if (scrollAnchor.current !== anchor) return;
@@ -225,8 +229,8 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       } else if (attempts++ < 8) requestAnimationFrame(restore);
       else scrollAnchor.current = undefined;
     };
-    virtualizer.scrollToIndex(index, { align: 'start' });
-    requestAnimationFrame(restore);
+    if (!scrollRef.current?.querySelector(`[data-index="${index}"]`)) virtualizer.scrollToIndex(index, { align: 'start' });
+    restore();
   }, [sessionId, turns]);
   useImperativeHandle(navigationRef, () => ({
     position: () => {
@@ -365,6 +369,8 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   };
 
   const jumpToLatest = (): void => {
+    wheelRemainder.current = 0;
+    scrollAnchor.current = undefined;
     userScrollIntent.current = false;
     pointerScrollActive.current = false;
     if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
@@ -376,23 +382,54 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     });
   };
 
+  const requestOlder = (area: HTMLDivElement, retry = false): void => {
+    if (suppressResetLoad.current || locating.current || scrollAnchor.current || (!retry && area.scrollTop > 160)) return;
+    const phase = store.getOlderHistoryState(sessionId).phase;
+    if (phase !== (retry ? 'error' : 'idle')) return;
+    const before = store.historyBoundary(sessionId);
+    if (before === undefined || before <= 1) return;
+    setStickToBottom(false);
+    // A wheel gesture can travel beyond the whole rendered window. Carry
+    // that intent across one extra page, never drain the entire history.
+    const travel = wheelRemainder.current;
+    wheelRemainder.current = 0;
+    if (!retry && travel >= area.scrollHeight && area.scrollHeight > 0) {
+      const scope = activeScope.current;
+      const height = area.scrollHeight;
+      void store.loadOlder(sessionId).then(loaded => {
+        if (!loaded) return;
+        requestAnimationFrame(() => {
+          if (activeScope.current !== scope || scrollRef.current !== area || area.scrollTop > 0) return;
+          const next = store.historyBoundary(sessionId);
+          if (next !== undefined && next > 1 && next < before && travel > area.scrollHeight - height) void store.loadOlder(sessionId);
+        });
+      });
+      return;
+    }
+    const top = area.getBoundingClientRect().top;
+    const first = [...area.querySelectorAll<HTMLElement>('[data-index]')].find(row => row.getBoundingClientRect().bottom > top);
+    const turn = first && turns[Number(first.dataset.index)];
+    const anchor = first && turn ? { sessionId, turnId: turn.turnId, offset: first.getBoundingClientRect().top - top, before } : undefined;
+    scrollAnchor.current = anchor;
+    void store.loadOlder(sessionId).then(loaded => {
+      if (!loaded && scrollAnchor.current === anchor) scrollAnchor.current = undefined;
+    });
+  };
+
   const onScroll = (): void => {
     const element = scrollRef.current;
     if (element === null) return;
+    const reachedStart = element.scrollTop === 0 && lastScrollTop.current > 0;
+    lastScrollTop.current = element.scrollTop;
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
     if ((userScrollIntent.current || pointerScrollActive.current) && !locating.current) {
       const atBottom = !editingQuestion() && distance < 80;
       setStickToBottom(atBottom);
       if (atBottom) setUnreadCount(0);
     }
-    if (!suppressResetLoad.current && element.scrollTop < 40 && store.getOlderHistoryState(sessionId).phase !== 'error') {
-      const first = [...element.querySelectorAll<HTMLElement>('[data-index]')]
-        .find(row => row.getBoundingClientRect().bottom > element.getBoundingClientRect().top);
-      const turn = first === undefined ? undefined : turns[Number(first.dataset.index)];
-      if (turn !== undefined && scrollAnchor.current === undefined) scrollAnchor.current = {
-        sessionId, turnId: turn.turnId, offset: first!.getBoundingClientRect().top - element.getBoundingClientRect().top,
-      };
-      void store.loadOlder(sessionId).then(loaded => { if (!loaded) scrollAnchor.current = undefined; });
+    if (pointerScrollActive.current || userScrollIntent.current || reachedStart) {
+      if (element.scrollTop > 160 && store.getOlderHistoryState(sessionId).phase === 'loading') scrollAnchor.current = undefined;
+      if (distance > 80) requestOlder(element);
     }
   };
 
@@ -434,10 +471,12 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         onClick={() => focusAnswer((pendingQuestions[0]!.data as EventData['question']).questionId)}>在这里回答</button>
     </div> : null}
     <QuestionAnswerSurface.Provider value={{ ids: answerIds, inside: false, focus: focusAnswer }}>
-    <div className="timeline" ref={scrollRef} onScroll={onScroll}
+    <div className="timeline" ref={scrollRef} onScroll={onScroll} tabIndex={0}
       onWheel={event => {
         if (event.deltaY === 0) return;
         markUserScrollIntent();
+        wheelRemainder.current = Math.max(0, -event.deltaY - event.currentTarget.scrollTop);
+        if (event.deltaY < 0) requestOlder(event.currentTarget);
         const area = scrollRef.current;
         if (area !== null && area.scrollHeight - area.scrollTop - area.clientHeight > 80) setStickToBottom(false);
       }}
@@ -446,7 +485,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         const y = event.touches[0]?.clientY;
         if (y !== undefined && touchStartY.current !== undefined && y !== touchStartY.current) {
           markUserScrollIntent();
-          if (y < touchStartY.current) setStickToBottom(false);
+          if (y > touchStartY.current) requestOlder(event.currentTarget);
           touchStartY.current = y;
         }
       }}
@@ -461,7 +500,10 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       onKeyDown={event => {
         const target = event.target;
         if (target instanceof HTMLElement && !target.closest('button,input,textarea,select,[contenteditable="true"]')
-          && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) markUserScrollIntent();
+          && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) {
+          markUserScrollIntent();
+          if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) requestOlder(event.currentTarget);
+        }
       }}
       onFocusCapture={() => { if (editingQuestion()) setStickToBottom(false); }} data-testid="timeline">
       {searchOpen ? <div className="timeline-search-bar" role="search" onKeyDown={event => {
@@ -485,14 +527,12 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         <pre>{JSON.stringify(targetEvent.data, null, 2)}</pre>
         <Link to="/settings/native-events" search={{ sessionId }}>查看原生记录</Link>
       </div> : null}
-      <OlderHistoryRecovery sessionId={sessionId} />
+      <OlderHistoryRecovery sessionId={sessionId} retry={() => { if (scrollRef.current) requestOlder(scrollRef.current, true); }} />
       {store.pendingApprovalError(sessionId) ? <div role="status" className="timeline-inner">
         {store.pendingApprovalError(sessionId)}
         <button type="button" className="btn" onClick={() => void store.discoverPendingApprovals(sessionId)}>重新核对待审批</button>
       </div> : null}
       {!history ? <NativeTerminalResults sessionId={sessionId} /> : null}
-      {!history ? <HotRecoveryNotice sessionId={sessionId} /> : null}
-      {!history ? <CompletedRecoveryNotice sessionId={sessionId} /> : null}
       {!history ? store.getCompletedProjection(sessionId).filter(item => item.turnId === null).map(item =>
         <div className="timeline-inner" key={item.projectionId}><RecoveredCompletionCard item={item} /></div>) : null}
       {!history ? store.getHot(sessionId).filter(item => item.turnId === null && item.observation?.state === 'lost').map(item =>
@@ -599,6 +639,9 @@ function TurnView({
   const user = turn.user;
   const running = turn.state === 'starting' || turn.state === 'running' || turn.state === 'waiting';
   const observationLost = turn.observation === 'lost';
+  const continued = turn.events.some(event => event.kind === 'notice' && (event.data as EventData['notice']).nativeType === 'continued-after-loss');
+  const antigravity = store.getSession(sessionId)?.agent === 'antigravity';
+  const executorFailure = antigravity && antigravityExecutorError(turn.answer.at(-1)?.text);
   const steps = turn.steps;
   const reviewTexts = new Set(steps.flatMap(event => {
     const review = codexReviewItem(event); return review?.phase === 'finished' ? [review.text] : [];
@@ -615,7 +658,7 @@ function TurnView({
   const changes = turn.changes.map((change) => ({ ...change, ...(change.diffFileId === undefined ? {} : { fileId: change.diffFileId }) }));
   // Keep native unfinished steps readable once history is loaded. A stale
   // partial cache must not expand every process row while catching up.
-  const showAll = running && !loading || expanded;
+  const showAll = running && !loading && !continued || expanded;
   const claude = store.getSession(sessionId)?.agent === 'claude-code';
   const displayedSteps = showAll ? visibleSteps : visibleSteps.filter(event => INTERACTIVE_KINDS.has(event.kind) || event.kind === 'error' || answerKeys.has(event.itemKey)
     || (event.kind === 'notice' && (event.data as EventData['notice']).nativeType === 'system/informational')
@@ -632,12 +675,12 @@ function TurnView({
     if (event.turnId === turn.turnId && !firstPositions.has(event.itemKey)) firstPositions.set(event.itemKey, event.seq);
   }
   const mergedRows = [...displayedSteps.map(event => ({ seq: firstPositions.get(event.itemKey) ?? event.seq, event })), ...additionalInputs.map(input => ({ seq: input.seq, input }))].sort((a, b) => a.seq - b.seq);
-  const finalText = turn.answer.map((answer) => answer.text).join('\n');
+  const finalText = turn.answer.filter(answer => !antigravity || !antigravityExecutorError(answer.text)).map(answer => answer.text).join('\n');
 
   const headLabel =
     !['completed', 'interrupted', 'failed'].includes(turn.state)
       ? ''
-      : `${turn.state === 'interrupted' ? '已中断' : turn.state === 'failed' ? '出错' : '已完成'}${turn.durationMs === undefined ? '' : `，用时 ${duration(turn.durationMs)}`}`;
+      : `${executorFailure ? '上游请求失败' : turn.state === 'interrupted' ? '已中断' : turn.state === 'failed' ? '出错' : '已完成'}${turn.durationMs === undefined ? '' : `，用时 ${duration(turn.durationMs)}`}`;
 
   return (
     <section className={`turn ${running && !observationLost ? 'turn-running' : ''}${highlightSeq === turn.userSeq ? ' highlight' : ''}`} tabIndex={-1} data-event-seq={primaryIsSteer?.intent === 'steer' ? undefined : turn.userSeq} id={turn.userSeq === undefined || primaryIsSteer?.intent === 'steer' ? undefined : `e-${turn.userSeq}`}>
@@ -671,7 +714,8 @@ function TurnView({
 
       {turn.pending !== undefined ? null : (
         <div className="turn-header">
-          {observationLost ? <span className="turn-title" data-testid="turn-observation-lost">观测已丢失，原生结果待核对</span> : running && !executionConfirmed ? (
+          {continued ? <button type="button" className="turn-title" onClick={() => onToggle(turn.turnId)} aria-expanded={expanded}>上轮结果未知，已允许继续 · {expanded ? '收起过程' : '查看过程'}</button>
+            : observationLost ? <span className="turn-title" data-testid="turn-observation-lost">观测已丢失，原生结果待核对</span> : running && !executionConfirmed ? (
             <button type="button" className="turn-title" onClick={() => onToggle(turn.turnId)} aria-expanded={expanded}>
               {loading ? '正在加载此轮记录…' : '此轮结束记录尚未同步'}
               <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={14} strokeWidth={2} />
@@ -877,6 +921,9 @@ function HotRowContent({ sessionId, item }: { sessionId: string; item: LiveItem 
   if (planText !== undefined) return <NativePlan text={planText} itemKey={item.itemKey} live />;
   const data = item.data as { text?: string; command?: string; outputTail?: string };
   if (item.kind === 'assistant.message') {
+    if (store.getSession(sessionId)?.agent === 'antigravity' && data.text?.trimStart().startsWith('⚠ agent executor error:')) {
+      return antigravityExecutorError(data.text) ? <AgentError message={data.text} sessionId={sessionId} /> : <span role="status">正在读取上游错误…</span>;
+    }
     return <div className="hot-text">{data.text ?? ''}</div>;
   }
   if (item.kind === 'reasoning') {
@@ -961,6 +1008,11 @@ function StepContent({
   const [subagentNotice, setSubagentNotice] = useState<string>();
   const [subagentError, setSubagentError] = useState<string>();
   const className = `step-row ${highlight === true ? 'highlight' : ''}`;
+  // Older ACP mappings stored context usage as an untyped unknown event.
+  if (event.kind === 'unknown' && store.getSession(event.sessionId)?.agent === 'antigravity') {
+    const usage = event.data as { sessionUpdate?: string; used?: number; size?: number } | null;
+    if (usage?.sessionUpdate === 'usage_update' && Number.isSafeInteger(usage.used) && Number.isSafeInteger(usage.size)) return null;
+  }
   // 渲染前再校验一次：不合格的事件显示占位，而不是让组件崩掉（F2）
   if (!isValidEventData(event.kind, event.data)) {
     return <div className="render-fallback">这条内容无法显示。<Link to="/settings/native-events" search={{ sessionId: event.sessionId }}>查看原生记录</Link></div>;
@@ -971,6 +1023,7 @@ function StepContent({
   switch (event.kind) {
     case 'assistant.message': {
       const data = event.data as EventData['assistant.message'];
+      if (store.getSession(event.sessionId)?.agent === 'antigravity' && antigravityExecutorError(data.text)) return <AgentError sessionId={event.sessionId} message={data.text} />;
       const confirmedDelivery = isArtifactDelivery(event, deliveryEligible);
       return (
         <div className={`${className} assistant`} data-testid="assistant-message" data-raw-text={data.text}>

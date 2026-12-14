@@ -151,11 +151,7 @@ export class AppStore {
   /** 每个会话的订阅游标：新浏览器打开大会话时从服务端最新 seq 开始，不整段重拉 */
   private readonly coverage = new CachedEventCoverage();
   private readonly olderHistory = new OlderEventHistory({
-    before: sessionId => {
-      const map = this.events.get(sessionId); if (map === undefined || map.size === 0) return undefined;
-      let first = this.maxSeq(sessionId); while (first > 1 && map.has(first - 1)) first--;
-      return first;
-    },
+    before: sessionId => this.historyBoundary(sessionId),
     cached: (sessionId, before, limit) => cache.getEventsBefore(sessionId, before, limit),
     fetch: (sessionId, before, limit) => api.events(sessionId, { before, limit }),
     persist: events => this.persistEvents(events),
@@ -572,6 +568,7 @@ export class AppStore {
         break;
       }
       case 'ack': {
+        const uncertain = !message.result.ok && message.result.code === 'uncertain' && message.result.admitted !== false;
         this.dispatchedInteractions.delete(message.clientCommandId);
         const entry = this.outbox.get(message.clientCommandId);
         if (entry !== undefined && (entry.command.op === 'answer' || entry.command.op === 'approve')) {
@@ -590,7 +587,7 @@ export class AppStore {
             this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId,
               ...(message.result.ok ? {} : { error: message.result.error }) });
           }
-          entry.status = message.result.ok ? 'sent' : message.result.code === 'uncertain' ? 'uncertain' : 'failed';
+          entry.status = message.result.ok ? 'sent' : uncertain ? 'uncertain' : 'failed';
           this.outbox.set(message.clientCommandId, entry);
           if (message.result.ok) { this.outbox.delete(message.clientCommandId); void cache.deleteOutbox(message.clientCommandId); }
           else void cache.putOutbox({ clientCommandId: message.clientCommandId, command: this.cachedCommand(entry.command), status: entry.status === 'uncertain' ? 'uncertain' : 'failed', createdAt: entry.createdAt ?? Date.now(), error: message.result.error, ...(this.sensitiveCommands.has(message.clientCommandId) ? { sensitive: true } : {}) });
@@ -599,7 +596,7 @@ export class AppStore {
           const match = list.find((item) => item.clientCommandId === message.clientCommandId);
           if (match !== undefined) {
             const queued = message.result.ok && typeof message.result.value === 'object' && message.result.value !== null && (message.result.value as { queued?: unknown }).queued === true;
-            match.status = message.result.ok ? queued ? 'queued' : 'sent' : message.result.code === 'uncertain' ? 'uncertain' : 'failed';
+            match.status = message.result.ok ? queued ? 'queued' : 'sent' : uncertain ? 'uncertain' : 'failed';
             match.error = message.result.ok ? undefined : message.result.error;
             if (message.result.ok && typeof message.result.value === 'object' && message.result.value !== null) match.turnId = (message.result.value as { turnId?: string }).turnId;
             this.pending.set(sessionId, list);
@@ -780,12 +777,15 @@ export class AppStore {
   ensureSession(sessionId: string): Promise<void> {
     this.interests.add(sessionId);
     const existing = this.sessionHydrations.get(sessionId);
-    if (existing !== undefined) return existing;
+    // A rapid reopen (including StrictMode remount) may precede the previous
+    // aborted request's finally. Only share a request that can still subscribe.
+    if (existing !== undefined && !this.sessionHydrationControllers.get(sessionId)?.signal.aborted) return existing;
     for (const key of this.interactionLookupAttempts.keys()) if ((JSON.parse(key) as string[])[0] === sessionId) this.interactionLookupAttempts.delete(key);
     const controller = new AbortController();
     this.sessionHydrationControllers.set(sessionId, controller);
     const loading = this.hydrateSession(sessionId, false, controller.signal).finally(() => {
-      if (this.sessionHydrationControllers.get(sessionId) === controller) this.sessionHydrationControllers.delete(sessionId);
+      if (this.sessionHydrationControllers.get(sessionId) !== controller) return;
+      this.sessionHydrationControllers.delete(sessionId);
       this.sessionHydrations.delete(sessionId);
       if (!controller.signal.aborted && this.interests.has(sessionId)) {
         this.replayInteractionOutbox(sessionId);
@@ -818,7 +818,7 @@ export class AppStore {
     const t0 = performance.now();
     this.trace['ensureStart'] = t0;
     if (this.events.has(sessionId) === false) {
-      const cached = await cache.getEvents(sessionId, 500).catch(() => []);
+      const cached = await cache.getEvents(sessionId, 200).catch(() => []);
       if (cancelled()) return;
       this.coverage.record(cached);
       // 等缓存的这段时间里，实时通道可能已经送来了新事件（例如刚发出的 user.message）：
@@ -846,6 +846,7 @@ export class AppStore {
       if (Number.isSafeInteger(serverLastSeq) && serverLastSeq! >= 0) {
         if (serverLastSeq! < beforeDetailEnd || this.sessionRollbacks.has(sessionId)) {
           await this.resetSessionHistory(sessionId);
+          if (cancelled()) return;
           this.sessions.set(sessionId, detail as SessionMeta);
         }
         this.sessionServerEnds.set(sessionId, Math.max(serverLastSeq!, this.sessionServerEnds.get(sessionId) ?? 0));
@@ -876,6 +877,7 @@ export class AppStore {
         persisted = await this.persistEvents(page.events, completeRecentPage ? { sessionId, from: page.events[0]!.seq, to: serverLastSeq } : undefined).then(() => {
           this.coverage.record(page.events); return true;
         }, () => false);
+        if (cancelled()) return;
         if (persisted) this.inputHistoryErrors.delete(sessionId);
       }
       if (completeRecentPage && persisted) this.coverage.useWindow(sessionId, page!.events[0]!.seq, serverLastSeq);
@@ -910,6 +912,13 @@ export class AppStore {
     this.notify(sessionId);
   }
 
+  historyBoundary(sessionId: string): number | undefined {
+    const map = this.events.get(sessionId);
+    if (!map?.size) return undefined;
+    let first = this.maxSeq(sessionId);
+    while (first > 1 && map.has(first - 1)) first--;
+    return first;
+  }
   loadOlder(sessionId: string): Promise<boolean> { return this.olderHistory.load(sessionId); }
   getOlderHistoryState(sessionId: string): OlderHistoryState { return this.olderHistory.state(sessionId); }
 
@@ -1042,6 +1051,10 @@ export class AppStore {
     const ordered = (authoritative ?? []).flatMap(row => pending.has(row.commandId) ? [pending.get(row.commandId)!] : []);
     const accepted = new Set((authoritative ?? []).map(row => row.commandId));
     return [...ordered, ...[...pending.values()].filter(row => !accepted.has(row.clientCommandId))];
+  }
+
+  uncertainInput(sessionId: string): string | undefined {
+    return this.durableQueue.get(sessionId)?.find(row => row.state === 'uncertain')?.turnId;
   }
 
   async refreshQueue(sessionId: string): Promise<void> {

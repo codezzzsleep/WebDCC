@@ -6,6 +6,7 @@ import { stableJsonDigest } from './stable-json-digest.js';
 export interface NativeTurnOutcomeSource {
   readonly schemaHash: string;
   list(sessionId?: string, after?: number, limit?: number): NativeEnvelopeSummary[];
+  terminalPage?(sessionId: string, after: number, limit: number): NativeEnvelopeSummary[];
   get(id: number): NativeEnvelopeDetail | undefined;
   restricted(sessionId: string): boolean;
   diagnosticValue(value: unknown): unknown;

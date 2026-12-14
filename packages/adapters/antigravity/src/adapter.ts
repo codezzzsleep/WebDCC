@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AccessModeOption, AdapterEvent, AgentAdapter, ApprovalDecision, CreateOpts, EventKind, LaunchSpec, ModelOption, NativeHistoryRecord, ProbeResult, RuntimeIdentity, SlashCommand, UserInput } from '@webdcc/protocol';
-import { traceFrame } from '@webdcc/protocol';
+import { antigravityExecutorError, stableAtLeast, traceFrame } from '@webdcc/protocol';
 import { AcpConnection, AcpError, record, type Frame } from './rpc.js';
 
 export const ANTIGRAVITY_VERSION = '1.5.29';
@@ -18,7 +18,7 @@ interface Session {
   loading: boolean; history: NativeHistoryRecord[]; historySeq: number; capabilities: Frame;
   modes: AccessModeOption[]; configOptions: Frame[]; commands: SlashCommand[]; disposed: boolean; itemSequence: number;
 }
-export interface AntigravitySettings { command?: string; args?: string[]; env?: NodeJS.ProcessEnv }
+export interface AntigravitySettings { command?: string; args?: string[]; env?: NodeJS.ProcessEnv; apiKeyAuth?: boolean }
 
 /** The official CLI owns prompts, tools, authentication, MCP and native history. */
 export class AntigravityAdapter implements AgentAdapter {
@@ -32,6 +32,7 @@ export class AntigravityAdapter implements AgentAdapter {
   constructor(private readonly settings: AntigravitySettings = {}) {}
   private get command(): string { return this.settings.command ?? process.env['WDCC_ANTIGRAVITY_BIN'] ?? 'agy'; }
   private get env(): NodeJS.ProcessEnv { return { ...process.env, ...this.settings.env }; }
+  continuationProfile(): string { return join(this.env['HOME'] ?? homedir(), '.gemini', 'antigravity-cli'); }
 
   probe(): Promise<ProbeResult> {
     if (this.metadata !== undefined && this.metadata.until > Date.now()) return this.metadata.result;
@@ -39,9 +40,9 @@ export class AntigravityAdapter implements AgentAdapter {
   }
   private async inspect(): Promise<ProbeResult> {
     let version: string;
-    try { const output = await exec(this.command, [...(this.settings.args ?? []), '--version'], { env: this.env, timeout: 10_000, maxBuffer: 64 * 1024 }); version = output.stdout.trim().match(/\d+\.\d+\.\d+/)?.[0] ?? output.stdout.trim(); }
+    try { const output = await exec(this.command, [...(this.settings.args ?? []), '--version'], { env: this.env, timeout: 10_000, maxBuffer: 64 * 1024 }); version = output.stdout.trim().replace(/^(?:agy\s+)?v?/i, ''); }
     catch { return { installed: false, pinnedVersion: ANTIGRAVITY_VERSION, auth: 'unknown', notes: ['服务器上未安装 Antigravity CLI；安装官方 agy 或设置 WDCC_ANTIGRAVITY_BIN'] }; }
-    const base = { installed: true, version, pinnedVersion: ANTIGRAVITY_VERSION, compatible: version === ANTIGRAVITY_VERSION, supportedVersions: [ANTIGRAVITY_VERSION] };
+    const base = { installed: true, version, pinnedVersion: ANTIGRAVITY_VERSION, compatible: stableAtLeast(version, ANTIGRAVITY_VERSION), supportedVersions: [`稳定版 ≥ ${ANTIGRAVITY_VERSION}`] };
     if (!base.compatible) return { ...base, auth: 'unknown', notes: ['此 Antigravity CLI 版本尚未完成 ACP 兼容性验证'] };
     const cwd = await mkdtemp(join(tmpdir(), 'webdcc-antigravity-probe-'));
     const rpc = this.connection(cwd, {}, frame => {
@@ -50,12 +51,12 @@ export class AntigravityAdapter implements AgentAdapter {
     try {
       const init = await this.initialize(rpc);
       const session = await rpc.request('session/new', { cwd, mcpServers: [] });
-      this.catalog(session);
+      this.catalog(session, record(init['agentCapabilities']));
       if (record(record(init['agentCapabilities'])['sessionCapabilities'])['close'] !== undefined) await rpc.request('session/close', { sessionId: session['sessionId'] });
       return { ...base, auth: 'ok' };
     } catch (error) {
-      const missing = error instanceof AcpError && error.code === -32000;
-      return { ...base, auth: missing ? 'missing' : 'unknown', notes: [missing ? 'Antigravity 尚未登录；在服务器运行 agy acp --login，或配置原生 Gemini API 凭据' : 'Antigravity ACP 元数据读取失败；请检查官方 CLI 登录和运行状态'] };
+      const missing = error instanceof AcpError && (error.code === -32000 || (error.code === -32602 && /GEMINI_API_KEY is not set/i.test(error.message)));
+      return { ...base, auth: missing ? 'missing' : 'unknown', notes: [missing ? '请配置 Gemini API Provider' : 'Antigravity ACP 元数据读取失败，请检查 API 配置和运行状态'] };
     } finally { rpc.stop(); await rm(cwd, { recursive: true, force: true }); }
   }
 
@@ -67,12 +68,19 @@ export class AntigravityAdapter implements AgentAdapter {
     return this.modes.length > 0 ? this.modes : [{ id: 'default', label: 'Default', source: 'Antigravity ACP', scope: 'session' }];
   }
   buildLaunchSpec(opts: CreateOpts): LaunchSpec {
-    if (opts.providerId !== null || opts.provider != null) throw new Error('Antigravity 使用官方 CLI 登录和原生模型配置，请选择原生配置');
+    if (opts.providerId !== null || opts.provider != null) {
+      const provider = opts.provider;
+      if (!provider || provider.id !== opts.providerId || !provider.protocols.includes('gemini-api') || !provider.apiKey?.trim()) throw new Error('Antigravity 需要 Gemini API Key 或原生模型配置');
+      const url = new URL(provider.endpoints?.['gemini-api'] ?? provider.baseUrl);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Gemini API 地址无效');
+      return { command: this.command, args: [...(this.settings.args ?? []), '--settings', JSON.stringify({ modelProvider: 'gemini' }), 'acp', '--disable-telemetry'], env: { GEMINI_API_KEY: provider.apiKey, GOOGLE_GEMINI_BASE_URL: url.href.replace(/\/$/, '') } };
+    }
     return { command: this.command, args: [...(this.settings.args ?? []), 'acp', '--process-per-session'], env: {} };
   }
   private connection(cwd: string, opts: Partial<CreateOpts>, incoming: (frame: Frame) => void, closed: (error: Error) => void = () => undefined): AcpConnection {
     let sequence = 0; const started = Date.now();
-    return new AcpConnection(this.command, [...(this.settings.args ?? []), 'acp', '--process-per-session'], cwd, this.env, incoming, (dir, frame) => {
+    const launch = this.buildLaunchSpec({ sessionId: '', cwd, providerId: null, ...opts });
+    return new AcpConnection(launch.command ?? this.command, launch.args ?? [], cwd, { ...this.env, ...launch.env }, incoming, (dir, frame) => {
       const captured = { i: ++sequence, t: Date.now() - started, dir, ch: 'rpc', frame };
       traceFrame(opts.traceSink, captured);
       const receipt = opts.nativeEvents?.record(captured);
@@ -80,19 +88,33 @@ export class AntigravityAdapter implements AgentAdapter {
       if (session !== undefined) session.envelopeId = receipt?.envelopeId;
     }, closed);
   }
-  private async initialize(rpc: AcpConnection): Promise<Frame> {
+  private async initialize(rpc: AcpConnection, provider = false): Promise<Frame> {
     const init = await rpc.request('initialize', { protocolVersion: 1, clientInfo: { name: 'webdcc', version: '0.0.0' }, clientCapabilities: {} });
     if (init['protocolVersion'] !== 1) throw new Error('Antigravity ACP protocol version is incompatible');
+    const hasApiKeyAuth = Array.isArray(init['authMethods']) && init['authMethods'].some(method => record(method)['id'] === 'gemini-api-key');
+    // The CLI launcher may supply a key itself. Do not require it to be visible
+    // in the parent process. Missing credentials are a setup state on probe.
+    if (provider || (this.settings.apiKeyAuth || Boolean(this.env['GEMINI_API_KEY']?.trim())) && hasApiKeyAuth) {
+      if (!hasApiKeyAuth) throw new Error('Antigravity 未声明 Gemini API Key 认证');
+      await rpc.notify('initialized', {});
+      await rpc.request('authenticate', { methodId: 'gemini-api-key' });
+    }
     return init;
   }
-  private catalog(result: Frame): void {
+  private catalog(result: Frame, capabilities?: Frame): void {
     const modelState = record(result['models']);
     const thought = (Array.isArray(result['configOptions']) ? result['configOptions'].map(record) : []).find(option => option['category'] === 'thought_level' || option['id'] === 'thought_level');
     const efforts = Array.isArray(thought?.['options']) ? thought['options'].map(record).flatMap(option => typeof option['value'] === 'string' ? [option['value']] : []) : [];
+    const hasPromptCapabilities = capabilities?.['promptCapabilities'] !== undefined;
+    const promptCapabilities = record(capabilities?.['promptCapabilities']);
+    const inputModalities: ('text' | 'image' | 'audio')[] | undefined = hasPromptCapabilities
+      ? ['text', ...(promptCapabilities['image'] === true ? ['image' as const] : []), ...(promptCapabilities['audio'] === true ? ['audio' as const] : [])]
+      : undefined;
     const available = modelState['availableModels'];
     if (Array.isArray(available)) this.models = available.map(value => {
       const model = record(value); return { id: String(model['modelId']), label: String(model['name'] ?? model['modelId']),
         ...(typeof model['description'] === 'string' ? { description: model['description'] } : {}),
+        ...(inputModalities === undefined ? {} : { inputModalities }),
         ...(model['modelId'] === modelState['currentModelId'] && efforts.length > 0 ? { reasoningEfforts: efforts, ...(typeof thought?.['currentValue'] === 'string' ? { defaultReasoningEffort: thought['currentValue'] } : {}) } : {}),
         isDefault: model['modelId'] === modelState['currentModelId'], source: 'Antigravity ACP' };
     }).filter(model => model.id !== 'undefined');
@@ -117,7 +139,6 @@ export class AntigravityAdapter implements AgentAdapter {
   async create(opts: CreateOpts): Promise<{ nativeId: string }> { const session = await this.open(opts); return { nativeId: session.nativeId! }; }
   async resume(opts: CreateOpts & { nativeId: string }): Promise<void> { await this.open(opts, opts.nativeId); }
   private async open(opts: CreateOpts, nativeId?: string): Promise<Session> {
-    this.buildLaunchSpec(opts);
     if (this.sessions.has(opts.sessionId)) throw new Error('Antigravity 会话已连接');
     const rpc = this.connection(opts.cwd, opts, frame => this.incoming(opts.sessionId, frame), error => {
       const session = this.sessions.get(opts.sessionId); if (session !== undefined && !session.disposed) this.emit(opts.sessionId, { type: 'transport.closed', reason: error.message, activeWork: session.turnId !== undefined });
@@ -125,13 +146,15 @@ export class AntigravityAdapter implements AgentAdapter {
     const session: Session = { opts, rpc, nativeId, items: new Map(), permissions: new Map(), loading: nativeId !== undefined, history: [], historySeq: 0, capabilities: {}, modes: [], configOptions: [], commands: [], disposed: false, itemSequence: 0 };
     this.sessions.set(opts.sessionId, session);
     try {
-      if (rpc.process.pid !== undefined) opts.onManagedProcess?.(rpc.process.pid, join(this.env['HOME'] ?? homedir(), '.gemini', 'antigravity-cli'), ANTIGRAVITY_VERSION);
-      const init = await this.initialize(rpc); session.capabilities = record(init['agentCapabilities']);
+      const init = await this.initialize(rpc, opts.providerId !== null); session.capabilities = record(init['agentCapabilities']);
+      const nativeVersion = record(init['agentInfo'])['version'];
+      if (rpc.process.pid !== undefined && typeof nativeVersion === 'string') opts.onManagedProcess?.(rpc.process.pid, this.continuationProfile(), nativeVersion);
       if (nativeId !== undefined && session.capabilities['loadSession'] !== true) throw new Error('Antigravity CLI 未提供原生会话恢复');
       const result = await rpc.request(nativeId === undefined ? 'session/new' : 'session/load', { ...(nativeId === undefined ? {} : { sessionId: nativeId }), cwd: opts.cwd, mcpServers: [] });
+      if (nativeId !== undefined && result['sessionId'] !== undefined && result['sessionId'] !== nativeId) throw new Error('Antigravity 返回的原生会话与请求不一致');
       session.nativeId = nativeId ?? (typeof result['sessionId'] === 'string' ? result['sessionId'] : undefined);
       if (session.nativeId === undefined) throw new Error('Antigravity 没有返回原生会话 ID');
-      this.catalog(result); session.modes = [...this.modes];
+      this.catalog(result, session.capabilities); session.modes = [...this.modes];
       session.configOptions = Array.isArray(result['configOptions']) ? result['configOptions'].map(record) : [];
       this.flushMessages(opts.sessionId, session);
       session.loading = false;
@@ -185,6 +208,7 @@ export class AntigravityAdapter implements AgentAdapter {
   }
   private finish(sessionId: string, turnId: string, native: Frame, status: 'completed' | 'interrupted' | 'failed'): void {
     const session = this.sessions.get(sessionId); if (session?.turnId !== turnId || session.disposed) return;
+    if (status === 'completed' && [...session.items.values()].some(item => item.kind === 'assistant.message' && antigravityExecutorError(item.data['text']))) status = 'failed';
     for (const [itemKey, item] of session.items) {
       const data = item.kind === 'tool.call' ? { ...item.data, status: status === 'interrupted' ? 'stopped' : 'unknown', incomplete: true } : item.data;
       this.emit(sessionId, { type: 'item.complete', itemKey, kind: item.kind, data, nativeTurnId: turnId, native });
@@ -245,6 +269,10 @@ export class AntigravityAdapter implements AgentAdapter {
     } else if (type === 'plan') {
       const entries = Array.isArray(update['entries']) ? update['entries'].map(record) : [];
       this.emit(sessionId, { type: 'item.complete', itemKey: `${nativeTurnId ?? 'history'}:plan`, kind: 'plan', nativeTurnId, native: frame, data: { items: entries.map(entry => ({ text: entry['content'], status: entry['status'] })) } });
+    } else if (type === 'usage_update' && typeof update['used'] === 'number' && Number.isSafeInteger(update['used']) && update['used'] >= 0
+      && typeof update['size'] === 'number' && Number.isSafeInteger(update['size']) && update['size'] > 0) {
+      this.emit(sessionId, { type: 'item.complete', kind: 'usage', itemKey: 'context-usage-' + session.historySeq++, nativeTurnId,
+        data: { contextRatio: update['used'] / update['size'] }, native: frame });
     } else if (type === 'config_option_update') {
       session.configOptions = Array.isArray(update['configOptions']) ? update['configOptions'].map(record) : session.configOptions;
     } else if (type === 'available_commands_update') {
@@ -252,7 +280,7 @@ export class AntigravityAdapter implements AgentAdapter {
     } else if (type === 'current_mode_update') {
       this.emit(sessionId, { type: 'permissions', observation: { effective: typeof update['currentModeId'] === 'string' ? update['currentModeId'] : null, source: 'Antigravity ACP session/update', scope: 'session' } });
     } else {
-      this.emit(sessionId, { type: 'item.complete', itemKey: `update-${session.historySeq++}`, kind: 'unknown', data: update, native: frame });
+      this.emit(sessionId, { type: 'item.complete', itemKey: `update-${session.historySeq++}`, kind: 'unknown', data: { ...update, nativeType: typeof type === 'string' ? type : 'session/update' }, native: frame });
     }
   }
   async interrupt(sessionId: string, assertTarget?: () => void): Promise<void> { const session = this.session(sessionId); assertTarget?.(); await session.rpc.notify('session/cancel', { sessionId: session.nativeId }); }

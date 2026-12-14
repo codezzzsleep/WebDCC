@@ -140,8 +140,22 @@ export class NativeEventStore {
   projected(envelopeId: number, seq: number): void {
     this.db.prepare('UPDATE native_event_projections SET event_seq = ? WHERE envelope_id = ? AND event_seq IS NULL').run(seq, envelopeId);
   }
-  list(sessionId?: string, after = 0, limit = 50): NativeEnvelopeSummary[] {
+  list(sessionId?: string, after = 0, limit = 50, recovery?: { scope: 'hot' | 'completed' | 'terminal'; identity?: RuntimeIdentity }): NativeEnvelopeSummary[] {
     const columns = 'id, session_id, agent, native_id, owner_id, generation, received_at, source, direction, channel, disposition, schema_hash, raw_envelope_id, native_seq, native_turn_id, native_request_id, actor_id, parent_tool_use_id, payload_coverage, payload_redacted';
+    // Filter before LIMIT so polling traffic and earlier writers cannot consume the recovery window.
+    if (recovery !== undefined && sessionId !== undefined) {
+      const scope = {
+        hot: "disposition = 'accepted' AND channel IN ('item.start','item.delta','item.update','item.cancel','item.complete','turn.end')",
+        completed: "disposition IN ('accepted','duplicate-projection') AND channel = 'item.complete'",
+        terminal: "channel IN ('turn.end','item.complete')",
+      }[recovery.scope];
+      const owner = recovery.identity;
+      const sql = `SELECT ${columns} FROM native_event_envelopes WHERE session_id = ? AND id > ?
+        AND source = 'mapping' AND direction = 'in' AND ${scope}
+        ${owner === undefined ? '' : 'AND owner_id = ? AND generation = ?'} ORDER BY id LIMIT ?`;
+      const rows = this.db.prepare(sql).all(sessionId, after, ...(owner === undefined ? [] : [owner.ownerId, owner.generation]), limit) as Row[];
+      return rows.map(summary);
+    }
     const rows = (sessionId === undefined ? this.db.prepare(`SELECT ${columns} FROM native_event_envelopes WHERE id > ? ORDER BY id LIMIT ?`).all(after, limit)
       : this.db.prepare(`SELECT ${columns} FROM native_event_envelopes WHERE session_id = ? AND id > ? ORDER BY id LIMIT ?`).all(sessionId, after, limit)) as Row[];
     return rows.map(summary);

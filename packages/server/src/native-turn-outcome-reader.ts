@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { CURRENT_SCHEMA_VERSION, type Db } from './db.js';
 import { NativeEventStore } from './native-events.js';
-import { readNativeProjectionContext } from './native-projection-context.js';
+import { assignedTurn, readNativeProjectionContext } from './native-projection-context.js';
 import { rebuildNativeTurnOutcomes, type NativeTurnOutcomeOptions, type NativeTurnOutcomes, type NativeTurnOutcomeSource } from './native-turn-outcomes.js';
 import type { NativeTerminalEventSource } from './native-terminal-results.js';
 
@@ -9,6 +9,7 @@ import type { NativeTerminalEventSource } from './native-terminal-results.js';
  * message and native bodies never enter the JavaScript heap. */
 export function storedNativeTerminalEvents(db: Db, sessionId: string): NativeTerminalEventSource {
   return {
+    assignedTurn: (row, raw, identity) => assignedTurn(db, row, identity, raw),
     latestTurnSequence: turnId => (db.prepare(`SELECT seq FROM events
       WHERE session_id = ? AND turn_id = ? ORDER BY seq DESC LIMIT 1`).get(sessionId, turnId) as { seq: number } | undefined)?.seq,
     publishedTerminal: (turnId, envelopeId) => db.prepare(`SELECT json_extract(data, '$.status') AS status FROM events
@@ -33,6 +34,7 @@ export function storedNativeTurnOutcomeSource(db: Db): NativeTurnOutcomeSource {
   const native = new NativeEventStore(db);
   return { schemaHash: native.schemaHash,
       list: (session, after, limit) => native.list(session, after, limit), get: id => native.get(id),
+      terminalPage: (session, after, limit) => native.list(session, after, limit, { scope: 'terminal' }),
       restricted: session => native.restricted(session), diagnosticValue: value => native.diagnosticValue(value),
       context: id => readNativeProjectionContext(db, native, id),
       // The legacy binding table does not include native session identity.

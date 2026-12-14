@@ -7,6 +7,7 @@ export * from './input.js';
 export * from './slash.js';
 export * from './permissions.js';
 export * from './native-settings.js';
+export * from './native-version.js';
 export * from './user-echo.js';
 export * from './sync.js';
 export * from './api.js';
@@ -68,3 +69,4 @@ export * from './native-account.js';
 
 export * from './native-terminals.js';
 export * from './stream-window.js';
+export * from './antigravity-executor.js';

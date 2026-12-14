@@ -575,8 +575,11 @@ const extensionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s
 const diagnosticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/diagnostics', component: DiagnosticsPage });
 const capabilitiesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/capabilities', component: CapabilitiesPage });
 const nativeEventsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/native-events',
-  validateSearch: (search: Record<string, unknown>) => ({ sessionId: typeof search['sessionId'] === 'string' ? search['sessionId'] : undefined }),
-  component: () => { const search = useSearch({ from: '/settings/native-events' }); return <NativeEventsPage initialSessionId={search.sessionId} />; } });
+  validateSearch: (search: Record<string, unknown>): { sessionId?: string; envelopeId?: number } => ({
+    sessionId: typeof search['sessionId'] === 'string' ? search['sessionId'] : undefined,
+    envelopeId: typeof search['envelopeId'] === 'number' && Number.isSafeInteger(search['envelopeId']) && search['envelopeId'] > 0 ? search['envelopeId'] : undefined,
+  }),
+  component: () => { const search = useSearch({ from: '/settings/native-events' }); return <NativeEventsPage initialSessionId={search.sessionId} initialEnvelopeId={search.envelopeId} />; } });
 
 const sessionRoute = createRoute({
   getParentRoute: () => rootRoute,

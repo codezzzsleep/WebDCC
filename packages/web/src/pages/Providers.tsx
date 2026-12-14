@@ -13,6 +13,7 @@ import { Icon } from '../components/Icon.js';
 const PROTOCOLS = [
   { id: 'openai-responses', label: 'OpenAI Responses' },
   { id: 'anthropic-messages', label: 'Anthropic Messages' },
+  { id: 'gemini-api', label: 'Gemini API' },
 ] as const;
 
 type ModelDetail = { id: string; name: string; reasoningEfforts?: string[] };
@@ -25,7 +26,7 @@ function modelDetails(provider: ProviderDto): ModelDetail[] {
 }
 
 function providerProtocol(agent: Exclude<AgentKey, 'dsh'>): keyof ProviderEndpointMap {
-  return agent === 'codex' ? 'openai-responses' : 'anthropic-messages';
+  return agent === 'antigravity' ? 'gemini-api' : agent === 'codex' ? 'openai-responses' : 'anthropic-messages';
 }
 
 function endpoint(provider: ProviderDto, agent: Exclude<AgentKey, 'dsh'>): string {
@@ -151,6 +152,7 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
   const apiKey = form.apiKey.trim() === '' ? {} : { apiKey: form.apiKey };
   const profileDisabled = saving || credentialPending;
   const ready = name !== '' && baseUrl !== '' && (props.agent === 'dsh' ? models.length > 0 : protocols.length > 0)
+    && (!protocols.includes('gemini-api') || apiKey.apiKey !== undefined)
     && (!credentialPending || apiKey.apiKey !== undefined);
 
   const change = (field: keyof typeof form, value: string) => { setForm(current => ({ ...current, [field]: value })); setError(null); };
@@ -158,7 +160,7 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
   const submit = async (): Promise<void> => {
     if (submitLock.current || saving) return;
     if (!ready) {
-      setError(name === '' ? '请填写 Provider 名称。' : baseUrl === '' ? '请填写 Base URL。' : props.agent === 'dsh' && models.length === 0 ? '请至少填写一个模型 ID。' : credentialPending ? 'Provider 已创建，请填写 API Key 后重试保存密钥。' : '请至少选择一种接口协议。');
+      setError(name === '' ? '请填写 Provider 名称。' : baseUrl === '' ? '请填写 Base URL。' : props.agent === 'dsh' && models.length === 0 ? '请至少填写一个模型 ID。' : protocols.includes('gemini-api') && !apiKey.apiKey ? '请填写 Gemini API Key。' : credentialPending ? 'Provider 已创建，请填写 API Key 后重试保存密钥。' : '请至少选择一种接口协议。');
       return;
     }
     try { const parsed = new URL(baseUrl); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(); }
@@ -224,7 +226,7 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
         <legend>接口协议</legend>
         {props.agent === 'dsh' ? <select className="text-input" aria-label="接口协议" value={dshProtocol} onChange={event => setDshProtocol(event.target.value as DshProviderSetup['api'])}>
           <option value="openai-completions">OpenAI Chat Completions</option>
-          {PROTOCOLS.map(protocol => <option key={protocol.id} value={protocol.id}>{protocol.label}</option>)}
+          {PROTOCOLS.filter(protocol => protocol.id !== 'gemini-api').map(protocol => <option key={protocol.id} value={protocol.id}>{protocol.label}</option>)}
         </select> : PROTOCOLS.map(protocol => <label key={protocol.id} className="checkbox"><input type="checkbox" checked={protocols.includes(protocol.id)} onChange={() => toggle(protocol.id)} />{protocol.label}</label>)}
       </fieldset>
       {props.agent === 'codex' ? <label className="field"><span>Codex 模型目录（可选）</span><input className="text-input" value={form.codexCatalogPath} disabled={profileDisabled} onChange={event => change('codexCatalogPath', event.target.value)} /></label> : null}

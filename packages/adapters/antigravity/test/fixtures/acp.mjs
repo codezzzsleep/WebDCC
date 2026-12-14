@@ -22,7 +22,10 @@ createInterface({ input: process.stdin }).on('line', line => {
   const frame = JSON.parse(line);
   const params = frame.params ?? {};
   switch (frame.method) {
-    case 'initialize': result(frame.id, { protocolVersion: 1, agentInfo: { name: 'controlled-acp', version: '1.5.29' }, agentCapabilities: { loadSession: true, sessionCapabilities: { close: {} }, ...(mode === 'media' ? { promptCapabilities: { image: true, audio: true, embeddedContext: true } } : {}) } }); break;
+    case 'initialize': result(frame.id, { protocolVersion: 1, agentInfo: { name: 'controlled-acp', version: '1.5.29' }, ...(mode === 'no-api-key' ? { authMethods: [{ id: 'gemini-api-key', name: 'Gemini API key' }] } : {}), agentCapabilities: { loadSession: true, sessionCapabilities: { close: {} }, ...(mode === 'media' ? { promptCapabilities: { image: true, audio: true, embeddedContext: true } } : {}) } }); break;
+    case 'authenticate':
+      if (mode === 'no-api-key') { output({ id: frame.id, error: { code: -32602, message: 'GEMINI_API_KEY is not set; pass an API key in _meta.apiKey or set the GEMINI_API_KEY environment variable.' } }); break; }
+      result(frame.id, {}); break;
     case 'session/new':
       if (mode === 'no-auth') { output({ id: frame.id, error: { code: -32000, message: 'Authentication required' } }); break; }
       result(frame.id, { sessionId: nativeId, ...catalog }); break;
