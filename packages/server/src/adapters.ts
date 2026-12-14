@@ -12,6 +12,10 @@ export interface AdapterSettings {
 
 export async function adapters(settings: AdapterSettings = {}): Promise<AgentAdapter[]> {
   const list: AgentAdapter[] = [];
+  if (process.env['WDCC_ENABLE_ANTIGRAVITY'] !== '0') {
+    const { AntigravityAdapter } = await import('@webdcc/adapter-antigravity');
+    list.push(new AntigravityAdapter());
+  }
   if (process.env['WDCC_ENABLE_CODEX'] !== '0') {
     const { CodexAdapter } = await import('@webdcc/adapter-codex');
     list.push(new CodexAdapter());

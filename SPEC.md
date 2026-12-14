@@ -1,4 +1,4 @@
-# WebDCC v1 SPEC：DeepSeek Harness / Codex / Claude Code 统一网页端
+# WebDCC v1 SPEC：DeepSeek Harness / Codex / Claude Code / Antigravity 统一网页端
 
 > 版本：v2.2 · 日期：2026-11-11 · 仓库：`WebDCC`
 >
@@ -7,6 +7,8 @@
 > **v2.1 变更**（按 M0 核实结果修订，证据见 `docs/protocol-notes.md`）：重写 5.4 DSH 接口；5.2、5.3 写入 Codex、Claude Code 的实测结论；6.1、6.2 增加 `nativeSeq` 与内部事件规则，明确 seq 由我方自己连续编号；6.3 映射表按实测事件名重写；9.6 访问模式按三个 Agent 的原生枚举重写；3.2、3.3、10.3 去掉已证实不需要的备选方案；4.1、12.3 按实际锁定版本和硬件限制更新；13 按已实现的假模型服务更新；M3、M5 增加开工前置步骤；15、16、18 相应更新。
 
 > **M9 覆盖说明**：`docs/specs/SPEC-M9.md` 覆盖本文中关于轮次归属、最终回答、进行中条目、改动汇总、轨迹回放和验收构建产物的冲突内容。统一实现位于 `packages/protocol/src/turn.ts`，界面只消费 `TurnView`。
+
+> **Antigravity 扩展（2026-12-12）**：用户要求增加第四个平级 Agent。Google Antigravity 通过官方 CLI 的 ACP stdio 接口接入；原装原则保持适用。本文原有三个 Agent 的接口与验收不自动代表 Antigravity 通过验收。原生来源、锁定版本、实现范围和验证状态见 `docs/antigravity.md`。
 
 ---
 

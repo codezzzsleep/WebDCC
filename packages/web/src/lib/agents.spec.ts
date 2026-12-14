@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { agentStatusLine, defaultAccessMode, defaultChoice, isAccessModeSelectable, rememberAccessMode, rememberedAccessMode, rememberModel, rememberReasoning } from './agents.js';
+import { AGENT_IDS, agentAvailable, agentStatusLine, agentText, modelGroups, defaultAccessMode, defaultChoice, isAccessModeSelectable, rememberAccessMode, rememberedAccessMode, rememberModel, rememberReasoning } from './agents.js';
 import type { MetaResponse } from '@webdcc/protocol';
 
 function makeStorage(): Storage {
@@ -17,6 +17,17 @@ function makeStorage(): Storage {
 }
 
 describe('新会话默认选择', () => {
+  it('shows Antigravity with native models and blocks creation until authenticated', () => {
+    const info = { installed: true, version: '1.5.29', pinnedVersion: '1.5.29', compatible: true, auth: 'missing' as const, notes: ['请登录官方 CLI'], models: [{ id: 'first', label: 'First' }, { id: 'native-default', label: 'Native', isDefault: true }] };
+    const meta = { agents: { antigravity: info } } as unknown as MetaResponse;
+    expect(AGENT_IDS).toContain('antigravity');
+    expect(agentText('antigravity')).toMatchObject({ name: 'Antigravity', mark: 'AG' });
+    expect(agentAvailable('antigravity', meta)).toBe(false);
+    expect(agentStatusLine('antigravity', meta, [])).toBe('请登录官方 CLI');
+    expect(agentAvailable('antigravity', { agents: { antigravity: { ...info, auth: 'ok' } } } as unknown as MetaResponse)).toBe(true);
+    expect(modelGroups('antigravity', info, [])).toEqual([expect.objectContaining({ providerId: null, models: ['first', 'native-default'], disabled: false })]);
+    expect(defaultChoice('antigravity', info, [])).toEqual({ providerId: null, model: 'native-default' });
+  });
   it('shows the audited version list and keeps a fallback for other native runtimes', () => {
     const info = { installed: true, version: '0.173.0', pinnedVersion: '0.167.0', compatible: false,
       supportedVersions: ['0.167.0', '0.168.0', '0.169.0', '0.172.0'] };

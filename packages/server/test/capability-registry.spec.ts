@@ -86,7 +86,9 @@ describe('NP-01 frozen capabilities', () => {
     const catalog = JSON.parse(readFileSync(manifest.sources.dsh.path, 'utf8')) as { endpoints: Record<string, unknown> };
     expect(frozenNativeInventory.filter(entry => entry.agent === 'dsh' && entry.method !== 'native-web-surface').map(entry => entry.method).sort()).toEqual(Object.keys(catalog.endpoints).sort());
     expect(frozenNativeInventory.every(entry => entry.capabilityId && (entry.role !== 'internal' || entry.reason))).toBe(true);
-    for (const source of [manifest.sources.codex, manifest.sources.dsh]) expect(createHash('sha256').update(readFileSync(source.path)).digest('hex')).toBe(source.sha256);
+    for (const source of [manifest.sources.codex, manifest.sources.dsh, manifest.sources.antigravity]) expect(createHash('sha256').update(readFileSync(source.path)).digest('hex')).toBe(source.sha256);
+    const acp = JSON.parse(readFileSync(manifest.sources.antigravity.path, 'utf8')) as { methods: Record<string, unknown> };
+    expect(frozenNativeInventory.filter(entry => entry.agent === 'antigravity').map(entry => entry.method).sort()).toEqual(Object.keys(acp.methods).sort());
     expect(frozenNativeInventory.filter(entry => entry.method.startsWith('native-'))).toHaveLength(3);
     expect(frozenNativeInventory).toContainEqual({ agent: 'claude-code', method: 'Options.permissionMode', role: 'action', capabilityId: 'claude-code.configuration' });
   });
