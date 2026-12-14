@@ -154,6 +154,60 @@ WDCC_HOST=0.0.0.0 WDCC_PORT=80 pnpm start
 
 systemd 示例和环境变量说明见 [docs/deploy.md](docs/deploy.md)。生产 attach 模式下，WebDCC 不启动或停止用户的 DSH；它会自动连接已经运行的 DSH 进程。
 
+## 原生 Agent 放权配置
+
+WebDCC 保留各 Agent 的原生权限机制。如果在个人可信服务器上希望减少交互审批弹窗，可直接按以下方式配置对应 Agent 的原生权限文件（**注意：放权会允许 Agent 自动执行命令或修改文件，仅建议在个人可信环境使用**）。
+
+### Antigravity CLI 放权（Full access）
+
+在运行 Antigravity 的同一用户环境下执行以下脚本，写入 `~/.gemini/antigravity-cli/settings.json`：
+
+```bash
+python3 -c 'if 1:
+  import json, os
+  f = os.path.expanduser(
+    "~/.gemini/antigravity-cli/settings.json"
+  )
+  os.makedirs(os.path.dirname(f), exist_ok=True)
+  c = (
+    json.load(open(f))
+    if os.path.exists(f) and os.path.getsize(f)
+    else {}
+  )
+  c.update({
+    "agentMode": "accept-edits",
+    "toolPermission": "always-proceed",
+    "allowNonWorkspaceAccess": True,
+    "enableTerminalSandbox": False,
+    "artifactReviewPolicy": "always-proceed",
+  })
+  with open(f, "w") as w:
+    json.dump(c, w, indent=2, ensure_ascii=False)
+    w.write("\n")
+  print("Full access 已写入:", f)
+'
+```
+
+### Claude Code 放权（自动编辑模式放行常用工具）
+
+可将以下提示词直接发送给服务器上的 Agent，自动定位并配置实际生效的 Claude Code `settings.json`：
+
+```text
+请直接配置这台服务器上我实际使用的 Claude Code，目标是在「自动编辑」模式下，常用工具可以直接运行，少弹审批窗口。
+
+1. 先确认 Claude Code 的实际运行用户、HOME、CLAUDE_CONFIG_DIR 和启动参数，定位它真正读取的用户级 settings.json。检查项目级配置和启动参数是否有权限覆盖。
+2. 如果 settings.json 已存在，先备份。编辑范围限于这三项：
+   - permissions.allow：把我附上的旧白名单合并进去并去重。如果我没有附旧白名单，先放行 Bash、Read、Edit、Write、Glob、Grep、NotebookEdit，以及我已配置的常用 MCP 工具。
+   - permissions.defaultMode：设为 "auto"。
+   - enableAllProjectMcpServers：设为 true。
+3. 如果界面用 --permission-mode acceptEdits 启动，就保留「自动编辑」模式，在该模式下验证白名单。启动参数会覆盖用户设置里的默认模式。
+4. 验证 JSON 和配置路径。如果可以操作我实际使用的界面，新开一个 Claude Code 会话，让它实际调用 Bash 运行：
+   python3 -c 'print("CLAUDE_BASH_OK")'
+   确认命令输出正确，并查看是否出现审批弹窗。如果只能验证配置文件，请在结果中说明界面验证还没做。
+
+直接完成配置，最后一次性告诉我修改了哪个文件、当前生效的权限模式，以及验证结果。遇到必须由我处理的阻塞时再问我。
+```
+
 ## 测试
 
 快速测试：
