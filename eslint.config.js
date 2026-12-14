@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/schema/**',
       'fixtures/**',
       'android/**', // Native Android and its archived QA use an independent workflow.
+      'WebDCC-Android/**', // Standalone Android 3.13.0 source bundle.
       '.webdcc/**',
       'packages/web/dist/**',
     ],
