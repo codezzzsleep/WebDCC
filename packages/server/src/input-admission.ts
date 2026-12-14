@@ -40,7 +40,7 @@ export class InputAdmissionStore {
         const session = this.store.getSession(sessionId)!;
         let titleChange: QueueChange | undefined;
         if (title !== undefined && !session.title) {
-          this.store.setTitleSource(sessionId, 'user');
+          this.store.setTitleSource(sessionId, 'fallback');
           titleChange = { patch: { title }, feedSeq: this.store.updateSessionAndFeed(sessionId, { title }, { title }).feedSeq };
         }
         return { events: [user, started], patch, feedSeq, ...(titleChange === undefined ? {} : { titleChange }) };

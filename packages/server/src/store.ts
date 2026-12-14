@@ -635,15 +635,18 @@ export class Store {
     return this.getProvider(id);
   }
 
-  /** 用户改过名字的会话不会被原生标题覆盖（C1 / SES-01） */
-  setTitleSource(sessionId: string, source: 'user' | 'native'): void {
+  /** 用户改过名字的会话不会被原生或 AI 标题覆盖（C1 / SES-01） */
+  setTitleSource(sessionId: string, source: 'user' | 'native' | 'ai' | 'fallback'): void {
     this.db.prepare('UPDATE sessions SET title_source = ? WHERE id = ?').run(source, sessionId);
   }
 
-  titleSource(sessionId: string): 'user' | 'native' | null {
+  titleSource(sessionId: string): 'user' | 'native' | 'ai' | 'fallback' | null {
     const row = this.db.prepare('SELECT title_source FROM sessions WHERE id = ?').get(sessionId) as { title_source: string | null } | undefined;
     if (row === undefined || row.title_source === null) return null;
-    return row.title_source === 'user' ? 'user' : 'native';
+    if (row.title_source === 'user' || row.title_source === 'native' || row.title_source === 'ai' || row.title_source === 'fallback') {
+      return row.title_source;
+    }
+    return 'native';
   }
 
   providerLocalState(): string | undefined {

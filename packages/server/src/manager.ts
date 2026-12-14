@@ -70,6 +70,7 @@ import type { FileStore } from './files.js';
 import { inputNotSubmitted, type QueueChange } from './input-admission.js';
 import { isDshApprovalAttempt, sameDshApproval, isDshQuestionAnswers, sameDshQuestionDelivery } from '@webdcc/protocol';
 import type { HotSnapshot } from './native-hot-recovery.js';
+import { deriveFallbackTitle, type TitleGenerationInput } from './title-generator.js';
 
 const TURN_SETTLE_MS = 1_500;
 const hotKey = (turnId: string | null, itemKey: string): string => JSON.stringify([turnId, itemKey]);
@@ -131,6 +132,7 @@ export class SessionManager {
   private readonly queuePreparations = new Map<string, number>();
   private readonly uncertainSessions = new Set<string>();
   private readonly recoveredSessions = new Set<string>();
+  private readonly titleGenerations = new Set<string>();
   private readonly ownerId = randomUUID();
   private files?: FileStore;
   private hooks: ManagerHooks = {
@@ -152,6 +154,7 @@ export class SessionManager {
       recorder?: InteractionRecorder;
       modelRecording?: ModelRecording;
       files?: FileStore;
+      generateTitle?: (input: TitleGenerationInput) => Promise<string | null>;
     },
   ) {
     this.turns = new TurnTracker(10_000, this.store.nativeHistory);
@@ -1226,7 +1229,10 @@ export class SessionManager {
     this.turns.start(sessionId, turnId, runtime.turnStartedAt);
     this.queueChanged(sessionId, admission);
     for (const event of admission.events) this.hooks.onEvent(event);
-    if (admission.titleChange !== undefined) this.hooks.onFeed(sessionId, admission.titleChange.patch, admission.titleChange.feedSeq);
+    if (admission.titleChange !== undefined) {
+      this.hooks.onFeed(sessionId, admission.titleChange.patch, admission.titleChange.feedSeq);
+      this.scheduleAiTitle(sessionId, input.text);
+    }
 
     try {
       await runtime.adapter.send(sessionId, { ...input, nativeRequestId: this.store.journal.nativeRequestId(turnId) });
@@ -2565,6 +2571,17 @@ export class SessionManager {
     this.store.journal.inputState(turnId, reason === 'session-disposed' || reason?.startsWith('native-outcome-uncertain:') ? 'uncertain' : status === 'failed' ? 'failed' : 'completed');
     this.queueChanged(runtime.sessionId);
     runtime.turnStartedAt = null;
+    if (status === 'completed' && this.store.titleSource(runtime.sessionId) === 'fallback') {
+      const firstUser = events.find(event => event.kind === 'user.message')?.data as { text?: string } | undefined;
+      const assistantText = resolveAnswer(events)
+        .map(item => item.text)
+        .filter(text => text.trim() !== '')
+        .join('\n')
+        .trim();
+      if (typeof firstUser?.text === 'string' && firstUser.text.trim() !== '') {
+        this.scheduleAiTitle(runtime.sessionId, firstUser.text, assistantText === '' ? undefined : assistantText);
+      }
+    }
     if (followedByNativeTurn) return;
     this.setStatus(runtime, 'idle');
     const next = runtime.disposing ? undefined : this.store.journal.next(runtime.sessionId);
@@ -2784,6 +2801,39 @@ export class SessionManager {
     return session;
   }
 
+  private scheduleAiTitle(sessionId: string, userText: string, assistantText?: string): void {
+    const generator = this.options.generateTitle;
+    if (generator === undefined || this.titleGenerations.has(sessionId)) return;
+    const source = this.store.titleSource(sessionId);
+    if (source !== 'fallback' && source !== null) return;
+    const session = this.store.getSession(sessionId);
+    if (session === undefined) return;
+    this.titleGenerations.add(sessionId);
+    void (async () => {
+      try {
+        const title = await generator({
+          sessionId,
+          agent: session.agent,
+          providerId: session.providerId ?? null,
+          model: session.model ?? null,
+          userText,
+          ...(assistantText === undefined ? {} : { assistantText }),
+        });
+        if (title === null || title.trim() === '') return;
+        const current = this.store.getSession(sessionId);
+        const currentSource = this.store.titleSource(sessionId);
+        if (current === undefined || (currentSource !== 'fallback' && currentSource !== null)) return;
+        const normalized = title.trim();
+        this.store.setTitleSource(sessionId, 'ai');
+        this.updateSessionAndFeed(sessionId, { title: normalized }, { title: normalized });
+      } catch {
+        // AI title generation is best-effort and must never disrupt the session.
+      } finally {
+        this.titleGenerations.delete(sessionId);
+      }
+    })();
+  }
+
   private requireWorkspace(workspaceId: string): { id: string; name: string; path: string; createdAt: string } {
     const workspace = this.store.getWorkspace(workspaceId);
     if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { statusCode: 404 });
@@ -2792,8 +2842,5 @@ export class SessionManager {
 }
 
 export function firstLine(text: string): string {
-  const line = text.split(/\r?\n/)[0] ?? '';
-  const trimmed = line.trim();
-  if (trimmed.length === 0) return '新会话';
-  return trimmed.length > 40 ? `${trimmed.slice(0, 40)}…` : trimmed;
+  return deriveFallbackTitle(text);
 }

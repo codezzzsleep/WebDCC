@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { AccessModeOption, AdapterEvent, AgentAdapter, ApprovalDecision, CreateOpts, EventKind, LaunchSpec, ModelOption, NativeHistoryRecord, NativeSessionDirectory, NativeSessionPreview, ProbeResult, RuntimeIdentity, SlashCommand, UserInput } from '@webdcc/protocol';
+import type { AccessModeOption, AdapterEvent, AgentAdapter, ApprovalDecision, CreateOpts, EventData, EventKind, LaunchSpec, ModelOption, NativeHistoryRecord, NativeSessionDirectory, NativeSessionPreview, ProbeResult, RuntimeIdentity, SlashCommand, UserInput } from '@webdcc/protocol';
 import { antigravityExecutorError, stableAtLeast, traceFrame } from '@webdcc/protocol';
 import { AcpConnection, AcpError, record, type Frame } from './rpc.js';
 
@@ -353,6 +353,11 @@ export class AntigravityAdapter implements AgentAdapter {
       session.commands = (Array.isArray(update['availableCommands']) ? update['availableCommands'].map(record) : []).map(command => ({ name: String(command['name']), description: typeof command['description'] === 'string' ? command['description'] : undefined, route: 'native-input', source: 'Antigravity ACP' }));
     } else if (type === 'current_mode_update') {
       this.emit(sessionId, { type: 'permissions', observation: { effective: typeof update['currentModeId'] === 'string' ? update['currentModeId'] : null, source: 'Antigravity ACP session/update', scope: 'session' } });
+    } else if (type === 'session_info_update') {
+      const title = typeof update['title'] === 'string' ? update['title'].trim() : '';
+      if (title !== '') {
+        this.emit(sessionId, { type: 'item.complete', itemKey: `internal-title-${session.historySeq++}`, kind: 'internal', nativeTurnId, data: { nativeType: 'session/title', title } as unknown as EventData['internal'], native: frame });
+      }
     } else {
       this.emit(sessionId, { type: 'item.complete', itemKey: `update-${session.historySeq++}`, kind: 'unknown', data: { ...update, nativeType: typeof type === 'string' ? type : 'session/update' }, native: frame });
     }

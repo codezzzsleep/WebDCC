@@ -16,6 +16,7 @@ import { ModelRecording } from './model-recording.js';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syncHostConfigSkills } from './platform-extensions.js';
+import { TitleGenerator } from './title-generator.js';
 
 export interface ServerOptions {
   /** 注册到服务端的 adapter；测试注入 fake-adapter，生产由 adapters.ts 组装 */
@@ -53,6 +54,9 @@ export async function start(config: Config = loadConfig(), options: ServerOption
   const recorder = candidateRecorder;
   recorder?.addSecret(config.token);
   const modelRecording = recorder === undefined ? undefined : new ModelRecording(recorder);
+  const titleGenerator = config.dataDir === ':memory:' || process.env['WDCC_TEST_HOOKS'] === '1' || process.env['VITEST'] !== undefined || process.env['WDCC_AUTO_TITLE'] === '0'
+    ? undefined
+    : new TitleGenerator(providers);
   const manager = new SessionManager(store, {
     idleDisposeMin: config.idleDisposeMin,
     watchdogDataDir: config.dataDir,
@@ -60,6 +64,7 @@ export async function start(config: Config = loadConfig(), options: ServerOption
     saveDiff: (name, diff) => files.putBufferSync(Buffer.from(diff, 'utf8'), name, 'text/x-diff').id,
     recorder,
     modelRecording,
+    ...(titleGenerator === undefined ? {} : { generateTitle: (input) => titleGenerator.generate(input) }),
   });
 
   let adapters = options.adapters;
