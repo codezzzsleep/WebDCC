@@ -1,0 +1,51 @@
+{
+  "pass": true,
+  "checks": [
+    {
+      "width": 1440,
+      "height": 900,
+      "geometry": {
+        "fits": true,
+        "footerVisible": true,
+        "noOverflow": true
+      },
+      "longTextSubmitted": true
+    },
+    {
+      "width": 840,
+      "height": 900,
+      "geometry": {
+        "fits": true,
+        "footerVisible": true,
+        "noOverflow": true
+      },
+      "longTextSubmitted": true
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "geometry": {
+        "fits": true,
+        "footerVisible": true,
+        "noOverflow": true
+      },
+      "longTextSubmitted": true
+    },
+    {
+      "width": 390,
+      "height": 420,
+      "geometry": {
+        "fits": true,
+        "footerVisible": true,
+        "noOverflow": true
+      },
+      "longTextSubmitted": true
+    }
+  ],
+  "drafts": "close/reopen and reload",
+  "group": "save per question then submit group",
+  "failure": "preserved",
+  "uncertain": "query without resending",
+  "pageErrors": [],
+  "limits": "offline design simulation, no real native submission or phone keyboard validation"
+}
