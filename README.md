@@ -73,9 +73,13 @@ Session Manager 已按平台选择为 Codex/Claude 准备上述扩展。DSH 的�
 
 ## 原生 Android 客户端
 
-[Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
+- **3.13.0（versionCode 17）**：[Android 3.13.0 源码](WebDCC-Android/README.md) · [构建说明](WebDCC-Android/ANDROID-3.13-BUILD.md) · [版本报告](WebDCC-Android/ANDROID-3.13-REPORT.md)
+  - 独立目录 `WebDCC-Android/`，包含 Compose 源码、独立个人待办（Todo）模块、共享图形渲染器与协议样本，最低要求 Android 8.0（API 26）。
+  - 公开仓库版本已脱敏移除签名私钥（`.keystore`）、预构建 APK 及 QA 过程产物；构建正式签名包时请通过 Gradle 属性（`webdcc.releaseKeystore`、`webdcc.releaseStorePassword`、`webdcc.releaseKeyAlias`、`webdcc.releaseKeyPassword`）提供自己的 keystore。
+- **3.9.0（versionCode 13）**：[Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
+  - 对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。
 
-Android 使用独立版本号。当前源码为 **3.9.0 / versionCode 13**，对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。Android 源码和许可记录保留，但不再属于 vNext 维护目标；手机端继续通过移动 Web 支持。
+Android 使用独立版本号，源码和许可记录保留，但不属于 vNext 维护目标；手机端继续通过移动 Web 支持。
 
 ## 架构
 
