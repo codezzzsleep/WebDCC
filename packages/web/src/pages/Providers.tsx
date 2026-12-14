@@ -91,7 +91,9 @@ export function ProvidersPage({ initialHarness = 'codex' }: { initialHarness?: A
   useEffect(() => {
     const request = ++dshRequest.current;
     if (dsh?.connected !== true || harness !== 'dsh') { setDshProvider(null); setDshLoading(false); setDshLoadError(null); return; }
-    setDshProvider(null); setDshLoading(true); setDshLoadError(null);
+    // Do not remount the editor during a reload of the same Host and Provider.
+    setDshProvider(previous => selectedDshProvider === undefined || previous?.providerKey === selectedDshProvider ? previous : null);
+    setDshLoading(true); setDshLoadError(null);
     void api.dshProvider(selectedDshProvider).then(view => {
       if (mounted.current && request === dshRequest.current) setDshProvider(view);
     }).catch((cause: unknown) => {
@@ -470,7 +472,14 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
           <div className="row-actions"><button type="button" className="btn primary" disabled={saving} onClick={save}>{saving ? '检查中…' : '查看变更'}</button></div>
         </div> : null}
         {preview !== null ? <div className="panel panel-pad" data-testid="dsh-settings-preview"><h3>{preview.kind === 'default' ? '设为默认模型' : '修改模型能力'}</h3><p>目标 Host：{preview.view.target.url}</p><p>{preview.kind === 'default' ? '修改此 Host 的新会话默认模型，当前会话继续使用已选模型。' : '保存到此 Host 的配置，原生能力声明立即更新。'}</p><table><thead><tr><th>字段</th><th>当前值</th><th>修改后</th></tr></thead><tbody>{preview.view.changes.map(change => <tr key={change.path.join('/')}><td>{change.path.join(' / ')}</td><td><pre>{JSON.stringify(change.before, null, 2) ?? '未指定'}</pre></td><td><pre>{JSON.stringify(change.after, null, 2)}</pre></td></tr>)}</tbody></table><div className="row-actions"><button type="button" className="btn primary" disabled={saving} onClick={apply}>确认保存</button><button type="button" className="btn" disabled={saving} onClick={() => setPreview(null)}>取消</button></div></div> : null}
-        {error !== null ? <div className="error-card" role="alert">{error}<button type="button" className="btn small" disabled={saving} onClick={() => { setSaving(true); void api.dshProvider().then(view => { if (editBase !== null) setEditBase({ ...editBase, view }); setPreview(null); setError(null); onReload(); }).catch((cause: unknown) => setError(String(cause))).finally(() => setSaving(false)); }}>刷新并重新核对</button></div> : null}
+        {error !== null ? <div className="error-card" role="alert">{error}<button type="button" className="btn small" disabled={saving} onClick={() => {
+          setSaving(true);
+          void api.dshProvider(provider.providerKey).then(view => {
+            if (view.target.id !== provider.target.id || view.providerKey !== provider.providerKey) throw new Error('DSH Host 或 Provider 已变化，请重新选择后核对。');
+            if (editBase !== null) setEditBase({ ...editBase, view });
+            setPreview(null); setError(null); onReload();
+          }).catch((cause: unknown) => setError(String(cause))).finally(() => setSaving(false));
+        }}>刷新并重新核对</button></div> : null}
       </div> : null}
     </section> : null}
   </div>;
