@@ -319,11 +319,13 @@ export function Sidebar({
             on = dsh.connected;
             detail = dsh.connected ? (dsh.mode === 'attach' ? '已连接本机 DSH' : '已启动') : dsh.mode === 'attach' ? '未连接' : '未运行';
           }
+          const fullName = agentText(id).name;
+          const shortName = id === 'dsh' ? 'DSH' : id === 'claude-code' ? 'Claude' : fullName;
+          const tooltip = detail ? `${fullName} · ${detail}` : fullName;
           return (
-            <div key={id} className="health-row">
+            <div key={id} className="health-row" title={tooltip} aria-label={tooltip}>
               <span className={`dot ${on ? '' : 'off'}`} aria-hidden="true" />
-              <span className="name">{agentText(id).name}</span>
-              <span className="detail">{detail}</span>
+              <span className="name">{shortName}</span>
             </div>
           );
         })}
