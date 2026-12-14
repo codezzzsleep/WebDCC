@@ -39,6 +39,7 @@ const SOURCE_LABEL: Record<string, string> = {
   manual: '手动添加',
   'codex-config': '导入自 Codex 配置',
   'claude-settings': '导入自 Claude 设置',
+  'antigravity-env': '导入自 Antigravity 环境变量',
   dsh: '导入自 DSH',
   paste: '粘贴导入',
 };

@@ -55,6 +55,36 @@ createInterface({ input: process.stdin }).on('line', line => {
         output({ id: permissionId, method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'write-1', title: 'Write file' }, options: [{ optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject_once', name: 'Reject once', kind: 'reject_once' }] } });
         break;
       }
+      if (mode === 'steps') {
+        update({
+          sessionUpdate: 'tool_call',
+          toolCallId: 'tool-cmd',
+          name: 'run_command',
+          title: 'set -euo pipefail\ncd /root/WebDCC && pnpm --filter @webdcc/adapter-antigravity typecheck && pnpm --filter @webdcc/web typecheck && pnpm lint',
+          kind: 'execute',
+          status: 'completed',
+          rawInput: { CommandLine: 'cd /root/WebDCC && pnpm lint' },
+          rawOutput: 'ok',
+        });
+        update({
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'tool-steps',
+          name: 'update_steps',
+          title: 'Run update_steps',
+          kind: 'other',
+          status: 'completed',
+          rawInput: {
+            steps: [
+              { title: 'Inspect codebase', status: 'done' },
+              { title: 'Implement fix', status: 'in_progress' },
+              { title: 'Verify live', status: 'pending' },
+            ],
+          },
+        });
+        text('Steps updated.');
+        result(frame.id, { stopReason: 'end_turn' }); current = undefined;
+        break;
+      }
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'thinking' } });
       text('Before tool.');
       update({ sessionUpdate: 'tool_call', toolCallId: 'tool-1', title: 'Read', kind: 'read', status: 'in_progress', rawInput: { path: 'sample.txt' } });

@@ -4,6 +4,23 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>WebDCC</title>
+    <style>
+      html, body { margin: 0; background: #ffffff; color: #0f1115; }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']), html:not([data-theme='light']) body { background: #151517; color: #f4f4f6; }
+      }
+      html[data-theme='dark'], html[data-theme='dark'] body { background: #151517; color: #f4f4f6; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem('wdcc:theme');
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.dataset.theme = saved;
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

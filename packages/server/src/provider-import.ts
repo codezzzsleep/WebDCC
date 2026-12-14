@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import type { ProviderInput } from './providers.js';
 
 export interface ImportedProvider extends ProviderInput {
-  source: 'codex-config' | 'claude-settings' | 'dsh';
+  source: 'codex-config' | 'claude-settings' | 'antigravity-env' | 'dsh';
   sourceKey: string;
   nativeDefault?: boolean;
   nativeDefaultModel?: string;
@@ -109,7 +109,30 @@ export async function importFromClaude(): Promise<ImportedProvider[]> {
   ];
 }
 
+/** Antigravity：读环境变量里的 Gemini API 端点 */
+export async function importFromAntigravity(): Promise<ImportedProvider[]> {
+  const baseUrl = process.env['GOOGLE_GEMINI_BASE_URL']?.trim();
+  const apiKey = process.env['GEMINI_API_KEY']?.trim();
+  if (!baseUrl) return [];
+  return [
+    {
+      name: 'Antigravity Gemini 端点',
+      baseUrl,
+      protocols: ['gemini-api'],
+      models: [],
+      ...(apiKey ? { apiKey } : { missingKeyReason: '缺少 Key（环境变量 GEMINI_API_KEY 未设置）' }),
+      source: 'antigravity-env',
+      sourceKey: baseUrl,
+      nativeDefault: true,
+    },
+  ];
+}
+
 export async function scanLocalProviders(): Promise<ImportedProvider[]> {
-  const results = await Promise.all([importFromCodex().catch(() => []), importFromClaude().catch(() => [])]);
+  const results = await Promise.all([
+    importFromCodex().catch(() => []),
+    importFromClaude().catch(() => []),
+    importFromAntigravity().catch(() => []),
+  ]);
   return results.flat();
 }

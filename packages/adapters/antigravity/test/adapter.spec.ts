@@ -50,6 +50,23 @@ describe('official Antigravity ACP transport (controlled server)', () => {
     expect(events.filter(({ event }) => event.type === 'turn.end')).toHaveLength(1);
     expect(events.every(({ event }) => event.runtime?.ownerId === 'owner' && event.nativeEnvelopeId !== undefined)).toBe(true);
   });
+  it('projects update_steps tool calls into normalized plan items and keeps long tool titles concise', async () => {
+    const { adapter, events, options } = setup('steps');
+    await adapter.create(options);
+    await adapter.send('web-session', { text: 'run steps' });
+    await expect.poll(() => events.some(({ event }) => event.type === 'turn.end')).toBe(true);
+    const complete = events.map(row => row.event).filter(event => event.type === 'item.complete');
+    const cmdTool = complete.find(event => event.kind === 'tool.call' && event.itemKey === 'tool:tool-cmd');
+    expect(cmdTool?.data).toMatchObject({ name: 'set -euo pipefail', status: 'completed' });
+    const plan = complete.find(event => event.kind === 'plan');
+    expect(plan?.data).toEqual({
+      items: [
+        { text: 'Inspect codebase', status: 'completed' },
+        { text: 'Implement fix', status: 'in_progress' },
+        { text: 'Verify live', status: 'pending' },
+      ],
+    });
+  });
   it('restores through session/load without resending history or creating a replacement session', async () => {
     const { adapter, events, frames, options } = setup();
     await adapter.resume({ ...options, nativeId: 'original-native', restoreNativeHistory: true });

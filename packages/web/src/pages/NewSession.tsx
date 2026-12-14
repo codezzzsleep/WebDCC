@@ -296,7 +296,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
                         {item.id === workspaceId ? <Icon name="check" size={15} strokeWidth={2.2} className="check" /> : null}
                       </button>
                     ))}
-                    {workspaces.length === 0 ? <div className="menu-note">还没有工作区，先在左侧添加一个</div> : null}
+                    {loaded && workspaces.length === 0 ? <div className="menu-note">还没有工作区，先在左侧添加一个</div> : null}
                   </div>
                 ) : null}
               </span>{' '}

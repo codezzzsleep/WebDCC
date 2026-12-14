@@ -22,7 +22,8 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
 
   const agentName = agentText(session?.agent ?? '').name;
   const items = plan ?? [];
-  const done = items.filter((item) => item.status === 'completed').length;
+  const isCompleted = (status: string): boolean => status === 'completed' || status === 'done';
+  const done = items.filter((item) => isCompleted(item.status)).length;
   const doing = items.filter((item) => item.status === 'in_progress').length;
 
   return (
@@ -55,18 +56,24 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
           </button>
           {planOpen ? (
             <ul className="task-items">
-              {items.map((item, index) => (
-                <li key={index} className={item.status}>
-                  {item.status === 'completed' ? (
-                    <Icon name="check" size={14} strokeWidth={2.2} />
-                  ) : item.status === 'in_progress' ? (
-                    <Spinner size={13} />
-                  ) : (
-                    <Icon name="more" size={14} />
-                  )}
-                  <span>{item.text}</span>
-                </li>
-              ))}
+              {items.map((item, index) => {
+                const rawStatus: string = item.status;
+                const status = isCompleted(rawStatus) ? 'completed' : rawStatus;
+                return (
+                  <li key={index} className={status}>
+                    {status === 'completed' ? (
+                      <Icon name="check" size={14} strokeWidth={2.2} />
+                    ) : status === 'in_progress' ? (
+                      <Spinner size={13} />
+                    ) : status === 'failed' ? (
+                      <Icon name="alert" size={14} />
+                    ) : (
+                      <Icon name="more" size={14} />
+                    )}
+                    <span>{item.text}</span>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </div>

@@ -1198,9 +1198,38 @@ function StepContent({
       const data = event.data as EventData['plan'];
       const text = nativePlanText(event);
       if (text !== undefined) return <NativePlan text={text} itemKey={event.itemKey} incomplete={data.incomplete} />;
+      const hasItems = data.items.length > 0;
       return (
         <div className={className}>
-          <StepLine icon="listChecks" label="更新了计划" detail={`${data.items.length} 项`} />
+          <StepLine
+            icon="listChecks"
+            label="更新了计划"
+            detail={`${data.items.length} 项`}
+            onClick={hasItems ? toggle : undefined}
+            open={open}
+          />
+          {open && hasItems ? (
+            <ul className="task-items" style={{ marginLeft: 23 }}>
+              {data.items.map((item, index) => {
+                const rawStatus: string = item.status;
+                const status = rawStatus === 'done' ? 'completed' : rawStatus;
+                return (
+                  <li key={index} className={status}>
+                    {status === 'completed' ? (
+                      <Icon name="check" size={14} strokeWidth={2.2} />
+                    ) : status === 'in_progress' ? (
+                      <Spinner size={13} />
+                    ) : status === 'failed' ? (
+                      <Icon name="alert" size={14} />
+                    ) : (
+                      <Icon name="more" size={14} />
+                    )}
+                    <span>{item.text}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
         </div>
       );
     }

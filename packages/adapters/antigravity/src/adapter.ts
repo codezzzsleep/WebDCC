@@ -11,6 +11,51 @@ import { AcpConnection, AcpError, record, type Frame } from './rpc.js';
 
 export const ANTIGRAVITY_VERSION = '1.5.29';
 const exec = promisify(execFile);
+
+function normalizePlanStatus(status: unknown): string {
+  const value = typeof status === 'string' ? status.trim().toLowerCase() : '';
+  if (value === 'done' || value === 'completed' || value === 'complete') return 'completed';
+  if (value === 'in_progress' || value === 'in-progress' || value === 'running' || value === 'active') return 'in_progress';
+  if (value === 'failed' || value === 'error') return 'failed';
+  if (value === 'skipped' || value === 'cancelled' || value === 'canceled') return 'skipped';
+  return 'pending';
+}
+
+function conciseToolName(raw: Frame): string {
+  const title = typeof raw['title'] === 'string' ? raw['title'] : '';
+  const firstLine = title.split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? '';
+  const name = typeof raw['name'] === 'string' ? raw['name'].trim() : '';
+  const kind = typeof raw['kind'] === 'string' ? raw['kind'].trim() : '';
+  if (firstLine !== '' && firstLine.length <= 72 && !title.includes('\n')) return firstLine;
+  if (firstLine !== '' && firstLine.length <= 72) return firstLine;
+  if (name !== '' && name.length <= 72) return name;
+  if (firstLine !== '') return `${firstLine.slice(0, 69)}…`;
+  return kind || 'Antigravity tool';
+}
+
+function extractAntigravityPlan(raw: Frame, rawInput: Frame): { items: { text: string; status: string }[]; text?: string } | null {
+  const toolName = String(raw['name'] ?? '').trim().toLowerCase();
+  const title = String(raw['title'] ?? '').trim().toLowerCase();
+  if ((toolName === 'update_steps' || title === 'run update_steps' || title.includes('update_steps')) && Array.isArray(rawInput['steps'])) {
+    const items = rawInput['steps']
+      .map(record)
+      .map(step => ({
+        text: String(step['title'] ?? step['content'] ?? step['text'] ?? '').trim(),
+        status: normalizePlanStatus(step['status']),
+      }))
+      .filter(step => step.text !== '');
+    return { items };
+  }
+  const path = typeof rawInput['Path'] === 'string' ? rawInput['Path'] : typeof rawInput['path'] === 'string' ? rawInput['path'] : '';
+  const content = typeof rawInput['Content'] === 'string' ? rawInput['Content'] : typeof rawInput['content'] === 'string' ? rawInput['content'] : '';
+  const metadata = record(rawInput['ArtifactMetadata']);
+  const isPlanArtifact = (path.endsWith('/implementation_plan.md') || path === 'implementation_plan.md')
+    || (metadata['UserFacing'] === true && metadata['RequestFeedback'] === true && /plan/i.test(path));
+  if (isPlanArtifact && content.trim() !== '') {
+    return { items: [], text: content };
+  }
+  return null;
+}
 interface Permission { id: unknown; options: Set<string> }
 interface Session {
   opts: CreateOpts; rpc: AcpConnection; nativeId?: string; turnId?: string; envelopeId?: number;
@@ -262,13 +307,41 @@ export class AntigravityAdapter implements AgentAdapter {
       const itemKey = `tool:${String(update['toolCallId'])}`; const previous = session.items.get(itemKey);
       const raw = { ...record(previous?.data['acp']), ...update };
       const status = raw['status'] === 'completed' ? 'completed' : raw['status'] === 'failed' ? 'failed' : raw['status'] === 'pending' ? 'pending' : 'running';
-      const data = { name: String(raw['title'] ?? raw['kind'] ?? 'Antigravity tool'), input: raw['rawInput'], output: raw['rawOutput'] ?? raw['content'], status, acp: raw };
+      const rawInput = record(raw['rawInput'] ?? raw['args']);
+      const data = { name: conciseToolName(raw), input: raw['rawInput'], output: raw['rawOutput'] ?? raw['content'], status, acp: raw };
       session.items.set(itemKey, { kind: 'tool.call', data });
       this.emit(sessionId, { type: previous === undefined ? 'item.start' : 'item.update', itemKey, kind: 'tool.call', data, nativeTurnId, native: frame } as AdapterEvent);
-      if (status === 'completed' || status === 'failed') { this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'tool.call', data, nativeTurnId, native: frame }); session.items.delete(itemKey); }
+      if (status === 'completed' || status === 'failed') {
+        this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'tool.call', data, nativeTurnId, native: frame });
+        session.items.delete(itemKey);
+      }
+      const planProjection = extractAntigravityPlan(raw, rawInput);
+      if (planProjection !== null) {
+        this.emit(sessionId, {
+          type: 'item.complete',
+          itemKey: `${nativeTurnId ?? 'history'}:plan${planProjection.text !== undefined ? ':doc' : ''}`,
+          kind: 'plan',
+          nativeTurnId,
+          native: frame,
+          data: planProjection,
+        });
+      }
     } else if (type === 'plan') {
       const entries = Array.isArray(update['entries']) ? update['entries'].map(record) : [];
-      this.emit(sessionId, { type: 'item.complete', itemKey: `${nativeTurnId ?? 'history'}:plan`, kind: 'plan', nativeTurnId, native: frame, data: { items: entries.map(entry => ({ text: entry['content'], status: entry['status'] })) } });
+      const planText = typeof update['text'] === 'string' ? update['text'] : typeof update['markdown'] === 'string' ? update['markdown'] : undefined;
+      this.emit(sessionId, {
+        type: 'item.complete',
+        itemKey: `${nativeTurnId ?? 'history'}:plan`,
+        kind: 'plan',
+        nativeTurnId,
+        native: frame,
+        data: {
+          items: entries
+            .map(entry => ({ text: String(entry['content'] ?? entry['title'] ?? entry['text'] ?? '').trim(), status: normalizePlanStatus(entry['status']) }))
+            .filter(entry => entry.text !== ''),
+          ...(planText === undefined ? {} : { text: planText }),
+        },
+      });
     } else if (type === 'usage_update' && typeof update['used'] === 'number' && Number.isSafeInteger(update['used']) && update['used'] >= 0
       && typeof update['size'] === 'number' && Number.isSafeInteger(update['size']) && update['size'] > 0) {
       this.emit(sessionId, { type: 'item.complete', kind: 'usage', itemKey: 'context-usage-' + session.historySeq++, nativeTurnId,

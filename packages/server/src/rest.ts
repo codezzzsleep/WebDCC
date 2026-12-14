@@ -43,7 +43,7 @@ import { createWorkspaceEntry } from './workspace-create.js';
 import { registerNativeControlRoutes } from './native-control-routes.js';
 import { prepareSessionReference, sessionReferenceIdentity } from './session-reference.js';
 import { SessionReferenceJobs } from './session-reference-jobs.js';
-import { readArtifactSkill } from './artifact-guide.js';
+import { readArtifactSkill, readConfigSkill } from './artifact-guide.js';
 import { registerArtifactFileRoutes } from './artifact-file-routes.js';
 
 export interface RouteDeps {
@@ -883,6 +883,38 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.post('/api/dsh/default-model/preview', request => nativeSettings.previewDefault(request.body));
   app.patch('/api/dsh/default-model', request => nativeSettings.updateDefault(request.body));
 
+  // ---------- config guide & agent self-configuration ----------
+  app.get('/api/config/guide', async () => {
+    const skillMarkdown = await readConfigSkill();
+    return {
+      skillName: 'webdcc-config',
+      dataDir: deps.dataDir,
+      configFiles: [
+        { role: '数据库（Provider / 工作区 / 设置）', path: join(deps.dataDir, 'webdcc.db'), writableVia: 'REST API' },
+        { role: 'Provider 密钥（0600，受锁保护）', path: join(deps.dataDir, 'secrets.json'), writableVia: 'REST API' },
+        { role: '已忽略的本机扫描来源', path: join(deps.dataDir, 'provider-ignored.json'), writableVia: 'REST API' },
+        { role: 'DSH Host 连接配置', path: join(deps.dataDir, 'dsh-connection.json'), writableVia: 'REST API' },
+      ],
+      agentAdaptations: [
+        { agent: 'codex', protocol: 'openai-responses', nativeConfig: '~/.codex/config.toml', extraFields: ['endpoints.openai-responses', 'codexCatalogPath'] },
+        { agent: 'claude-code', protocol: 'anthropic-messages', nativeConfig: '~/.claude/settings.json', extraFields: ['endpoints.anthropic-messages', 'claudeSonnetModel'] },
+        { agent: 'antigravity', protocol: 'gemini-api', nativeConfig: 'GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY', extraFields: ['endpoints.gemini-api', 'apiKey (required)'] },
+        { agent: 'dsh', protocol: 'dsh-host', nativeConfig: 'DSH Host RPC (/api/dsh/provider*)', extraFields: ['api', 'input', 'contextWindow', 'maxTokens', 'reasoningEfforts'] },
+      ],
+      apiEndpoints: [
+        { method: 'GET', path: '/api/config/guide', description: '读取实时配置路径、各 Agent 适配字段与 Skill 说明' },
+        { method: 'GET', path: '/api/providers', description: '列出所有统一 Provider' },
+        { method: 'POST', path: '/api/providers', description: '创建统一 Provider（支持多协议与分协议端点）' },
+        { method: 'PATCH', path: '/api/providers/:id', description: '更新统一 Provider、协议、分协议端点或模型' },
+        { method: 'DELETE', path: '/api/providers/:id', description: '删除未被引用的 Provider' },
+        { method: 'POST', path: '/api/providers/scan', description: '扫描并导入本机 Codex / Claude / Antigravity 配置' },
+        { method: 'GET', path: '/api/dsh/provider', description: '查看当前 DSH Provider 与模型能力' },
+        { method: 'POST', path: '/api/dsh/provider/setup', description: '创建 DSH 第三方 Provider' },
+      ],
+      skillMarkdown,
+    };
+  });
+
   // ---------- providers / models ----------
   app.get('/api/providers', async () => deps.providers.list());
 
@@ -894,12 +926,13 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   });
 
   app.post('/api/providers', async (request) => {
-    const body = request.body as { name?: string; baseUrl?: string; protocols?: string[]; models?: string[]; modelDetails?: { id?: string; name?: string; reasoningEfforts?: string[] }[]; apiKey?: string; codexCatalogPath?: string; claudeSonnetModel?: string | null };
+    const body = request.body as { name?: string; baseUrl?: string; protocols?: string[]; endpoints?: Record<string, string>; models?: string[]; modelDetails?: { id?: string; name?: string; reasoningEfforts?: string[] }[]; apiKey?: string; codexCatalogPath?: string; claudeSonnetModel?: string | null };
     if (typeof body?.name !== 'string' || typeof body?.baseUrl !== 'string') throw badRequest('需要 name 与 baseUrl');
     return deps.providers.create({
       name: body.name,
       baseUrl: body.baseUrl,
       protocols: Array.isArray(body.protocols) ? body.protocols : [],
+      ...(typeof body.endpoints === 'object' && body.endpoints !== null ? { endpoints: body.endpoints } : {}),
       models: Array.isArray(body.models) ? body.models : [],
       ...(Array.isArray(body.modelDetails) ? { modelDetails: body.modelDetails.filter((model): model is { id: string; name: string; reasoningEfforts?: string[] } => typeof model.id === 'string' && typeof model.name === 'string') } : {}),
       ...(body.apiKey === undefined ? {} : { apiKey: body.apiKey }),

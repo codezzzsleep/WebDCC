@@ -282,12 +282,21 @@ export const api = {
     name: string;
     baseUrl: string;
     protocols: string[];
+    endpoints?: Record<string, string>;
     models: string[];
     modelDetails?: ProviderDto['modelDetails'];
     apiKey?: string;
     codexCatalogPath?: string;
     claudeSonnetModel?: string;
   }) => request<ProviderDto>('/api/providers', { method: 'POST', body: JSON.stringify(input) }),
+  configGuide: () => request<{
+    skillName: string;
+    dataDir: string;
+    configFiles: { role: string; path: string; writableVia: string }[];
+    agentAdaptations: { agent: string; protocol: string; nativeConfig: string; extraFields: string[] }[];
+    apiEndpoints: { method: string; path: string; description: string }[];
+    skillMarkdown: string;
+  }>('/api/config/guide'),
   updateProvider: (id: string, patch: Record<string, unknown>) =>
     request<ProviderDto>(`/api/providers/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   providerLocalChange: (id: string, action: 'update' | 'ignore') => request<ProviderDto>(`/api/providers/${id}/local-change`, { method: 'POST', body: JSON.stringify({ action }) }),

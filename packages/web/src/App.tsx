@@ -275,10 +275,20 @@ function AddWorkspaceDialog({ onClose }: { onClose: () => void }): React.ReactEl
 function ConnectionBar(): React.ReactElement | null {
   useStoreVersion();
   const total = store.unreadTotal();
+  const [showConnecting, setShowConnecting] = useState(false);
   useEffect(() => {
     document.title = total > 0 ? `(${total}) WebDCC` : 'WebDCC';
   }, [total]);
+  useEffect(() => {
+    if (store.connectionState !== 'connecting') {
+      setShowConnecting(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowConnecting(true), 900);
+    return () => clearTimeout(timer);
+  }, [store.connectionState]);
   if (store.connectionState === 'online') return null;
+  if (store.connectionState === 'connecting' && !showConnecting) return null;
   const label = store.connectionState === 'reconnecting' ? `网络断开，正在重连（第 ${store.connectionAttempt} 次）` : '正在连接…';
   return (
     <div className="connection-bar" role="status">

@@ -777,12 +777,16 @@ textarea.text-input {
 .timeline {
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overflow-anchor: none;
   padding: 18px 24px 24px;
 }
 .timeline-inner {
   max-width: 960px;
+  width: 100%;
+  min-width: 0;
   margin: 0 auto;
 }
 .turn {
@@ -790,6 +794,8 @@ textarea.text-input {
   flex-direction: column;
   gap: 12px;
   padding-bottom: 22px;
+  min-width: 0;
+  max-width: 100%;
 }
 .user-message {
   display: flex;
@@ -853,6 +859,8 @@ textarea.text-input {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 .turn-summary {
   display: flex;
@@ -864,9 +872,15 @@ textarea.text-input {
   background: transparent;
   padding: 0;
   text-align: left;
+  min-width: 0;
+  max-width: 100%;
 }
 .turn-summary:hover {
   color: var(--text);
+}
+.event-target, .step {
+  min-width: 0;
+  max-width: 100%;
 }
 .step-row {
   display: flex;
@@ -875,12 +889,15 @@ textarea.text-input {
   font-size: 14px;
   color: var(--text-secondary);
   min-width: 0;
+  max-width: 100%;
 }
 .step-line {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   border: 0;
   background: transparent;
   padding: 0;
@@ -895,12 +912,17 @@ button.step-line:hover {
   flex: 0 0 auto;
 }
 .step-line .label {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .step-line .detail {
   font-family: var(--font-code);
   font-size: 13px;
   color: var(--text-2);
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -948,6 +970,29 @@ button.step-line:hover {
   font-size: 15px;
   line-height: 1.75;
   color: var(--text);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.hot-text {
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.markdown {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .notice-card {
   display: flex;
