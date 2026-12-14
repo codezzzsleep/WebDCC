@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ModelOption } from '@webdcc/protocol';
 import { agentText, type ModelGroup } from '../lib/agents.js';
 import { Icon } from './Icon.js';
@@ -16,12 +16,14 @@ interface Props {
   onPick: (providerId: string | null, model: string) => void;
   onReadableContinuation?: () => void;
   providerSettingsLink?: ReactNode;
+  sessionPreset?: ReactNode;
   children: ReactNode;
 }
 
 export function ModelSettingsMenu(props: Props): React.ReactElement {
   const [query, setQuery] = useState('');
   const [manual, setManual] = useState<Record<string, string>>({});
+  useEffect(() => { setQuery(''); setManual({}); }, [props.agent, props.providerId, props.model]);
   const label = (id: string, providerId: string | null) => (providerId === props.providerId || props.agent === 'dsh' ? props.options.find(option => option.id === id)?.label : undefined) ?? id;
   const search = query.trim().toLocaleLowerCase();
   const groups = props.groups.map(group => ({ ...group, models: group.models.filter(model =>
@@ -38,6 +40,7 @@ export function ModelSettingsMenu(props: Props): React.ReactElement {
     </> : <>
       <div className="model-search"><Icon name="search" size={15} /><input type="search" className="text-input" aria-label="搜索模型或 Provider" placeholder="搜索模型或 Provider" data-menu-search value={query} onChange={event => setQuery(event.target.value)} /></div>
       <div className="model-settings-list">
+        {props.sessionPreset}
         {groups.map(group => <div key={group.key} role="group" aria-label={group.title}>
           <div className="menu-group-title" title={group.reason ?? group.note}>{group.title}</div>
           {group.disabled ? <div className="menu-note">{group.reason}</div> : null}

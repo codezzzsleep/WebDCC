@@ -79,7 +79,11 @@ export class CommandJournal {
   }
 
   queue(sessionId: string): QueuedInput[] {
-    return (this.db.prepare("SELECT * FROM input_queue WHERE session_id = ? AND state NOT IN ('completed', 'failed', 'cancelled') ORDER BY ordinal").all(sessionId) as InputRow[]).map(input);
+    // Keep the original uncertain admission and receipt for audit and deduplication.
+    // An explicit continuation only retires it from the active dispatch queue.
+    return (this.db.prepare(`SELECT * FROM input_queue q WHERE session_id = ? AND state NOT IN ('completed', 'failed', 'cancelled')
+      AND NOT (state = 'uncertain' AND EXISTS (SELECT 1 FROM app_settings
+        WHERE key = 'continued-turn:' || q.turn_id AND value = q.session_id)) ORDER BY ordinal`).all(sessionId) as InputRow[]).map(input);
   }
 
   orderRevision(sessionId: string): string {

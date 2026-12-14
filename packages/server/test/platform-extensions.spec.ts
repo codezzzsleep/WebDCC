@@ -7,7 +7,10 @@ import { ClaudeAdapter } from '../../adapters/claude/src/adapter.js';
 import { FakeAdapter } from '@webdcc/fake-adapter';
 import type { CreateOpts } from '@webdcc/protocol';
 
-it.each(['0.172.0', '0.173.0', '0.169.0', '0.174.0'])('checks optional platform extensions against reviewed Codex versions (%s)', async version => {
+it.each([
+  ['0.169.0', false], ['0.171.99', false], ['0.172.0-rc.1', false], ['0.172.0', true],
+  ['0.173.0', true], ['0.174.0', true], ['0.177.0', true], ['0.178.0-beta', false],
+] as const)('checks the stable Codex version floor for optional platform extensions (%s)', async (version, supported) => {
   const ctx = await createTestApp();
   const adapter = new FakeAdapter({ id: 'codex' }); const launches: CreateOpts[] = [];
   adapter.probe = async () => ({ installed: true, version, compatible: true, auth: 'unknown' });
@@ -19,7 +22,7 @@ it.each(['0.172.0', '0.173.0', '0.169.0', '0.174.0'])('checks optional platform 
     ctx.store.saveExtensionSettings('default', defaults.revision, { codex: 'on', 'claude-code': 'inherit', dsh: 'inherit' });
     const workspace = ctx.store.createWorkspace('extensions', ctx.dataDir);
     const creating = ctx.manager.createSession({ workspaceId: workspace.id, agent: 'codex' });
-    if (version === '0.172.0' || version === '0.173.0') {
+    if (supported) {
       await creating; expect(launches).toHaveLength(1); expect(launches[0]?.artifactExtension?.root).toBeTruthy();
     } else {
       await expect(creating).rejects.toThrow('未验证平台扩展'); expect(launches).toEqual([]);

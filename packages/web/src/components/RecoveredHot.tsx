@@ -1,15 +1,4 @@
 import type { LiveItem } from '@webdcc/protocol';
-import { useStoreVersion } from '../lib/hooks.js';
-import { store } from '../lib/store.js';
-
-export function HotRecoveryNotice({ sessionId }: { sessionId: string }): React.ReactElement | null {
-  useStoreVersion();
-  const recovery = store.getHotRecovery(sessionId);
-  if (recovery === undefined || recovery.coverage === 'complete') return null;
-  return <div className="timeline-inner" role="status" data-testid="hot-recovery-incomplete">
-    部分先前输出缺少可验证的恢复信息，请核对原生记录。{recovery.hasMore ? '已达到恢复读取上限。' : ''}
-  </div>;
-}
 
 /** Display original mapped data without live animations or executable actions. */
 export function RecoveredHotItem({ item }: { item: LiveItem }): React.ReactElement {

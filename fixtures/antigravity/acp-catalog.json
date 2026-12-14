@@ -1,0 +1,86 @@
+{
+  "protocolVersion": 1,
+  "agentCapabilities": {
+    "loadSession": true,
+    "load_session": true,
+    "promptCapabilities": {
+      "image": true,
+      "audio": true,
+      "embeddedContext": true
+    },
+    "sessionCapabilities": {
+      "resume": {},
+      "close": {},
+      "load": {},
+      "list": {},
+      "additionalDirectories": {},
+      "fork": {}
+    },
+    "session_capabilities": {
+      "resume": {},
+      "close": {},
+      "load": {},
+      "list": {},
+      "additionalDirectories": {},
+      "fork": {}
+    },
+    "mcpCapabilities": {
+      "http": true
+    },
+    "mcp_capabilities": {
+      "http": true
+    },
+    "auth": {
+      "logout": {}
+    },
+    "_meta": {
+      "antigravity": {
+        "tier": true,
+        "systemPrompt": {
+          "append": true
+        },
+        "autoReview": true
+      }
+    }
+  },
+  "agentInfo": {
+    "name": "Antigravity ACP Server",
+    "version": "1.5.29"
+  },
+  "authMethods": [
+    {
+      "id": "oauth-personal",
+      "name": "Continue with Google",
+      "description": "Log in with your Google account"
+    },
+    {
+      "id": "gemini-api-key",
+      "name": "Gemini API key",
+      "description": "Use an API key with Gemini Developer API"
+    },
+    {
+      "id": "agent-platform",
+      "name": "Gemini Enterprise Agent Platform",
+      "description": "Use Gemini Enterprise Agent Platform (formerly Vertex AI) with Application Default Credentials"
+    }
+  ],
+  "nativeVersion": "1.5.29",
+  "source": "https://antigravity.google/docs/ide/extensions/acp/",
+  "protocol": "ACP",
+  "methods": {
+    "initialize": "internal",
+    "session/new": "action",
+    "session/load": "action",
+    "session/resume": "action",
+    "session/list": "observation",
+    "session/fork": "action",
+    "session/close": "action",
+    "session/prompt": "action",
+    "session/cancel": "action",
+    "session/set_model": "action",
+    "session/set_mode": "action",
+    "session/set_config_option": "action",
+    "session/update": "observation",
+    "session/request_permission": "action"
+  }
+}

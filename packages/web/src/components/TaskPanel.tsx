@@ -11,7 +11,8 @@ import { Icon, Spinner } from './Icon.js';
  */
 export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElement | null {
   useStoreVersion();
-  const [planOpen, setPlanOpen] = useState(false);
+  const [planState, setPlanState] = useState({ sessionId, open: false });
+  const planOpen = planState.sessionId === sessionId && planState.open;
   const session = store.getSession(sessionId);
   const turns = store.getTurns(sessionId);
   const plan = [...turns].reverse().find((turn) => turn.plan !== undefined)?.plan;
@@ -43,7 +44,7 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
       ) : null}
       {plan !== undefined ? (
         <div className="task-bar" data-testid="plan-panel">
-          <button type="button" className="task-bar-head" onClick={() => setPlanOpen((value) => !value)} aria-expanded={planOpen}>
+          <button type="button" className="task-bar-head" onClick={() => setPlanState({ sessionId, open: !planOpen })} aria-expanded={planOpen}>
             <Icon name="listChecks" size={15} />
             <strong>任务</strong>
             <span className="summary">

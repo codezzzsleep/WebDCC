@@ -1,0 +1,11 @@
+{
+  "name": "@webdcc/adapter-antigravity",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@webdcc/protocol": "workspace:*" }
+}

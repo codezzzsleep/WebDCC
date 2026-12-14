@@ -65,7 +65,14 @@ it.each<{ agent: AgentId; width: number }>([
     });
     await page.goto(`${base}/s/${source.id}`);
     await expect.poll(() => page.getByTestId('composer-input').inputValue()).toBe(draft);
-    await page.getByTestId('model-menu').click();
+    await expect.poll(() => page.getByTestId('model-menu').getAttribute('data-provider')).toBe('Original connection');
+    await expect.poll(async () => {
+      if (await page.getByTestId('model-menu').getAttribute('aria-expanded') !== 'true') {
+        await page.getByTestId('model-menu').click();
+      }
+      return await page.getByTestId('model-menu').getAttribute('aria-expanded') === 'true'
+        && await page.getByTestId('model-settings-panel').isVisible();
+    }).toBe(true);
     await page.locator('[data-testid="model-option"][data-provider-name="Second connection"][data-model="fixture"]').click();
     await expect.poll(() => switcher.mock.calls.length).toBe(1);
     await expect.poll(() => page.getByTestId('provider-switch-status').textContent()).toContain('已切换');
@@ -113,7 +120,13 @@ it('keeps the Provider, draft and failure visible when the native switch is not 
     await expect.poll(() => page.getByTestId('error-card').innerText()).toContain('切回原 Provider');
     await page.getByTestId('error-card').locator('summary').click();
     expect(await page.getByTestId('error-card').locator('pre').textContent()).toBe(originalError);
-    await page.getByTestId('model-menu').click();
+    await expect.poll(async () => {
+      if (await page.getByTestId('model-menu').getAttribute('aria-expanded') !== 'true') {
+        await page.getByTestId('model-menu').click();
+      }
+      return await page.getByTestId('model-menu').getAttribute('aria-expanded') === 'true'
+        && await page.getByTestId('model-settings-panel').isVisible();
+    }).toBe(true);
     await page.locator(`[data-testid="model-option"][data-provider-name="Target failure"]`).click();
     await expect.poll(() => page.getByTestId('provider-switch-status').textContent()).toContain('待确认');
     expect(ctx.store.getSession(source.id)?.providerId).not.toBe(target.id);

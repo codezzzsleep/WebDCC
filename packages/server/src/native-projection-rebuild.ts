@@ -23,12 +23,12 @@ export interface NativeProjectionRebuild {
   records: { id: number; status: 'rebuilt' | 'duplicate' | 'raw-only' | 'unavailable' | 'unverified' | 'unsupported'; reason?: string; projectionId?: string }[];
 }
 const object = (value: unknown): Record<string, unknown> | undefined => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-function omitted(value: unknown, payloadRedacted?: boolean, depth = 0): boolean {
+export function hasOmittedNativeContent(value: unknown, payloadRedacted?: boolean, depth = 0): boolean {
   if (depth > 64) return true;
   if (typeof value === 'string') return value.includes('<redacted>') || value.includes('<unserializable>')
     || payloadRedacted !== false && /\*{3,}/.test(value);
   if (value === null || typeof value !== 'object') return false;
-  return Object.hasOwn(value, 'omitted') || Object.values(value).some(child => omitted(child, payloadRedacted, depth + 1));
+  return Object.hasOwn(value, 'omitted') || Object.values(value).some(child => hasOmittedNativeContent(child, payloadRedacted, depth + 1));
 }
 function immutable(event: Completion): boolean {
   return ['assistant.message', 'reasoning', 'file.read'].includes(event.kind)
@@ -61,7 +61,7 @@ export function rebuildNativeProjection(source: NativeProjectionSource, options:
     else if (!['accepted', 'duplicate-projection'].includes(summary.disposition)) entry = { id: summary.id, status: 'unverified', reason: 'source-not-accepted' };
     else if (summary.schemaHash !== source.schemaHash) entry = { id: summary.id, status: 'unsupported', reason: 'source-schema-not-supported' };
     else if (summary.payloadCoverage !== 'redacted' || source.restricted(summary.sessionId)) entry = { id: summary.id, status: 'unavailable', reason: 'source-payload-not-available' };
-    else if (!['codex', 'claude-code', 'dsh'].includes(summary.agent) || summary.nativeId === null || summary.nativeId === ''
+    else if (!['codex', 'claude-code', 'dsh', 'antigravity'].includes(summary.agent) || summary.nativeId === null || summary.nativeId === ''
       || summary.ownerId === null || !Number.isSafeInteger(summary.generation) || Number(summary.generation) < 1) entry = { id: summary.id, status: 'unverified', reason: 'native-source-identity-incomplete' };
     else {
       let detail: NativeEnvelopeDetail | undefined;
@@ -71,7 +71,7 @@ export function rebuildNativeProjection(source: NativeProjectionSource, options:
       else if (!jsonValueEqual(Object.fromEntries(Object.entries(detail).filter(([key]) => key !== 'payload')), summary)) entry = { id: summary.id, status: 'unverified', reason: 'source-metadata-conflict' };
       else if (event === undefined || !immutable(event)) entry = { id: summary.id, status: 'unsupported', reason: 'mapping-not-supported' };
       else if (summary.payloadRedacted === true || object(event.data)?.['incomplete'] === true || event.kind === 'file.read' && object(event.data)?.['status'] === 'running'
-        || omitted(event.data, summary.payloadRedacted) || omitted(event.native, summary.payloadRedacted) || !jsonValueEqual(source.diagnosticValue(event.data), event.data)
+        || hasOmittedNativeContent(event.data, summary.payloadRedacted) || hasOmittedNativeContent(event.native, summary.payloadRedacted) || !jsonValueEqual(source.diagnosticValue(event.data), event.data)
         || !jsonValueEqual(source.diagnosticValue(event.native), event.native)) entry = { id: summary.id, status: 'unavailable', reason: 'mapping-content-incomplete-or-sensitive' };
       else {
         const runtime = object(event.runtime);

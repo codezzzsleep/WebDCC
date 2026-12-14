@@ -1,10 +1,16 @@
-/** 三个 Harness 的展示信息，以及"Provider + 模型"选择的共用逻辑 */
+/** Harness 展示信息，以及模型选择的共用逻辑。 */
 import type { AccessModeOption, AgentMeta, MetaResponse, ProviderDto } from '@webdcc/protocol';
 
-export const AGENT_IDS = ['dsh', 'codex', 'claude-code'] as const;
+export const AGENT_IDS = ['dsh', 'codex', 'claude-code', 'antigravity'] as const;
 export type AgentKey = (typeof AGENT_IDS)[number];
 
 export const AGENT_TEXT: Record<AgentKey, { name: string; mark: string; strength: string; nativeLabel: string }> = {
+  antigravity: {
+    name: 'Antigravity',
+    mark: 'AG',
+    strength: '使用 Antigravity CLI 的原生登录、模型、工具和技能。',
+    nativeLabel: 'Antigravity 原生配置',
+  },
   dsh: {
     name: 'DeepSeek Harness',
     mark: 'DS',
@@ -43,12 +49,14 @@ export function sourceLabel(source: string | undefined): string {
 
 /** 该 Agent 需要的协议（10.2）。三个 Agent 都通过 Provider + model 工作。 */
 export function isCompatible(agent: string, provider: ProviderDto): boolean {
+  if (agent === 'antigravity') return provider.protocols.includes('gemini-api');
   if (agent === 'codex') return provider.protocols.includes('openai-responses');
   if (agent === 'claude-code') return provider.protocols.includes('anthropic-messages');
   return false;
 }
 
 export function incompatibleReason(agent: string): string {
+  if (agent === 'antigravity') return '请登录 Antigravity CLI 或配置 Gemini API Provider';
   if (agent === 'dsh') return 'DSH 当前没有可用 Provider';
   if (agent === 'codex') return '没有 OpenAI Responses 地址，Codex 用不了';
   return '没有 Anthropic 兼容地址，Claude Code 用不了';
@@ -150,6 +158,10 @@ export function rememberModel(agent: string, providerId: string | null, model: s
 
 export function modelGroups(agent: string, meta: AgentMeta | undefined, providers: ProviderDto[]): ModelGroup[] {
   const groups: ModelGroup[] = [];
+  if (agent === 'antigravity') {
+    groups.push({ key: 'antigravity-native', providerId: null, title: 'Antigravity 原生配置', models: (meta?.models ?? []).map(model => model.id), disabled: meta?.auth !== 'ok', note: '使用官方 CLI 登录和模型目录',
+      ...(meta?.auth === 'ok' ? {} : { reason: '原生登录尚未配置，可选择下方的 Gemini API Provider' }) });
+  }
   if (agent === 'dsh') {
     groups.push({ key: 'dsh-provider', providerId: null, title: 'DSH Provider', models: (meta?.models ?? []).map((model) => model.id), disabled: false, note: '模型由 DSH Provider 提供' });
   }
@@ -168,7 +180,8 @@ export function modelGroups(agent: string, meta: AgentMeta | undefined, provider
       title: provider.name,
       note: notes.join(' · '),
       models: [...new Set([...provider.models, ...(provider.nativeDefaults?.[agent] === undefined && provider.nativeDefaultModel === undefined ? [] : [provider.nativeDefaults?.[agent] ?? provider.nativeDefaultModel!])])],
-      disabled: false,
+      disabled: agent === 'antigravity' && !provider.hasKey,
+      ...(agent === 'antigravity' && !provider.hasKey ? { reason: '请先配置 Gemini API Key' } : {}),
     });
   }
   return groups;
@@ -180,9 +193,14 @@ export function defaultChoice(agent: string, meta: AgentMeta | undefined, provid
   const rememberedReasoningLevel = rememberedReasoning(agent);
   const withDefaultReasoning = agent === 'claude-code' ? { reasoningEffort: rememberedReasoningLevel ?? 'medium' }
     : agent === 'codex' && rememberedReasoningLevel !== undefined ? { reasoningEffort: rememberedReasoningLevel } : {};
-  if (agent === 'dsh') {
+  if (agent === 'dsh' || agent === 'antigravity') {
+    if (agent === 'antigravity') {
+      const available = providers.filter(item => item.hasKey && isCompatible(agent, item));
+      const chosen = available.find(item => item.id === storedModel?.providerId) ?? (meta?.auth === 'ok' ? undefined : available[0]);
+      if (chosen) return { providerId: chosen.id, model: chosen.id === storedModel?.providerId && chosen.models.includes(storedModel.model) ? storedModel.model : chosen.models[0] ?? '' };
+    }
     const models = (meta?.models ?? []).map((model) => model.id);
-    let model = models[0] ?? '';
+    let model = meta?.models?.find(model => model.isDefault)?.id ?? models[0] ?? '';
     if (storedModel !== undefined && storedModel.providerId === null && models.includes(storedModel.model)) model = storedModel.model;
     const declared = meta?.models?.find(option => option.id === model)?.reasoningEfforts ?? [];
     const reasoning = rememberedReasoningLevel !== undefined && declared.includes(rememberedReasoningLevel)
@@ -209,9 +227,13 @@ export function agentStatusLine(agent: string, meta: MetaResponse | null, provid
   if (info.compatible === false) return `版本不兼容：${info.version ?? '未知'}（支持 ${info.supportedVersions?.join('、') ?? info.pinnedVersion}）`;
   if (agent === 'dsh' && dsh !== undefined && dsh !== null) {
     if (dsh.mode === 'attach') return dsh.connected ? `已连接本机 DSH · ${hostOf(dsh.url)}` : '还没有连接 DSH';
-    return dsh.connected ? 'WebDCC 自己拉起的 DSH' : 'DSH 未运行';
+    if (!dsh.connected) return 'DSH 未运行';
+    const selected = defaultChoice(agent, info, providers);
+    const model = info.models?.find(item => item.id === selected.model);
+    return model ? 'DSH Provider · ' + (model.label || model.id) : 'DSH Provider';
   }
   const choice = defaultChoice(agent, info, providers);
+  if (agent === 'antigravity' && info.auth !== 'ok' && choice.providerId === null) return info.notes?.[0] ?? '请先在服务器登录 Antigravity CLI';
   const provider = providers.find((item) => item.id === choice.providerId);
   const who = provider === undefined ? agentText(agent).nativeLabel : provider.name;
   return choice.model === '' ? who : `${who} · ${choice.model}`;
@@ -226,7 +248,8 @@ function hostOf(url: string | null): string {
   }
 }
 
-export function agentAvailable(agent: string, meta: MetaResponse | null): boolean {
+export function agentAvailable(agent: string, meta: MetaResponse | null, providers: ProviderDto[] = []): boolean {
   const info = meta?.agents[agent];
-  return info !== undefined && info.installed !== false && info.compatible !== false;
+  return info !== undefined && info.installed !== false && info.compatible !== false && (agent !== 'antigravity' || info.auth === 'ok'
+    || providers.some(provider => provider.hasKey && isCompatible(agent, provider)));
 }

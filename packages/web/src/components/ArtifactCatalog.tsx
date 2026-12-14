@@ -14,6 +14,8 @@ export function ArtifactCatalog({ sessionId, resetSeq, onClose, onLocate }: {
   const [error, setError] = useState('');
   const [locating, setLocating] = useState<number>();
   const generation = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const locatingRef = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const controller = new AbortController(), run = ++generation.current;
@@ -21,7 +23,7 @@ export function ArtifactCatalog({ sessionId, resetSeq, onClose, onLocate }: {
     const timer = setTimeout(() => {
       void api.sessionArtifacts(sessionId, query, undefined, controller.signal).then(result => {
         if (run === generation.current) setPage(result);
-      }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); })
+      }).catch(cause => { if (run === generation.current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); })
         .finally(() => { if (run === generation.current) setLoading(false); });
     }, query === '' ? 0 : 200);
     return () => { generation.current++; clearTimeout(timer); controller.abort(); };
@@ -34,18 +36,21 @@ export function ArtifactCatalog({ sessionId, resetSeq, onClose, onLocate }: {
     }); };
   }, []);
   const more = async (): Promise<void> => {
-    if (loading || !page?.next) return;
+    if (loading || loadingMoreRef.current || !page?.next) return;
     const run = generation.current; setLoading(true); setError('');
+    loadingMoreRef.current = true;
     try {
       const next = await api.sessionArtifacts(sessionId, query, page.next);
       if (run === generation.current) setPage(current => current && { ...next, entries: [...current.entries, ...next.entries] });
     } catch (cause) { if (run === generation.current) setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { if (run === generation.current) setLoading(false); }
+    finally { loadingMoreRef.current = false; if (run === generation.current) setLoading(false); }
   };
   const locate = async (seq: number): Promise<void> => {
+    if (locatingRef.current) return;
+    locatingRef.current = true;
     const run = generation.current; setLocating(seq); setError('');
     try { await onLocate(seq); } catch (cause) { if (run === generation.current) setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { if (run === generation.current) setLocating(undefined); }
+    finally { locatingRef.current = false; if (run === generation.current) setLocating(undefined); }
   };
   return <aside className="session-browser artifact-catalog" aria-label="成果" data-testid="artifact-catalog" onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
     <div className="browser-head"><div className="browser-title"><Icon name="fileText" /><strong>成果</strong><span className="spacer" />

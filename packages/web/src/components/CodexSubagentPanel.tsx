@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { codexSubagentRecoveryText, codexSubagentSnapshotKey, codexSubagentStatusLabel, type CodexSubagentView } from '@webdcc/protocol';
 import { Icon } from './Icon.js';
 import { Markdown, MarkdownWorkspace } from './Markdown.js';
@@ -53,6 +54,7 @@ export function CodexSubagentPanel({ sessionId, workspaceId, children, parentSta
   sessionId: string; workspaceId?: string; children: CodexSubagentView[]; parentState: string | undefined; request?: SubagentSelection;
 }): React.ReactElement | null {
   const reader = useSubagentReader(`wdcc:subagent-reader:codex:${sessionId}`, request);
+  useEffect(() => { if (children.length > 0) reader.reconcile(new Set(children.map(child => child.childId))); }, [reader.selectedId, children]);
   const selected = children.find(child => child.childId === reader.selectedId);
   if (children.length === 0) return null;
   const recoveryText = codexSubagentRecoveryText(parentState, children);

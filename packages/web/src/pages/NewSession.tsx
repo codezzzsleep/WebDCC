@@ -1,5 +1,5 @@
 import { randomUuid } from '../lib/uuid.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { DraftDto, InputContent, NativeActionResponse, SlashControlRequest, SlashControlResult } from '@webdcc/protocol';
 import { parseSlashInput, slashCommandFor } from '@webdcc/protocol';
@@ -110,12 +110,22 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
   const [presets, setPresets] = useState<Awaited<ReturnType<typeof api.dshPresets>>['presets']>();
   const [presetError, setPresetError] = useState('');
   const [presetReading, setPresetReading] = useState(false);
+  const presetRequest = useRef(0);
+  const presetMounted = useRef(false);
+  useEffect(() => {
+    presetMounted.current = true;
+    return () => { presetMounted.current = false; presetRequest.current += 1; };
+  }, []);
   const readPresets = (): void => {
+    const request = ++presetRequest.current;
     setPresetReading(true); setPresetError('');
     void api.dshPresets().then(result => {
+      if (!presetMounted.current || request !== presetRequest.current) return;
       setPresets(result.presets);
       setPreset(selected => result.presets.some(item => item.id === selected && item.broken === undefined) ? selected : '');
-    }).catch(error => setPresetError(error instanceof Error ? error.message : String(error))).finally(() => setPresetReading(false));
+    }).catch(error => { if (presetMounted.current && request === presetRequest.current) setPresetError(error instanceof Error ? error.message : String(error)); }).finally(() => {
+      if (presetMounted.current && request === presetRequest.current) setPresetReading(false);
+    });
   };
   const navigate = useNavigate();
   const { meta, providers, workspaces: allWorkspaces, dsh, loaded } = useAppData();
@@ -125,6 +135,9 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
   const [choiceOverride, setChoiceOverride] = useState<Record<string, ModelChoice>>({});
   const [accessModes, setAccessModes] = useState<Record<string, string>>({});
   const [wsMenu, setWsMenu] = useState(false);
+  useEffect(() => {
+    if (agent !== 'dsh') { presetRequest.current += 1; setPresetReading(false); }
+  }, [agent]);
 
   useEffect(() => {
     if (workspaceId === '' && workspaces.length > 0) setWorkspaceId(initial?.w ?? workspaces[0]?.id ?? '');
@@ -133,11 +146,11 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
   // 选中的 Agent 不可用时，换成第一个可用的
   useEffect(() => {
     if (meta === null) return;
-    if (!agentAvailable(agent, meta)) {
-      const first = AGENT_IDS.find((id) => agentAvailable(id, meta));
+    if (!agentAvailable(agent, meta, providers)) {
+      const first = AGENT_IDS.find((id) => agentAvailable(id, meta, providers));
       if (first !== undefined) setAgent(first);
     }
-  }, [meta, agent]);
+  }, [meta, agent, providers]);
 
   const workspace = workspaces.find((item) => item.id === workspaceId);
   const choice = choiceOverride[agent] ?? defaultChoice(agent, meta?.agents[agent], providers);
@@ -148,7 +161,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
     () =>
       AGENT_IDS.map((id) => ({
         id,
-        available: agentAvailable(id, meta),
+        available: agentAvailable(id, meta, providers),
         status: agentStatusLine(id, meta, providers, dsh),
       })),
     [meta, providers, dsh],
@@ -289,7 +302,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
               </span>{' '}
               里开始
             </h1>
-            <p>先选 Harness，再从它的 Provider 和模型中选择；每个 Harness 保留自己的工具、提示词和权限。</p>
+            <p>先选 Harness，再选择它的模型和配置；每个 Harness 保留自己的工具、提示词和权限。</p>
             {loaded && workspaceId !== '' && workspace === undefined ? <p role="status">原工作区已归档或移除，草稿仍保留。请恢复工作区，或从上方重新选择后继续。</p> : null}
           </div>
 
@@ -318,25 +331,25 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
         </div>
       </div>
       <div className="composer-area">
-        {agent === 'dsh' ? <details className="dsh-create-preset" data-testid="dsh-create-preset" onToggle={event => {
-          if (event.currentTarget.open && presets === undefined && !presetReading) readPresets();
-        }}>
-          <summary>DSH 高级设置</summary>
-          <label>会话预设<select className="text-input" value={preset} onChange={event => setPreset(event.target.value)}>
-            <option value="">沿用默认预设</option>
-            {presets?.map(item => <option key={item.id} value={item.id} disabled={item.broken !== undefined}>
-              {item.name ?? item.id}{item.isDefault ? '（当前默认）' : ''}{item.broken === undefined ? '' : `（不可用：${item.broken}）`}
-            </option>)}
-          </select></label>
-          {presetReading ? <p role="status">正在读取预设…</p> : null}
-          {presetError ? <><p role="alert">{presetError}</p><button type="button" className="btn small" onClick={readPresets}>重试</button></> : null}
-        </details> : null}
         <Composer
           workspaceId={workspaceId}
           mode={{
             kind: 'new',
             agent,
             onAgentChange: pickAgent,
+            sessionPreset: agent === 'dsh' ? <details className="dsh-create-preset" data-testid="dsh-create-preset" onToggle={event => {
+              if (event.currentTarget.open && presets === undefined && !presetReading) readPresets();
+            }}>
+              <summary>会话预设{preset ? ' · ' + (presets?.find(item => item.id === preset)?.name ?? preset) : ''}</summary>
+              <label><select aria-label="会话预设" className="text-input" value={preset} onChange={event => setPreset(event.target.value)}>
+                <option value="">沿用默认预设</option>
+                {presets?.map(item => <option key={item.id} value={item.id} disabled={item.broken !== undefined}>
+                  {item.name ?? item.id}{item.isDefault ? '（当前默认）' : ''}{item.broken === undefined ? '' : `（不可用：${item.broken}）`}
+                </option>)}
+              </select></label>
+              {presetReading ? <p role="status">正在读取预设…</p> : null}
+              {presetError ? <><p role="alert">{presetError}</p><button type="button" className="btn small" onClick={readPresets}>重试</button></> : null}
+            </details> : null,
             choice,
             onChoice: (next) => {
               if (next.model !== '') rememberModel(agent, next.providerId, next.model);

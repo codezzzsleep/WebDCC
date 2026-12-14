@@ -60,7 +60,7 @@ import type { InitializeResponse } from './schema/InitializeResponse.js';
 import { codexNativeCatalog, codexNativeState, executeCodexNativeControl, parseCodexNativeAction } from './native.js';
 import { readContextBudget } from './context-budget.js';
 
-import { PINNED_VERSION, SUPPORTED_CODEX_VERSIONS, isSupportedCodexVersion, supportsCodexExtensions, CODEX_COMPATIBILITY_LABEL } from './versions.js';
+import { PINNED_VERSION, isSupportedCodexVersion, supportsCodexExtensions, CODEX_COMPATIBILITY_LABEL } from './versions.js';
 import { codexAsyncQuestions, codexAsyncQuestionEvents, nativeAsyncReplies } from './async-questions.js';
 export { PINNED_VERSION } from './versions.js';
 
@@ -742,7 +742,7 @@ export class CodexAdapter implements AgentAdapter {
       version,
       pinnedVersion: PINNED_VERSION,
       compatible: isSupportedCodexVersion(version),
-      supportedVersions: SUPPORTED_CODEX_VERSIONS,
+      supportedVersions: [CODEX_COMPATIBILITY_LABEL],
       auth: 'unknown',
       notes: isSupportedCodexVersion(version) ? [] : [`版本 ${version} 不在已审核兼容范围 ${CODEX_COMPATIBILITY_LABEL} 内`],
     };
@@ -838,7 +838,7 @@ export class CodexAdapter implements AgentAdapter {
   async switchProvider(sessionId: string, target: CreateOpts): Promise<{ nativeId: string; sourceNativeId: string; model: string; accessMode: string }> {
     const source = this.require(sessionId);
     const reject = (message: string): Error => Object.assign(new Error(message), { code: 'native-control-rejected', statusCode: 409 });
-    if (!supportsCodexExtensions(source.nativeVersion)) throw reject('此 Codex 版本尚未验证跨 Provider 接续，请使用 0.172.0、0.173.0 或 0.177.0');
+    if (!supportsCodexExtensions(source.nativeVersion)) throw reject('跨 Provider 接续需要 Codex 稳定版 ≥ 0.172.0');
     if (!target.provider || !target.model || resolve(target.cwd) !== resolve(source.cwd)) throw reject('目标 Provider、模型或工作目录无效');
     if (source.turnId !== null || source.approvals.size > 0 || [...source.subagentTurns?.values() ?? []].some(turns => turns.size > 0)) throw reject('请等待当前轮次、审批和子任务结束后切换 Provider');
     const spec = this.buildLaunchSpec(target);
@@ -1101,7 +1101,7 @@ export class CodexAdapter implements AgentAdapter {
 
   private async requireCompatibleVersion(): Promise<string> {
     const probe = await this.probe();
-    if (!probe.installed || !isSupportedCodexVersion(probe.version)) throw Object.assign(new Error(`Codex 版本不兼容：支持 ${CODEX_COMPATIBILITY_LABEL}，实际 ${probe.version ?? '未知'}`), { statusCode: 503, code: 'native-version-incompatible' });
+    if (!probe.installed || probe.compatible === false || !isSupportedCodexVersion(probe.version)) throw Object.assign(new Error(`Codex 版本不兼容：支持 ${CODEX_COMPATIBILITY_LABEL}，实际 ${probe.version ?? '未知'}`), { statusCode: 503, code: 'native-version-incompatible' });
     return probe.version!;
   }
 

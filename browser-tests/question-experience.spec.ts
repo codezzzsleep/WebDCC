@@ -61,6 +61,7 @@ it.each([390, 1280])('keeps question drafts/multiline, guides the native group a
     // authenticated server receipt, independent of a local editing draft.
     await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('wdcc.question-draft.v1:')) localStorage.removeItem(key); });
     const fresh = await context.newPage(); await fresh.goto(`${base}/s/${session.id}`); const restored = fresh.getByTestId('question-card');
+    await restored.and(fresh.locator('[data-sync="ready"]')).first().waitFor();
     await expect.poll(() => restored.first().getByRole('textbox').inputValue()).toBe(exactText);
     expect(await restored.first().getByRole('radio').first().isChecked()).toBe(true);
     await restored.first().getByRole('button', { name: '回答下一题', exact: true }).click();

@@ -168,14 +168,14 @@ export class SessionManager {
         const permissions = { ...session.permissions, phase: 'unknown' as const, revision: session.permissions.revision + 1 };
         this.store.updateSessionAndFeed(session.id, { permissions, touch: false }, { permissions });
       }
-      const events = this.store.sessionControlEvents(session.id);
-      if (session.agent === 'claude-code' && currentClaudeTasks(events).some(task => !['completed', 'failed', 'stopped'].includes(task.status))) {
-        const latestQuery = events.findLast(event => event.kind === 'internal'
+      const controlEvents = this.store.sessionControlEvents(session.id);
+      if (session.agent === 'claude-code' && currentClaudeTasks(controlEvents).some(task => !['completed', 'failed', 'stopped'].includes(task.status))) {
+        const latestQuery = controlEvents.findLast(event => event.kind === 'internal'
           && (event.data as EventData['internal']).claudeTaskRuntime?.state === 'started'
           && typeof (event.data as EventData['internal']).claudeTaskRuntime?.id === 'string'
           && (event.data as EventData['internal']).claudeTaskRuntime!.id !== '');
         const latestQueryId = (latestQuery?.data as EventData['internal'] | undefined)?.claudeTaskRuntime?.id;
-        const observed = events.findLast(event => event.kind === 'internal'
+        const observed = controlEvents.findLast(event => event.kind === 'internal'
           && typeof (event.data as EventData['internal']).claudeTaskRuntime?.id === 'string'
           && (event.data as EventData['internal']).claudeTaskRuntime!.id !== ''
           && (latestQueryId === undefined || (event.data as EventData['internal']).claudeTaskRuntime!.id === latestQueryId)
@@ -187,14 +187,13 @@ export class SessionManager {
             data: { nativeType: 'claude-server-recovery', claudeTaskRuntime: { id, state: 'unavailable' } } });
         }
       }
-      const started = events.filter((event) => event.kind === 'turn.started');
-      for (const begin of started) {
-        if (events.some((event) => event.turnId === begin.turnId && event.kind === 'turn.completed')) continue;
+      const boundary = this.store.legacyRecoveryBoundary(session.id);
+      if (boundary !== undefined) {
         this.uncertainSessions.add(session.id);
-        if (!events.some(event => event.itemKey === `turn-uncertain-${begin.turnId}`)) this.store.appendEvent({
+        if (boundary.uncertainNotice === undefined) this.store.appendEvent({
           sessionId: session.id,
-          turnId: begin.turnId,
-          itemKey: `turn-uncertain-${begin.turnId}`,
+          turnId: boundary.started.turnId,
+          itemKey: `turn-uncertain-${boundary.started.turnId}`,
           kind: 'notice',
           data: { level: 'warning', text: '服务重启，上次原生执行结果待核对；已接受的队列保留，暂不自动重发。', nativeType: 'command-uncertain' },
         });
@@ -851,10 +850,25 @@ export class SessionManager {
   recoveryCapabilities(sessionId: string) {
     const session = this.requireSession(sessionId);
     const adapter = this.adapters.get(session.agent);
+    const profile = adapter?.continuationProfile?.();
+    const continuation = profile && !this.runtimes.has(sessionId) && !this.activations.has(sessionId)
+      ? this.store.reconciliations.continuation(sessionId, profile) : undefined;
     const canObserve = !!session.nativeId && adapter?.observe !== undefined;
     const canReadHistory = !!session.nativeId && adapter?.readNativeHistory !== undefined && (this.runtimes.has(sessionId) || adapter.detachedNativeHistory === true);
     return { agent: session.agent, workspaceId: session.workspaceId, ...(session.nativeId === undefined ? {} : { nativeId: session.nativeId }), canObserve, canReadHistory,
-      ...(canObserve ? {} : { reason: session.nativeId === undefined ? '原生会话身份尚未建立。' : '当前原生接口无法确认旧执行结果和控制权，自动恢复暂不可用。原输入与队列继续保留。' }) };
+      ...(continuation ? { continuation } : canObserve ? {} : { reason: session.nativeId === undefined ? '原生会话身份尚未建立。' : '当前原生接口无法确认旧执行结果和控制权，自动恢复暂不可用。原输入与队列继续保留。' }) };
+  }
+
+  async continueAfterLoss(sessionId: string, revision: string) {
+    return this.control(sessionId, async () => {
+      const profile = this.adapters.get(this.requireSession(sessionId).agent)?.continuationProfile?.();
+      if (!profile || this.runtimes.has(sessionId) || this.activations.has(sessionId)) throw Object.assign(new Error('当前无法确认旧执行已退出，请重新核对。'), { statusCode: 409 });
+      const result = this.store.reconciliations.continueAfterLoss(sessionId, profile, revision);
+      this.uncertainSessions.delete(sessionId);
+      this.hooks.onEvent(result.event);
+      this.hooks.onFeed(sessionId, result.patch, result.feedSeq);
+      return { sessionId, turnId: result.event.turnId, continued: true };
+    });
   }
 
   private async observeNative(sessionId: string): Promise<NativeObservation> {
@@ -1105,7 +1119,12 @@ export class SessionManager {
     if (this.store.nativeActions.unsettledHistoryReplacement(sessionId)) throw this.nativeControlRejected('原生历史回退结果待核对，输入未提交');
     if (typeof input.text !== 'string' || input.delivery !== undefined && !['send', 'queue', 'steer'].includes(input.delivery)) throw Object.assign(new Error('输入格式无效'), { statusCode: 400 });
     const current = this.runtimes.get(sessionId);
-    if (checkIntent && input.delivery === 'send' && (current?.turnId != null || this.store.journal.queue(sessionId).length > 0)) throw Object.assign(new Error('会话正在执行或队列仍有已接受输入，请明确选择排队或介入'), { statusCode: 409 });
+    if (checkIntent) {
+      const queue = this.store.journal.queue(sessionId);
+      // Check before input validation can resume a disconnected adapter.
+      if (this.uncertainSessions.has(sessionId) || queue.some(row => row.state === 'uncertain')) throw Object.assign(new Error('上次原生执行结果待核对，本次消息未发送。请先核对原生执行。'), { statusCode: 409, code: 'uncertain' });
+      if (input.delivery === 'send' && (current?.turnId != null || queue.length > 0)) throw Object.assign(new Error('会话正在执行或队列仍有已接受输入，请明确选择排队或介入'), { statusCode: 409 });
+    }
     if (checkIntent && input.delivery === 'steer' && (current?.turnId == null || input.expectedTurnId !== current.turnId || current.adapter.steer === undefined)) throw Object.assign(new Error('介入目标轮次已变化或此 Agent 不支持介入，请刷新后重试'), { statusCode: 409 });
     const reference = input.contentParts === undefined ? undefined : publicInputContent(input.contentParts as NonNullable<UserInput['contentParts']>);
     if (reference !== undefined && (!isInputContent(reference, input.text) || input.images?.length)) throw Object.assign(new Error('结构化输入与正文不一致或混合了旧图片字段'), { statusCode: 400 });

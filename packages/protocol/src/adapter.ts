@@ -22,7 +22,7 @@ import type { ClaudeQueryConfiguration } from './claude-configuration.js';
 import type { DshApprovalAttempt, DshApprovalDelivery } from './dsh-interactions.js';
 import type { DshQuestionAttempt, DshQuestionDelivery } from './dsh-question-replies.js';
 
-export type AgentId = 'dsh' | 'codex' | 'claude-code';
+export type AgentId = 'dsh' | 'codex' | 'claude-code' | 'antigravity';
 
 export type CodexInputMode = 'default' | 'plan';
 export interface CodexInputModeCatalog {
@@ -262,6 +262,8 @@ export interface AgentAdapter {
   /** Bind transport-free handlers and adapter lifecycle callbacks before activation. */
   bindRuntime?(sessionId: string, identity: RuntimeIdentity): void;
   observe?(opts: CreateOpts & { nativeId: string }): Promise<NativeObservation>;
+  /** An exited local process may be followed by an explicit native session/load. */
+  continuationProfile?(): string;
   nativeCatalog?(sessionId: string): Promise<unknown>;
   /** Pure comparison projection; the browser still receives the original native catalog. */
   nativeCatalogForRevision?(catalog: unknown): unknown;

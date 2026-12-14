@@ -37,7 +37,7 @@
 .native-history-header h2 { margin: 0; font-size: 16px; }
 .native-history-header p { margin: 4px 0 0; color: var(--text-secondary); overflow-wrap: anywhere; }
 .native-history-header .icon-btn { flex-shrink: 0; }
-.native-history-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+.native-history-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 16px 16px; }
 .native-history-search input { flex: 1; min-width: 0; }
 .native-history-list { list-style: none; margin: 12px 0; padding: 0; }
 .native-history-list li { border-bottom: 1px solid var(--border-l2); }
@@ -60,6 +60,7 @@
 }
 
 .native-history-item:hover:not(:disabled) { background: var(--hover); }
+.native-history-item:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: -2px; }
 .native-history-item[aria-expanded="true"] { background: var(--border-l2); }
 .native-history-item span { min-width: 0; overflow-wrap: anywhere; }
 .native-history-item svg { flex-shrink: 0; }

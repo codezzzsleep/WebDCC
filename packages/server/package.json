@@ -17,6 +17,7 @@
     "@webdcc/adapter-claude": "workspace:*",
     "@webdcc/adapter-codex": "workspace:*",
     "@webdcc/adapter-dsh": "workspace:*",
+    "@webdcc/adapter-antigravity": "workspace:*",
     "@webdcc/model-proxy": "workspace:*",
     "@webdcc/protocol": "workspace:*",
     "better-sqlite3": "^13.0.3",

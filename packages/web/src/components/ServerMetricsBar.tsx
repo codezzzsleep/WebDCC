@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type SystemMetrics } from '../lib/api.js';
 import { Icon } from './Icon.js';
 
@@ -27,23 +27,38 @@ export function ServerMetricsBar(): React.ReactElement | null {
 export function ServerMetricsStatus({ collapsed = false, onExpand }: { collapsed?: boolean; onExpand?: () => void }): React.ReactElement | null {
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [retryVersion, setRetryVersion] = useState(0);
+  const retry = useCallback(() => { setError(''); setLoading(true); setRetryVersion(value => value + 1); }, []);
   useEffect(() => {
     let alive = true;
-    const poll = (): void => {
-      void api.systemMetrics().then((next) => { if (alive) setMetrics(next); }).catch(() => undefined);
+    let timer = 0;
+    const poll = async (): Promise<void> => {
+      let succeeded = false;
+      try {
+        const next = await api.systemMetrics();
+        if (alive) { setMetrics(next); setError(''); succeeded = true; }
+      } catch (cause) {
+        if (alive) setError(cause instanceof Error ? cause.message : String(cause));
+      } finally {
+        if (alive) { setLoading(false); if (succeeded) timer = window.setTimeout(() => { void poll(); }, 2000); }
+      }
     };
-    poll();
-    const timer = window.setInterval(poll, 2000);
-    return () => { alive = false; window.clearInterval(timer); };
-  }, []);
-  if (metrics === null) return null;
+    void poll();
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [retryVersion]);
+  if (metrics === null) return <section className="server-metrics" aria-label="服务器资源使用情况">
+    <p className="muted" role={error ? 'alert' : 'status'}>{error ? `服务器资源读取失败：${error}` : loading ? '正在读取服务器资源…' : '服务器资源暂不可用。'}</p>
+    {error ? <button type="button" className="btn small" disabled={loading} onClick={retry}>重试</button> : null}
+  </section>;
   if (collapsed) {
     return (
       <button
         type="button"
         className={`server-metrics-collapsed ${tone(metrics.cpu.usagePercent)}`}
         aria-label="查看服务器资源使用情况"
-        title={`服务器 · CPU ${metrics.cpu.usagePercent.toFixed(1)}% · 内存 ${metrics.memory.usedPercent.toFixed(1)}%`}
+        title={`服务器 · CPU ${metrics.cpu.usagePercent.toFixed(1)}% · 内存 ${metrics.memory.usedPercent.toFixed(1)}%${error ? ` · 更新失败：${error}` : ''}`}
         onClick={() => onExpand?.()}
       >
         <span className="server-metrics-dot" aria-hidden="true" />
@@ -69,6 +84,7 @@ export function ServerMetricsStatus({ collapsed = false, onExpand }: { collapsed
           <span className={`server-metric ${tone(metrics.disk.usedPercent)}`}><b>磁盘</b> {metrics.disk.usedPercent.toFixed(1)}%</span>
         </span>
       </button>
+      {error ? <p role="alert" className="muted">资源更新失败：{error} <button type="button" className="btn small" disabled={loading} onClick={retry}>重试</button></p> : null}
       {expanded ? (
         <div className="server-metrics-details" role="status">
           <div className="server-metrics-detail"><b>CPU</b><span>{metrics.cpu.usagePercent.toFixed(1)}% · 负载 {metrics.cpu.load1.toFixed(2)}</span></div>

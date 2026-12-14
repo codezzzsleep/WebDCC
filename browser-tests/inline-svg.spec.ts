@@ -28,7 +28,9 @@ it.each(['codex', 'claude-code', 'dsh'] as const)('%s renders raw/fenced SVG on 
       await expect.poll(() => graphics.evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
       await page.getByTestId('svg-diagram').first().getByText('查看 SVG 源码', { exact: true }).click();
       await browserExpect(page.getByTestId('svg-diagram').first()).toContainText('points="20,150 210,150 210,25"');
-      await browserExpect(page.locator('pre[aria-label="SVG 源码"]')).toContainText('<svg viewBox="0 0 20 20">');
+      const incomplete = page.getByTestId('svg-diagram').filter({ hasText: '无法显示 SVG 图形' });
+      await browserExpect(incomplete.locator('pre[aria-label="SVG 源码"]')).toBeVisible();
+      await browserExpect(incomplete.locator('pre[aria-label="SVG 源码"]')).toContainText('<svg viewBox="0 0 20 20">');
       expect(await page.evaluate(() => 'svgScriptExecuted' in window)).toBe(false);
       expect(await page.locator('.markdown svg polygon').count()).toBe(0);
       expect(external).toEqual([]); expect(errors).toEqual([]);

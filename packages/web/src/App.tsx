@@ -32,6 +32,7 @@ import { WatchdogBar } from './components/WatchdogBar.js';
 import { AppUpdate } from './components/AppUpdate.js';
 import { useModalFocus } from './lib/modal-focus.js';
 import { PanelResizeHandle } from './components/PanelResizeHandle.js';
+import { CommandPalette, ShortcutsModal, type CommandPalettePath } from './components/CommandPalette.js';
 
 function initialCollapsed(): boolean {
   // SPEC 9.12：768–1023px 默认收起成窄栏；手机上是抽屉
@@ -40,11 +41,55 @@ function initialCollapsed(): boolean {
 
 function RootLayout(): React.ReactElement {
   useStoreVersion();
+  const navigate = useNavigate();
   const { workspaces } = useAppData();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 767px)').matches);
   const [addOpen, setAddOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  useEffect(() => {
+    const openPalette = (): void => setCommandPaletteOpen(true);
+    window.addEventListener('wdcc:open-command-palette', openPalette);
+    return () => window.removeEventListener('wdcc:open-command-palette', openPalette);
+  }, []);
+
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === 229) return;
+      const key = event.key.toLowerCase();
+      const commandKey = event.ctrlKey || event.metaKey;
+      const closesPalette = commandKey && key === 'k' && commandPaletteOpen;
+      const closesShortcuts = !commandKey && !event.altKey && event.key === '?' && shortcutsOpen;
+      const target = event.target instanceof Element ? event.target : null;
+      const editable = Boolean(target?.closest('input, textarea, select, [contenteditable]'));
+      const modal = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+      const ownModal = modal?.classList.contains('command-palette') || modal?.classList.contains('shortcuts-modal');
+      if (!closesPalette && !closesShortcuts && editable) return;
+      if (modal !== null && modal !== undefined && !ownModal) return;
+      if (ownModal && !closesPalette && !closesShortcuts) return;
+      if (commandKey && key === 'k') {
+        event.preventDefault();
+        if (shortcutsOpen) setShortcutsOpen(false);
+        setCommandPaletteOpen(value => !value);
+      } else if (commandKey && key === 'b') {
+        event.preventDefault();
+        if (mobile) store.setDrawer(!store.drawerOpen);
+        else setCollapsed(value => !value);
+      } else if (event.altKey && !event.ctrlKey && !event.metaKey && key === 'n') {
+        event.preventDefault();
+        void navigate({ to: '/new', search: {} });
+      } else if (!commandKey && !event.altKey && event.key === '?') {
+        event.preventDefault();
+        if (commandPaletteOpen) setCommandPaletteOpen(false);
+        setShortcutsOpen(value => !value);
+      }
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [commandPaletteOpen, shortcutsOpen, mobile, navigate]);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
@@ -81,6 +126,17 @@ function RootLayout(): React.ReactElement {
       <AppUpdate />
       <UploadedFilePreview />
       {addOpen ? <AddWorkspaceDialog onClose={() => setAddOpen(false)} /> : null}
+      <CommandPalette
+        open={commandPaletteOpen}
+        collapsed={collapsed}
+        mobile={mobile}
+        onClose={() => setCommandPaletteOpen(false)}
+        onNavigate={(path: CommandPalettePath) => { void navigate({ to: path } as never); }}
+        onOpenSession={id => { void navigate({ to: '/s/$sid', params: { sid: id }, search: {} }); }}
+        onToggleSidebar={() => mobile ? store.setDrawer(!store.drawerOpen) : setCollapsed(value => !value)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ConnectionBar />
     </div>
   );
@@ -227,6 +283,7 @@ function ConnectionBar(): React.ReactElement | null {
   return (
     <div className="connection-bar" role="status">
       {label}
+      {store.connectionState === 'reconnecting' || store.connectionState === 'offline' ? <button type="button" className="btn small connection-reconnect-btn" onClick={() => window.dispatchEvent(new CustomEvent('wdcc:reconnect-now'))}>立即重连</button> : null}
     </div>
   );
 }
@@ -396,7 +453,7 @@ function SessionPage(): React.ReactElement {
 
   return (
     <div className={`session-page ${browser ? 'has-browser' : ''} ${dock ? 'has-dock' : ''}`}>
-      <ErrorBoundary label="session-header">
+      <ErrorBoundary resetKey={sid} label="session-header">
         <SessionHeader
           sessionId={mainId}
           dockSessionId={dockSessionId ?? null}
@@ -412,7 +469,7 @@ function SessionPage(): React.ReactElement {
       </ErrorBoundary>
       <div className="session-columns">
         <main className="main" data-testid="main-column">
-          <ErrorBoundary label="main-column">
+          <ErrorBoundary resetKey={mainId} label="main-column">
             <RelayBar sessionId={mainId} onOpen={(id) => openSession(id)} onCompare={(id) => openSession(mainId, id)} />
             {session?.agent === 'codex' ? <WatchdogBar sessionId={mainId} /> : null}
             {located === undefined ? null : <div className="reading-location" role="status"><Icon name="target" size={14} /><span>已定位原消息</span><button type="button" className="link-button" onClick={() => {
@@ -444,7 +501,7 @@ function SessionPage(): React.ReactElement {
         }} />
         {browser ? <><PanelResizeHandle key={`artifacts:${mainId}`} panel="artifacts" label="调整成果栏宽度" /><ArtifactCatalog key={mainId} sessionId={mainId} resetSeq={session?.conversation?.resetSeq ?? 0} onClose={() => openSession(mainId)} onLocate={locate} /></> : null}
         {dock !== null ? (
-          <ErrorBoundary label="dock">
+          <ErrorBoundary resetKey={JSON.stringify([mainId, dock])} label="dock">
             <PanelResizeHandle panel="dock" label="调整停靠区宽度" />
             <Dock
               state={dock}
@@ -518,8 +575,11 @@ const extensionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s
 const diagnosticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/diagnostics', component: DiagnosticsPage });
 const capabilitiesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/capabilities', component: CapabilitiesPage });
 const nativeEventsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/native-events',
-  validateSearch: (search: Record<string, unknown>) => ({ sessionId: typeof search['sessionId'] === 'string' ? search['sessionId'] : undefined }),
-  component: () => { const search = useSearch({ from: '/settings/native-events' }); return <NativeEventsPage initialSessionId={search.sessionId} />; } });
+  validateSearch: (search: Record<string, unknown>): { sessionId?: string; envelopeId?: number } => ({
+    sessionId: typeof search['sessionId'] === 'string' ? search['sessionId'] : undefined,
+    envelopeId: typeof search['envelopeId'] === 'number' && Number.isSafeInteger(search['envelopeId']) && search['envelopeId'] > 0 ? search['envelopeId'] : undefined,
+  }),
+  component: () => { const search = useSearch({ from: '/settings/native-events' }); return <NativeEventsPage initialSessionId={search.sessionId} initialEnvelopeId={search.envelopeId} />; } });
 
 const sessionRoute = createRoute({
   getParentRoute: () => rootRoute,

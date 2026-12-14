@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { claudeTaskKey, claudeTaskStatusLabel, type ClaudeTaskOutput, type ClaudeTaskRun, type ClaudeTaskViews } from '@webdcc/protocol';
 import { ClaudeTaskStop } from './ClaudeTaskStop.js';
 import { useClaudeTaskControls } from '../lib/claude-task-controls.js';
@@ -48,6 +49,11 @@ export function ClaudeTaskPanel({ sessionId, workspaceId, view, request, active 
   sessionId: string; workspaceId?: string; view: ClaudeTaskViews; request?: SubagentSelection; active?: boolean;
 }): React.ReactElement | null {
   const reader = useSubagentReader(`wdcc:subagent-reader:claude:${sessionId}`, request);
+  useEffect(() => {
+    if (view.tasks.length > 0 || view.unassignedOutputs.length > 0)
+      reader.reconcile(new Set(view.tasks.flatMap(task => [claudeTaskKey(task), ...task.previousRuns.map(claudeTaskKey)]).concat(view.unassignedOutputs.length > 0 ? ['unassigned'] : [])));
+  },
+    [reader.selectedId, view.tasks, view.unassignedOutputs.length]);
   const snapshot = useClaudeTaskControls(sessionId, active && view.tasks.length > 0);
   const selectedTask = view.tasks.find(task => claudeTaskKey(task) === reader.selectedId || task.previousRuns.some(run => claudeTaskKey(run) === reader.selectedId));
   const selectedRun = selectedTask === undefined ? undefined : claudeTaskKey(selectedTask) === reader.selectedId ? selectedTask : selectedTask.previousRuns.find(run => claudeTaskKey(run) === reader.selectedId);

@@ -39,17 +39,23 @@ it('keeps a lookup failure visible and never resurrects an approval resolved whi
     const address = await ctx.app.listen({ host: '127.0.0.1', port: 0 });
     browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: address }]);
-    await page.route('**/pending-approvals', route => route.fulfill({ status: 503, body: 'Temporarily unavailable' }));
-    await page.goto(address + '/s/' + session.id);
-    await browserExpect(page.getByRole('button', { name: '重新核对待审批' })).toBeVisible();
-    await page.unroute('**/pending-approvals');
+    let mode: 'fail' | 'hold' | 'pass' = 'fail';
     let release!: () => void;
     const responseReady = new Promise<void>(resolve => { release = resolve; });
     let captured!: () => void;
     const capturedResponse = new Promise<void>(resolve => { captured = resolve; });
     await page.route('**/pending-approvals', async route => {
-      const original = await route.fetch(); captured(); await responseReady; await route.fulfill({ response: original });
-    }, { times: 1 });
+      if (mode === 'fail') { await route.fulfill({ status: 503, body: 'Temporarily unavailable' }); return; }
+      if (mode === 'hold') {
+        mode = 'pass';
+        const original = await route.fetch(); captured(); await responseReady; await route.fulfill({ response: original });
+        return;
+      }
+      await route.continue();
+    });
+    await page.goto(address + '/s/' + session.id);
+    await browserExpect(page.getByRole('button', { name: '重新核对待审批' })).toBeVisible();
+    mode = 'hold';
     await page.getByRole('button', { name: '重新核对待审批' }).click();
     await capturedResponse;
     const resolved = ctx.store.appendEvent({ sessionId: session.id, itemKey: 'resolution', kind: 'approval.resolved',

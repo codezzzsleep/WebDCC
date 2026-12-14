@@ -54,7 +54,8 @@ it.each(['codex', 'claude-code', 'dsh'] as const)('late %s send success preserve
     expect(conflicting.json()).toMatchObject({ code: 'command-conflict' });
     const blocked = await ctx.app.inject({ method: 'POST', url: '/api/commands', headers: { cookie: ctx.cookie },
       payload: { command: { ...command, clientCommandId: 'new-send', intent: 'queue' } } });
-    expect(blocked.json()).toMatchObject({ ok: false, code: 'uncertain' });
+    expect(blocked.json()).toMatchObject({ ok: false, code: 'uncertain', admitted: false });
+    expect(ctx.store.journal.get('new-send')).toBeUndefined();
     expect(sends).toBe(1);
   } finally { release(); await ctx.close(); }
 });

@@ -12,7 +12,7 @@ import { encodeCodexInput } from '../packages/adapters/codex/src/input.js';
 
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6n1sAAAAASUVORK5CYII=', 'base64');
 
-it('loads DSH session presets only when the new-session advanced settings are opened', async () => {
+it('keeps DSH presets inside the model menu and loads them only when expanded', async () => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const { workspaceId } = await seedWorkspaceAndSession(ctx);
@@ -24,6 +24,10 @@ it('loads DSH session presets only when the new-session advanced settings are op
     });
     await page.goto(`${base}/new?w=${workspaceId}&agent=dsh`);
     const advanced = page.getByTestId('dsh-create-preset');
+    await page.getByTestId('model-menu').waitFor();
+    expect(await advanced.count()).toBe(0);
+    expect(await page.getByText('DSH 高级设置').count()).toBe(0);
+    await page.getByTestId('model-menu').click();
     await advanced.locator('summary').waitFor();
     expect(await advanced.getByLabel('会话预设').isVisible()).toBe(false);
     expect(requests).toBe(0);
@@ -31,6 +35,10 @@ it('loads DSH session presets only when the new-session advanced settings are op
     await advanced.getByLabel('会话预设').selectOption('custom');
     expect(requests).toBe(1);
     await advanced.locator('summary').click();
+    await advanced.locator('summary').click();
+    expect(await advanced.getByLabel('会话预设').inputValue()).toBe('custom');
+    await page.getByTestId('model-menu').click();
+    await page.getByTestId('model-menu').click();
     await advanced.locator('summary').click();
     expect(await advanced.getByLabel('会话预设').inputValue()).toBe('custom');
     expect(requests).toBe(1);

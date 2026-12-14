@@ -17,6 +17,7 @@ export class DraftController<Part = unknown> {
   private readonly durableRevisions = new Map<string, number>();
   private readonly writes = new Map<string, Promise<void>>();
   private readonly saved = new Map<string, InputDraft<Part>>();
+  private readonly openSequences = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
   private failures = new Map<string, Error>();
   constructor(private readonly backend: InputDraftStore<Part>) {}
@@ -31,20 +32,23 @@ export class DraftController<Part = unknown> {
   loading(): boolean { return this.restoring; }
   async open(sessionId: string, initial?: { text: string; contentParts?: DraftContent<Part> }): Promise<InputDraft<Part>> {
     const generation = ++this.generation; const edits = this.editSequence;
+    const openSequence = (this.openSequences.get(sessionId) ?? 0) + 1; this.openSequences.set(sessionId, openSequence);
     const empty: InputDraft<Part> = { sessionId, revision: 0, text: initial?.text ?? '', contentParts: initial?.contentParts ?? { version: 1, parts: [] }, updatedAt: Date.now() };
     this.current = structuredClone(this.saved.get(sessionId) ?? empty); this.restoring = true; this.notify();
     try {
       await this.writes.get(sessionId)?.catch(() => undefined);
       const stored = await this.backend.getDraft(sessionId);
+      const latestOpen = this.openSequences.get(sessionId) === openSequence;
       const failedLocal = this.failures.has(sessionId) && this.saved.has(sessionId);
-      if (!failedLocal) {
+      if (latestOpen && !failedLocal) {
         this.durableRevisions.set(sessionId, stored?.revision ?? 0);
         if (stored !== undefined) this.saved.set(sessionId, structuredClone(stored));
       }
-      if (!failedLocal && this.generation === generation && this.current.sessionId === sessionId && this.editSequence === edits && stored !== undefined) this.current = structuredClone(stored);
-      return structuredClone(this.saved.get(sessionId) ?? stored ?? empty);
+      if (latestOpen && !failedLocal && this.generation === generation && this.current.sessionId === sessionId && this.editSequence === edits && stored !== undefined) this.current = structuredClone(stored);
+      return structuredClone(this.saved.get(sessionId) ?? (latestOpen ? stored : undefined) ?? empty);
     } catch (error) {
-      this.failures.set(sessionId, error instanceof Error ? error : new Error('草稿恢复失败')); throw error;
+      if (this.openSequences.get(sessionId) === openSequence) this.failures.set(sessionId, error instanceof Error ? error : new Error('草稿恢复失败'));
+      throw error;
     } finally { if (this.generation === generation) { this.restoring = false; this.notify(); } }
   }
   update(text: string, contentParts: DraftContent<Part> = this.current?.contentParts ?? { version: 1, parts: [] }): InputDraft<Part> {

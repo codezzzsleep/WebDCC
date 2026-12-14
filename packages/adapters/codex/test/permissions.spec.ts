@@ -49,7 +49,7 @@ it.each(['0.173.0', '0.177.0', '0.169.0'])('Provider continuation uses feature c
   try {
     await ctx.adapter.create({ sessionId: 'local', cwd: '/tmp/fixture', providerId: null });
     await expect(ctx.adapter.switchProvider('local', { sessionId: 'local', cwd: '/tmp/fixture', providerId: null }))
-      .rejects.toThrow(version !== '0.169.0' ? '目标 Provider' : '尚未验证跨 Provider');
+      .rejects.toThrow(version !== '0.169.0' ? '目标 Provider' : '稳定版 ≥ 0.172.0');
   } finally { await ctx.adapter.dispose('local'); }
 });
 

@@ -18,6 +18,7 @@ import type { CollaborationModeListParams } from './schema-experimental/v2/Colla
 import type { CollaborationModeListResponse } from './schema-experimental/v2/CollaborationModeListResponse.js';
 import questionModeSchema from './schema-experimental/question-modes.schemas.json' with { type: 'json' };
 import protocolSchema from './json-schema/codex_app_server_protocol.schemas.json' with { type: 'json' };
+import { stableAtLeast } from '@webdcc/protocol';
 import compatibilitySchema from './json-schema/compatibility-0.169.0.schemas.json' with { type: 'json' };
 import compatibility172Schema from './json-schema/compatibility-0.172.0.schemas.json' with { type: 'json' };
 import compatibility177Schema from './json-schema/compatibility-0.177.0.schemas.json' with { type: 'json' };
@@ -72,15 +73,14 @@ const collaborationModeValidator = ajv.compile({ ...questionModeSchema.collabora
 const settingsValidators = new Map<string, ValidateFunction>();
 
 function incomingSchema(nativeVersion?: string) {
-  if (nativeVersion === '0.177.0') return compatibility177Schema;
-  if (nativeVersion === '0.173.0') return compatibility173Schema;
-  return nativeVersion === '0.172.0' ? compatibility172Schema : compatibilitySchema;
+  if (stableAtLeast(nativeVersion, '0.177.0')) return compatibility177Schema;
+  if (stableAtLeast(nativeVersion, '0.173.0')) return compatibility173Schema;
+  return stableAtLeast(nativeVersion, '0.172.0') ? compatibility172Schema : compatibilitySchema;
 }
 
 function validatorKey(method: string, nativeVersion?: string): string {
-  if (nativeVersion === '0.177.0') return `0.177.0:${method}`;
-  if (nativeVersion === '0.173.0') return `0.173.0:${method}`;
-  return `${nativeVersion === '0.172.0' ? '0.172.0' : '0.169.0'}:${method}`;
+  const schema = incomingSchema(nativeVersion);
+  return `${schema === compatibility177Schema ? '0.177.0' : schema === compatibility173Schema ? '0.173.0' : schema === compatibility172Schema ? '0.172.0' : '0.169.0'}:${method}`;
 }
 
 export function nativeSettingsNotification(params: unknown, nativeVersion?: string): ThreadSettingsUpdatedNotification {

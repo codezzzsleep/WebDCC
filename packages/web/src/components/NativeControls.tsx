@@ -26,12 +26,21 @@ interface Action { type: string; label: string; supported: boolean; requiresIdle
 const labels: Record<NativeActionReceipt['state'], string> = { dispatching: '正在执行，等待原生结果', submitted: '已提交，原生终态尚未确认', completed: '原生调用已返回，请核对操作结果', failed: '执行前已拒绝，请核对后重试', uncertain: '结果未确认，请查询原生状态，勿重复执行' };
 
 /** Reads never activate a writer; each action has an explicit submit button. */
-export function NativeControls({ sessionId, initialCommand, agent }: { sessionId: string; initialCommand?: string; agent?: AgentId }): React.ReactElement {
+export function NativeControls(props: { sessionId: string; initialCommand?: string; agent?: AgentId }): React.ReactElement {
+  return <NativeControlsView key={JSON.stringify([props.sessionId, props.agent])} {...props} />;
+}
+
+function NativeControlsView({ sessionId, initialCommand, agent }: { sessionId: string; initialCommand?: string; agent?: AgentId }): React.ReactElement {
   const generation = useRef({ sessionId, value: 0 });
   if (generation.current.sessionId !== sessionId) generation.current = { sessionId, value: generation.current.value + 1 };
   const [snapshot, setSnapshot] = useState<NativeControlSnapshot>();
+  const [snapshotStale, setSnapshotStale] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const mounted = useRef(true);
+  const [activity, setActivity] = useState('');
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current = { sessionId, value: generation.current.value + 1 }; }; }, []);
   const [selected, setSelected] = useState('');
   const [values, setValues] = useState<Record<string, string | boolean>>({});
   const [receipt, setReceipt] = useState<NativeActionReceipt>();
@@ -42,49 +51,57 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
     const current = generation.current;
     const [native, known] = await Promise.allSettled([api.nativeControls(sessionId, true),
       agent === 'claude-code' ? api.claudeConfiguration(sessionId) : Promise.resolve(undefined)]);
-    if (generation.current !== current || current.sessionId !== sessionId) return;
+    if (!mounted.current || generation.current !== current || current.sessionId !== sessionId) return;
     if (known.status === 'fulfilled' && known.value !== undefined) setKnownConfiguration({ sessionId, recovery: known.value });
+    if (known.status === 'rejected') setError(previous => [previous, `会话配置读取失败：${String(known.reason)}`].filter(Boolean).join('；'));
     if (native.status === 'rejected') throw native.reason;
     setSnapshot(native.value);
+    setSnapshotStale(false);
     let commandId: string | null = null;
     try { commandId = sessionStorage.getItem(`native-action:${sessionId}`); } catch { /* optional read recovery */ }
-    if (commandId) await api.nativeActionReceipt(sessionId, commandId).then(value => { if (generation.current === current) setReceipt(value); }).catch(() => undefined);
+    if (commandId) await api.nativeActionReceipt(sessionId, commandId).then(value => { if (mounted.current && generation.current === current) setReceipt(value); }).catch(failure => { if (mounted.current && generation.current === current) setError(previous => [previous, `操作回执读取失败：${String(failure)}。请刷新核对原生状态。`].filter(Boolean).join('；')); });
   };
   useEffect(() => {
     let live = true;
-    setSnapshot(undefined); setError(''); setReceipt(undefined); setResult(undefined); setHistory(undefined);
-    setKnownConfiguration(undefined);
-    setSelected(''); setValues({}); setBusy(false);
-    void api.nativeControls(sessionId, true).then(value => { if (live) setSnapshot(value); }).catch(failure => { if (live) setError(failure instanceof Error ? failure.message : '原生读取失败'); });
-    if (agent === 'claude-code') void api.claudeConfiguration(sessionId).then(recovery => { if (live) setKnownConfiguration({ sessionId, recovery }); }).catch(() => undefined);
-    let commandId: string | null = null;
-    try { commandId = sessionStorage.getItem(`native-action:${sessionId}`); } catch { /* Storage is optional for read-only UI. */ }
-    if (commandId) void api.nativeActionReceipt(sessionId, commandId).then(value => { if (live) setReceipt(value); }).catch(() => undefined);
+    pending.current = true; setBusy(true); setActivity('正在读取原生状态…');
+    void refresh().catch(failure => { if (live) setError(failure instanceof Error ? failure.message : '原生读取失败'); }).finally(() => { if (live) { pending.current = false; setBusy(false); setActivity(''); } });
     return () => { live = false; };
   }, [sessionId, agent]);
+  const read = async (kind: 'state' | 'history'): Promise<void> => {
+    if (pending.current) return;
+    pending.current = true; const current = generation.current;
+    setBusy(true); setError(''); setActivity(kind === 'state' ? '正在刷新原生状态…' : '正在读取原生历史…');
+    try {
+      if (kind === 'state') { setSnapshotStale(true); await refresh(); }
+      else { setHistory(undefined); const value = await api.nativeHistory(sessionId); if (mounted.current && generation.current === current) setHistory(value); }
+    } catch (failure) { if (mounted.current && generation.current === current) setError(failure instanceof Error ? failure.message : '原生读取失败，请重试'); }
+    finally { if (mounted.current && generation.current === current) { pending.current = false; setBusy(false); setActivity(''); } }
+  };
   const submit = async (action: { type: string; [key: string]: unknown }, connect = false): Promise<void> => {
-    if (busy) return;
+    if (pending.current) return;
+    pending.current = true;
     const current = generation.current;
-    const active = (): boolean => generation.current === current && current.sessionId === sessionId;
-    setBusy(true); setError(''); setResult(undefined);
+    const active = (): boolean => mounted.current && generation.current === current && current.sessionId === sessionId;
+    setBusy(true); setError(''); setSnapshotStale(true); setReceipt(undefined); setResult(undefined); setActivity('正在提交原生操作…');
     const commandId = randomUuid();
     // Recovery keeps only the operation identity, never its form content.
     try {
       const prepared = connect ? action : nativeActionFields(action, selectedAction?.type === action.type ? selectedAction.schema : undefined, catalog, commandId);
-      sessionStorage.setItem(`native-action:${sessionId}`, commandId);
+      try { sessionStorage.setItem(`native-action:${sessionId}`, commandId); }
+      catch { setError('浏览器无法保存本次操作的恢复标识；本页仍会显示结果，离开页面后可能无法恢复回执。'); }
       const response: NativeActionResponse = connect ? await api.connectNativeControls(sessionId, commandId)
         : await api.nativeAction(sessionId, { commandId, revision: snapshot?.revision, action: prepared });
       if (!active()) return;
       setReceipt(response.receipt); setResult(response.result);
       setValues({});
-      await refresh().catch(() => { setSnapshot(undefined); });
+      try { await refresh(); } catch (failure) { if (active()) setError(`操作已返回，状态刷新失败：${String(failure)}。请刷新核对。`); }
     } catch (failure) {
       if (!active()) return;
       setError(failure instanceof Error ? failure.message : '原生操作失败');
-      await api.nativeActionReceipt(sessionId, commandId).then(value => { if (active()) setReceipt(value); }).catch(() => undefined);
+      await api.nativeActionReceipt(sessionId, commandId).then(value => { if (active()) setReceipt(value); }).catch(failure => { if (active()) setError(previous => `${previous}；操作回执读取失败：${String(failure)}。请刷新核对后再操作。`); });
       if (!active()) return;
-      await refresh().catch(() => undefined);
-    } finally { if (active()) setBusy(false); }
+      try { await refresh(); } catch (failure) { if (active()) setError(previous => `${previous}；状态刷新失败：${String(failure)}`); }
+    } finally { if (active()) { pending.current = false; setBusy(false); setActivity(''); } }
   };
   const catalog = object(snapshot?.catalog);
   const state = object(snapshot?.state);
@@ -96,7 +113,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
   const fields = Object.entries(object(selectedAction?.schema['properties'])).filter(([name, schema]) => !['type', 'revision'].includes(name) && object(schema)['readOnly'] !== true);
   const required = new Set(Array.isArray(selectedAction?.schema['required']) ? selectedAction.schema['required'] as string[] : []);
   const execute = (): void => {
-    if (!selectedAction) return;
+    if (!selectedAction || !selectedAction.supported || selectedAction.requiresIdle === true && state['turnActive'] === true) return;
     try {
       const action: { type: string; [key: string]: unknown } = { type: selectedAction.type };
       if (snapshot?.agent === 'claude-code' && ['rename', 'tag', 'delete'].includes(selectedAction.type)) action['revision'] = object(catalog['metadata'])['revision'];
@@ -105,7 +122,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
       }
       for (const [name, definition] of fields) {
         const schema = object(definition); const value = values[name] ?? (snapshot?.agent === 'codex' && selectedAction.type === 'review' && name === 'target' ? DEFAULT_CODEX_REVIEW_TARGET : undefined);
-        if (value === undefined || value === '' && !required.has(name)) {
+        if (value === undefined || typeof value === 'string' && value.trim() === '') {
           if (schema['type'] === 'boolean' && required.has(name)) action[name] = false;
           else if (required.has(name)) throw new Error(`请填写 ${String(schema['title'] ?? name)}`);
           continue;
@@ -113,6 +130,9 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
         action[name] = Array.isArray(schema['enum']) ? schema['enum'].find(option => String(option) === String(value))
           : schema['type'] === 'boolean' ? value : schema['type'] === 'integer' || schema['type'] === 'number' ? Number(value)
           : schema['type'] === 'string' ? value : JSON.parse(String(value)) as unknown;
+        const parsed = action[name];
+        if (parsed === undefined || typeof parsed === 'number' && (!Number.isFinite(parsed) || schema['type'] === 'integer' && !Number.isInteger(parsed)))
+          throw new Error(`请检查 ${String(schema['title'] ?? name)} 的值`);
       }
       void submit(action);
     } catch (failure) { setError(failure instanceof Error ? failure.message : '请检查表单格式'); }
@@ -122,10 +142,12 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
   return <section aria-label="原生控制" className="native-controls" style={{ padding: 16, display: 'grid', gap: 12 }}>
     <p style={{ margin: 0 }}>读取当前 Agent 的原生状态，明确选择操作后提交。历史与配置沿用当前会话。</p>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      <button className="btn" type="button" disabled={busy} onClick={() => { setBusy(true); setError(''); void refresh().catch(failure => setError(String(failure))).finally(() => setBusy(false)); }}>刷新原生状态</button>
+      <button className="btn" type="button" disabled={busy} onClick={() => { void read('state'); }}>刷新原生状态</button>
       {snapshot === undefined ? <button className="btn primary" type="button" disabled={busy} onClick={() => { void submit({ type: 'connect' }, true); }}>连接原生控制</button> : null}
     </div>
     {error ? <p role="alert">{error}</p> : null}
+    {busy ? <p role="status">{activity}</p> : snapshot === undefined && !error ? <p role="status">尚未读取到原生状态，可刷新或连接原生控制。</p> : null}
+    {snapshotStale && snapshot !== undefined ? <p className="muted" role="status">以下状态来自上次成功读取，当前结果尚未同步。</p> : null}
     {known?.state === 'unavailable' && activeConfiguration === undefined ? <p role="alert">{known.reason}</p> : null}
     {configuration ? <details data-testid="claude-configuration"><summary>{activeConfiguration === undefined ? '上次已接受的 Claude 会话配置' : '当前 Claude 会话配置'}</summary>
       <p role="status">{activeConfiguration === undefined ? '上次原生启动已接受；当前原生连接未确认。' : `原生启动已接受${configuration.restoredFromQueryId === undefined ? '' : ' · 已恢复会话配置'}；生成效果尚未确认。`}</p>
@@ -141,6 +163,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
     </p> : null}
     {snapshot ? <>
       <p style={{ margin: 0 }}>{snapshot.agent} · 原生会话 {snapshot.nativeId ?? '尚未建立'}</p>
+      {actions.length === 0 ? <p className="muted">当前原生连接未提供可用操作。</p> : null}
       {dialogRefusals.map(refusal => { const payload = object(refusal['payload']); return <p key={String(refusal['requestId'])} data-testid="claude-dialog-refusal" role="status">
         Claude 原生对话 {String(payload['dialogKind'])} {refusal['status'] === 'unsupported' ? '未在此客户端声明' : '内容不符合已验证合同'}，此客户端未回应。
         请求 {String(refusal['requestId'])}{typeof payload['toolUseID'] === 'string' ? ` · 工具调用 ${payload['toolUseID']}` : ''}。原生对话由支持该类型的客户端或原生结束通知确认。
@@ -185,7 +208,7 @@ export function NativeControls({ sessionId, initialCommand, agent }: { sessionId
       <details><summary>原生状态与能力</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify({ state: snapshot.state, catalog: snapshot.catalog }, null, 2)}</pre></details>
       {snapshot.agent === 'codex' ? <CodexHooks discovery={catalog['hooks']} /> : null}
       {snapshot.agent === 'codex' ? <CodexRateLimits discovery={catalog['rateLimits']} /> : null}
-      <button className="btn" type="button" disabled={busy} onClick={() => { setBusy(true); void api.nativeHistory(sessionId).then(setHistory).catch(failure => setError(String(failure))).finally(() => setBusy(false)); }}>读取原生历史</button>
+      <button className="btn" type="button" disabled={busy} onClick={() => { void read('history'); }}>读取原生历史</button>
       {history === undefined ? null : <details open><summary>原生历史（当前页）</summary><pre style={{ whiteSpace: 'pre-wrap', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(history, null, 2)}</pre></details>}
       {result === undefined ? null : <details open><summary>本次原生返回</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(result, null, 2)}</pre></details>}
     </> : null}

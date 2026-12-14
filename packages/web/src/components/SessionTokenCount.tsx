@@ -11,6 +11,7 @@ interface Props {
   routeKey: string;
 }
 interface Reading {
+  sessionId: string;
   usage: SessionUsageResponse;
   reconnectedAt: number;
   routeKey: string;
@@ -25,14 +26,14 @@ export function SessionTokenCount({ sessionId, usageSeq, resetSeq, online, recon
   useEffect(() => {
     if (!online) return;
     const last = lastReading.current;
-    if (last?.routeKey === routeKey && last.reconnectedAt === reconnectedAt && last.usage.resetSeq === resetSeq && last.usage.throughSeq >= usageSeq) return;
+    if (last?.sessionId === sessionId && last.routeKey === routeKey && last.reconnectedAt === reconnectedAt && last.usage.resetSeq === resetSeq && last.usage.throughSeq >= usageSeq) return;
     const controller = new AbortController();
     // Coalesce adjacent turn markers and usage frames from the live stream.
     const timer = window.setTimeout(() => {
       setFailed(false);
       void api.sessionUsage(sessionId, controller.signal).then(usage => {
         if (controller.signal.aborted) return;
-        const next = { usage, reconnectedAt, routeKey };
+        const next = { sessionId, usage, reconnectedAt, routeKey };
         lastReading.current = next;
         setReading(next);
       }, () => {
@@ -42,9 +43,10 @@ export function SessionTokenCount({ sessionId, usageSeq, resetSeq, online, recon
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [sessionId, usageSeq, resetSeq, online, reconnectedAt, routeKey, retry]);
 
-  const usage = reading?.usage.resetSeq === resetSeq ? reading.usage : undefined;
-  const stale = !online || reading?.reconnectedAt !== reconnectedAt || usage === undefined || usage.throughSeq < usageSeq;
-  const context = reading?.routeKey === routeKey ? usage?.context : undefined;
+  const currentReading = reading?.sessionId === sessionId ? reading : undefined;
+  const usage = currentReading?.usage.resetSeq === resetSeq ? currentReading.usage : undefined;
+  const stale = !online || currentReading?.reconnectedAt !== reconnectedAt || usage === undefined || usage.throughSeq < usageSeq;
+  const context = currentReading?.routeKey === routeKey ? usage?.context : undefined;
   const budget = context?.budget;
   const capacity = budget?.modelWindowTokens ?? context?.capacityTokens;
   const budgetOnly = context?.capacityKind === 'usable-budget' && budget === undefined;

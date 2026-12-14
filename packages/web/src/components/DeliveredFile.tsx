@@ -1,11 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ArtifactFileObservation } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { FileEditor } from './FileEditor.js';
 
-export function DeliveredFile({ sessionId, workspaceId, seq, path, onHandoff }: {
+type DeliveredFileProps = {
   sessionId: string; workspaceId: string; seq: number; path: string; onHandoff: (text: string) => void;
-}): React.ReactElement {
+};
+
+export function DeliveredFile(props: DeliveredFileProps): React.ReactElement {
+  return <DeliveredFileContent key={JSON.stringify([props.sessionId, props.workspaceId, props.seq, props.path])} {...props} />;
+}
+
+function DeliveredFileContent({ sessionId, workspaceId, seq, path, onHandoff }: DeliveredFileProps): React.ReactElement {
+  const statusId = useId(), unavailableId = useId();
   const [observation, setObservation] = useState<ArtifactFileObservation>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -22,13 +29,13 @@ export function DeliveredFile({ sessionId, workspaceId, seq, path, onHandoff }: 
     const controller = new AbortController(); operation.current = controller;
     setBusy(true); setError(''); setChanged(false);
     void read(controller.signal).catch(cause => {
-      if (!controller.signal.aborted) { setObservation(undefined); setError(String(cause)); }
+      if (!controller.signal.aborted) { setObservation(undefined); setError(cause instanceof Error ? cause.message : String(cause)); }
     }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
   };
   useEffect(() => { refresh(); return () => operation.current?.abort(); }, [sessionId, workspaceId, seq, path]);
   const handoff = async (): Promise<void> => {
     const version = observation?.file?.version;
-    if (busy || !version) return;
+    if (busy || observation?.status !== 'available' || !version) return;
     operation.current?.abort();
     const controller = new AbortController(); operation.current = controller;
     setBusy(true); setError('');
@@ -47,16 +54,18 @@ export function DeliveredFile({ sessionId, workspaceId, seq, path, onHandoff }: 
       } else setError(cause instanceof Error ? cause.message : String(cause));
     } finally { if (!controller.signal.aborted) setBusy(false); }
   };
-  return <section className="delivered-file" data-testid="delivered-file">
+  return <section className="delivered-file" data-testid="delivered-file" aria-label={`${path} 成果文件`} style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}>
     <div className="delivered-file-status">
-      <p role="status">{busy ? '正在核对当前文件…' : observation?.status === 'available' ? '当前工作区文件可读取' : observation?.status === 'missing' ? '当前工作区找不到这份成果' : '尚未确认文件可读取'}</p>
+      <p id={statusId} role="status">{busy ? '正在核对当前文件…' : observation?.status === 'available' ? '当前工作区文件可读取' : observation?.status === 'missing' ? '当前工作区找不到这份成果' : '尚未确认文件可读取'}</p>
       {observation ? <small>核对于 {new Date(observation.observedAt).toLocaleString()} · 打开的是工作区当前文件</small> : null}
       {observation?.reason ? <p>{observation.reason}</p> : null}
-      {observation?.file ? <details><summary>文件信息</summary><div>{observation.file.size} 字节</div>{observation.file.version ? <code>SHA-256 {observation.file.version}</code> : <p>文件超过完整读取上限，暂不能核对内容版本。</p>}</details> : null}
+      {observation?.file?.truncated ? <p className="muted">文件较大，预览仅显示部分内容；下载可读取完整文件。</p> : null}
+      {observation?.status === 'available' && !observation.file?.version ? <p id={unavailableId}>无法核对完整内容版本，暂不能继续修改。</p> : null}
+      {observation?.file ? <details><summary>文件信息</summary><div>{observation.file.size === undefined ? '文件大小未知' : `${observation.file.size} 字节`}</div>{observation.file.version ? <code>SHA-256 {observation.file.version}</code> : <p>文件超过完整读取上限，暂不能核对内容版本。</p>}</details> : null}
       <div className="row-actions"><button type="button" className="btn small" disabled={busy} onClick={refresh}>重新核对</button>
-        <button type="button" className="btn primary small" disabled={busy || observation?.status !== 'available' || !observation.file?.version} onClick={() => void handoff()}>{changed ? '按当前版本继续修改' : '继续修改'}</button></div>
+        <button type="button" className="btn primary small" aria-describedby={observation?.status === 'available' && !observation.file?.version ? unavailableId : statusId} disabled={busy || observation?.status !== 'available' || !observation.file?.version} onClick={() => void handoff()}>{changed ? '按当前版本继续修改' : '继续修改'}</button></div>
       {error ? <p className="status-failed" role="alert">{error}</p> : null}
     </div>
-    {observation?.status === 'available' && observation.file ? <FileEditor workspaceId={workspaceId} initial={observation.file} /> : null}
+    {observation?.status === 'available' && observation.file ? <FileEditor key={`${workspaceId}:${observation.file.path}`} workspaceId={workspaceId} initial={observation.file} /> : null}
   </section>;
 }

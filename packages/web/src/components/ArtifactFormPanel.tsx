@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { artifactValues, formatArtifactSubmission, type ArtifactField, type ArtifactFormState, type ArtifactSubmission, type ArtifactValues } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
 import { randomUuid } from '../lib/uuid.js';
@@ -18,7 +18,7 @@ function Field({ field, value, disabled, change }: { field: ArtifactField; value
     </select> : field.type === 'textarea'
       ? <textarea id={id} className="text-input" value={typeof value === 'string' ? value : ''} disabled={disabled} required={field.required} rows={4} maxLength={8000} onChange={event => change(event.target.value)} />
       : <input id={id} className="text-input" value={typeof value === 'string' || typeof value === 'number' ? value : ''} type={field.type} disabled={disabled} required={field.required} maxLength={8000} step={field.type === 'number' ? 'any' : undefined}
-        onChange={event => change(field.type === 'number' && event.target.value !== '' ? event.target.valueAsNumber : event.target.value)} />}
+        onChange={event => change(event.target.value)} />}
   </div>;
 }
 
@@ -40,7 +40,9 @@ export function ArtifactFormPanel({ sessionId, workspaceId, seq, offset, onHando
   const [values, setValues] = useState<ArtifactValues>(recovery.draft.values);
   const [pending, setPending] = useState<Pending | undefined>(recovery.draft.pending);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   const [hasMore, setHasMore] = useState(false);
   const [reset, setReset] = useState(0);
   const [error, setError] = useState(recovery.error);
@@ -60,16 +62,21 @@ export function ArtifactFormPanel({ sessionId, workspaceId, seq, offset, onHando
   };
   const change = (id: string, value: ArtifactValues[string]): void => {
     const next = { ...values, [id]: value };
-    setValues(next); setStatus(''); persist({ values: next });
+    setValues(next); setStatus(''); setError(''); persist({ values: next });
   };
 
   const submit = async (): Promise<void> => {
-    if (state === undefined || submitting) return;
-    const validated = artifactValues(state.form, pending?.values ?? values);
+    if (state === undefined || submittingRef.current) return;
+    const input: Record<string, unknown> = { ...(pending?.values ?? values) };
+    for (const field of state.form.fields) {
+      const value = input[field.id];
+      if (field.type === 'number' && typeof value === 'string' && value.trim() !== '') input[field.id] = Number(value);
+    }
+    const validated = artifactValues(state.form, input);
     if (validated === undefined) { setError('请检查必填字段和字段格式'); return; }
     const request = pending ?? { id: randomUuid(), values: validated };
     if (!persist({ values, pending: request })) return;
-    setPending(request); setSubmitting(true); setError(''); setStatus('');
+    setPending(request); submittingRef.current = true; setSubmitting(true); setError(''); setStatus('');
     try {
       const saved = await api.submitArtifact(sessionId, seq, offset, request);
       setState(current => current === undefined ? current : { ...current, submissions: [saved, ...current.submissions.filter(item => item.id !== saved.id)] });
@@ -78,17 +85,18 @@ export function ArtifactFormPanel({ sessionId, workspaceId, seq, offset, onHando
       setError(errorText(cause));
       const code = (cause as { status?: number })?.status;
       if (code !== undefined && code >= 400 && code < 500 && code !== 409) { setPending(undefined); persist({ values }); }
-    } finally { setSubmitting(false); }
+    } finally { submittingRef.current = false; setSubmitting(false); }
   };
 
   const more = async (before: ArtifactSubmission): Promise<void> => {
-    setLoadingMore(true); setError('');
+    if (loadingMoreRef.current) return;
+    loadingMoreRef.current = true; setLoadingMore(true); setError('');
     try {
       const page = await api.artifact(sessionId, seq, offset, before);
       setState(current => current === undefined ? current : { ...current, submissions: [...current.submissions, ...page.submissions] });
       setHasMore(page.submissions.length === 100);
     } catch (cause) { setError(errorText(cause)); }
-    finally { setLoadingMore(false); }
+    finally { loadingMoreRef.current = false; setLoadingMore(false); }
   };
 
   if (state === undefined) return error === '' ? <p role="status">正在读取 Artifact…</p>

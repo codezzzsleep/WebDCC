@@ -51,6 +51,11 @@ it.each(['codex', 'claude-code', 'dsh'] as const)('%s actual SIGKILL/SQLite/HTTP
         const db = (await import('../packages/server/src/db.js')).openDb(join(directory, 'source.sqlite'));
         try { db.prepare('DELETE FROM app_settings WHERE key = ?').run(`native-projection-context:${source.rawId}`); } finally { db.close(); }
         await page.reload(); await expect.poll(() => page.getByTestId('completed-recovery-incomplete').count()).toBe(1);
+        const notice = page.getByTestId('recovery-notice');
+        expect(await notice.count()).toBe(1);
+        await notice.locator('summary').click();
+        expect(await notice.getByTestId('hot-recovery-incomplete').isVisible()).toBe(true);
+        expect(await notice.getByTestId('completed-recovery-incomplete').isVisible()).toBe(true);
         await expect.poll(() => page.getByTestId('recovered-completion').count()).toBe(0);
         expect(await page.getByTestId('timeline').locator('.spin, .shimmer').count()).toBe(0);
         const unavailable = ctx.manager.hotSnapshot(source.sessionId); expect(unavailable.completedRecovery?.coverage).toBe('partial');

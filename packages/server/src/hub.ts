@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 import type {
+  AckMessage,
   ClientMessage,
   Command,
   DeltaMessage,
@@ -340,8 +341,9 @@ export class LiveHub {
   }
 }
 
-function toAckResult(result: DispatchResult): { ok: true; value?: unknown } | { ok: false; error: string; code?: string } {
+function toAckResult(result: DispatchResult): AckMessage['result'] {
   return result.ok
     ? { ok: true, ...(result.value === undefined ? {} : { value: result.value }) }
-    : { ok: false, error: result.error ?? 'unknown error', ...(result.code === undefined ? {} : { code: result.code }) };
+    : { ok: false, error: result.error ?? 'unknown error', ...(result.code === undefined ? {} : { code: result.code }),
+      ...(result.admitted === false ? { admitted: false } : {}) };
 }

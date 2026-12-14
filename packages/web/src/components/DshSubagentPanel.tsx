@@ -27,17 +27,21 @@ function restore(key: string): { selected?: string } {
 
 /** One read surface for native direct children, independent of parent answers. */
 export function DshSubagentPanel({ sessionId, nativeId, active }: { sessionId: string; nativeId?: string; active: boolean }): React.ReactElement {
-  const [selection, setSelection] = useState<{ parentId: string; childId: string | undefined }>();
-  const [catalog, setCatalog] = useState<DshSubagentCatalog>();
-  const [error, setError] = useState<string>();
-  const [loading, setLoading] = useState(false);
+  const [selection, setSelection] = useState<{ sessionId: string; parentId: string; childId: string | undefined }>();
+  const identity = JSON.stringify([sessionId, nativeId ?? null]);
+  const [catalogState, setCatalogState] = useState<{ identity: string; catalog: DshSubagentCatalog }>();
+  const catalog = catalogState?.identity === identity ? catalogState.catalog : undefined;
+  const [readError, setReadError] = useState<{ identity: string; message: string }>();
+  const error = readError?.identity === identity ? readError.message : undefined;
+  const [loadingState, setLoadingState] = useState({ identity, loading: true });
+  const loading = loadingState.identity !== identity ? active : loadingState.loading;
   const [refresh, setRefresh] = useState(0);
   const parentId = nativeId ?? catalog?.nativeId;
   const storageKey = parentId === undefined ? undefined : `wdcc:dsh-children:${sessionId}:${parentId}`;
   const savedSelection = useMemo(() => storageKey === undefined ? undefined : restore(storageKey).selected, [storageKey]);
-  const selected = selection !== undefined && selection.parentId === parentId ? selection.childId : savedSelection;
+  const selected = selection !== undefined && selection.sessionId === sessionId && selection.parentId === parentId ? selection.childId : savedSelection;
   const selectChild = useCallback((parent: string, childId?: string): void => {
-    setSelection({ parentId: parent, childId });
+    setSelection({ sessionId, parentId: parent, childId });
     try { sessionStorage.setItem(`wdcc:dsh-children:${sessionId}:${parent}`, JSON.stringify({ selected: childId })); }
     catch { /* Native reads still work without browser storage. */ }
   }, [sessionId]);
@@ -54,18 +58,18 @@ export function DshSubagentPanel({ sessionId, nativeId, active }: { sessionId: s
     const read = async (): Promise<void> => {
       if (!reading) return;
       if (document.visibilityState === 'hidden') { timer = setTimeout(() => void read(), 5000); return; }
-      setLoading(true);
+      setLoadingState({ identity, loading: true });
       try {
         const result = await api.subagents(sessionId);
         if (!reading) return;
         if (nativeId !== undefined && result.nativeId !== nativeId) throw new Error('父会话原生身份已变化，请重新打开');
-        setCatalog(result); setError(undefined);
-      } catch (cause) { if (reading) setError(cause instanceof Error ? cause.message : String(cause)); }
-      finally { if (reading) { setLoading(false); timer = setTimeout(() => void read(), 5000); } }
+        setCatalogState({ identity, catalog: result }); setReadError(undefined);
+      } catch (cause) { if (reading) setReadError({ identity, message: cause instanceof Error ? cause.message : String(cause) }); }
+      finally { if (reading) { setLoadingState({ identity, loading: false }); timer = setTimeout(() => void read(), 5000); } }
     };
     void read();
     return () => { reading = false; clearTimeout(timer); };
-  }, [sessionId, nativeId, active, refresh]);
+  }, [identity, sessionId, nativeId, active, refresh]);
 
   const child = catalog?.items.find(item => item.childId === selected);
   return <section className="dsh-subagents" data-testid="dsh-subagents-panel">
@@ -100,6 +104,7 @@ function DshChildHistory({ sessionId, child, onClose }: { sessionId: string; chi
   const [refresh, setRefresh] = useState(0);
   const generation = useRef(0);
   const mounted = useRef(true);
+  const loadingOlder = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
 
   const accept = (result: DshSubagentHistory): void => {
@@ -127,7 +132,8 @@ function DshChildHistory({ sessionId, child, onClose }: { sessionId: string; chi
   }, [sessionId, child.childId, child.parentSessionId, child.mode, older, refresh]);
 
   const loadOlder = async (): Promise<void> => {
-    if (history?.hasMore !== true || history.nextCursor === undefined || loading) return;
+    if (loadingOlder.current || history?.hasMore !== true || history.nextCursor === undefined || loading) return;
+    loadingOlder.current = true;
     const current = history; const expected = ++generation.current;
     setOlder(true); setLoading(true);
     try {
@@ -137,12 +143,17 @@ function DshChildHistory({ sessionId, child, onClose }: { sessionId: string; chi
       if (result.cursor !== current.cursor || result.records.at(-1)?.event.seq !== current.records[0]!.event.seq - 1) throw new Error('子会话较早历史存在未补齐的缺口');
       setHistory({ ...result, records: [...result.records, ...current.records] }); setError(undefined);
     } catch (cause) { if (mounted.current && expected === generation.current) setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { if (mounted.current && expected === generation.current) setLoading(false); }
+    finally { loadingOlder.current = false; if (mounted.current && expected === generation.current) setLoading(false); }
+  };
+  const showLatest = (): void => {
+    loadingOlder.current = false;
+    generation.current++;
+    setOlder(false); setRefresh(value => value + 1);
   };
   return <section className="dsh-child-history" data-testid="dsh-child-history" aria-label={`子会话 · ${child.name ?? child.label ?? child.childId}`}>
     <div className="dsh-child-heading"><strong>子会话 · {child.name ?? child.label ?? child.childId}</strong><button type="button" className="btn small ghost" onClick={onClose}>关闭子会话</button></div>
     <p className="muted">{older ? '当前保留固定历史窗口；查看最新会回到当前原生记录。' : '查看原生子会话；运行中的记录会自动更新。'}</p>
-    <div className="row-actions"><button type="button" className="btn small ghost" disabled={loading} onClick={() => { setOlder(false); setRefresh(value => value + 1); }}>查看最新</button>{loading ? <Spinner size={14} /> : null}</div>
+    <div className="row-actions"><button type="button" className="btn small ghost" disabled={loading} onClick={showLatest}>查看最新</button>{loading ? <Spinner size={14} /> : null}</div>
     {error === undefined ? null : <p role="alert">{error}。已读取的历史保留，当前未同步。</p>}
     {history?.hasMore ? <button type="button" className="btn small ghost" disabled={loading} onClick={() => void loadOlder()}>加载更早的子会话记录</button> : null}
     {history?.records.map(record => <DshHistoryRecord key={`${child.childId}:${record.event.seq}`} record={record} ownDescriptorSeq={history.ownDescriptorSeq} />)}
@@ -152,8 +163,8 @@ function DshChildHistory({ sessionId, child, onClose }: { sessionId: string; chi
       <details><summary>原生流记录</summary><pre className="output">{JSON.stringify(history.activeOutput.stream, null, 2)}</pre></details>
     </article>}
     {history?.records.length === 0 ? <p className="muted">原生子会话暂无记录。</p> : null}
-    <DshChildComposer sessionId={sessionId} child={child} disabled={error !== undefined || history === undefined} onReadCurrent={() => { setOlder(false); setRefresh(value => value + 1); }} />
-    <DshChildStop sessionId={sessionId} child={child} disabled={error !== undefined || history === undefined} onReadCurrent={() => { setOlder(false); setRefresh(value => value + 1); }} />
+    <DshChildComposer sessionId={sessionId} child={child} disabled={error !== undefined || history === undefined} onReadCurrent={showLatest} />
+    <DshChildStop sessionId={sessionId} child={child} disabled={error !== undefined || history === undefined} onReadCurrent={showLatest} />
   </section>;
 }
 

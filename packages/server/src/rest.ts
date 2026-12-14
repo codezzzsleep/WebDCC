@@ -161,6 +161,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return { reconciliation: store.reconciliations.get(id), capabilities: manager.recoveryCapabilities(id) };
   });
   app.post('/api/sessions/:id/reconciliation', async request => manager.reconcile((request.params as { id: string }).id));
+  app.post('/api/sessions/:id/reconciliation/continue', async request => {
+    const revision = (request.body as { revision?: unknown } | null)?.revision;
+    if (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision)) throw badRequest('需要已读取的接续版本');
+    return manager.continueAfterLoss((request.params as { id: string }).id, revision);
+  });
   app.post('/api/sessions/:id/reconciliation/apply', async request => {
     const revision = (request.body as { revision?: unknown } | null)?.revision;
     if (typeof revision !== 'string' || revision.length > 100 || revision.length < 1) throw badRequest('需要已读取的核对版本');

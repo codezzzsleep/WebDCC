@@ -50,6 +50,13 @@ it.each(['codex', 'claude-code', 'dsh'] as const)('%s source UI restores SIGKILL
       await expect.poll(() => page.getByTestId('recovered-hot-item').count()).toBe(0);
       expect(await page.getByTestId('timeline').locator('.spin, .shimmer').count()).toBe(0);
       const unavailable = ctx.manager.hotSnapshot(message.sessionId); expect(unavailable.recovery?.coverage).toBe('partial'); expect(unavailable.items).toEqual([]);
+      const notice = page.getByTestId('recovery-notice');
+      expect(await notice.count()).toBe(1);
+      expect(await notice.innerText()).toContain('缺少输出与对话轮次的关联记录');
+      await notice.locator('summary').click();
+      await notice.getByRole('link', { name: '原生记录 #' + delta.id, exact: true }).click();
+      await expect.poll(() => page.getByRole('region', { name: '记录详情' }).getByRole('heading').innerText()).toBe('记录 ' + delta.id);
+      expect(new URL(page.url()).searchParams.get('sessionId')).toBe(message.sessionId);
       expect(ctx.store.journal.queue(message.sessionId)).toEqual(queue); expect(ctx.manager.getRuntime(message.sessionId)).toBeUndefined();
       if (evidence !== undefined) { await writeFile(join(evidence, 'missing-context-ui.json'), JSON.stringify(unavailable, null, 2)); await page.screenshot({ path: join(evidence, 'missing-context-ui.png'), fullPage: true }); }
     }

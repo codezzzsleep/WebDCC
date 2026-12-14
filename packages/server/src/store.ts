@@ -186,6 +186,11 @@ export interface AppendEventInput {
   at?: string;
 }
 
+export interface LegacyRecoveryBoundary {
+  started: StoredEvent;
+  uncertainNotice?: StoredEvent;
+}
+
 export interface CreateSessionInput {
   workspaceId: string;
   agent: string;
@@ -496,6 +501,7 @@ export class Store {
     this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`message-pins:${id}`);
     this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`codex-subagents:${id}`);
     this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`conversation:${id}`);
+    this.db.prepare("DELETE FROM app_settings WHERE key LIKE 'continued-turn:%' AND value = ?").run(id);
     this.db.prepare('DELETE FROM events WHERE session_id = ?').run(id);
     this.db.prepare('DELETE FROM feed WHERE session_id = ?').run(id);
     this.db.prepare('DELETE FROM drafts WHERE session_id = ?').run(id);
@@ -803,6 +809,29 @@ export class Store {
     return (this.db.prepare(`SELECT * FROM events WHERE session_id = ? AND
       (kind IN ('internal', 'question', 'tool.call') OR json_extract(native, '$.type') = 'system') ORDER BY seq`)
       .all(sessionId) as EventRow[]).map(toEvent);
+  }
+
+  /** Read the newest legacy turn without a matching terminal event.
+   * The kind and turn indexes avoid hydrating unrelated conversation bodies. */
+  legacyRecoveryBoundary(sessionId: string): LegacyRecoveryBoundary | undefined {
+    const startedRow = this.db.prepare(`SELECT started.* FROM events AS started
+      WHERE started.session_id = ? AND started.kind = 'turn.started'
+        AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'continued-turn:' || started.turn_id AND value = started.session_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM events AS completed
+          WHERE completed.session_id = started.session_id
+            AND completed.turn_id IS started.turn_id
+            AND completed.kind = 'turn.completed'
+        )
+      ORDER BY started.seq DESC
+      LIMIT 1`).get(sessionId) as EventRow | undefined;
+    if (startedRow === undefined) return undefined;
+
+    const started = toEvent(startedRow);
+    const uncertainNotice = this.db.prepare(`SELECT * FROM events
+      WHERE session_id = ? AND kind = 'notice' AND item_key = ?
+      ORDER BY seq DESC LIMIT 1`).get(sessionId, `turn-uncertain-${started.turnId}`) as EventRow | undefined;
+    return { started, ...(uncertainNotice === undefined ? {} : { uncertainNotice: toEvent(uncertainNotice) }) };
   }
 
   hasEvent(sessionId: string, filter: { kind?: EventKind; turnId?: string; itemKey?: string }): boolean {

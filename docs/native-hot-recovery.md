@@ -28,11 +28,28 @@ Reads run in one SQLite read transaction. Missing or corrupt context, unsupporte
 schema, sensitive or missing body, unsupported hot kind and unverifiable prefix
 produce explicit `recovery.coverage: partial`. To avoid reviving an item whose
 later cancellation might be missing, a partial read returns no recovered items.
-Reads stop at 5,000 envelope summaries or 2 MiB of relevant mapped bodies/output;
-unread closure is reported as a limit, not a complete reconstruction. At most 50
+Each reader selects its relevant mapping channels before applying its 5,000-row
+limit. Hot and completed snapshots also select the requested owner and generation.
+Transport polling and previous owners therefore cannot consume the snapshot
+budget. The 2 MiB bound on relevant mapped bodies/output still applies. Any
+unread suffix that could close an item is reported as a limit. At most 50
 issues are returned, with an omitted issue count. This is bounded current-owner
 recovery, not complete historical turn, interaction or child-native reconstruction.
 Those remaining contracts are tracked in #47.
+
+A transient start, delta or update can be skipped when its verified assignment
+points to a public turn with a recorded end. A native input echo must match the
+request ID, admitted input and published user text. An asynchronous question
+requires a resolved or cancelled interaction with the same reply identity.
+Neither check generates a receipt. For an older inventory, a published turn end
+requires matching assignment and payload digests, envelope ID, turn and status.
+Literal Markdown asterisks are recoverable when capture confirms that no content
+was masked. Missing evidence still leaves the affected output unverified.
+
+The timeline combines partial hot, completed and terminal checks into one
+expandable notice. Each check retains its reason and, when available, a link to
+the specific native envelope in this session. The native view keeps its normal
+redaction policy.
 
 New live deltas and updates do not append to a recovered browser prefix. A fresh
 start replaces it, or an authoritative snapshot replaces the entire hot map.

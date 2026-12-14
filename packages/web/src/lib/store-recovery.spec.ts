@@ -77,6 +77,17 @@ describe('NP-03 browser queue recovery', () => {
     expect(store.getPending('s')).toEqual([]);
   });
 
+  it('keeps a rejected new input editable when only a previous command is uncertain', async () => {
+    const store = new AppStore();
+    const command = store.sendMessage('s', '继续');
+    await Promise.resolve(); await Promise.resolve();
+    mocks.options[0]?.onMessage({ op: 'ack', clientCommandId: command.clientCommandId,
+      result: { ok: false, code: 'uncertain', admitted: false, error: '本次消息未发送' } });
+    mocks.options[0]?.onOpen?.();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(store.getPending('s')[0]).toMatchObject({ text: '继续', status: 'failed', error: '本次消息未发送' });
+    expect(mocks.putOutbox).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failed' }));
+  });
   it('saves outbox before sending and never automatically retries uncertain commands', async () => {
     let persisted: (() => void) | undefined;
     mocks.putOutbox.mockImplementationOnce(() => new Promise<void>(resolve => { persisted = resolve; }));
