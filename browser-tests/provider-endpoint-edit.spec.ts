@@ -26,10 +26,13 @@ it('edits Provider details and protocol URLs without changing other routes', asy
     const page = await browser.newPage();
     await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: origin }]);
     await page.goto(`${origin}/settings/providers`);
+    await page.getByRole('tab', { name: /Codex/ }).click();
     const card = page.getByTestId(`provider-${provider.id}`);
     await card.locator('.provider-tree-head').click();
-    const openForm = () => card.getByRole('button', { name: '编辑 Provider', exact: true }).click();
-    const saveForm = () => card.getByRole('button', { name: '保存 Provider', exact: true }).click();
+    const openForm = () => card.getByRole('button', { name: '编辑连接与适配', exact: true }).click();
+    const saveForm = () => card.getByRole('button', { name: '保存统一配置', exact: true }).click();
+    const codexEndpoint = () => card.locator('.agent-adapt-card').filter({ hasText: 'Codex' }).getByLabel('独立端点覆盖（可选）');
+    const claudeEndpoint = () => card.locator('.agent-adapt-card').filter({ hasText: 'Claude Code' }).getByLabel('独立端点覆盖（可选）');
 
     await openForm();
     await card.getByLabel('Provider 名称').fill('Renamed Provider');
@@ -41,17 +44,17 @@ it('edits Provider details and protocol URLs without changing other routes', asy
 
     await openForm();
     const edited = 'https://new-responses.invalid/v1';
-    await card.getByLabel('Base URL').fill(edited);
+    await codexEndpoint().fill(edited);
     await saveForm();
     await expect.poll(() => card.locator('.provider-tree-head').textContent()).toContain(edited);
     expect(ctx.store.getProvider(provider.id)).toMatchObject({
       baseUrl, endpoints: JSON.stringify({ ...endpoints, 'openai-responses': edited }),
     });
     await openForm();
-    await card.getByLabel('OpenAI Responses Base URL').fill('https://unsaved.invalid');
+    await codexEndpoint().fill('https://unsaved.invalid');
     await page.getByRole('tab', { name: /Claude Code/ }).click();
     await expect.poll(() => card.locator('.provider-tree-head').textContent()).toContain(endpoints['anthropic-messages']);
-    expect(await card.getByLabel('Anthropic Messages Base URL').inputValue()).toBe(endpoints['anthropic-messages']);
+    expect(await claudeEndpoint().inputValue()).toBe(endpoints['anthropic-messages']);
     expect(ctx.store.getSession(session.id)?.providerId).toBe(provider.id);
   } finally {
     await browser?.close();

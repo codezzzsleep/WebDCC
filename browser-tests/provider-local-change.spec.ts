@@ -21,7 +21,7 @@ it('rotation defaults and explicit update/ignore work in the actual UI; bound Pr
     const dialogs: string[] = []; page.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.accept(); });
     await page.goto(`${base}/settings/providers`);
     const oldCard = page.getByTestId(`provider-${old.id}`);
-    await expect.poll(() => oldCard.textContent()).toContain('本机配置已变化');
+    await expect.poll(() => oldCard.textContent()).toContain('本机已变化');
     await oldCard.locator('.provider-tree-head').click(); const notice = oldCard.getByTestId('provider-local-change');
     await notice.getByRole('button', { name: '忽略', exact: true }).click(); await expect.poll(() => notice.textContent()).toContain('已忽略');
     await page.reload(); await oldCard.locator('.provider-tree-head').click(); await expect.poll(() => notice.textContent()).toContain('已忽略');
