@@ -70,7 +70,8 @@ it.each<{ agent: AgentId; width: number }>([
       if (await page.getByTestId('model-menu').getAttribute('aria-expanded') !== 'true') {
         await page.getByTestId('model-menu').click();
       }
-      return page.getByTestId('model-settings-panel').isVisible();
+      return await page.getByTestId('model-menu').getAttribute('aria-expanded') === 'true'
+        && await page.getByTestId('model-settings-panel').isVisible();
     }).toBe(true);
     await page.locator('[data-testid="model-option"][data-provider-name="Second connection"][data-model="fixture"]').click();
     await expect.poll(() => switcher.mock.calls.length).toBe(1);
@@ -123,7 +124,8 @@ it('keeps the Provider, draft and failure visible when the native switch is not 
       if (await page.getByTestId('model-menu').getAttribute('aria-expanded') !== 'true') {
         await page.getByTestId('model-menu').click();
       }
-      return page.getByTestId('model-settings-panel').isVisible();
+      return await page.getByTestId('model-menu').getAttribute('aria-expanded') === 'true'
+        && await page.getByTestId('model-settings-panel').isVisible();
     }).toBe(true);
     await page.locator(`[data-testid="model-option"][data-provider-name="Target failure"]`).click();
     await expect.poll(() => page.getByTestId('provider-switch-status').textContent()).toContain('待确认');
