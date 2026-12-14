@@ -15,6 +15,7 @@ import { InteractionRecorder } from './interaction-recorder.js';
 import { ModelRecording } from './model-recording.js';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { syncHostConfigSkills } from './platform-extensions.js';
 
 export interface ServerOptions {
   /** 注册到服务端的 adapter；测试注入 fake-adapter，生产由 adapters.ts 组装 */
@@ -44,6 +45,9 @@ export async function start(config: Config = loadConfig(), options: ServerOption
   await providers.init();
   const dshStore = new DshConnectionStore(config.dataDir);
   await dshStore.init();
+  if (config.dataDir !== ':memory:' && process.env['WDCC_TEST_HOOKS'] !== '1' && process.env['VITEST'] === undefined) {
+    await syncHostConfigSkills().catch(() => undefined);
+  }
   let candidateRecorder = config.recordInteractions !== true || config.dataDir === ':memory:' || process.env['WDCC_TEST_HOOKS'] === '1' ? undefined : new InteractionRecorder(config.dataDir, config.diagnosticLimits);
   try { await candidateRecorder?.init(); } catch { candidateRecorder = undefined; process.stderr.write('webdcc: 诊断目录不可用，继续使用原生运行配置\n'); }
   const recorder = candidateRecorder;

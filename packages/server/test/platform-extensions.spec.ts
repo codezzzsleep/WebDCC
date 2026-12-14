@@ -2,8 +2,9 @@ import { expect, it } from 'vitest';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createTestApp, seedWorkspaceAndSession } from './helpers.js';
-import { prepareArtifactExtension } from '../src/platform-extensions.js';
+import { prepareArtifactExtension, syncHostConfigSkills } from '../src/platform-extensions.js';
 import { ClaudeAdapter } from '../../adapters/claude/src/adapter.js';
+import { AntigravityAdapter } from '../../adapters/antigravity/src/adapter.js';
 import { FakeAdapter } from '@webdcc/fake-adapter';
 import type { CreateOpts } from '@webdcc/protocol';
 
@@ -54,10 +55,20 @@ it('provides an immutable official plugin/skill root and leaves Claude preset, t
     const extension = await prepareArtifactExtension(ctx.dataDir);
     expect(await prepareArtifactExtension(ctx.dataDir)).toEqual(extension);
     expect(await readFile(join(extension.root, 'skills/webdcc-artifacts/SKILL.md'), 'utf8')).toContain('deliverables/');
+    const configSkill = await readFile(join(extension.root, 'skills/webdcc-config/SKILL.md'), 'utf8');
+    expect(configSkill).toContain('WDCC_TOKEN');
+    expect(configSkill).not.toContain('WDCC_PASSWORD');
+    expect(await readFile(join(extension.root, '.agents/skills/webdcc-config/SKILL.md'), 'utf8')).toBe(configSkill);
     const opts = { sessionId: 'test', cwd: ctx.dataDir, providerId: null, model: 'opus', artifactExtension: extension };
     const spec = new ClaudeAdapter().buildLaunchSpec(opts);
     expect(spec.sdkOptions).toMatchObject({ plugins: [{ type: 'local', path: extension.root }], systemPrompt: { type: 'preset', preset: 'claude_code' }, settingSources: ['user', 'project', 'local'], model: 'opus' });
     expect(spec.sdkOptions).not.toHaveProperty('allowedTools'); expect(spec.sdkOptions).not.toHaveProperty('strictMcpConfig');
+    const agSpec = new AntigravityAdapter().buildLaunchSpec(opts);
+    expect(agSpec.args).toContain('--add-dir');
+    expect(agSpec.args).toContain(extension.root);
+    const synced = await syncHostConfigSkills({ HOME: join(ctx.dataDir, 'fake-home') });
+    expect(synced).toHaveLength(4);
+    for (const file of synced) expect(await readFile(file, 'utf8')).toBe(configSkill);
     await writeFile(join(extension.root, 'skills/webdcc-artifacts/SKILL.md'), 'changed');
     await expect(prepareArtifactExtension(ctx.dataDir)).rejects.toThrow('副本已变化');
   } finally { await ctx.close(); }

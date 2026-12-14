@@ -96,6 +96,10 @@ export function ProvidersPage({ initialHarness }: { initialHarness?: AgentKey })
   }, []);
 
   useEffect(() => {
+    if (filter === 'dsh') void refreshDsh();
+  }, [filter]);
+
+  useEffect(() => {
     if (!showGuide || guide !== null) return;
     setGuideError(null);
     void api.configGuide().then(result => {
@@ -288,9 +292,12 @@ function ConfigGuidePanel({ guide, error, onClose }: { guide: ConfigGuide | null
       <div className="panel-head">
         <div>
           <h2>Agent 自配置与 Skill 指南（<code>webdcc-config</code>）</h2>
-          <small className="panel-subtitle">Codex 与 Claude Code 会话会自动加载此内置 Skill；任何 Agent 也可直接调用 <code>GET /api/config/guide</code> 获取实时路径与 API。</small>
+          <small className="panel-subtitle">Codex、Claude Code、Antigravity 与 DSH 均已接入内置 <code>webdcc-config</code> Skill；可直接发起配置会话或让 Agent 调用 <code>GET /api/config/guide</code>。</small>
         </div>
         <div className="row-actions">
+          <Link to="/new" search={{ prompt: agentPrompt }} className="btn primary small">
+            让 AI 帮我配置
+          </Link>
           {guide !== null ? (
             <>
               <button type="button" className="btn small" onClick={() => void copyText('prompt', agentPrompt)}>
@@ -330,6 +337,7 @@ function ConfigGuidePanel({ guide, error, onClose }: { guide: ConfigGuide | null
                     <strong>{agentText(item.agent).name}</strong>
                     <span>协议 <code>{item.protocol}</code> · 原生 <code>{item.nativeConfig}</code></span>
                     <small className="muted">专属字段：{item.extraFields.join(', ')}</small>
+                    {item.skillDelivery !== undefined ? <small className="muted">Skill 接入：{item.skillDelivery}</small> : null}
                   </li>
                 ))}
               </ul>
@@ -1281,7 +1289,7 @@ function DshHarnessCard({ dsh, dshLink, setDshLink, dshError, setDshError, provi
               ) : null}
               {preview !== null ? (
                 <div className="panel panel-pad" data-testid="dsh-settings-preview">
-                  <h3>{preview.kind === 'default' ? '设为默认模型' : '修改模型能力'}</h3>
+                  <h3>{preview.kind === 'default' ? '设为新会话默认模型' : '修改模型能力'}</h3>
                   <p>目标 Host：{preview.view.target.url}</p>
                   <table>
                     <thead><tr><th>字段</th><th>当前值</th><th>修改后</th></tr></thead>

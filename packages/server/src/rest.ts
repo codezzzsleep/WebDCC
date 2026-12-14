@@ -896,10 +896,10 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
         { role: 'DSH Host 连接配置', path: join(deps.dataDir, 'dsh-connection.json'), writableVia: 'REST API' },
       ],
       agentAdaptations: [
-        { agent: 'codex', protocol: 'openai-responses', nativeConfig: '~/.codex/config.toml', extraFields: ['endpoints.openai-responses', 'codexCatalogPath'] },
-        { agent: 'claude-code', protocol: 'anthropic-messages', nativeConfig: '~/.claude/settings.json', extraFields: ['endpoints.anthropic-messages', 'claudeSonnetModel'] },
-        { agent: 'antigravity', protocol: 'gemini-api', nativeConfig: 'GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY', extraFields: ['endpoints.gemini-api', 'apiKey (required)'] },
-        { agent: 'dsh', protocol: 'dsh-host', nativeConfig: 'DSH Host RPC (/api/dsh/provider*)', extraFields: ['api', 'input', 'contextWindow', 'maxTokens', 'reasoningEfforts'] },
+        { agent: 'codex', protocol: 'openai-responses', nativeConfig: '~/.codex/config.toml', extraFields: ['endpoints.openai-responses', 'codexCatalogPath'], skillDelivery: '会话启动自动挂载 skillRoots (webdcc-config)' },
+        { agent: 'claude-code', protocol: 'anthropic-messages', nativeConfig: '~/.claude/settings.json', extraFields: ['endpoints.anthropic-messages', 'claudeSonnetModel'], skillDelivery: '会话启动自动加载本地插件 .claude-plugin (webdcc-config)' },
+        { agent: 'antigravity', protocol: 'gemini-api', nativeConfig: 'GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY', extraFields: ['endpoints.gemini-api', 'apiKey (required)'], skillDelivery: '会话 --add-dir 挂载 .agents/skills + 全局 ~/.gemini/config/skills/webdcc-config' },
+        { agent: 'dsh', protocol: 'dsh-host', nativeConfig: 'DSH Host RPC (/api/dsh/provider*)', extraFields: ['api', 'input', 'contextWindow', 'maxTokens', 'reasoningEfforts'], skillDelivery: '自动同步至 $DSH_HOME/skills/webdcc-config（热加载）' },
       ],
       apiEndpoints: [
         { method: 'GET', path: '/api/config/guide', description: '读取实时配置路径、各 Agent 适配字段与 Skill 说明' },

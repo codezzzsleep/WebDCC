@@ -293,7 +293,7 @@ export const api = {
     skillName: string;
     dataDir: string;
     configFiles: { role: string; path: string; writableVia: string }[];
-    agentAdaptations: { agent: string; protocol: string; nativeConfig: string; extraFields: string[] }[];
+    agentAdaptations: { agent: string; protocol: string; nativeConfig: string; extraFields: string[]; skillDelivery?: string }[];
     apiEndpoints: { method: string; path: string; description: string }[];
     skillMarkdown: string;
   }>('/api/config/guide'),

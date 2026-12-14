@@ -91,7 +91,7 @@ async function stageSlashDraft(sessionId: string, attempt: NewSessionAttempt, te
 
 interface NewSessionProps {
   /** 由路由层传入（"/" 和 "/new" 共用这个组件，不能直接用 useSearch） */
-  initial?: { w?: string; agent?: string };
+  initial?: { w?: string; agent?: string; prompt?: string };
 }
 
 const LAST_AGENT_KEY = 'wdcc:last-agent';
@@ -333,6 +333,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
       <div className="composer-area">
         <Composer
           workspaceId={workspaceId}
+          initialText={initial?.prompt}
           mode={{
             kind: 'new',
             agent,

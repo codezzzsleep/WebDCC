@@ -272,6 +272,8 @@ export class SessionManager {
       if (session.agent === 'codex' && !supportsCodexExtensions(probe?.version) || session.agent === 'claude-code' && probe?.compatible !== true) throw this.nativeControlRejected('当前原生版本未验证平台扩展，请关闭此会话扩展或使用已验证版本');
       if (!this.options.watchdogDataDir) throw this.nativeControlRejected('未配置平台扩展存储目录');
       opts = { ...opts, artifactExtension: await prepareArtifactExtension(this.options.watchdogDataDir) };
+    } else if (session.agent === 'antigravity' && this.options.watchdogDataDir && this.options.watchdogDataDir !== ':memory:') {
+      opts = { ...opts, artifactExtension: await prepareArtifactExtension(this.options.watchdogDataDir) };
     }
     if (session.agent === 'codex') opts = { ...opts, restoreCodexSubagents: currentCodexSubagents(this.store.eventsOfKinds(session.id, ['tool.call'])) };
     if (session.agent === 'codex' && (!opts.restoreNativeHistory || session.handoffKind === 'native-fork')) {

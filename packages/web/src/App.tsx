@@ -303,7 +303,7 @@ function IndexPage(): React.ReactElement {
 }
 
 function NewSessionPage(): React.ReactElement {
-  const search = useSearch({ from: '/new' }) as { w?: string; agent?: string };
+  const search = useSearch({ from: '/new' }) as { w?: string; agent?: string; prompt?: string };
   return <NewSession initial={search} />;
 }
 
@@ -561,9 +561,10 @@ const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', com
 const newRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/new',
-  validateSearch: (search: Record<string, unknown>): { w?: string; agent?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { w?: string; agent?: string; prompt?: string } => ({
     ...(typeof search['w'] === 'string' ? { w: search['w'] } : {}),
     ...(typeof search['agent'] === 'string' ? { agent: search['agent'] } : {}),
+    ...(typeof search['prompt'] === 'string' ? { prompt: search['prompt'] } : {}),
   }),
   component: NewSessionPage,
 });

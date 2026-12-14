@@ -113,14 +113,15 @@ export class AntigravityAdapter implements AgentAdapter {
     return this.modes.length > 0 ? this.modes : [{ id: 'default', label: 'Default', source: 'Antigravity ACP', scope: 'session' }];
   }
   buildLaunchSpec(opts: CreateOpts): LaunchSpec {
+    const extensionArgs = opts.artifactExtension === undefined ? [] : ['--add-dir', opts.artifactExtension.root];
     if (opts.providerId !== null || opts.provider != null) {
       const provider = opts.provider;
       if (!provider || provider.id !== opts.providerId || !provider.protocols.includes('gemini-api') || !provider.apiKey?.trim()) throw new Error('Antigravity 需要 Gemini API Key 或原生模型配置');
       const url = new URL(provider.endpoints?.['gemini-api'] ?? provider.baseUrl);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Gemini API 地址无效');
-      return { command: this.command, args: [...(this.settings.args ?? []), '--settings', JSON.stringify({ modelProvider: 'gemini' }), 'acp', '--disable-telemetry'], env: { GEMINI_API_KEY: provider.apiKey, GOOGLE_GEMINI_BASE_URL: url.href.replace(/\/$/, '') } };
+      return { command: this.command, args: [...(this.settings.args ?? []), '--settings', JSON.stringify({ modelProvider: 'gemini' }), 'acp', '--disable-telemetry', ...extensionArgs], env: { GEMINI_API_KEY: provider.apiKey, GOOGLE_GEMINI_BASE_URL: url.href.replace(/\/$/, '') } };
     }
-    return { command: this.command, args: [...(this.settings.args ?? []), 'acp', '--process-per-session'], env: {} };
+    return { command: this.command, args: [...(this.settings.args ?? []), 'acp', '--process-per-session', ...extensionArgs], env: {} };
   }
   private connection(cwd: string, opts: Partial<CreateOpts>, incoming: (frame: Frame) => void, closed: (error: Error) => void = () => undefined): AcpConnection {
     let sequence = 0; const started = Date.now();

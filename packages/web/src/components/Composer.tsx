@@ -53,6 +53,7 @@ type ComposerMode =
 interface ComposerProps {
   mode: ComposerMode;
   workspaceId: string;
+  initialText?: string;
 }
 
 interface MentionState {
@@ -73,7 +74,7 @@ function matchesDshRoute(id: string, provider: string, model: string): boolean {
   } catch { return false; }
 }
 
-export function Composer({ mode, workspaceId }: ComposerProps): React.ReactElement {
+export function Composer({ mode, workspaceId, initialText }: ComposerProps): React.ReactElement {
   useStoreVersion();
   const { meta, providers } = useAppData();
   const isSession = mode.kind === 'session';
@@ -89,7 +90,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const providerSwitch = useProviderSwitch(sessionId);
   const setting = useSessionSetting(sessionId);
 
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
   const [openedQuestionContext, setOpenedQuestionContext] = useState<string>();
   const [composing, setComposing] = useState(false);
   const compositionEndedAt = useRef<number | undefined>(undefined);
