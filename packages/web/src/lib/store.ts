@@ -121,6 +121,7 @@ export class AppStore {
   private interactionSubmissions = new Map<string, InteractionSubmission>();
   private dispatchedInteractions = new Set<string>();
   private sessionHydrations = new Map<string, Promise<void>>();
+  private sessionHydrationControllers = new Map<string, AbortController>();
   private sessionServerEnds = new Map<string, number>();
   private sessionSnapshotEnds = new Map<string, number>();
   private sessionStreamEnds = new Map<string, number>();
@@ -227,7 +228,12 @@ export class AppStore {
           this.dispatchedInteractions.clear();
         }
         this.connectionState = state;
-        if (state !== 'online') this.dshQuestionWaits.disconnect();
+        if (state !== 'online') {
+          this.dshQuestionWaits.disconnect();
+          // Hot items exist only for the current live stream. Keeping them
+          // after transport loss leaves turns looking active indefinitely.
+          this.hot.clear();
+        }
         this.connectionAttempt = attempt;
         if (state === 'online') this.lastReconnectAt = Date.now();
         this.notify();
@@ -612,6 +618,7 @@ export class AppStore {
     this.visibleSessionIds = new Set([sessionId, dockSessionId].filter((id): id is string => typeof id === 'string'));
     for (const id of this.interests) if (!this.visibleSessionIds.has(id)) {
       this.interests.delete(id); this.subscribed.delete(id); this.connection.unsubscribe(id); this.dshQuestionWaits.disconnect(id);
+      this.sessionHydrationControllers.get(id)?.abort(new DOMException('Session is no longer active', 'AbortError'));
     }
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     let changed = false;
@@ -775,12 +782,17 @@ export class AppStore {
     const existing = this.sessionHydrations.get(sessionId);
     if (existing !== undefined) return existing;
     for (const key of this.interactionLookupAttempts.keys()) if ((JSON.parse(key) as string[])[0] === sessionId) this.interactionLookupAttempts.delete(key);
-    const loading = this.hydrateSession(sessionId).finally(() => {
+    const controller = new AbortController();
+    this.sessionHydrationControllers.set(sessionId, controller);
+    const loading = this.hydrateSession(sessionId, false, controller.signal).finally(() => {
+      if (this.sessionHydrationControllers.get(sessionId) === controller) this.sessionHydrationControllers.delete(sessionId);
       this.sessionHydrations.delete(sessionId);
-      this.replayInteractionOutbox(sessionId);
-      this.refreshInteractionAuthorities(sessionId);
-      void this.discoverPendingApprovals(sessionId);
-      this.notify(sessionId);
+      if (!controller.signal.aborted && this.interests.has(sessionId)) {
+        this.replayInteractionOutbox(sessionId);
+        this.refreshInteractionAuthorities(sessionId);
+        void this.discoverPendingApprovals(sessionId);
+        this.notify(sessionId);
+      }
     });
     this.sessionHydrations.set(sessionId, loading);
     this.notify(sessionId);
@@ -799,12 +811,15 @@ export class AppStore {
     return next;
   }
 
-  private async hydrateSession(sessionId: string, strictRead = false): Promise<void> {
+  private async hydrateSession(sessionId: string, strictRead = false, signal?: AbortSignal): Promise<void> {
+    const cancelled = (): boolean => signal?.aborted === true || (!strictRead && !this.interests.has(sessionId));
+    if (cancelled()) return;
     void this.refreshQueue(sessionId);
     const t0 = performance.now();
     this.trace['ensureStart'] = t0;
     if (this.events.has(sessionId) === false) {
       const cached = await cache.getEvents(sessionId, 500).catch(() => []);
+      if (cancelled()) return;
       this.coverage.record(cached);
       // 等缓存的这段时间里，实时通道可能已经送来了新事件（例如刚发出的 user.message）：
       // 只能合并，不能整张表替换，否则这些事件会丢掉，直到刷新才出现
@@ -812,6 +827,7 @@ export class AppStore {
       for (const event of cached) if (!map.has(event.seq)) map.set(event.seq, event);
       this.events.set(sessionId, map); this.eventSetChanged(sessionId);
       const coverage = await cache.getMeta<{ from: number; to: number }>(`coveredWindow:${sessionId}`).catch(() => undefined);
+      if (cancelled()) return;
       if (coverage !== undefined && Number.isSafeInteger(coverage.from) && Number.isSafeInteger(coverage.to) && coverage.from > 0 && coverage.to >= coverage.from &&
         this.contiguousSeq(sessionId, coverage.from - 1) >= coverage.to) this.coverage.useWindow(sessionId, coverage.from, coverage.to);
     }
@@ -822,7 +838,9 @@ export class AppStore {
     const beforeDetail = this.sessions.get(sessionId);
     const beforeDetailEnd = Math.max(this.maxSeq(sessionId), this.sessionServerEnds.get(sessionId) ?? 0);
     try {
-      const detail = await api.session(sessionId);
+      const detail = await api.session(sessionId, signal);
+      if (cancelled()) return;
+      this.inputHistoryErrors.delete(sessionId);
       const next = this.applySessionDetail(sessionId, beforeDetail, detail as SessionMeta);
       serverLastSeq = detail.lastSeq;
       if (Number.isSafeInteger(serverLastSeq) && serverLastSeq! >= 0) {
@@ -834,15 +852,20 @@ export class AppStore {
       }
       void cache.putSession(next as CachedSession);
     } catch (error) {
+      if (cancelled()) return;
       if (strictRead) throw error;
       if (this.sessionRollbacks.has(sessionId)) return;
-      // 会话可能已删除；保持现状
+      this.inputHistoryErrors.set(sessionId, `会话记录读取失败：${error instanceof Error ? error.message : String(error)}`);
     }
     performance.mark('wdcc:detail-done');
     // 没有缓存时只取最近 200 条，并从服务端最新的 seq 开始订阅：不整段重拉（SPEC 7.5 / A5）
     if (serverLastSeq !== undefined && serverLastSeq > 0 && (serverLastSeq > this.maxSeq(sessionId) ||
       this.coverage.cursor(sessionId) < serverLastSeq)) {
-      const page = await api.events(sessionId, { before: serverLastSeq + 1, limit: 200 }).catch(() => undefined);
+      const page = await api.events(sessionId, { before: serverLastSeq + 1, limit: 200 }, signal).catch(error => {
+        if (!signal?.aborted) this.inputHistoryErrors.set(sessionId, `会话记录读取失败：${error instanceof Error ? error.message : String(error)}`);
+        return undefined;
+      });
+      if (cancelled()) return;
       const completeRecentPage = completeRecentEventPage(page, sessionId, serverLastSeq);
       if (strictRead && !completeRecentPage) throw new Error('源会话的最新记录未完整读取，请重试');
       let persisted = false;
@@ -853,6 +876,7 @@ export class AppStore {
         persisted = await this.persistEvents(page.events, completeRecentPage ? { sessionId, from: page.events[0]!.seq, to: serverLastSeq } : undefined).then(() => {
           this.coverage.record(page.events); return true;
         }, () => false);
+        if (persisted) this.inputHistoryErrors.delete(sessionId);
       }
       if (completeRecentPage && persisted) this.coverage.useWindow(sessionId, page!.events[0]!.seq, serverLastSeq);
       const cursor = this.coverage.cursor(sessionId);
@@ -865,7 +889,8 @@ export class AppStore {
     const recentTurn = [...(this.events.get(sessionId)?.values() ?? [])].sort((a, b) => b.seq - a.seq).find(event => event.turnId !== null)?.turnId;
     if (typeof recentTurn === 'string' && this.interests.has(sessionId)) {
       try {
-        const inputs = await api.turnInputs(sessionId, recentTurn);
+        const inputs = await api.turnInputs(sessionId, recentTurn, signal);
+        if (cancelled()) return;
         if (inputs.turnId !== recentTurn || !Array.isArray(inputs.events) || inputs.events.length > 21 || !Number.isSafeInteger(inputs.throughSeq) || inputs.throughSeq < 0 ||
           inputs.events.some(event => event === null || event.sessionId !== sessionId || event.turnId !== recentTurn || event.kind !== 'user.message' || !isValidEventData(event.kind, event.data) || typeof event.at !== 'string' ||
             !Number.isSafeInteger(event.seq) || event.seq < 1 || event.seq > inputs.throughSeq) || new Set(inputs.events.map(event => event.seq)).size !== inputs.events.length)
@@ -876,7 +901,10 @@ export class AppStore {
         // Sparse input rows never certify the process records in between.
         await this.persistEvents(inputs.events);
         this.inputHistoryErrors.delete(sessionId);
-      } catch { this.inputHistoryErrors.set(sessionId, '本轮输入记录未完整读取'); }
+      } catch (error) {
+        if (cancelled()) return;
+        this.inputHistoryErrors.set(sessionId, error instanceof Error ? `本轮输入记录未完整读取：${error.message}` : '本轮输入记录未完整读取');
+      }
     }
     this.trace['ensureEnd'] = performance.now();
     this.notify(sessionId);

@@ -50,6 +50,7 @@ export function NativeTerminal({ terminal, endpoint = '/api/native-terminal', on
   const callbacks = useRef({ onChanged, onClosed });
   callbacks.current = { onChanged, onClosed };
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected' | 'blocked'>('connecting');
+  const retryConnection = useRef<(() => void) | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [gap, setGap] = useState(false);
@@ -59,6 +60,8 @@ export function NativeTerminal({ terminal, endpoint = '/api/native-terminal', on
     if (!mount.current) return;
     let disposed = false;
     let reconnect: ReturnType<typeof setTimeout> | undefined;
+    let connectionTimeout: ReturnType<typeof setTimeout> | undefined;
+    let fitFrame = 0;
     let cursor = 0;
     let queuedSeq = 0;
     let pendingOutputBytes = 0;
@@ -75,7 +78,16 @@ export function NativeTerminal({ terminal, endpoint = '/api/native-terminal', on
       viewRef.current = next; setView(next); callbacks.current.onChanged?.(next);
       term.options.disableStdin = !['starting', 'running'].includes(next.state) || ((next.intent === 'same-session' || next.intent === 'live-session') && !next.nativeIdentityVerified);
     };
-    const send = (message: object): void => { if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message)); };
+    const send = (message: object): boolean => {
+      const ws = socket.current;
+      if (ws?.readyState !== WebSocket.OPEN) return false;
+      try { ws.send(JSON.stringify(message)); return true; }
+      catch (failure) {
+        setError('终端发送失败：' + (failure instanceof Error ? failure.message : String(failure)));
+        ws.close();
+        return false;
+      }
+    };
     const data = term.onData(input => {
       if (!['starting', 'running'].includes(viewRef.current.state)) return;
       // Do not enqueue, replay, or mix terminal keys with the chat outbox.
@@ -83,8 +95,19 @@ export function NativeTerminal({ terminal, endpoint = '/api/native-terminal', on
       else setError('终端连接已断开，本次按键未发送。连接恢复后请重新操作。');
     });
     const resize = term.onResize(size => send({ type: 'resize', generation: terminal.generation, rows: Math.min(200, Math.max(2, size.rows)), cols: Math.min(400, Math.max(2, size.cols)) }));
-    const fitTerminal = (): void => { try { fit.fit(); } catch { /* Hidden container will fit when visible. */ } };
+    const fitTerminal = (): void => {
+      if (disposed || document.visibilityState !== 'visible' || !mount.current || mount.current.clientWidth === 0 || mount.current.clientHeight === 0) return;
+      if (fitFrame) cancelAnimationFrame(fitFrame);
+      fitFrame = requestAnimationFrame(() => {
+        fitFrame = 0;
+        if (disposed || document.visibilityState !== 'visible' || !mount.current || mount.current.clientWidth === 0 || mount.current.clientHeight === 0) return;
+        fit.fit();
+        send({ type: 'resize', generation: terminal.generation, rows: Math.min(200, Math.max(2, term.rows)), cols: Math.min(400, Math.max(2, term.cols)) });
+      });
+    };
     const observer = new ResizeObserver(fitTerminal); observer.observe(mount.current);
+    window.addEventListener('resize', fitTerminal);
+    document.addEventListener('visibilitychange', fitTerminal);
     const write = (chunk: Chunk): void => {
       if (!Number.isSafeInteger(chunk.seq) || chunk.seq <= queuedSeq || typeof chunk.data !== 'string') return;
       const bytes = new TextEncoder().encode(chunk.data).byteLength;
@@ -94,12 +117,27 @@ export function NativeTerminal({ terminal, endpoint = '/api/native-terminal', on
     };
     const connect = (): void => {
       if (disposed) return;
+      if (socket.current?.readyState === WebSocket.CONNECTING || socket.current?.readyState === WebSocket.OPEN) return;
+      if (reconnect !== undefined) { clearTimeout(reconnect); reconnect = undefined; }
       setConnection('connecting');
       const url = new URL(`${endpoint}/${encodeURIComponent(terminal.id)}/stream`, window.location.href);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       url.searchParams.set('generation', String(terminal.generation)); url.searchParams.set('afterSeq', String(cursor));
-      const ws = new WebSocket(url); socket.current = ws;
-      ws.onopen = () => { if (!disposed) { setConnection('connected'); setError(''); fitTerminal(); send({ type: 'resize', generation: terminal.generation, rows: Math.min(200, Math.max(2, term.rows)), cols: Math.min(400, Math.max(2, term.cols)) }); } };
+      let ws: WebSocket;
+      try { ws = new WebSocket(url); }
+      catch (failure) {
+        setConnection('disconnected');
+        setError('终端连接创建失败：' + (failure instanceof Error ? failure.message : String(failure)));
+        reconnect = setTimeout(connect, 1_500);
+        return;
+      }
+      socket.current = ws;
+      connectionTimeout = setTimeout(() => {
+        if (!disposed && socket.current === ws && ws.readyState === WebSocket.CONNECTING) {
+          setConnection('disconnected'); setError('终端连接超时，正在重新尝试。'); ws.close();
+        }
+      }, 15_000);
+      ws.onopen = () => { if (!disposed && socket.current === ws) { if (connectionTimeout !== undefined) { clearTimeout(connectionTimeout); connectionTimeout = undefined; } setConnection('connected'); setError(''); fitTerminal(); } };
       ws.onmessage = event => {
         if (disposed || typeof event.data !== 'string') return;
         try {
@@ -113,16 +151,22 @@ export function NativeTerminal({ terminal, endpoint = '/api/native-terminal', on
         } catch { setError('原生终端帧无效，正在等待重新连接。'); ws.close(1008, 'invalid terminal frame'); }
       };
       ws.onclose = event => {
-        if (disposed) return;
+        if (disposed || socket.current !== ws) return;
+        if (connectionTimeout !== undefined) { clearTimeout(connectionTimeout); connectionTimeout = undefined; }
         socket.current = null;
-        if ([1008, 1000].includes(event.code)) { setConnection(event.code === 1008 ? 'blocked' : 'disconnected'); if (event.reason) setError(event.reason); return; }
-        setConnection('disconnected'); reconnect = setTimeout(connect, 1_500);
+        if (event.code === 1008) { setConnection('blocked'); setError(event.reason || '服务端拒绝了终端连接。'); return; }
+        setConnection('disconnected'); setError(event.reason || '终端连接已断开，正在自动重连。'); reconnect = setTimeout(connect, 1_500);
       };
-      ws.onerror = () => { if (!disposed) setConnection('disconnected'); };
+      ws.onerror = () => { if (!disposed && socket.current === ws) { setConnection('disconnected'); setError('终端连接失败，正在尝试重连。'); ws.close(); } };
     };
+    retryConnection.current = connect;
     connect(); fitTerminal();
     return () => {
-      disposed = true; if (reconnect !== undefined) clearTimeout(reconnect);
+      disposed = true; if (reconnect !== undefined) clearTimeout(reconnect); if (connectionTimeout !== undefined) clearTimeout(connectionTimeout);
+      retryConnection.current = null;
+      if (fitFrame) cancelAnimationFrame(fitFrame);
+      window.removeEventListener('resize', fitTerminal);
+      document.removeEventListener('visibilitychange', fitTerminal);
       const ws = socket.current; socket.current = null; if (ws) ws.close(1000, 'view detached');
       observer.disconnect(); data.dispose(); resize.dispose(); clipboard.dispose(); fit.dispose(); term.dispose(); xterm.current = null;
     };
@@ -163,6 +207,7 @@ export function NativeTerminal({ terminal, endpoint = '/api/native-terminal', on
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, padding: 12, alignItems: 'center' }}>
       <strong>{view.agent} {view.nativeVersion}</strong>
       <span role="status">{connection === 'connected' ? '已连接' : connection === 'blocked' ? '连接受阻' : connection === 'connecting' ? '正在连接' : '连接已断开'} · {view.state}{view.exitCode !== null ? ` · exit ${view.exitCode}` : ''}</span>
+      {connection !== 'connected' && <button type="button" disabled={connection === 'connecting'} onClick={() => { setError(''); retryConnection.current?.(); }}>重新连接</button>}
       <button type="button" disabled={pending || !['starting', 'running'].includes(view.state)} onClick={() => { void control('stop'); }}>{view.intent === 'live-session' ? '关闭原生界面' : '停止进程'}</button>
       {view.intent === 'same-session' ? <button type="button" disabled={pending || !view.nativeIdentityVerified || view.state !== 'running'} onClick={() => void returnToStructured()}>结束 CLI 并返回结构化会话</button> : null}
       <button type="button" disabled={connection !== 'connected' || !['starting', 'running'].includes(view.state)} onClick={() => { void paste(); }}>粘贴剪贴板</button>

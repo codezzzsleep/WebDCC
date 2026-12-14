@@ -72,3 +72,10 @@ it('persisted terminal turns can receive final historical data without reopening
   expect(store.getTurns('s')[0]?.hot).toEqual([]);
   expect(store.getTurns('s')[0]?.steps.some(step => step.kind === 'reasoning')).toBe(true);
 });
+
+it('disconnect clears live hot items so an interrupted stream cannot remain active in the timeline', () => {
+  const { store, feed } = fixture();
+  feed({ op: 'snapshot', sessionId: 's', items: [hot('a', 'partial output')] });
+  mocks.options.at(-1)?.onState('reconnecting', 1);
+  expect(store.getHot('s')).toEqual([]);
+});

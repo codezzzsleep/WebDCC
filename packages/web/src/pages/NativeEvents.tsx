@@ -18,37 +18,53 @@ export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?:
   const [sequence, setSequence] = useState('');
   const [webEvent, setWebEvent] = useState<StoredEvent>();
   const [error, setError] = useState('');
+  const [ownerError, setOwnerError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [revision, setRevision] = useState(0);
   const detailRequest = useRef(0);
   const pageRequest = useRef(0);
   useEffect(() => { setSessionId(initialSessionId); setFilter(initialSessionId); }, [initialSessionId]);
   useEffect(() => {
     pageRequest.current++; detailRequest.current++;
+    const request = pageRequest.current;
     let cancelled = false;
-    setBusy(true); setError(''); setDetail(undefined); setOwner(null); setWebEvent(undefined);
-    void Promise.all([api.nativeEvents(filter), filter ? api.runtime(filter).catch(() => ({ owner: null })) : Promise.resolve({ owner: null })])
-      .then(([page, runtime]) => { if (!cancelled) { setRecords(page.records); setNext(page.next); setOwner(runtime.owner); } })
-      .catch((failure: unknown) => { if (!cancelled) setError(failure instanceof Error ? failure.message : String(failure)); })
-      .finally(() => { if (!cancelled) setBusy(false); });
+    setBusy(true); setError(''); setOwnerError(''); setDetailLoading(false); setLocating(false); setRecords([]); setNext(0); setDetail(undefined); setOwner(null); setWebEvent(undefined);
+    void Promise.allSettled([api.nativeEvents(filter), filter ? api.runtime(filter) : Promise.resolve({ owner: null })])
+      .then(([pageResult, runtimeResult]) => {
+        if (cancelled || request !== pageRequest.current) return;
+        if (pageResult.status === 'fulfilled') { setRecords(pageResult.value.records); setNext(pageResult.value.next); }
+        else setError(pageResult.reason instanceof Error ? pageResult.reason.message : String(pageResult.reason));
+        if (runtimeResult.status === 'fulfilled') setOwner(runtimeResult.value.owner);
+        else setOwnerError(runtimeResult.reason instanceof Error ? runtimeResult.reason.message : String(runtimeResult.reason));
+      })
+      .finally(() => { if (!cancelled && request === pageRequest.current) setBusy(false); });
     return () => { cancelled = true; pageRequest.current++; detailRequest.current++; };
   }, [filter, revision]);
   const show = async (id: number): Promise<void> => {
+    if (detailLoading) return;
     const request = ++detailRequest.current;
+    setLocating(false); setDetail(undefined); setWebEvent(undefined); setError(''); setDetailLoading(true);
     try { const value = await api.nativeEvent(id); if (request === detailRequest.current) setDetail(value); }
     catch (failure) { if (request === detailRequest.current) setError(failure instanceof Error ? failure.message : String(failure)); }
+    finally { if (request === detailRequest.current) setDetailLoading(false); }
   };
   const more = async (): Promise<void> => {
+    if (busy || next === 0) return;
     const request = pageRequest.current;
     setBusy(true);
     try { const page = await api.nativeEvents(filter, next); if (request === pageRequest.current) { setRecords(previous => [...previous, ...page.records]); setNext(page.next); } }
-    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
+    catch (failure) { if (request === pageRequest.current) setError(failure instanceof Error ? failure.message : String(failure)); }
     finally { if (request === pageRequest.current) setBusy(false); }
   };
   const locate = async (): Promise<void> => {
+    if (locating || !filter || !/^\d+$/.test(sequence) || Number(sequence) < 1) return;
     const request = ++detailRequest.current;
+    setLocating(true); setDetailLoading(false); setDetail(undefined); setWebEvent(undefined); setError('');
     try { const value = await api.eventEvidence(filter, Number(sequence)); if (request === detailRequest.current) { setWebEvent(value.event); setDetail(value.envelope ?? undefined); } }
     catch (failure) { if (request === detailRequest.current) setError(failure instanceof Error ? failure.message : String(failure)); }
+    finally { if (request === detailRequest.current) setLocating(false); }
   };
   return <main className="main native-events-page"><div className="settings"><div className="settings-inner">
     <Link to="/settings/diagnostics" className="btn small ghost">返回诊断与排查</Link>
@@ -59,18 +75,24 @@ export function NativeEventsPage({ initialSessionId = '' }: { initialSessionId?:
       <button className="btn" disabled={busy} type="submit">刷新</button>
     </form>
     <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input className="text-input" aria-label="Web 事件序号" inputMode="numeric" value={sequence} onChange={event => setSequence(event.target.value)} placeholder="Web 事件序号" />
-      <button className="btn" disabled={!filter || !/^\d+$/.test(sequence) || Number(sequence) < 1} onClick={() => { void locate(); }}>定位事件</button></div>
+      <button className="btn" disabled={locating || !filter || !/^\d+$/.test(sequence) || Number(sequence) < 1} onClick={() => { void locate(); }}>{locating ? '正在定位…' : '定位事件'}</button></div>
     {webEvent === undefined ? null : <section aria-label="Web 事件详情"><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(webEvent, null, 2)}</pre>
       {detail === undefined ? <p>未关联原生信封。本地生成事件和旧版本记录可能没有原始接口证据。</p> : null}</section>}
     {owner === null ? null : <details><summary>运行实例：{owner.state}</summary><pre>{JSON.stringify(owner, null, 2)}</pre><p>此记录仅覆盖 WebDCC 管理的连接。外部原生客户端由原生系统仲裁。</p></details>}
+    {filter && owner === null && !ownerError && !busy ? <p className="muted">此会话当前没有可显示的 WebDCC 运行实例。</p> : null}
+    {ownerError ? <p role="alert">运行实例状态读取失败：{ownerError}</p> : null}
     {filter ? <NativeRecovery key={filter} sessionId={filter} refreshRevision={revision} onApplied={() => setRevision(value => value + 1)} /> : null}
     {error ? <p role="alert">{error}</p> : null}
+    {detailLoading ? <p role="status">正在读取记录详情…</p> : null}
     {busy ? <p role="status">正在读取…</p> : null}
-    <table><thead><tr><th>ID</th><th>接口</th><th>来源</th><th>状态</th><th>代际</th></tr></thead>
+    <div style={{ overflowX: 'auto', maxWidth: '100%' }}><table style={{ minWidth: 560 }}><thead><tr><th>ID</th><th>接口</th><th>来源</th><th>状态</th><th>代际</th></tr></thead>
       <tbody>{records.map(record => <tr key={record.id}><td><button className="btn" onClick={() => { void show(record.id); }}>{record.id}</button></td>
         <td>{record.channel}</td><td>{record.source === 'transport' ? '原始接口' : '适配记录'}</td><td>{disposition[record.disposition] ?? record.disposition}</td><td>{record.generation ?? '未记录'}</td></tr>)}</tbody></table>
-    {records.length === 0 && !busy ? <p>没有记录。旧版本的事件可能没有原始接口证据。</p> : null}
-    <button className="btn" disabled={busy || records.length === 0} onClick={() => { void more(); }}>下一页</button>
+    </div>
+    {records.length === 0 && !busy && !error ? <p>没有记录。旧版本的事件可能没有原始接口证据。</p> : null}
+    {records.length === 0 && !busy && error ? <p className="muted">读取失败，因此无法判断是否存在记录。</p> : null}
+    {error && records.length === 0 ? <button type="button" className="btn small" disabled={busy} onClick={() => setRevision(value => value + 1)}>重试读取记录</button> : null}
+    <button className="btn" disabled={busy || records.length === 0 || next === 0} onClick={() => { void more(); }}>下一页</button>
     {detail === undefined ? null : <section aria-label="记录详情"><h2>记录 {detail.id}</h2>
       {detail.readRedacted ? <p role="status">以下内容已按当前规则再次脱敏。</p> : null}
       {detail.payloadCoverage === 'restricted' ? <p>敏感内容已省略。</p> : detail.payloadCoverage === 'oversize' ? <p>内容超过记录限额，原始接口证据不完整。</p> : detail.payloadCoverage === 'unavailable' ? <p>原始正文不可用，保留安全元数据与覆盖缺失标记。</p> : null}

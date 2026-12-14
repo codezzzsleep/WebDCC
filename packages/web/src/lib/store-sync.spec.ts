@@ -53,7 +53,7 @@ it('NP-05 a partial cached history reads the newest bounded page before subscrib
   const recent = Array.from({ length: 200 }, (_, index) => event(9801 + index));
   mocks.events.mockResolvedValueOnce({ events: recent, hasMore: true });
   await store.ensureSession('s');
-  expect(mocks.events).toHaveBeenCalledWith('s', { before: 10001, limit: 200 });
+  expect(mocks.events).toHaveBeenCalledWith('s', { before: 10001, limit: 200 }, expect.any(AbortSignal));
   expect(mocks.putEvents).toHaveBeenCalledWith(recent, { sessionId: 's', from: 9801, to: 10000 });
   expect(mocks.subscribe).toHaveBeenLastCalledWith('s', 10000);
   const failed = new AppStore();
@@ -61,6 +61,25 @@ it('NP-05 a partial cached history reads the newest bounded page before subscrib
   mocks.events.mockResolvedValueOnce({ events: recent, hasMore: true }); mocks.putEvents.mockRejectedValueOnce(new Error('IndexedDB unavailable'));
   await failed.ensureSession('s');
   expect(mocks.subscribe).toHaveBeenLastCalledWith('s', 0);
+});
+
+it('aborts and fences a delayed hydration after switching away from its session', async () => {
+  const store = new AppStore();
+  let signal: AbortSignal | undefined;
+  let finish!: (value: { id: string; lastSeq: number }) => void;
+  mocks.detail.mockImplementationOnce((_id: string, requestSignal: AbortSignal) => {
+    signal = requestSignal;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const loading = store.ensureSession('s');
+  for (let tick = 0; tick < 10 && signal === undefined; tick++) await Promise.resolve();
+  expect(signal).toBeDefined();
+  store.setCurrentSession('another');
+  expect(signal!.aborted).toBe(true);
+  finish({ id: 's', lastSeq: 0 });
+  await loading;
+  expect(store.getSession('s')).toBeUndefined();
+  expect(mocks.subscribe).not.toHaveBeenCalled();
 });
 
 it('NP-45 opening the list never subscribes cached or newly created background histories; switching removes old subscriptions', async () => {

@@ -10,43 +10,55 @@ export function SlashControl({ sessionId, request, onAccepted, onClose, initialR
   const [downloadStatus, setDownloadStatus] = useState('');
   const startedDownloads = useRef(new Set<string>());
   const callback = useRef(onAccepted); callback.current = onAccepted;
+  const identity = useRef({ sessionId, commandId: request.commandId });
+  identity.current = { sessionId, commandId: request.commandId };
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const isCurrent = (): boolean => mounted.current && identity.current.sessionId === sessionId && identity.current.commandId === request.commandId;
+  const applyResponse = (response: NativeActionResponse): SlashControlResult | undefined => {
+    if (!isCurrent()) return undefined;
+    const value = response.result as SlashControlResult | undefined;
+    setReceipt(response.receipt); setResult(value); setObjective(value?.objective ?? '');
+    if (!value?.form && !value?.failed && ['completed', 'submitted'].includes(response.receipt.state)) callback.current();
+    return value;
+  };
   const download = async (commandId: string): Promise<void> => {
-    setDownloadStatus('');
+    if (isCurrent()) setDownloadStatus('');
     const { blob, filename } = await api.downloadDshSessionLog(sessionId, commandId);
+    if (!isCurrent()) return;
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename;
     document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    setDownloadStatus('文件已交给浏览器下载。');
+    if (isCurrent()) setDownloadStatus('文件已交给浏览器下载。');
   };
   const readResult = async (response: NativeActionResponse): Promise<NativeActionResponse> => {
     const deadline = Date.now() + 10_000;
-    while (response.receipt.state === 'dispatching' && Date.now() < deadline) {
+    while (isCurrent() && response.receipt.state === 'dispatching' && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 150));
       response = await api.slashControlResult(sessionId, response.receipt.commandId);
     }
     return response;
   };
   const send = async (input: SlashControlRequest): Promise<void> => {
+    if (!isCurrent()) return;
     setBusy(true); setError('');
     try {
       try { sessionStorage.setItem(`native-action:${sessionId}`, input.commandId); sessionStorage.setItem(`slash-action:${sessionId}`, input.commandId); } catch { /* Server receipt remains authoritative. */ }
       const response = await readResult(await api.slashControl(sessionId, input));
-      setReceipt(response.receipt);
-      const value = response.result as SlashControlResult | undefined;
-      setResult(value); setObjective(value?.objective ?? '');
-      if (!value?.form && !value?.failed && ['completed', 'submitted'].includes(response.receipt.state)) callback.current();
+      if (!isCurrent()) return;
+      const value = applyResponse(response);
       if (value?.download?.kind === 'dsh-session-log' && !value.failed && response.receipt.state === 'completed') {
-        callback.current();
         if (!startedDownloads.current.has(input.commandId)) { startedDownloads.current.add(input.commandId); await download(input.commandId); }
       }
     } catch (failure) {
+      if (!isCurrent()) return;
       setError(failure instanceof Error ? failure.message : String(failure));
-      await api.nativeActionReceipt(sessionId, input.commandId).then(setReceipt).catch(() => undefined);
-    } finally { setBusy(false); }
+      await api.nativeActionReceipt(sessionId, input.commandId).then(value => { if (isCurrent()) setReceipt(value); }).catch(() => undefined);
+    } finally { if (isCurrent()) setBusy(false); }
   };
   useEffect(() => {
-    if (initialResponse) { const value = initialResponse.result as SlashControlResult | undefined; setReceipt(initialResponse.receipt); setResult(value); setObjective(value?.objective ?? ''); }
+    if (initialResponse) { applyResponse(initialResponse); }
     else void send(request);
   }, [sessionId, request.commandId]);
   const next = async (options: Partial<SlashControlRequest>): Promise<void> => {
@@ -77,6 +89,15 @@ export function SlashControl({ sessionId, request, onAccepted, onClose, initialR
       <button type="submit" disabled={busy || !objective.trim()}>提交原生修改</button>
     </form> : null}
     {receipt?.state === 'uncertain' ? <button type="button" onClick={() => void api.nativeControls(sessionId).then(value => setResult({ text: JSON.stringify(value.state, null, 2) })).catch(failure => setError(String(failure)))}>读取原生状态</button> : null}
-    {receipt && ['dispatching', 'submitted'].includes(receipt.state) ? <button type="button" disabled={busy} onClick={() => void api.slashControlResult(sessionId, receipt.commandId).then(readResult).then(response => { setReceipt(response.receipt); setResult(response.result as SlashControlResult | undefined); }).catch(failure => setError(String(failure)))}>读取指令回执</button> : null}
+    {receipt && ['dispatching', 'submitted'].includes(receipt.state) ? <button type="button" disabled={busy} onClick={() => {
+      setBusy(true); setError('');
+      void api.slashControlResult(sessionId, receipt.commandId).then(readResult).then(response => {
+        const value = applyResponse(response);
+        if (value?.download?.kind === 'dsh-session-log' && !value.failed && response.receipt.state === 'completed'
+          && !startedDownloads.current.has(response.receipt.commandId)) {
+          startedDownloads.current.add(response.receipt.commandId); return download(response.receipt.commandId);
+        }
+      }).catch(failure => setError(failure instanceof Error ? failure.message : String(failure))).finally(() => setBusy(false));
+    }}>读取指令回执</button> : null}
   </section>;
 }

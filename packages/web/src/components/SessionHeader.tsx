@@ -10,6 +10,7 @@ import { NativeControls } from './NativeControls.js';
 import { api } from '../lib/api.js';
 import { codexDeepLink, sessionLink, sessionReferenceLinkText } from '../lib/session-reference.js';
 import { SessionActionItems } from './SessionActions.js';
+import { formatSessionDocumentTitle } from '../lib/document-title.js';
 
 interface SessionHeaderProps {
   sessionId: string;
@@ -25,14 +26,38 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
   useStoreVersion();
   const { providers } = useAppData();
   const session = store.getSession(sessionId);
+  const interactionEvents = store.getConversationEvents(sessionId);
+  const pendingApprovalIds = new Set<string>();
+  const questionStates = new Map<string, string | undefined>();
+  for (const event of interactionEvents) {
+    if (event.kind === 'approval.request') pendingApprovalIds.add((event.data as { approvalId: string }).approvalId);
+    if (event.kind === 'approval.resolved') pendingApprovalIds.delete((event.data as { approvalId: string }).approvalId);
+    if (event.kind === 'question') {
+      const question = event.data as { questionId: string; status?: string };
+      questionStates.set(question.questionId, question.status);
+    }
+  }
+  const pendingApprovals = pendingApprovalIds.size;
+  const pendingQuestions = [...questionStates.values()].filter(status => status !== 'answered' && status !== 'skipped').length;
+  useEffect(() => {
+    document.title = formatSessionDocumentTitle({ title: session?.title, state: session?.status, pendingApprovals, pendingQuestions });
+    return () => { document.title = 'WebDCC'; };
+  }, [sessionId, session?.title, session?.status, pendingApprovals, pendingQuestions]);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
+  const renameSubmitting = useRef(false);
+  const renameComposing = useRef(false);
   const [nativeOpen, setNativeOpen] = useState(false);
   const requestedNativeCommand = store.getNativeCommandRequest(sessionId);
   useEffect(() => { if (requestedNativeCommand !== undefined) setNativeOpen(true); }, [sessionId, requestedNativeCommand?.id]);
   const [menu, setMenu] = useState<'more' | 'dock' | null>(null);
   const [copying, setCopying] = useState(false);
   const [copyNotice, setCopyNotice] = useState<{ text: string; error?: boolean }>();
+  useEffect(() => {
+    if (copyNotice === undefined || copyNotice.error === true) return;
+    const timer = setTimeout(() => setCopyNotice(undefined), 3000);
+    return () => clearTimeout(timer);
+  }, [copyNotice, sessionId]);
   const [manualCopy, setManualCopy] = useState<string>();
   const actionsRef = useRef<HTMLDivElement>(null);
   const copyDialogRef = useRef<HTMLDivElement>(null);
@@ -42,6 +67,8 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
   useEffect(() => {
     copySource.current.generation++;
     setCopying(false); setCopyNotice(undefined); setManualCopy(undefined);
+    setMenu(null); setRenaming(false); setDraft(''); setNativeOpen(false);
+    renameSubmitting.current = false;
     return () => { copySource.current.generation++; };
   }, [sessionId]);
   const nativeDialogRef = useRef<HTMLDivElement>(null);
@@ -151,6 +178,8 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
             style={{ flex: '1 1 auto', maxWidth: 420 }}
             onSubmit={(event) => {
               event.preventDefault();
+              if (renameComposing.current || renameSubmitting.current) return;
+              renameSubmitting.current = true;
               if (draft.trim() !== '') store.rename(sessionId, draft.trim());
               setRenaming(false);
             }}
@@ -158,7 +187,7 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
             <label className="visually-hidden" htmlFor="rename-input">
               会话标题
             </label>
-            <input id="rename-input" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => setRenaming(false)} className="text-input" />
+            <input id="rename-input" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onCompositionStart={() => { renameComposing.current = true; }} onCompositionEnd={() => { renameComposing.current = false; }} onKeyDown={event => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || renameComposing.current)) event.preventDefault(); }} onBlur={() => { setRenaming(false); renameSubmitting.current = false; }} className="text-input" />
           </form>
         ) : (
           <button
@@ -295,7 +324,7 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
           <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="会话信息" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="会话信息" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">会话信息</span></button>
         </div>
       </div>
-      {copyNotice ? <div className="session-copy-notice" role={copyNotice.error ? 'alert' : 'status'}>{copyNotice.text}</div> : null}
+      {copyNotice ? <div className="session-copy-notice session-toast" role={copyNotice.error ? 'alert' : 'status'}>{copyNotice.text}</div> : null}
       {manualCopy !== undefined ? <div className="modal-backdrop" onClick={() => setManualCopy(undefined)}>
         <div ref={copyDialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label="手动复制会话信息" onClick={event => event.stopPropagation()}>
           <h2>复制会话信息</h2>

@@ -91,15 +91,38 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { ...(init?.body === undefined ? {} : { 'content-type': 'application/json' }), ...(init?.headers ?? {}) },
   });
-  if (response.status === 401) throw Object.assign(new Error('unauthorized'), { status: 401 });
   if (!response.ok) {
     const text = await response.text();
-    let message = text.slice(0, 200);
-    try { message = String((JSON.parse(text) as { error?: string }).error ?? message); } catch { /* retain non-JSON diagnostic */ }
+    const message = responseErrorMessage(text, response.statusText);
     throw Object.assign(new Error(`${response.status} ${message}`), { status: response.status });
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+function responseErrorMessage(body: string, statusText: string): string {
+  const fallback = statusText.trim() || 'Request failed';
+  if (body.trim() === '') return fallback;
+  let value: unknown;
+  try { value = JSON.parse(body) as unknown; }
+  catch { return body.trim().slice(0, 200); }
+  const messageFrom = (candidate: unknown, depth = 0): string | undefined => {
+    if (typeof candidate === 'string' && candidate.trim() !== '') return candidate.trim();
+    if (depth > 3 || candidate === null || typeof candidate !== 'object') return undefined;
+    if (Array.isArray(candidate)) {
+      const messages = candidate.map(item => messageFrom(item, depth + 1)).filter((item): item is string => item !== undefined);
+      return messages.length === 0 ? undefined : messages.join('; ');
+    }
+    const record = candidate as Record<string, unknown>;
+    for (const key of ['message', 'error_description', 'error', 'detail', 'details', 'msg', 'errors']) {
+      const entry = record[key];
+      if (typeof entry === 'string' && entry.trim() !== '') return entry.trim();
+      const nested = messageFrom(entry, depth + 1);
+      if (nested !== undefined) return nested;
+    }
+    return undefined;
+  };
+  return messageFrom(value)?.slice(0, 200) ?? fallback;
 }
 
 export const api = {
@@ -202,18 +225,18 @@ export const api = {
   previewWorkspaceFile: (workspaceId: string, path: string, content?: string, external = false) => request<{ url: string; expiresAt: number }>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/preview`, { method: 'POST', body: JSON.stringify({ path, external, ...(content === undefined ? {} : { content }) }) }),
   feed: (after: number) => request<{ entries: { feedSeq: number; sessionId: string; patch: Record<string, unknown> }[] }>(`/api/feed?after=${after}`),
-  session: (id: string) => request<SessionDetailResponse>(`/api/sessions/${id}`),
-  turnInputs: (id: string, turnId: string) => request<{ turnId: string; throughSeq: number; events: StoredEvent[] }>(`/api/sessions/${encodeURIComponent(id)}/turn-inputs?turnId=${encodeURIComponent(turnId)}`),
+  session: (id: string, signal?: AbortSignal) => request<SessionDetailResponse>(`/api/sessions/${encodeURIComponent(id)}`, { signal }),
+  turnInputs: (id: string, turnId: string, signal?: AbortSignal) => request<{ turnId: string; throughSeq: number; events: StoredEvent[] }>(`/api/sessions/${encodeURIComponent(id)}/turn-inputs?turnId=${encodeURIComponent(turnId)}`, { signal }),
   pendingApprovals: (sessionId: string, after?: string) => request<PendingApprovalsResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/pending-approvals${after === undefined ? '' : `?${new URLSearchParams({ after })}`}`),
   interaction: (sessionId: string, kind: InteractionKind, id: string) => request<InteractionEventResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/interactions/${kind}?${new URLSearchParams({ interactionId: id })}`),
   dshApprovalRecovery: (sessionId: string, approvalId: string) => request<DshApprovalRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/approval-recovery?${new URLSearchParams({ approvalId })}`),
   dshQuestionRecovery: (sessionId: string, questionId: string) => request<DshQuestionRecoveryView>(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/question-recovery?${new URLSearchParams({ questionId })}`),
-  events: (id: string, params: { before?: number; after?: number; limit?: number }) => {
+  events: (id: string, params: { before?: number; after?: number; limit?: number }, signal?: AbortSignal) => {
     const search = new URLSearchParams();
     if (params.before !== undefined) search.set('before', String(params.before));
     if (params.after !== undefined) search.set('after', String(params.after));
     search.set('limit', String(params.limit ?? 200));
-    return request<EventsPageResponse>(`/api/sessions/${id}/events?${search.toString()}`);
+    return request<EventsPageResponse>(`/api/sessions/${encodeURIComponent(id)}/events?${search.toString()}`, { signal });
   },
   exportUrl: (id: string) => `/api/sessions/${id}/export`,
   draft: (id: string) => request<DraftDto>(`/api/sessions/${id}/draft`),

@@ -9,7 +9,7 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
   const ref = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState<Range>({ min: 0, max: 0, now: 0 });
   const controls = useRef<{ start: (event: PointerEvent<HTMLDivElement>) => void; move: (event: PointerEvent<HTMLDivElement>) => void;
-    finish: () => void; key: (event: KeyboardEvent<HTMLDivElement>) => void; reset: () => void } | null>(null);
+    finish: (pointerId?: number) => void; key: (event: KeyboardEvent<HTMLDivElement>) => void; reset: () => void } | null>(null);
 
   useLayoutEffect(() => {
     const handle = ref.current;
@@ -46,16 +46,18 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
       } catch { /* Keep the width for this page when storage is unavailable. */ }
     };
     const sync = (): void => {
-      if (window.innerWidth < minimumViewport) { finish(); target.style.removeProperty('--panel-width'); return; }
+      if (window.innerWidth < minimumViewport) { finish(); target.style.removeProperty('--panel-width'); setRange({ min: 0, max: 0, now: 0 }); return; }
       if (target.getClientRects().length === 0) return;
+      const { min, max } = bounds();
       if (preferred === undefined) target.style.removeProperty('--panel-width');
+      else { preferred = Math.round(Math.max(min, Math.min(max, preferred))); save(); }
       apply(preferred ?? target.getBoundingClientRect().width);
     };
-    const finish = (): void => {
-      if (!drag) return;
-      const { pointerId } = drag; drag = undefined;
+    const finish = (pointerId?: number): void => {
+      if (!drag || pointerId !== undefined && drag.pointerId !== pointerId) return;
+      const capturedId = drag.pointerId; drag = undefined;
       document.documentElement.classList.remove('panel-resizing');
-      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      if (handle.hasPointerCapture(capturedId)) handle.releasePointerCapture(capturedId);
       save();
     };
     controls.current = {
@@ -84,10 +86,11 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
     const observer = new ResizeObserver(sync);
     observer.observe(parent);
     window.addEventListener('resize', sync);
-    window.addEventListener('blur', finish);
+    const onBlur = (): void => finish();
+    window.addEventListener('blur', onBlur);
     sync();
     return () => {
-      finish(); observer.disconnect(); window.removeEventListener('resize', sync); window.removeEventListener('blur', finish);
+      finish(); observer.disconnect(); window.removeEventListener('resize', sync); window.removeEventListener('blur', onBlur);
       controls.current = null;
     };
   }, [panel]);
@@ -96,6 +99,6 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
     aria-orientation="vertical" aria-valuemin={range.min} aria-valuemax={range.max} aria-valuenow={range.now}
     aria-valuetext={`${range.now} 像素`} title="拖动调整宽度；方向键微调；双击恢复默认宽度" data-testid={`resize-${panel}`}
     onPointerDown={event => controls.current?.start(event)} onPointerMove={event => controls.current?.move(event)}
-    onPointerUp={() => controls.current?.finish()} onPointerCancel={() => controls.current?.finish()} onLostPointerCapture={() => controls.current?.finish()}
+    onPointerUp={event => controls.current?.finish(event.pointerId)} onPointerCancel={event => controls.current?.finish(event.pointerId)} onLostPointerCapture={event => controls.current?.finish(event.pointerId)}
     onKeyDown={event => controls.current?.key(event)} onDoubleClick={() => controls.current?.reset()} />;
 }

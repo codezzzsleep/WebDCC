@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ModelOption } from '@webdcc/protocol';
 import { agentText, type ModelGroup } from '../lib/agents.js';
 import { Icon } from './Icon.js';
@@ -22,6 +22,7 @@ interface Props {
 export function ModelSettingsMenu(props: Props): React.ReactElement {
   const [query, setQuery] = useState('');
   const [manual, setManual] = useState<Record<string, string>>({});
+  useEffect(() => { setQuery(''); setManual({}); }, [props.agent, props.providerId, props.model]);
   const label = (id: string, providerId: string | null) => (providerId === props.providerId || props.agent === 'dsh' ? props.options.find(option => option.id === id)?.label : undefined) ?? id;
   const search = query.trim().toLocaleLowerCase();
   const groups = props.groups.map(group => ({ ...group, models: group.models.filter(model =>

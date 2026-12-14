@@ -13,6 +13,42 @@ export interface ComposerInputCapabilities {
   workspaceFileReferences?: boolean;
 }
 export interface PreparedComposerInput<Part = PreparedPart> { sessionId: string; text: string; contentParts: DraftContent<Part>; intent: ComposerIntent }
+export interface ComposerKeyEvent { key: string; shiftKey: boolean; isComposing: boolean; keyCode: number }
+export interface PromptHistoryState { index: number; draftBeforeHistory: string }
+export interface PromptHistoryStep { state: PromptHistoryState; text: string }
+
+/** Move through newest-first sent prompts while preserving the current draft. */
+export function stepPromptHistory(
+  state: PromptHistoryState,
+  direction: 'up' | 'down',
+  currentText: string,
+  history: readonly string[],
+): PromptHistoryStep {
+  if (history.length === 0) return { state: { index: -1, draftBeforeHistory: currentText }, text: currentText };
+
+  // If the displayed recalled prompt was edited outside this navigation,
+  // treat that content as a fresh draft before processing the next key.
+  if (state.index >= 0 && currentText !== history[state.index]) {
+    state = { index: -1, draftBeforeHistory: currentText };
+  }
+  if (direction === 'up') {
+    if (state.index === -1) return { state: { index: 0, draftBeforeHistory: currentText }, text: history[0]! };
+    const index = Math.min(state.index + 1, history.length - 1);
+    return { state: { ...state, index }, text: history[index]! };
+  }
+  if (state.index === -1) return { state, text: currentText };
+  if (state.index === 0) return { state: { index: -1, draftBeforeHistory: '' }, text: state.draftBeforeHistory };
+  const index = state.index - 1;
+  return { state: { ...state, index }, text: history[index]! };
+}
+
+/** Keep the committing Enter used by IMEs out of the send path. Safari can
+ * report compositionend before the matching keydown, so include that short
+ * event-ordering window alongside the browser's native composition flags. */
+export function shouldSubmitComposerEnter(event: ComposerKeyEvent, compositionEndedAt: number | undefined, now: number): boolean {
+  return event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229
+    && (compositionEndedAt === undefined || now - compositionEndedAt > 100);
+}
 /** One guard for clicks and Enter. A submission clears only its own unchanged
  * draft, after the caller confirms durable command acceptance. */
 export class ComposerInputController<Part extends PreparedPart = PreparedPart> {

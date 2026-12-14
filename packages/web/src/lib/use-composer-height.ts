@@ -11,7 +11,9 @@ export function useComposerHeight(ref: RefObject<HTMLTextAreaElement | null>, te
       const viewport = window.visualViewport?.height ?? window.innerHeight;
       const maximum = Math.max(72, Math.min(240, Math.floor(viewport * 0.35)));
       field.style.maxHeight = `${maximum}px`;
-      field.style.height = '0px';
+      // Reset to the intrinsic height before measuring so removing text can
+      // shrink the field even when its previous height hit the max-height.
+      field.style.height = 'auto';
       const height = Math.min(maximum, Math.max(26, field.scrollHeight));
       field.style.height = `${height}px`;
       field.style.overflowY = field.scrollHeight > height + 1 ? 'auto' : 'hidden';

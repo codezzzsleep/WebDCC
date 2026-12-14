@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import type { NativeRetainedTerminal, NativeTerminalEnvironment, NativeTerminalInput, NativeTerminalOutput } from '@webdcc/protocol';
 import { randomUuid } from '../lib/uuid.js';
@@ -22,12 +23,15 @@ export function DshInteractiveTerminal({ sessionId, nativeId, hostFingerprint, t
     if (container.current === null) return;
     const node = container.current;
     const terminal = new Terminal({ disableStdin: true, screenReaderMode: true, scrollback: 2000, fontSize: 13, cursorBlink: true });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
     terminal.open(node);
     terminal.textarea?.setAttribute('aria-label', 'DSH 原生交互终端输入');
     const url = new URL(`/api/sessions/${encodeURIComponent(sessionId)}/native/terminals/${encodeURIComponent(terminalId)}/stream`, location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(url);
     let disposed = false; let ended = false; let ready = false; let canWrite = false; let latestWritable = false;
+    let fitFrame = 0;
     let sequence = 0; let acknowledged = 0; let outputSequence = 0; let pending: { bytes: number; rawBytes: number } | undefined;
     let environment: NativeTerminalEnvironment | undefined;
     let inputWindow: { maxBytes: number; frameOverheadBytes: number } | undefined;
@@ -36,10 +40,24 @@ export function DshInteractiveTerminal({ sessionId, nativeId, hostFingerprint, t
     let renderBytes = 0;
     let renderTail: Promise<void> = Promise.resolve();
     const rendering = new AbortController();
+    const fitTerminal = (): void => {
+      if (disposed || document.visibilityState !== 'visible' || node.clientWidth === 0 || node.clientHeight === 0) return;
+      if (fitFrame) cancelAnimationFrame(fitFrame);
+      fitFrame = requestAnimationFrame(() => {
+        fitFrame = 0;
+        if (!disposed && document.visibilityState === 'visible' && node.clientWidth > 0 && node.clientHeight > 0) fit.fit();
+      });
+    };
+    const observer = new ResizeObserver(fitTerminal);
+    observer.observe(node);
+    window.addEventListener('resize', fitTerminal);
+    document.addEventListener('visibilitychange', fitTerminal);
+    let connectTimeout: ReturnType<typeof setTimeout> | undefined = setTimeout(() => finish('终端连接超时；未确认的输入结果未知，不会重放'), 15_000);
     const discard = (): void => { queue.length = 0; pending = undefined; buffered = 0; rawBuffered = 0; };
     const finish = (message: string): void => {
       if (ended) return;
       ended = true; canWrite = false; latestWritable = false; discard(); rendering.abort(); terminal.options.disableStdin = true;
+      if (connectTimeout !== undefined) { clearTimeout(connectTimeout); connectTimeout = undefined; }
       if (!disposed) { setWritable(false); setStatus(message); }
       socket.close();
     };
@@ -50,7 +68,8 @@ export function DshInteractiveTerminal({ sessionId, nativeId, hostFingerprint, t
       const value: NativeTerminalInput = { ...next.input, sequence: ++sequence };
       if (socket.bufferedAmount > 128 * 1024) { finish('输入发送过慢，连接已释放；未确认的输入不会重放'); return; }
       pending = { bytes: next.bytes, rawBytes: next.rawBytes };
-      try { socket.send(JSON.stringify(value)); } catch { finish('输入发送失败，结果未知；不会重放'); }
+      try { socket.send(JSON.stringify(value)); }
+      catch (failure) { finish('输入发送失败：' + (failure instanceof Error ? failure.message : String(failure)) + '；结果未知，不会重放'); }
     };
     const enqueue = (input: Input): void => {
       if (ended || !ready || !canWrite || environment === undefined) return;
@@ -99,7 +118,8 @@ export function DshInteractiveTerminal({ sessionId, nativeId, hostFingerprint, t
     };
     socket.onopen = () => {
       if (disposed) { socket.close(); return; }
-      socket.send(JSON.stringify({ type: 'attach', commandId: randomUuid(), nativeId, hostFingerprint }));
+      try { socket.send(JSON.stringify({ type: 'attach', commandId: randomUuid(), nativeId, hostFingerprint })); }
+      catch (failure) { finish('终端接管请求发送失败：' + (failure instanceof Error ? failure.message : String(failure)) + '；未确认的输入不会重放'); }
     };
     socket.onmessage = event => {
       if (disposed || ended) return;
@@ -109,6 +129,7 @@ export function DshInteractiveTerminal({ sessionId, nativeId, hostFingerprint, t
         if (value.type === 'closed') { finish(value.reason); return; }
         if (!ready && value.type !== 'snapshot' || ready && value.type === 'snapshot') throw new Error('终端屏幕基线顺序无效');
         if (value.type === 'snapshot') {
+          if (connectTimeout !== undefined) { clearTimeout(connectTimeout); connectTimeout = undefined; }
           environment = value.environment; inputWindow = value.inputWindow;
           if (value.info.cols > 512 || value.info.rows > 300) throw new Error('终端尺寸超出本页显示限制，请在原生客户端调整后重连');
           render(encoder.encode(value.screen).byteLength, async () => {
@@ -146,8 +167,13 @@ export function DshInteractiveTerminal({ sessionId, nativeId, hostFingerprint, t
     socket.onclose = () => finish('终端连接已断开；待发输入已丢弃，未确认的输入结果未知');
     return () => {
       disposed = true; controls.current = undefined; finish('终端已断开');
+      if (connectTimeout !== undefined) clearTimeout(connectTimeout);
+      if (fitFrame) cancelAnimationFrame(fitFrame);
+      observer.disconnect();
+      window.removeEventListener('resize', fitTerminal);
+      document.removeEventListener('visibilitychange', fitTerminal);
       for (const event of gestures) node.removeEventListener(event, gesture, { capture: true });
-      input.dispose(); terminal.dispose();
+      input.dispose(); fit.dispose(); terminal.dispose();
     };
   }, [sessionId, nativeId, hostFingerprint, terminalId]);
   return <section aria-label="DSH 原生交互终端">

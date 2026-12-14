@@ -12,10 +12,17 @@ export function AppUpdate(): React.ReactElement | null {
   useEffect(() => {
     if (!/^[a-f0-9]{40}$/.test(clientCommit)) return;
     let active = true;
+    let checking = false;
+    let checkAgain = false;
     const check = (): void => {
+      if (checking) { checkAgain = true; return; }
+      checking = true;
       void api.meta().then(meta => {
         if (active && /^[a-f0-9]{40}$/.test(meta.commit)) setAvailable(meta.commit !== clientCommit);
-      }).catch(() => undefined);
+      }).catch(() => undefined).finally(() => {
+        checking = false;
+        if (active && checkAgain) { checkAgain = false; check(); }
+      });
     };
     check(); const timer = setInterval(check, 60_000);
     window.addEventListener('focus', check); window.addEventListener('online', check);

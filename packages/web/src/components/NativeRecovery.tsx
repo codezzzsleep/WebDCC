@@ -5,7 +5,11 @@ import { api } from '../lib/api.js';
 import { NativeDshSurface } from './NativeDshSurface.js';
 import { NativeSurface } from './NativeSurface.js';
 
-export function NativeRecovery({ sessionId, refreshRevision, onApplied }: { sessionId: string; refreshRevision: number; onApplied: () => void }): React.ReactElement {
+export function NativeRecovery(props: { sessionId: string; refreshRevision: number; onApplied: () => void }): React.ReactElement {
+  return <NativeRecoverySession key={props.sessionId} {...props} />;
+}
+
+function NativeRecoverySession({ sessionId, refreshRevision, onApplied }: { sessionId: string; refreshRevision: number; onApplied: () => void }): React.ReactElement {
   const [view, setView] = useState<ReconciliationView | null>(null);
   const [capabilities, setCapabilities] = useState<NativeRecoveryCapabilities>();
   const [ready, setReady] = useState(false);

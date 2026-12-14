@@ -9,9 +9,16 @@ export function DshRetainedTerminals({ sessionId, nativeId }: { sessionId: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const generation = useRef(0);
-  useEffect(() => () => { generation.current++; }, []);
+  const busyRef = useRef(false);
+  useEffect(() => {
+    generation.current++;
+    busyRef.current = false;
+    setBusy(false); setError(''); setDirectory(undefined); setSelected(undefined);
+    return () => { generation.current++; };
+  }, [sessionId, nativeId]);
   const read = async (): Promise<void> => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     const version = ++generation.current; setBusy(true); setError('');
     try {
       const value = await api.nativeRetainedTerminals(sessionId);
@@ -20,7 +27,7 @@ export function DshRetainedTerminals({ sessionId, nativeId }: { sessionId: strin
       if (directory !== undefined && directory.hostFingerprint !== value.hostFingerprint) setSelected(undefined);
       setDirectory(value);
     } catch (failure) { if (generation.current === version) setError(failure instanceof Error ? failure.message : String(failure)); }
-    finally { if (generation.current === version) setBusy(false); }
+    finally { if (generation.current === version) { busyRef.current = false; setBusy(false); } }
   };
   return <details><summary>DSH 保留终端</summary>
     <p>读取目录不会连接屏幕。点击连接会取得该终端的输入控制权，原有视图将变为只读；在 Agent 终端中首次输入会把控制方永久转交给你。当前交互连接支持 DSH 0.2.2-rc.5。</p>

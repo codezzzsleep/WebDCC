@@ -1,5 +1,5 @@
 import { ClaudeHookCard } from './ClaudeHookCard.js';
-import { createContext, memo, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from '@tanstack/react-router';
 import type { EventData, InteractionKind, LiveItem, StoredEvent, SubmittedQuestionAnswer, TurnView as ProtocolTurnView, UsageData } from '@webdcc/protocol';
@@ -34,6 +34,7 @@ import { SubagentActivity } from './SubagentActivity.js';
 import { getSubagentViews } from '../lib/subagent-views.js';
 import type { SubagentActivityEntry } from '../lib/subagent-activity.js';
 import { isArtifactDelivery } from '../lib/artifact-delivery.js';
+import { searchTimelineTurns, totalMatchCount } from '../lib/timeline-search.js';
 
 function useTurns(sessionId: string): TurnModel[] {
   useStoreVersion();
@@ -90,10 +91,25 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     if (event.kind === 'approval.resolved' && store.getSession(sessionId)?.agent !== 'dsh') standalone.delete(`approval:${(event.data as EventData['approval.resolved']).approvalId}`);
   }
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scopeKey = JSON.stringify([sessionId, conversation?.uuid, history]);
+  const activeScope = useRef(scopeKey);
+  activeScope.current = scopeKey;
+  const userScrollIntent = useRef(false);
+  const pointerScrollActive = useRef(false);
+  const suppressResetLoad = useRef(false);
+  const touchStartY = useRef<number | undefined>(undefined);
+  const userScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const scrollAnchor = useRef<{ sessionId: string; turnId: string; offset: number } | undefined>(undefined);
+  const previousContent = useRef({ sessionId, count: turns.length, hotCount, lastTurnId: turns.at(-1)?.turnId });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const toggleTurn = useCallback((turnId: string) => setExpanded(previous => ({ ...previous, [turnId]: !previous[turnId] })), []);
   const [stickToBottom, setStickToBottom] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [matchCursor, setMatchCursor] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [answering, setAnswering] = useState<{ sessionId: string; questionId: string }>();
   const answerRef = useRef<HTMLDivElement>(null);
   const questionBarRef = useRef<HTMLDivElement>(null);
@@ -104,7 +120,35 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       && active.closest('[data-testid="question-card"]') !== null;
   };
 
-  useEffect(() => { setExpanded({}); setStickToBottom(true); }, [sessionId, conversation?.uuid, history]);
+  useLayoutEffect(() => {
+    setExpanded({}); setStickToBottom(true); setUnreadCount(0);
+    setSearchOpen(false); setSearchQuery(''); setMatchCursor(0);
+    scrollAnchor.current = undefined;
+    if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
+    userScrollIntent.current = false;
+    pointerScrollActive.current = false;
+    touchStartY.current = undefined;
+    const area = scrollRef.current;
+    if (area !== null) {
+      suppressResetLoad.current = true;
+      area.scrollTop = 0;
+      requestAnimationFrame(() => { suppressResetLoad.current = false; });
+    }
+  }, [sessionId, conversation?.uuid, history]);
+
+  useEffect(() => () => { if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current); }, []);
+
+  useEffect(() => {
+    const previous = previousContent.current;
+    if (previous.sessionId !== sessionId) {
+      previousContent.current = { sessionId, count: turns.length, hotCount, lastTurnId: turns.at(-1)?.turnId };
+      return;
+    }
+    const added = (previous.lastTurnId !== turns.at(-1)?.turnId ? Math.max(0, turns.length - previous.count) : 0)
+      + Math.max(0, hotCount - previous.hotCount);
+    previousContent.current = { sessionId, count: turns.length, hotCount, lastTurnId: turns.at(-1)?.turnId };
+    if (!stickToBottom && added > 0) setUnreadCount(count => count + added);
+  }, [sessionId, turns.length, hotCount, stickToBottom]);
 
   useEffect(() => {
     if (!performance.getEntriesByName('wdcc:first-turns').length && turns.length > 0) {
@@ -123,6 +167,67 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     estimateSize: () => 260,
     overscan: 6,
   });
+
+  const searchMatches = useMemo(() => searchTimelineTurns(turns, searchQuery), [turns, searchQuery]);
+  const jumpToMatch = useCallback((index: number) => {
+    const match = searchMatches[index];
+    if (match === undefined) return;
+    setMatchCursor(index);
+    setStickToBottom(false);
+    setExpanded(previous => ({ ...previous, [match.turnId]: true }));
+    virtualizer.scrollToIndex(match.turnIndex, { align: 'center' });
+  }, [searchMatches, virtualizer]);
+  const moveSearchMatch = useCallback((direction: -1 | 1) => {
+    if (searchMatches.length === 0) return;
+    const next = (matchCursor + direction + searchMatches.length) % searchMatches.length;
+    jumpToMatch(next);
+  }, [jumpToMatch, matchCursor, searchMatches.length]);
+
+  useEffect(() => {
+    if (!searchOpen || searchQuery.trim() === '' || searchMatches.length === 0) return;
+    jumpToMatch(0);
+  }, [searchOpen, searchQuery, searchMatches, jumpToMatch]);
+
+  useEffect(() => {
+    const openSearch = (): void => {
+      setSearchOpen(true);
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'f') return;
+      if (document.querySelector('[aria-modal="true"], [role="dialog"]')) return;
+      if (compact && !scrollRef.current?.contains(event.target as Node)) return;
+      event.preventDefault();
+      openSearch();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    if (!compact) window.addEventListener('wdcc:open-timeline-search', openSearch);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (!compact) window.removeEventListener('wdcc:open-timeline-search', openSearch);
+    };
+  }, [compact]);
+
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    if (anchor === undefined || anchor.sessionId !== sessionId) return;
+    const index = turns.findIndex(turn => turn.turnId === anchor.turnId);
+    if (index < 0) return;
+    let attempts = 0;
+    const restore = (): void => {
+      if (scrollAnchor.current !== anchor) return;
+      const area = scrollRef.current;
+      const row = [...area?.querySelectorAll<HTMLElement>('[data-index]') ?? []]
+        .find(element => Number(element.dataset.index) === index);
+      if (row !== undefined && area !== null) {
+        area.scrollTop += row.getBoundingClientRect().top - area.getBoundingClientRect().top - anchor.offset;
+        scrollAnchor.current = undefined;
+      } else if (attempts++ < 8) requestAnimationFrame(restore);
+      else scrollAnchor.current = undefined;
+    };
+    virtualizer.scrollToIndex(index, { align: 'start' });
+    requestAnimationFrame(restore);
+  }, [sessionId, turns]);
   useImperativeHandle(navigationRef, () => ({
     position: () => {
       const area = scrollRef.current;
@@ -131,12 +236,14 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       return { turnId: row === undefined ? undefined : turns[Number(row.dataset.index)]?.turnId, offset: row ? row.getBoundingClientRect().top - top : area?.scrollTop ?? 0, history };
     },
     restore: position => {
+      const scope = scopeKey;
       setStickToBottom(false);
       const index = turns.findIndex(turn => turn.turnId === position.turnId);
       if (index < 0) { virtualizer.scrollToOffset(position.offset); return; }
       virtualizer.scrollToIndex(index, { align: 'start' });
       let attempts = 0;
       const restore = (): void => {
+        if (activeScope.current !== scope) return;
         const area = scrollRef.current;
         const row = area?.querySelector<HTMLElement>(`[data-index="${index}"]`);
         if (area && row) area.scrollTop += row.getBoundingClientRect().top - area.getBoundingClientRect().top - position.offset;
@@ -145,10 +252,13 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       requestAnimationFrame(restore);
     },
     latest: () => {
+      userScrollIntent.current = false;
+      if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
       setStickToBottom(true);
+      setUnreadCount(0);
       if (turns.length) virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
     },
-  }));
+  }), [scopeKey, turns, virtualizer]);
   const targetEvent = highlightSeq === undefined ? undefined : store.getEvents(sessionId).find(event => event.seq === highlightSeq);
   const targetTurn = targetEvent === undefined ? -1 : turns.findIndex(turn => turn.turnId === targetEvent.turnId || turn.userSeq === targetEvent.seq);
   const standaloneTarget = targetEvent?.turnId === null && standalone.get(targetEvent.itemKey)?.seq === targetEvent.seq;
@@ -226,7 +336,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     if (stickToBottom && !locating.current && !editingQuestion() && turns.length > 0) {
       virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
     }
-  }, [turns.length, hotCount, stickToBottom, virtualizer]);
+  }, [sessionId, conversation?.uuid, history, turns.length, hotCount, stickToBottom, virtualizer]);
 
   useEffect(() => {
     if (!stickToBottom || locating.current || editingQuestion() || newestInput === undefined) return;
@@ -246,14 +356,44 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       });
     });
     return () => { cancelAnimationFrame(frame); cancelAnimationFrame(settleFrame); };
-  }, [newestInput, stickToBottom]);
+  }, [sessionId, conversation?.uuid, history, newestInput, stickToBottom]);
+
+  const markUserScrollIntent = (): void => {
+    userScrollIntent.current = true;
+    if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
+    userScrollTimer.current = setTimeout(() => { userScrollIntent.current = false; }, 100);
+  };
+
+  const jumpToLatest = (): void => {
+    userScrollIntent.current = false;
+    pointerScrollActive.current = false;
+    if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
+    setStickToBottom(true); setUnreadCount(0);
+    if (turns.length > 0) virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
+    requestAnimationFrame(() => {
+      const area = scrollRef.current;
+      if (area !== null) area.scrollTop = area.scrollHeight;
+    });
+  };
 
   const onScroll = (): void => {
     const element = scrollRef.current;
     if (element === null) return;
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
-    if (!locating.current) setStickToBottom(!editingQuestion() && distance < 80);
-    if (element.scrollTop < 40 && store.getOlderHistoryState(sessionId).phase !== 'error') void store.loadOlder(sessionId);
+    if ((userScrollIntent.current || pointerScrollActive.current) && !locating.current) {
+      const atBottom = !editingQuestion() && distance < 80;
+      setStickToBottom(atBottom);
+      if (atBottom) setUnreadCount(0);
+    }
+    if (!suppressResetLoad.current && element.scrollTop < 40 && store.getOlderHistoryState(sessionId).phase !== 'error') {
+      const first = [...element.querySelectorAll<HTMLElement>('[data-index]')]
+        .find(row => row.getBoundingClientRect().bottom > element.getBoundingClientRect().top);
+      const turn = first === undefined ? undefined : turns[Number(first.dataset.index)];
+      if (turn !== undefined && scrollAnchor.current === undefined) scrollAnchor.current = {
+        sessionId, turnId: turn.turnId, offset: first!.getBoundingClientRect().top - element.getBoundingClientRect().top,
+      };
+      void store.loadOlder(sessionId).then(loaded => { if (!loaded) scrollAnchor.current = undefined; });
+    }
   };
 
   return (
@@ -294,7 +434,52 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
         onClick={() => focusAnswer((pendingQuestions[0]!.data as EventData['question']).questionId)}>在这里回答</button>
     </div> : null}
     <QuestionAnswerSurface.Provider value={{ ids: answerIds, inside: false, focus: focusAnswer }}>
-    <div className="timeline" ref={scrollRef} onScroll={onScroll} onFocusCapture={() => { if (editingQuestion()) setStickToBottom(false); }} data-testid="timeline">
+    <div className="timeline" ref={scrollRef} onScroll={onScroll}
+      onWheel={event => {
+        if (event.deltaY === 0) return;
+        markUserScrollIntent();
+        const area = scrollRef.current;
+        if (area !== null && area.scrollHeight - area.scrollTop - area.clientHeight > 80) setStickToBottom(false);
+      }}
+      onTouchStart={event => { touchStartY.current = event.touches[0]?.clientY; }}
+      onTouchMove={event => {
+        const y = event.touches[0]?.clientY;
+        if (y !== undefined && touchStartY.current !== undefined && y !== touchStartY.current) {
+          markUserScrollIntent();
+          if (y < touchStartY.current) setStickToBottom(false);
+          touchStartY.current = y;
+        }
+      }}
+      onPointerDown={event => {
+        const area = event.currentTarget;
+        if (event.clientX >= area.getBoundingClientRect().right - (area.offsetWidth - area.clientWidth)) {
+          pointerScrollActive.current = true;
+          markUserScrollIntent();
+        }
+      }}
+      onPointerUp={event => { if (event.pointerType === 'mouse') pointerScrollActive.current = false; }}
+      onKeyDown={event => {
+        const target = event.target;
+        if (target instanceof HTMLElement && !target.closest('button,input,textarea,select,[contenteditable="true"]')
+          && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) markUserScrollIntent();
+      }}
+      onFocusCapture={() => { if (editingQuestion()) setStickToBottom(false); }} data-testid="timeline">
+      {searchOpen ? <div className="timeline-search-bar" role="search" onKeyDown={event => {
+        if (event.key === 'Escape') { event.preventDefault(); setSearchOpen(false); setSearchQuery(''); setMatchCursor(0); }
+      }}>
+        <input ref={searchInputRef} className="text-input timeline-search-input" type="search" aria-label="在当前对话中搜索"
+          placeholder="搜索当前对话… (Enter 下一个)" value={searchQuery}
+          onChange={event => { setSearchQuery(event.target.value); setMatchCursor(0); }}
+          onKeyDown={event => {
+            if (event.key === 'Enter') { event.preventDefault(); moveSearchMatch(event.shiftKey ? -1 : 1); }
+          }} />
+        <span className="timeline-search-count" role="status">{searchMatches.length === 0 ? '0 / 0' : (matchCursor + 1) + ' / ' + searchMatches.length}{searchMatches.length > 0 ? ' · ' + totalMatchCount(searchMatches) + ' 处' : ''}</span>
+        <div className="timeline-search-actions">
+          <button type="button" className="btn small ghost" aria-label="上一个匹配项" title="上一个（Shift+Enter）" disabled={searchMatches.length === 0} onClick={() => moveSearchMatch(-1)}><Icon name="chevronUp" /></button>
+          <button type="button" className="btn small ghost" aria-label="下一个匹配项" title="下一个（Enter）" disabled={searchMatches.length === 0} onClick={() => moveSearchMatch(1)}><Icon name="chevronDown" /></button>
+          <button type="button" className="btn small ghost" aria-label="关闭搜索" title="关闭（Escape）" onClick={() => { setSearchOpen(false); setSearchQuery(''); setMatchCursor(0); }}><Icon name="x" /></button>
+        </div>
+      </div> : null}
       {targetEvent !== undefined && (!targetHasRow || unlocatedSeq === highlightSeq) ? <div className="timeline-inner trajectory-event-detail highlight" tabIndex={-1} data-testid="trajectory-event-detail">
         <p>事件 {targetEvent.seq} · {targetEvent.kind}：{targetHasRow ? '尚未在对话中定位到此记录' : '此记录没有独立的对话卡片'}，原始内容如下。</p>
         <pre>{JSON.stringify(targetEvent.data, null, 2)}</pre>
@@ -352,6 +537,12 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
           );
         })}
       </div>
+      {!stickToBottom ? <div className="timeline-jump-wrap">
+        <button type="button" className="timeline-jump-bottom btn" aria-label={unreadCount > 0 ? '回到底部，' + unreadCount + ' 条新内容' : '回到底部'}
+          onClick={jumpToLatest}>
+          <Icon name="chevronDown" size={14} /> 回到底部{unreadCount > 0 ? '（' + unreadCount + '）' : ''}
+        </button>
+      </div> : null}
     </div>
     </QuestionAnswerSurface.Provider>
     {answeringQuestion === undefined ? null : <section className="question-answer-surface" aria-label="回答问题" data-testid="question-answer-surface">

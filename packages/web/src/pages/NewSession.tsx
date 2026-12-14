@@ -1,5 +1,5 @@
 import { randomUuid } from '../lib/uuid.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { DraftDto, InputContent, NativeActionResponse, SlashControlRequest, SlashControlResult } from '@webdcc/protocol';
 import { parseSlashInput, slashCommandFor } from '@webdcc/protocol';
@@ -110,12 +110,22 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
   const [presets, setPresets] = useState<Awaited<ReturnType<typeof api.dshPresets>>['presets']>();
   const [presetError, setPresetError] = useState('');
   const [presetReading, setPresetReading] = useState(false);
+  const presetRequest = useRef(0);
+  const presetMounted = useRef(false);
+  useEffect(() => {
+    presetMounted.current = true;
+    return () => { presetMounted.current = false; presetRequest.current += 1; };
+  }, []);
   const readPresets = (): void => {
+    const request = ++presetRequest.current;
     setPresetReading(true); setPresetError('');
     void api.dshPresets().then(result => {
+      if (!presetMounted.current || request !== presetRequest.current) return;
       setPresets(result.presets);
       setPreset(selected => result.presets.some(item => item.id === selected && item.broken === undefined) ? selected : '');
-    }).catch(error => setPresetError(error instanceof Error ? error.message : String(error))).finally(() => setPresetReading(false));
+    }).catch(error => { if (presetMounted.current && request === presetRequest.current) setPresetError(error instanceof Error ? error.message : String(error)); }).finally(() => {
+      if (presetMounted.current && request === presetRequest.current) setPresetReading(false);
+    });
   };
   const navigate = useNavigate();
   const { meta, providers, workspaces: allWorkspaces, dsh, loaded } = useAppData();
@@ -125,6 +135,9 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
   const [choiceOverride, setChoiceOverride] = useState<Record<string, ModelChoice>>({});
   const [accessModes, setAccessModes] = useState<Record<string, string>>({});
   const [wsMenu, setWsMenu] = useState(false);
+  useEffect(() => {
+    if (agent !== 'dsh') { presetRequest.current += 1; setPresetReading(false); }
+  }, [agent]);
 
   useEffect(() => {
     if (workspaceId === '' && workspaces.length > 0) setWorkspaceId(initial?.w ?? workspaces[0]?.id ?? '');

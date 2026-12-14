@@ -29,6 +29,33 @@ it('a late A read cannot overwrite B text or attachments, and reopened drafts re
   await restored.open('B');
   expect(restored.snapshot()).toMatchObject({ text: '  B\r\ntext  ', contentParts: { parts: [{ fileId: 'B-image' }] } });
 });
+it('an older overlapping restore for the same Session cannot replace a newer stored revision', async () => {
+  const { store } = backend(); let releaseOld!: (draft: InputDraft<Part>) => void; let calls = 0;
+  store.getDraft = async id => {
+    calls++;
+    if (calls === 1) return new Promise(resolve => { releaseOld = resolve; });
+    return { sessionId: id, revision: 2, text: 'newer restore', contentParts: { version: 1, parts: [{ type: 'image', fileId: 'new' }] }, updatedAt: 2 };
+  };
+  const drafts = new DraftController(store);
+  const older = drafts.open('A');
+  await expect(drafts.open('A')).resolves.toMatchObject({ revision: 2, text: 'newer restore' });
+  releaseOld({ sessionId: 'A', revision: 1, text: 'stale restore', contentParts: { version: 1, parts: [{ type: 'image', fileId: 'old' }] }, updatedAt: 1 });
+  await older;
+  expect(drafts.snapshot()).toMatchObject({ revision: 2, text: 'newer restore', contentParts: { parts: [{ fileId: 'new' }] } });
+});
+it('an obsolete restore failure cannot mark the newer session draft as failed', async () => {
+  const { store } = backend(); let rejectOld!: (error: Error) => void; let calls = 0;
+  store.getDraft = async id => {
+    calls++;
+    if (calls === 1) return new Promise((_resolve, reject) => { rejectOld = reject; });
+    return { sessionId: id, revision: 2, text: 'current', contentParts: { version: 1, parts: [] }, updatedAt: 2 };
+  };
+  const drafts = new DraftController(store); const old = drafts.open('A');
+  await drafts.open('A'); rejectOld(new Error('stale read failed'));
+  await expect(old).rejects.toThrow('stale read failed');
+  expect(drafts.error('A')).toBeUndefined();
+  expect(drafts.snapshot()?.text).toBe('current');
+});
 it('CAS conflict preserves unsaved text and attachment identity without blindly overwriting another tab', async () => {
   const { store, values } = backend(); const drafts = new DraftController(store);
   await drafts.open('A');

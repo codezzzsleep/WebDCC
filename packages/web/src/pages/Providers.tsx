@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { ProviderDto, ProviderEndpointMap, DshSettingsView, DshSettingsPreview, DshProviderUpdate, DshDefaultModelUpdate, DshProviderSetup, DshModelInput } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
@@ -50,29 +50,53 @@ export function ProvidersPage({ initialHarness = 'codex' }: { initialHarness?: A
   const [selectedDshProvider, setSelectedDshProvider] = useState<string | undefined>();
   const [scanInfo, setScanInfo] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [scanRunning, setScanRunning] = useState(false);
+  const [dshLoading, setDshLoading] = useState(false);
+  const [dshLoadError, setDshLoadError] = useState<string | null>(null);
+  const [dshReload, setDshReload] = useState(0);
+  const scanLock = useRef(false);
+  const scanRequest = useRef(0);
+  const dshRequest = useRef(0);
+  const mounted = useRef(false);
+
+  const scanProviders = async (restore = false): Promise<void> => {
+    if (scanLock.current) return;
+    scanLock.current = true; const request = ++scanRequest.current; setScanRunning(true); setScanInfo(null);
+    try {
+      const result = restore ? await api.providerRestore() : await api.providerScan();
+      if (!mounted.current || request !== scanRequest.current) return;
+      setScanInfo(restore ? '已恢复 ' + result.imported + ' 个 Provider' : '扫描完成，新增 ' + result.imported + ' 个 Provider');
+      await refreshProviders();
+    } catch (cause) { if (mounted.current && request === scanRequest.current) setScanInfo(cause instanceof Error ? cause.message : String(cause)); }
+    finally { if (request === scanRequest.current) { scanLock.current = false; if (mounted.current) setScanRunning(false); } }
+  };
+
+  useEffect(() => {
+    mounted.current = true;
+    void scanProviders();
+    return () => { mounted.current = false; dshRequest.current += 1; scanRequest.current += 1; scanLock.current = false; };
+  }, []);
 
   useEffect(() => {
     if (harness === 'dsh') void refreshDsh();
   }, [harness]);
 
-  useEffect(() => {
-    void api.providerScan().then(result => { setScanInfo('扫描完成，新增 ' + result.imported + ' 个 Provider'); void refreshProviders(); })
-      .catch((cause: unknown) => setScanInfo(cause instanceof Error ? cause.message : String(cause)));
-  }, []);
-
   const reload = (): void => {
     void refreshProviders();
     void refreshDsh();
     void refreshAppData();
-    if (dsh?.connected === true) void api.dshProvider(selectedDshProvider).then(setDshProvider).catch(() => setDshProvider(null));
+    if (harness === 'dsh') setDshReload(value => value + 1);
   };
   useEffect(() => {
-    if (dsh?.connected !== true) { setDshProvider(null); return; }
-    if (harness !== 'dsh') return;
-    let active = true;
-    void api.dshProvider(selectedDshProvider).then(view => { if (active) setDshProvider(view); }).catch(() => { if (active) setDshProvider(null); });
-    return () => { active = false; };
-  }, [dsh?.connected, harness, selectedDshProvider]);
+    const request = ++dshRequest.current;
+    if (dsh?.connected !== true || harness !== 'dsh') { setDshProvider(null); setDshLoading(false); setDshLoadError(null); return; }
+    setDshProvider(null); setDshLoading(true); setDshLoadError(null);
+    void api.dshProvider(selectedDshProvider).then(view => {
+      if (mounted.current && request === dshRequest.current) setDshProvider(view);
+    }).catch((cause: unknown) => {
+      if (mounted.current && request === dshRequest.current) setDshLoadError(cause instanceof Error ? cause.message : String(cause));
+    }).finally(() => { if (mounted.current && request === dshRequest.current) setDshLoading(false); });
+  }, [dsh?.connected, harness, selectedDshProvider, dshReload]);
 
   const compatible = useMemo(() => providers.filter((provider) => isCompatible(harness, provider)), [harness, providers]);
   return (
@@ -86,9 +110,9 @@ export function ProvidersPage({ initialHarness = 'codex' }: { initialHarness?: A
             return <button key={id} type="button" role="tab" aria-selected={harness === id} className={'harness-tab ' + (harness === id ? 'active' : '')} onClick={() => setHarness(id)}><AgentMark agent={id} size="md" strong={harness === id} /><span className="harness-tab-body"><strong>{agentText(id).name}</strong><small>{status.detail}</small></span><span className={'badge ' + (status.enabled ? '' : 'off')}>{status.label}</span></button>;
           })}
         </div>
-        {harness === 'dsh' ? <DshHarness key={`${dshProvider?.target.id}:${dshProvider?.providerKey}`} dsh={dsh} dshLink={dshLink} setDshLink={setDshLink} dshError={dshError} setDshError={setDshError} provider={dshProvider} onReload={reload} onSelectProvider={setSelectedDshProvider} /> : (
+        {scanRunning ? <p role="status">正在扫描 Provider…</p> : null}{harness === 'dsh' && dshLoading ? <p role="status">正在读取 DSH Provider…</p> : null}{harness === 'dsh' && dshLoadError !== null ? <div className="error-card" role="alert">{dshLoadError}<button type="button" className="btn small" onClick={reload}>重试</button></div> : null}{harness === 'dsh' ? <DshHarness key={`${dshProvider?.target.id}:${dshProvider?.providerKey}`} dsh={dsh} dshLink={dshLink} setDshLink={setDshLink} dshError={dshError} setDshError={setDshError} provider={dshProvider} onReload={reload} onSelectProvider={setSelectedDshProvider} /> : (
           <section className="panel provider-tree-panel" aria-label={agentText(harness).name + ' Provider'} data-testid={'harness-provider-' + harness}>
-            <div className="panel-head"><div><h2>{agentText(harness).name} <span className="muted">/ Provider</span></h2><small className="panel-subtitle">连接信息在 Provider 层，模型信息在 Model 层</small></div><div className="row-actions">{scanInfo !== null ? <span className="muted" style={{ fontSize: 12 }}>{scanInfo}</span> : null}<button type="button" className="btn small ghost" data-testid="provider-scan" onClick={() => void api.providerScan().then((result) => { setScanInfo('扫描完成，新增 ' + result.imported + ' 个 Provider'); reload(); }).catch((cause: unknown) => setScanInfo(String(cause)))}><Icon name="refresh" size={14} /> 扫描</button><button type="button" className="btn small ghost" data-testid="provider-restore" onClick={() => void api.providerRestore().then((result) => { setScanInfo('已恢复 ' + result.imported + ' 个 Provider'); reload(); }).catch((cause: unknown) => setScanInfo(String(cause)))}>恢复已忽略</button><button type="button" className="btn small" onClick={() => setShowCreate((value) => !value)}>{showCreate ? '收起' : '新增 Provider'}</button></div></div>
+            <div className="panel-head"><div><h2>{agentText(harness).name} <span className="muted">/ Provider</span></h2><small className="panel-subtitle">连接信息在 Provider 层，模型信息在 Model 层</small></div><div className="row-actions">{scanInfo !== null ? <span className="muted" style={{ fontSize: 12 }}>{scanInfo}</span> : null}<button type="button" className="btn small ghost" data-testid="provider-scan" disabled={scanRunning} onClick={() => void scanProviders()}><Icon name="refresh" size={14} /> 扫描</button><button type="button" className="btn small ghost" data-testid="provider-restore" disabled={scanRunning} onClick={() => void scanProviders(true)}>恢复已忽略</button><button type="button" className="btn small" onClick={() => setShowCreate((value) => !value)}>{showCreate ? '收起' : '新增 Provider'}</button></div></div>
             {showCreate ? <CreateProviderForm key={harness} agent={harness} onSaved={() => { setShowCreate(false); reload(); }} /> : null}
             <div className="provider-tree-list">{compatible.length === 0 ? <div className="empty-state provider-empty"><strong>还没有 {agentText(harness).name} Provider</strong><span>点击“新增 Provider”填写连接信息，之后在 Provider 里面添加 Model。</span></div> : null}{compatible.map((provider) => <ProviderTree key={provider.id} provider={provider} agent={harness} onSaved={reload} />)}</div>
           </section>
@@ -120,6 +144,7 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  const submitLock = useRef(false);
   const name = form.name.trim();
   const baseUrl = form.baseUrl.trim();
   const models = form.models.split(',').map(value => value.trim()).filter(Boolean);
@@ -128,10 +153,21 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
   const ready = name !== '' && baseUrl !== '' && (props.agent === 'dsh' ? models.length > 0 : protocols.length > 0)
     && (!credentialPending || apiKey.apiKey !== undefined);
 
-  const change = (field: keyof typeof form, value: string) => setForm(current => ({ ...current, [field]: value }));
+  const change = (field: keyof typeof form, value: string) => { setForm(current => ({ ...current, [field]: value })); setError(null); };
   const toggle = (protocol: keyof ProviderEndpointMap) => setProtocols(current => current.includes(protocol) ? current.filter(item => item !== protocol) : [...current, protocol]);
   const submit = async (): Promise<void> => {
-    if (saving || !ready) return;
+    if (submitLock.current || saving) return;
+    if (!ready) {
+      setError(name === '' ? '请填写 Provider 名称。' : baseUrl === '' ? '请填写 Base URL。' : props.agent === 'dsh' && models.length === 0 ? '请至少填写一个模型 ID。' : credentialPending ? 'Provider 已创建，请填写 API Key 后重试保存密钥。' : '请至少选择一种接口协议。');
+      return;
+    }
+    try { const parsed = new URL(baseUrl); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(); }
+    catch { setError('Base URL 必须是有效的 http:// 或 https:// 地址。'); return; }
+    if (props.agent === 'dsh') {
+      const invalid = [...dshModels.values()].some(model => model.maxTokens !== '' && (!/^\d+$/.test(model.maxTokens) || Number(model.maxTokens) < 1 || !Number.isSafeInteger(Number(model.maxTokens))));
+      if (invalid) { setError('最大输出 tokens 必须是大于 0 的整数。'); return; }
+    }
+    submitLock.current = true;
     setSaving(true);
     setError(null);
     setStale(false);
@@ -160,14 +196,15 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
       setError(cause instanceof Error ? cause.message : String(cause));
       setStale(props.agent === 'dsh' && (cause as { status?: number } | null)?.status === 409);
     } finally {
+      submitLock.current = false;
       setSaving(false);
     }
   };
   return <form className="provider-create-form" data-testid="provider-create-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
     <div className="form-grid">
-      <label className="field"><span>Provider 名称</span><input className="text-input" data-testid="provider-name" value={form.name} disabled={profileDisabled} onChange={event => change('name', event.target.value)} placeholder="例如 TokenRhythm" required /></label>
-      <label className="field"><span>Base URL</span><input className="text-input" data-testid="provider-baseurl" type="url" value={form.baseUrl} disabled={profileDisabled} onChange={event => change('baseUrl', event.target.value)} placeholder="https://provider.example/v1" required /></label>
-      <label className="field"><span>模型 ID</span><input className="text-input" data-testid="provider-models" value={form.models} disabled={profileDisabled} onChange={event => change('models', event.target.value)} placeholder="多个模型 ID 用逗号分隔" required={props.agent === 'dsh'} /></label>
+      <label className="field"><span>Provider 名称</span><input className="text-input" data-testid="provider-name" value={form.name} disabled={profileDisabled} aria-invalid={error !== null && form.name.trim() === ''} onChange={event => change('name', event.target.value)} placeholder="例如 TokenRhythm" /></label>
+      <label className="field"><span>Base URL</span><input className="text-input" data-testid="provider-baseurl" type="text" inputMode="url" value={form.baseUrl} disabled={profileDisabled} aria-invalid={error !== null && form.baseUrl.trim() === ''} onChange={event => change('baseUrl', event.target.value)} placeholder="https://provider.example/v1" /></label>
+      <label className="field"><span>模型 ID</span><input className="text-input" data-testid="provider-models" value={form.models} disabled={profileDisabled} aria-invalid={error !== null && props.agent === 'dsh' && models.length === 0} onChange={event => change('models', event.target.value)} placeholder="多个模型 ID 用逗号分隔" /></label>
       <label className="field"><span>API Key</span><input className="text-input" data-testid="provider-key" type="password" autoComplete="new-password" value={form.apiKey} disabled={saving} onChange={event => change('apiKey', event.target.value)} /></label>
     </div>
     {props.agent === 'dsh' ? [...new Set(models)].map(id => {
@@ -194,7 +231,7 @@ function CreateProviderForm(props: CreateProviderFormProps): React.ReactElement 
       {props.agent === 'claude-code' ? <SonnetModelField value={form.claudeSonnetModel} disabled={profileDisabled} onChange={value => change('claudeSonnetModel', value)} /> : null}
     </details>
     <div className="row-actions provider-create-actions">
-      <button type="submit" className="btn primary" data-testid="provider-create" disabled={saving || !ready}>{saving ? '保存中…' : credentialPending ? '重试保存密钥' : '创建 Provider'}</button>
+      <button type="submit" className="btn primary" data-testid="provider-create" disabled={saving}>{saving ? '保存中…' : credentialPending ? '重试保存密钥' : '创建 Provider'}</button>
       {props.agent === 'dsh' && stale ? <button type="button" className="btn small" onClick={props.onReload}>刷新配置</button> : null}
     </div>
     {error === null ? null : <div className="error-card" role="alert">{error}</div>}
@@ -207,15 +244,20 @@ function ProviderTree({ provider, agent, onSaved }: { provider: ProviderDto; age
   const [modelDraft, setModelDraft] = useState<ModelDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const operationLock = useRef(false);
   const models = modelDetails(provider);
   const saveProvider = (patch: ProviderEdit): void => {
+    if (operationLock.current) return;
     if (Object.keys(patch).length === 0) { setEditProvider(false); return; }
+    operationLock.current = true;
     setSaving(true); setError(null);
-    void api.updateProvider(provider.id, patch).then(() => { setEditProvider(false); onSaved(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
+    void api.updateProvider(provider.id, patch).then(() => { setEditProvider(false); onSaved(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => { operationLock.current = false; setSaving(false); });
   };
   const saveModels = (next: ModelDetail[]): void => {
+    if (operationLock.current) return;
+    operationLock.current = true;
     setSaving(true); setError(null);
-    void api.updateProvider(provider.id, { models: next.map((model) => model.id), modelDetails: next }).then(() => { setModelDraft(null); onSaved(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
+    void api.updateProvider(provider.id, { models: next.map((model) => model.id), modelDetails: next }).then(() => { setModelDraft(null); onSaved(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => { operationLock.current = false; setSaving(false); });
   };
   const saveModel = (draft: ModelDetail): void => {
     const id = draft.id.trim(); const name = draft.name.trim() || id;
@@ -227,11 +269,13 @@ function ProviderTree({ provider, agent, onSaved }: { provider: ProviderDto; age
   };
   const removeModel = (id: string): void => saveModels(models.filter((model) => model.id !== id));
   const localChange = (action: 'update' | 'ignore'): void => {
+    if (operationLock.current) return;
     if (action === 'update' && !window.confirm('更新此 Provider 的本机地址和 Key？已有会话下次启动会使用更新后的配置；名称和自定义模型设置会保留。')) return;
+    operationLock.current = true;
     setSaving(true); setError(null);
-    void api.providerLocalChange(provider.id, action).then(onSaved).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
+    void api.providerLocalChange(provider.id, action).then(onSaved).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => { operationLock.current = false; setSaving(false); });
   };
-  const removeProvider = (): void => { if (window.confirm('删除 Provider“' + provider.name + '”？已有会话使用的 Provider 无法删除。')) void api.deleteProvider(provider.id).then(onSaved).catch((cause: unknown) => setError(String(cause))); };
+  const removeProvider = (): void => { if (operationLock.current || !window.confirm('删除 Provider“' + provider.name + '”？已有会话使用的 Provider 无法删除。')) return; operationLock.current = true; setSaving(true); setError(null); void api.deleteProvider(provider.id).then(onSaved).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => { operationLock.current = false; setSaving(false); }); };
   return <article className={'provider-tree ' + (open ? 'open' : '')} data-testid={'provider-' + provider.id}><button type="button" className="provider-tree-head" onClick={() => setOpen((value) => !value)} aria-expanded={open}><Icon name={open ? 'chevronDown' : 'chevronRight'} size={15} /><span className="provider-tree-title"><strong>{provider.name}</strong><small>{endpoint(provider, agent)}</small></span><span className="provider-tree-meta">{provider.localChange?.status === 'changed' ? <span className="badge warn">本机配置已变化</span> : null}<span className="badge">{models.length} 个 Model</span><span className={'badge ' + (provider.hasKey ? '' : 'warn')}>{provider.hasKey ? 'Key ····' + (provider.keyHint ?? '') : '缺少 Key'}</span></span></button>{open ? <div className="provider-tree-body"><div className="provider-facts"><span>{sourceLabel(provider.source)}</span>{provider.protocols.map((protocol) => <span key={protocol} className="protocol-chip">{protocol}</span>)}{provider.note !== undefined ? <span className="provider-note">{provider.note}</span> : null}<span className="provider-facts-actions"><button type="button" className="btn small ghost" onClick={() => setEditProvider((value) => !value)}>{editProvider ? '收起编辑' : '编辑 Provider'}</button><button type="button" className="btn small ghost danger-text" onClick={removeProvider}>删除</button></span></div>{provider.localChange === undefined ? null : <div className="notice-card" data-testid="provider-local-change"><span>{provider.localChange.status === 'ignored' ? '已忽略本次本机配置变化' : '本机配置已变化'}。已有会话仍保留此 Provider；新会话默认使用当前本机配置，已保存选择优先。</span><div className="row-actions"><button type="button" className="btn small" disabled={saving} onClick={() => localChange('update')}>更新</button>{provider.localChange.status === 'ignored' ? null : <button type="button" className="btn small ghost" disabled={saving} onClick={() => localChange('ignore')}>忽略</button>}</div></div>}{editProvider ? <ProviderEditForm key={agent} provider={provider} agent={agent} saving={saving} onSave={saveProvider} /> : null}<div className="model-tree"><div className="model-tree-head"><div><strong>Model</strong><small>模型 ID、显示名称和能力属于这一层</small></div><button type="button" className="btn small" onClick={() => { setError(null); setModelDraft({ id: '', name: '' }); }}>添加 Model</button></div><div className="model-list">{models.length === 0 && modelDraft === null ? <div className="model-empty">这个 Provider 还没有模型。点击“添加 Model”。</div> : null}{models.map((model) => <ModelRow key={model.id} model={model} onEdit={() => { setError(null); setModelDraft(model); }} onDelete={() => removeModel(model.id)} />)}{modelDraft !== null ? <ModelForm draft={modelDraft} saving={saving} onChange={setModelDraft} onCancel={() => setModelDraft(null)} onSave={saveModel} /> : null}</div>{error !== null ? <div className="error-card" role="alert">{error}</div> : null}</div></div> : null}</article>;
 }
 
@@ -243,12 +287,16 @@ function SonnetModelField({ value, disabled, onChange }: { value: string; disabl
 function ProviderEditForm({ provider, agent, saving, onSave }: { provider: ProviderDto; agent: Exclude<AgentKey, 'dsh'>; saving: boolean; onSave: (patch: ProviderEdit) => void }): React.ReactElement {
   const [initial] = useState(() => ({ name: provider.name, url: endpoint(provider, agent), apiKey: '', claudeSonnetModel: provider.claudeSonnetModel ?? '' }));
   const [draft, setDraft] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
   const protocol = providerProtocol(agent);
   const protocolLabel = PROTOCOLS.find((item) => item.id === protocol)?.label;
   const submit = (): void => {
     const name = draft.name.trim();
     const url = draft.url.trim();
-    if (name === '' || url === '') return;
+    if (name === '' || url === '') { setError(name === '' ? '请填写 Provider 名称。' : '请填写 Base URL。'); return; }
+    try { const parsed = new URL(url); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(); }
+    catch { setError('Base URL 必须是有效的 http:// 或 https:// 地址。'); return; }
+    setError(null);
     onSave({
       ...(name === initial.name.trim() ? {} : { name }),
       ...(url === initial.url.trim() ? {} : { endpoint: { protocol, url } }),
@@ -256,15 +304,16 @@ function ProviderEditForm({ provider, agent, saving, onSave }: { provider: Provi
       ...(agent !== 'claude-code' || draft.claudeSonnetModel.trim() === initial.claudeSonnetModel ? {} : { claudeSonnetModel: draft.claudeSonnetModel.trim() || null }),
     });
   };
-  return <div className="provider-edit-form">
+  return <form className="provider-edit-form" onSubmit={event => { event.preventDefault(); if (!saving) submit(); }}>
     <div className="form-grid">
-      <label className="field"><span>Provider 名称</span><input className="text-input" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-      <label className="field"><span>{protocolLabel} Base URL</span><input className="text-input" value={draft.url} onChange={(event) => setDraft({ ...draft, url: event.target.value })} /></label>
+      <label className="field"><span>Provider 名称</span><input className="text-input" value={draft.name} disabled={saving} aria-invalid={error !== null && draft.name.trim() === ''} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></label>
+      <label className="field"><span>{protocolLabel} Base URL</span><input className="text-input" type="text" inputMode="url" value={draft.url} disabled={saving} aria-invalid={error !== null && draft.url.trim() !== ''} onChange={(event) => setDraft({ ...draft, url: event.target.value })} /></label>
       <label className="field"><span>替换 API Key（留空不修改）</span><input className="text-input" type="password" value={draft.apiKey} placeholder={provider.hasKey ? '已配置' : '未配置'} onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })} /></label>
       {agent === 'claude-code' ? <SonnetModelField value={draft.claudeSonnetModel} disabled={saving} onChange={value => setDraft({ ...draft, claudeSonnetModel: value })} /> : null}
     </div>
-    <div className="row-actions"><button type="button" className="btn primary" disabled={saving} onClick={submit}>保存 Provider</button></div>
-  </div>;
+    <div className="row-actions"><button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存 Provider'}</button></div>
+    {error !== null ? <div className="error-card" role="alert">{error}</div> : null}
+  </form>;
 }
 
 function ModelRow({ model, onEdit, onDelete, readOnly = false }: { model: ModelDetail; onEdit: () => void; onDelete?: () => void; readOnly?: boolean }): React.ReactElement {
@@ -272,7 +321,7 @@ function ModelRow({ model, onEdit, onDelete, readOnly = false }: { model: ModelD
 }
 
 function ModelForm({ draft, saving, onChange, onCancel, onSave }: { draft: ModelDetail; saving: boolean; onChange: (draft: ModelDetail) => void; onCancel: () => void; onSave: (draft: ModelDetail) => void }): React.ReactElement {
-  return <div className="model-form"><div className="form-grid"><label className="field"><span>模型 ID / slug</span><input className="text-input" value={draft.id} onChange={(event) => onChange({ ...draft, id: event.target.value })} placeholder="例如 deepseek-v4.1-flash" /></label><label className="field"><span>显示名称</span><input className="text-input" value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} placeholder="例如 DeepSeek V4.1 Flash" /></label></div><ReasoningEffortPicker values={draft.reasoningEfforts ?? []} onChange={(reasoningEfforts) => onChange({ ...draft, reasoningEfforts })} /><div className="row-actions"><button type="button" className="btn primary" disabled={saving || draft.id.trim() === ''} onClick={() => onSave(draft)}>保存 Model</button><button type="button" className="btn" onClick={onCancel}>取消</button></div></div>;
+  return <form className="model-form" onSubmit={event => { event.preventDefault(); if (!saving) onSave(draft); }}><div className="form-grid"><label className="field"><span>模型 ID / slug</span><input className="text-input" value={draft.id} disabled={saving} onChange={(event) => onChange({ ...draft, id: event.target.value })} placeholder="例如 deepseek-v4.1-flash" required /></label><label className="field"><span>显示名称</span><input className="text-input" value={draft.name} disabled={saving} onChange={(event) => onChange({ ...draft, name: event.target.value })} placeholder="例如 DeepSeek V4.1 Flash" /></label></div><ReasoningEffortPicker values={draft.reasoningEfforts ?? []} onChange={(reasoningEfforts) => onChange({ ...draft, reasoningEfforts })} disabled={saving} /><div className="row-actions"><button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存 Model'}</button><button type="button" className="btn" disabled={saving} onClick={onCancel}>取消</button></div></form>;
 }
 
 function ReasoningEffortPicker({ values, onChange, disabled = false }: { values: string[]; onChange: (values: string[]) => void; disabled?: boolean }): React.ReactElement {
@@ -311,12 +360,22 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraftState] = useState({ model: '', efforts: '', contextWindow: '', maxTokens: '', images: false });
   const [baselineDraft, setBaselineDraft] = useState<typeof draft | null>(null);
   const [editBase, setEditBase] = useState<{ view: DshSettingsView; originalModel: string } | null>(null);
   const [preview, setPreview] = useState<{ kind: 'provider'; input: DshProviderUpdate; view: DshSettingsPreview } | { kind: 'default'; input: DshDefaultModelUpdate; view: DshSettingsPreview } | null>(null);
+  const operationLock = useRef(false);
+  const connectLock = useRef(false);
   const setDraft = (value: typeof draft): void => { setDraftState(value); setPreview(null); };
+  const connect = async (): Promise<void> => {
+    if (connectLock.current || dshLink.trim() === '') return;
+    connectLock.current = true; setConnecting(true); setDshError(null);
+    try { await api.dshConnect(dshLink.trim()); setDshLink(''); onReload(); }
+    catch (cause) { setDshError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { connectLock.current = false; setConnecting(false); }
+  };
   useEffect(() => {
     if (provider === null || editing) return;
     setDraftState({
@@ -328,7 +387,12 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
     });
   }, [provider, editing]);
   const save = (): void => {
-    if (editBase === null || baselineDraft === null || draft.model.trim() === '') return;
+    if (operationLock.current || editBase === null || baselineDraft === null) return;
+    if (draft.model.trim() === '') { setError('请填写模型 ID。'); return; }
+    for (const [label, value] of [['上下文长度', draft.contextWindow], ['输出上限', draft.maxTokens]] as const) {
+      if (value !== '' && (!/^\d+$/.test(value) || Number(value) < 1 || !Number.isSafeInteger(Number(value)))) { setError(label + '必须是大于 0 的整数。'); return; }
+    }
+    operationLock.current = true;
     setSaving(true); setError(null);
     const input: DshProviderUpdate = {
       targetId: editBase.view.target.id,
@@ -341,19 +405,21 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
       ...(draft.maxTokens === baselineDraft.maxTokens ? {} : { maxTokens: draft.maxTokens === '' ? null : Number(draft.maxTokens) }),
       ...(draft.images === baselineDraft.images ? {} : { input: dshModelInput(draft.images) }),
     };
-    void api.previewDshProvider(input).then(view => setPreview({ kind: 'provider', input, view })).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
+    void api.previewDshProvider(input).then(view => setPreview({ kind: 'provider', input, view })).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => { operationLock.current = false; setSaving(false); });
   };
   const setDefault = (model: string): void => {
-    if (provider === null) return;
+    if (operationLock.current || provider === null) return;
+    operationLock.current = true;
     const input: DshDefaultModelUpdate = { targetId: provider.target.id, expectedRevision: provider.defaultModelRevision, providerKey: provider.providerKey, model };
     setSaving(true); setError(null);
-    void api.previewDshDefault(input).then(view => setPreview({ kind: 'default', input, view })).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
+    void api.previewDshDefault(input).then(view => setPreview({ kind: 'default', input, view })).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => { operationLock.current = false; setSaving(false); });
   };
   const apply = (): void => {
-    if (preview === null) return;
+    if (operationLock.current || preview === null) return;
+    operationLock.current = true;
     setSaving(true); setError(null);
     const pending = preview.kind === 'provider' ? api.updateDshProvider(preview.input) : api.updateDshDefault(preview.input);
-    void pending.then(() => { setPreview(null); setEditing(false); onReload(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setSaving(false));
+    void pending.then(() => { setPreview(null); setEditing(false); onReload(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => { operationLock.current = false; setSaving(false); });
   };
   const editModel = (model: DshModelDetail): void => {
     if (provider === null) return;
@@ -373,7 +439,7 @@ function DshHarness({ dsh, dshLink, setDshLink, dshError, setDshError, provider,
   return <div className="dsh-harness-stack" data-testid="harness-provider-dsh">
     <section className="panel panel-pad">
       <div className="dsh-connection-head"><div><h2>DeepSeek Harness</h2><p className="muted">官方 Provider 使用 Harness 原生能力；第三方 Provider 使用自己的模型声明。</p></div><span className={'badge ' + (dsh?.connected === true ? '' : 'warn')}>{dsh?.connected === true ? '已连接' : '未连接'}</span></div>
-      {dsh?.connected !== true ? <><details><summary className="link-button">自动发现失败？手动连接</summary><div className="row-actions" style={{ marginTop: 10 }}><input className="text-input" style={{ flex: '1 1 320px', width: 'auto' }} placeholder="粘贴 DSH 启动时打印的访问链接" value={dshLink} onChange={(event) => setDshLink(event.target.value)} /><button type="button" className="btn primary" disabled={dshLink.trim() === ''} onClick={() => { setDshError(null); void api.dshConnect(dshLink.trim()).then(() => { setDshLink(''); onReload(); }).catch((cause: unknown) => setDshError(cause instanceof Error ? cause.message : String(cause))); }}>连接 DSH</button></div></details>{dshError !== null ? <div className="error-card" role="alert">{dshError}</div> : null}</> : null}
+      {dsh?.connected !== true ? <><details><summary className="link-button">自动发现失败？手动连接</summary><div className="row-actions" style={{ marginTop: 10 }}><input aria-label="DSH 启动访问链接" className="text-input" style={{ flex: '1 1 320px', width: 'auto' }} placeholder="粘贴 DSH 启动时打印的访问链接" value={dshLink} onChange={(event) => setDshLink(event.target.value)} /><button type="button" className="btn primary" disabled={dshLink.trim() === '' || connecting} onClick={() => void connect()}>{connecting ? '连接中…' : '连接 DSH'}</button></div></details>{dshError !== null ? <div className="error-card" role="alert">{dshError}</div> : null}</> : null}
       {dsh?.url !== null && dsh?.url !== undefined ? <a className="btn" href={dsh.url} target="_blank" rel="noreferrer">打开 DSH 原版界面</a> : null}
     </section>
     {provider === null ? null : <>

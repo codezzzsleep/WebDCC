@@ -9,6 +9,10 @@ import { useStoreVersion } from '../lib/hooks.js';
 import { useModalFocus } from '../lib/modal-focus.js';
 
 export function EncryptedHistoryRecovery({ sessionId, expanded = false, blocked = false }: { sessionId: string; expanded?: boolean; blocked?: boolean }): React.ReactElement {
+  return <EncryptedHistoryRecoverySession key={sessionId} sessionId={sessionId} expanded={expanded} blocked={blocked} />;
+}
+
+function EncryptedHistoryRecoverySession({ sessionId, expanded = false, blocked = false }: { sessionId: string; expanded?: boolean; blocked?: boolean }): React.ReactElement {
   useStoreVersion();
   const { providers } = useAppData();
   const session = store.getSession(sessionId);
@@ -18,6 +22,8 @@ export function EncryptedHistoryRecovery({ sessionId, expanded = false, blocked 
   const provider = choices.find(provider => provider.id === providerId);
   const [model, setModel] = useState(session?.model ?? provider?.models[0] ?? '');
   const [busy, setBusy] = useState(false);
+  const [identityReady, setIdentityReady] = useState(false);
+  const [identityError, setIdentityError] = useState('');
   const [commandId, setCommandId] = useState<string>();
   const [receipt, setReceipt] = useState<NativeActionReceipt>();
   const [error, setError] = useState('');
@@ -25,17 +31,22 @@ export function EncryptedHistoryRecovery({ sessionId, expanded = false, blocked 
   const owner = useRef({ sessionId });
   if (owner.current.sessionId !== sessionId) owner.current = { sessionId };
   useEffect(() => {
-    try { const saved = sessionStorage.getItem(`readable-continuation:${sessionId}`); if (saved) setCommandId(saved); } catch { /* Creation below requires durable browser identity. */ }
+    try {
+      const saved = sessionStorage.getItem('readable-continuation:' + sessionId);
+      if (saved) setCommandId(saved);
+    } catch (cause) {
+      setIdentityError(cause instanceof Error ? cause.message : String(cause));
+    } finally { setIdentityReady(true); }
   }, [sessionId]);
   const query = async () => {
     if (!commandId || busy) return;
     const scope = owner.current; setBusy(true); setError('');
     try { const value = await api.nativeActionReceipt(sessionId, commandId); if (owner.current === scope) setReceipt(value); }
-    catch { if (owner.current === scope) setError('接续结果尚未取回，请稍后查询；没有重新创建或发送消息。'); }
+    catch (cause) { if (owner.current === scope) setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { if (owner.current === scope) setBusy(false); }
   };
   const create = async () => {
-    if (busy || unavailable || !session?.nativeId || !providerId || !model.trim() || commandId && receipt?.state !== 'failed') return;
+    if (!identityReady || identityError || busy || unavailable || !session?.nativeId || !providerId || !model.trim() || commandId && receipt?.state !== 'failed') return;
     const scope = owner.current, id = randomUuid(); setBusy(true); setError('');
     let dispatched = false;
     try {
@@ -52,7 +63,10 @@ export function EncryptedHistoryRecovery({ sessionId, expanded = false, blocked 
       if (owner.current !== scope) return;
       setError(cause instanceof Error ? cause.message : String(cause));
       if (dispatched) {
-        try { const value = await api.nativeActionReceipt(sessionId, id); if (owner.current === scope) setReceipt(value); } catch { /* Query the same identity; never repeat an unknown creation. */ }
+        try { const value = await api.nativeActionReceipt(sessionId, id); if (owner.current === scope) setReceipt(value); }
+        catch (receiptFailure) {
+          if (owner.current === scope) setError((cause instanceof Error ? cause.message : String(cause)) + '；核对请求也失败：' + (receiptFailure instanceof Error ? receiptFailure.message : String(receiptFailure)));
+        }
       }
     } finally { if (owner.current === scope) setBusy(false); }
   };
@@ -69,9 +83,10 @@ export function EncryptedHistoryRecovery({ sessionId, expanded = false, blocked 
       <label>模型<input className="text-input" aria-label="接续模型" disabled={busy || pending || Boolean(result)} value={model} onChange={event => setModel(event.target.value)} /></label>
       {result ? <Link to="/s/$sid" params={{ sid: result }} search={{}} data-testid="readable-continuation-link">打开接续对话，检查草稿</Link>
         : pending ? <button type="button" className="btn" disabled={busy} onClick={() => void query()}>查询接续结果</button>
-        : <button type="button" className="btn" disabled={busy || unavailable || !provider || !model.trim()} onClick={() => void create()}>{busy ? '正在准备记录…' : '准备接续草稿'}</button>}
+        : <button type="button" className="btn" disabled={!identityReady || Boolean(identityError) || busy || unavailable || !provider || !model.trim()} onClick={() => void create()}>{busy ? '正在准备记录…' : '准备接续草稿'}</button>}
       {unavailable && !pending && !result ? <p role="status">请先结束当前轮次并核对未完成的切换，再准备接续。</p> : null}
       {error || receipt?.state === 'failed' || receipt?.state === 'uncertain' ? <p role="status">{error || (receipt?.state === 'failed' ? '准备未完成，请核对后重试' : '创建结果待核对，请查询结果，勿重复创建')}</p> : null}
+      {identityError ? <p role="alert">无法读取浏览器中的接续请求身份：{identityError}</p> : null}
     </div> : null}
   </div>;
 }

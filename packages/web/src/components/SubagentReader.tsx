@@ -8,12 +8,13 @@ const tabs = [{ id: 'result', label: '结果' }, { id: 'process', label: '过程
 /** Keep the overview and each child's reading position independent. */
 export function useSubagentReader(storageKey: string, request?: SubagentSelection) {
   const ref = useRef<HTMLElement>(null);
-  const [selectedId, setSelectedId] = useState<string | undefined>(() => {
-    try { return sessionStorage.getItem(storageKey) ?? undefined; } catch { return undefined; }
+  const [selection, setSelection] = useState<{ storageKey: string; id?: string }>(() => {
+    try { return { storageKey, id: sessionStorage.getItem(storageKey) ?? undefined }; } catch { return { storageKey }; }
   });
+  const selectedId = selection.storageKey === storageKey ? selection.id : undefined;
   const [tab, setTab] = useState<SubagentTab>('result');
   const positions = useRef(new Map<string, number>());
-  const positionKey = JSON.stringify([selectedId ?? null, tab]);
+  const positionKey = JSON.stringify([storageKey, selectedId ?? null, tab]);
   const remember = (): void => {
     const area = ref.current?.closest<HTMLElement>('.agent-side-content');
     if (area) positions.current.set(positionKey, area.scrollTop);
@@ -27,16 +28,24 @@ export function useSubagentReader(storageKey: string, request?: SubagentSelectio
     return () => { area.removeEventListener('scroll', save); };
   }, [positionKey]);
   useEffect(() => {
+    if (selection.storageKey === storageKey) return;
+    let id: string | undefined;
+    try { id = sessionStorage.getItem(storageKey) ?? undefined; } catch { /* Selection remains usable without storage. */ }
+    setSelection({ storageKey, id });
+    setTab('result');
+  }, [storageKey, selection.storageKey]);
+  useEffect(() => {
     if (!request) return;
-    remember(); setSelectedId(request.key); setTab('result');
+    remember(); setSelection({ storageKey, id: request.key }); setTab('result');
     const frame = requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [request?.key, request?.revision]);
+  }, [storageKey, request?.key, request?.revision]);
   useEffect(() => {
+    if (selection.storageKey !== storageKey) return;
     try { if (selectedId === undefined) sessionStorage.removeItem(storageKey); else sessionStorage.setItem(storageKey, selectedId); } catch { /* Reading still works without storage. */ }
-  }, [storageKey, selectedId]);
+  }, [storageKey, selection, selectedId]);
   const select = (id?: string): void => {
-    remember(); setSelectedId(id); setTab('result');
+    remember(); setSelection({ storageKey, id }); setTab('result');
     requestAnimationFrame(() => {
       const rows = ref.current?.querySelectorAll<HTMLElement>('[data-reader-key]');
       const row = [...rows ?? []].find(element => element.dataset['readerKey'] === (id ?? selectedId));
@@ -46,7 +55,10 @@ export function useSubagentReader(storageKey: string, request?: SubagentSelectio
     });
   };
   const changeTab = (value: SubagentTab): void => { remember(); setTab(value); };
-  return { ref, selectedId, tab, setTab: changeTab, select };
+  const reconcile = (validIds: ReadonlySet<string>): void => {
+    if (selectedId !== undefined && !validIds.has(selectedId)) select();
+  };
+  return { ref, selectedId, tab, setTab: changeTab, select, reconcile };
 }
 
 export function SubagentTabs({ value, onChange, children }: { value: SubagentTab; onChange: (tab: SubagentTab) => void; children: (tab: SubagentTab) => React.ReactNode }): React.ReactElement {

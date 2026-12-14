@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ComposerInputController, type ComposerInputCapabilities, type PreparedPart } from './composer-input-controller.js';
+import { ComposerInputController, shouldSubmitComposerEnter, stepPromptHistory, type ComposerInputCapabilities, type PreparedPart, type PromptHistoryState } from './composer-input-controller.js';
 import { DraftController, type InputDraft } from './draft-controller.js';
 import { UploadController, UploadTaskConflictError, type UploadTask } from './upload-controller.js';
 
@@ -14,6 +14,50 @@ function controls() {
   const capability: ComposerInputCapabilities = { contentTypes: ['text', 'image', 'file'], inputModalities: ['text', 'image'], intents: ['send', 'queue', 'steer'], running: false };
   return { drafts, uploads, tasks, capability, composer: new ComposerInputController(drafts, uploads, () => capability) };
 }
+it('prompt history saves the pre-navigation draft, walks oldest and newest, then restores the draft', () => {
+  const history = ['newest', 'middle', 'oldest'];
+  let state: PromptHistoryState = { index: -1, draftBeforeHistory: '' };
+  let text = 'unfinished draft';
+  let step = stepPromptHistory(state, 'up', text, history); state = step.state; text = step.text;
+  expect(text).toBe('newest'); expect(state).toEqual({ index: 0, draftBeforeHistory: 'unfinished draft' });
+  step = stepPromptHistory(state, 'up', text, history); state = step.state; text = step.text;
+  expect(text).toBe('middle');
+  step = stepPromptHistory(state, 'up', text, history); state = step.state; text = step.text;
+  expect(text).toBe('oldest');
+  step = stepPromptHistory(state, 'up', text, history); state = step.state; text = step.text;
+  expect(text).toBe('oldest');
+  step = stepPromptHistory(state, 'down', text, history); state = step.state; text = step.text;
+  expect(text).toBe('middle');
+  step = stepPromptHistory(state, 'down', text, history); state = step.state; text = step.text;
+  expect(text).toBe('newest');
+  step = stepPromptHistory(state, 'down', text, history); state = step.state; text = step.text;
+  expect(text).toBe('unfinished draft'); expect(state.index).toBe(-1);
+  expect(stepPromptHistory(state, 'down', text, history)).toMatchObject({ text: 'unfinished draft', state: { index: -1 } });
+});
+it('prompt history starts from an empty draft and resets when the recalled text is manually edited', () => {
+  const history = ['newest', 'older'];
+  let result = stepPromptHistory({ index: -1, draftBeforeHistory: '' }, 'up', '', history);
+  expect(result).toMatchObject({ text: 'newest', state: { index: 0, draftBeforeHistory: '' } });
+  result = stepPromptHistory(result.state, 'down', 'manual edit', history);
+  expect(result).toMatchObject({ text: 'manual edit', state: { index: -1, draftBeforeHistory: 'manual edit' } });
+  result = stepPromptHistory(result.state, 'up', 'manual edit', history);
+  expect(result).toMatchObject({ text: 'newest', state: { index: 0, draftBeforeHistory: 'manual edit' } });
+  expect(stepPromptHistory({ index: -1, draftBeforeHistory: '' }, 'up', 'keep me', []).text).toBe('keep me');
+});
+it('submits Enter variants without consuming IME commit keys or Shift+Enter newlines', () => {
+  const key = (overrides: Partial<{ key: string; shiftKey: boolean; isComposing: boolean; keyCode: number }> = {}) => ({
+    key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13, ...overrides,
+  });
+  expect(shouldSubmitComposerEnter(key(), undefined, 1000)).toBe(true);
+  const ctrlEnter = { ...key(), ctrlKey: true };
+  expect(shouldSubmitComposerEnter(ctrlEnter, undefined, 1000)).toBe(true);
+  expect(shouldSubmitComposerEnter(key({ shiftKey: true }), undefined, 1000)).toBe(false);
+  expect(shouldSubmitComposerEnter(key({ keyCode: 13 }), 950, 1000)).toBe(false);
+  expect(shouldSubmitComposerEnter(key({ isComposing: true }), undefined, 1000)).toBe(false);
+  expect(shouldSubmitComposerEnter(key({ keyCode: 229 }), undefined, 1000)).toBe(false);
+  expect(shouldSubmitComposerEnter(key({ key: 'a' }), undefined, 1000)).toBe(false);
+  expect(shouldSubmitComposerEnter(key(), 899, 1000)).toBe(true);
+});
 it('click and Enter share the upload guard and cannot enqueue a missing attachment', async () => {
   const { drafts, uploads, tasks, composer } = controls(); await drafts.open('A');
   tasks.set('task', { id: 'task', sessionId: 'A', state: 'uploading', kind: 'image', name: 'a.png', mime: 'image/png', size: 1, sha256: 'a'.repeat(64), received: [], updatedAt: 1 });

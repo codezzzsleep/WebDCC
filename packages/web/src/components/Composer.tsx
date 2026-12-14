@@ -22,7 +22,7 @@ import { Icon } from './Icon.js';
 import { InputPreparationStore } from '../lib/input-preparation-store.js';
 import { DraftConflictError, DraftController } from '../lib/draft-controller.js';
 import { UploadController, type UploadKind } from '../lib/upload-controller.js';
-import { ComposerInputController, type ComposerInputCapabilities, type ComposerIntent, type PreparedPart } from '../lib/composer-input-controller.js';
+import { ComposerInputController, shouldSubmitComposerEnter, stepPromptHistory, type ComposerInputCapabilities, type ComposerIntent, type PreparedPart, type PromptHistoryState } from '../lib/composer-input-controller.js';
 import { SyncedInputDraftStore } from '../lib/synced-input-draft-store.js';
 import { AttachmentPreview } from './InputAttachments.js';
 import { SlashControl } from './SlashControl.js';
@@ -90,6 +90,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const [text, setText] = useState('');
   const [openedQuestionContext, setOpenedQuestionContext] = useState<string>();
   const [composing, setComposing] = useState(false);
+  const compositionEndedAt = useRef<number | undefined>(undefined);
   const capabilitiesRef = useRef<ComposerInputCapabilities>({ contentTypes: ['text', 'image', 'file'], intents: ['send'], running: false });
   const [controls] = useState(() => {
     const backend = new InputPreparationStore<PreparedPart>();
@@ -103,6 +104,9 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const [referencing, setReferencing] = useState(false);
   const autoReferenceAttempts = useRef(new Set<string>());
   const [draggingFiles, setDraggingFiles] = useState(false);
+  const dragDepth = useRef(0);
+  const promptHistory = useRef<PromptHistoryState>({ index: -1, draftBeforeHistory: '' });
+  const imeComposing = useRef(false);
   const [mention, setMention] = useState<MentionState>({ open: false, query: '', start: 0 });
   const replyRequest = useRef(0);
   const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
@@ -145,6 +149,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const slashDraftTokens = useRef(new Map<string, NonNullable<ReturnType<typeof controls.drafts.token>>>());
   const [slashStatus, setSlashStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable' | 'error'>('idle');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [dshReasoningObservation, setDshReasoningObservation] = useState<{ effort?: string; provider?: string; model?: string; confirmed: boolean }>({ confirmed: false });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -153,6 +158,12 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const attachInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const inputs = [imageInputRef.current, attachInputRef.current, audioInputRef.current].filter((input): input is HTMLInputElement => input !== null);
+    const restoreFocus = (): void => textareaRef.current?.focus();
+    for (const input of inputs) input.addEventListener('cancel', restoreFocus);
+    return () => { for (const input of inputs) input.removeEventListener('cancel', restoreFocus); };
+  }, []);
   const closeMenu = useMenuNavigation(barRef, menu, setMenu);
   useLayoutEffect(() => {
     const bar = barRef.current;
@@ -215,7 +226,8 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     return () => { active = false; };
   }, [agent, sessionId, session?.model, session?.reasoningEffort, session?.updatedAt]);
   useEffect(() => {
-    setText(''); setError(null); setMenu(null); setReadableSessionId(undefined); setMention({ open: false, query: '', start: 0 });
+    setText(''); promptHistory.current = { index: -1, draftBeforeHistory: '' }; dragDepth.current = 0; setDraggingFiles(false);
+    setError(null); setMenu(null); setReadableSessionId(undefined); setMention({ open: false, query: '', start: 0 });
     void controls.drafts.open(draftSessionId).catch(cause => setError(String(cause)));
     void controls.uploads.restore(draftSessionId).catch(cause => setError(String(cause)));
   }, [draftSessionId, controls]);
@@ -438,7 +450,8 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     }
   }, [agent, draftSessionId, controls, preparationVersion, mode.kind, session]);
 
-  const updateText = (value: string): void => {
+  const updateText = (value: string, manual = true): void => {
+    if (manual) promptHistory.current = { index: -1, draftBeforeHistory: '' };
     setMenu(null);
     setText(value);
     persist(value);
@@ -476,8 +489,9 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   };
 
   const submit = async (intent: ComposerIntent = running ? 'queue' : 'send'): Promise<void> => {
-    if (busy || providerSwitch.blocked || setting.busy) return;
+    if (submitting.current || providerSwitch.blocked || setting.busy) return;
     if (sessionId !== null && store.isViewingConversationHistory(sessionId)) { setError('正在查看此前对话，请先返回当前对话'); return; }
+    submitting.current = true;
     setError(null); setBusy(true);
     const expectedTurnId = intent === 'steer' ? store.getTurns(sessionId ?? '').findLast(turn => ['starting', 'running', 'waiting'].includes(turn.state) && turn.pending === undefined)?.turnId : undefined;
     try {
@@ -535,9 +549,11 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         return store.sendStructuredMessage(input.sessionId, input.text, contentParts, input.intent, expectedTurnId);
       });
       if (!result.submitted && result.reason !== undefined) setError(result.reason);
+      const field = textareaRef.current;
+      if (result.submitted && field?.closest('.composer')?.contains(document.activeElement)) field.focus();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
-    } finally { setBusy(false); }
+    } finally { submitting.current = false; setBusy(false); }
   };
 
   const attach = async (list: FileList | readonly File[] | null, kind?: UploadKind): Promise<void> => {
@@ -560,6 +576,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     } finally {
       if (controls.drafts.accepts(token) && errors.length > 0) setError(errors.join('\n'));
       setSelecting(false);
+      if ([imageInputRef.current, attachInputRef.current, audioInputRef.current].includes(document.activeElement as HTMLInputElement | null)) textareaRef.current?.focus();
     }
   };
   const referenceAttachment = async (part: PreparedPart): Promise<void> => {
@@ -581,6 +598,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         : part.type === 'resource' ? candidate.uri !== part.uri
         : !(candidate.type === part.type && candidate.fileId === part.fileId)) });
     if (part.uploadTaskId !== undefined) void controls.uploads.cancel(part.uploadTaskId).catch(cause => setError(String(cause)));
+    textareaRef.current?.focus();
   };
 
   const pickModel = (providerId: string | null, model: string): void => {
@@ -658,19 +676,26 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
       <div className={`composer${draggingFiles ? ' is-file-dragover' : ''}`}
         onFocusCapture={() => setComposing(true)}
         onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setComposing(false); }}
+        onDragEnter={event => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault(); dragDepth.current++; setDraggingFiles(true);
+        }}
         onDragOver={event => {
           if (!event.dataTransfer.types.includes('Files')) return;
-          event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setDraggingFiles(true);
+          event.preventDefault(); event.dataTransfer.dropEffect = 'copy';
         }}
         onDragLeave={event => {
-          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDraggingFiles(false);
+          if (!event.dataTransfer.types.includes('Files')) return;
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (dragDepth.current === 0) setDraggingFiles(false);
         }}
         onDrop={event => {
-          setDraggingFiles(false);
+          dragDepth.current = 0; setDraggingFiles(false);
           if (!event.dataTransfer.types.includes('Files')) return;
           event.preventDefault(); void attach(Array.from(event.dataTransfer.files));
         }}
       >
+        {draggingFiles ? <div className="composer-drop-overlay" role="status">松开以上传文件或图片</div> : null}
         {attachmentParts.length > 0 ? <div className="attachments" data-testid="composer-attachments">
           {attachmentParts.map((part, index) => {
             const task = part.uploadTaskId === undefined ? undefined : controls.uploads.get(part.uploadTaskId);
@@ -690,7 +715,10 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         {uploadTasks.filter(task => task.state !== 'completed' && task.state !== 'cancelled' && !attachmentParts.some(part => part.uploadTaskId === task.id)).map(task => <div key={task.id} role="status">
           原会话的附件仍已保存：{task.name}
           <button type="button" onClick={() => { const token = controls.drafts.token(); if (token !== undefined) controls.input.appendPart(token, { type: task.kind, uploadTaskId: task.id, name: task.name, mime: task.mime, sha256: task.sha256, size: task.size }); }}>恢复到草稿</button>
-          <button type="button" onClick={() => void controls.uploads.cancel(task.id)}>取消上传</button>
+          <button type="button" onClick={event => {
+            const restoreFocus = document.activeElement === event.currentTarget;
+            void controls.uploads.cancel(task.id).then(() => { if (restoreFocus) textareaRef.current?.focus(); }).catch(cause => setError(String(cause)));
+          }}>取消上传</button>
         </div>)}
 
         <label className="visually-hidden" htmlFor={`composer-${sessionId ?? 'new'}`}>
@@ -709,12 +737,52 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
           onPaste={event => {
             const files = Array.from(event.clipboardData.files);
             if (files.length === 0) return;
-            event.preventDefault(); void attach(files);
+            event.preventDefault();
+            const field = event.currentTarget;
+            const pastedText = event.clipboardData.getData('text/plain');
+            if (pastedText !== '') {
+              const start = field.selectionStart; const end = field.selectionEnd;
+              const next = `${text.slice(0, start)}${pastedText}${text.slice(end)}`;
+              updateText(next);
+              requestAnimationFrame(() => { field.setSelectionRange(start + pastedText.length, start + pastedText.length); });
+            }
+            void attach(files);
           }}
+          onCompositionStart={() => { imeComposing.current = true; compositionEndedAt.current = undefined; }}
+          onCompositionEnd={() => { imeComposing.current = false; compositionEndedAt.current = performance.now(); }}
           onKeyDown={(event) => {
+            const field = event.currentTarget;
+            const nativeEvent = event.nativeEvent;
+            if (!slashOpen && !imeComposing.current && !nativeEvent.isComposing && nativeEvent.keyCode !== 229
+              && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && sessionId !== null) {
+              const atBoundary = event.key === 'ArrowUp'
+                ? (field.selectionStart === 0 && field.selectionEnd === 0) || text === '' || promptHistory.current.index >= 0
+                : (field.selectionStart === text.length && field.selectionEnd === text.length) || text === '' || promptHistory.current.index >= 0;
+              if (atBoundary) {
+                const prompts: string[] = [];
+                for (const item of store.getConversationEvents(sessionId)) {
+                  if (item.kind !== 'user.message') continue;
+                  const value = (item.data as { text?: unknown }).text;
+                  if (typeof value === 'string' && value !== '' && prompts[prompts.length - 1] !== value) prompts.push(value);
+                }
+                prompts.reverse();
+                if (prompts.length > 0) {
+                  event.preventDefault();
+                  const direction = event.key === 'ArrowUp' ? 'up' : 'down';
+                  const result = stepPromptHistory(promptHistory.current, direction, text, prompts);
+                  promptHistory.current = result.state;
+                  updateText(result.text, false);
+                  requestAnimationFrame(() => {
+                    const position = direction === 'up' ? 0 : result.text.length;
+                    field.setSelectionRange(position, position);
+                  });
+                  return;
+                }
+              }
+            }
             // Some IMEs clear isComposing on their confirmation Enter but
             // still identify that event with the IME key code 229.
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+            if (shouldSubmitComposerEnter(event.nativeEvent, compositionEndedAt.current, performance.now())) {
               event.preventDefault();
               void submit();
             }
@@ -726,6 +794,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         />
 
         <div className="composer-bar" ref={barRef}>
+          <span className="composer-hints">Enter 发送 · Shift+Enter 换行{text.length >= 1000 ? <span className="composer-char-count">{text.length.toLocaleString()} 字</span> : null}</span>
           {/* 附件 */}
           <span className="menu-anchor composer-attach">
             <button

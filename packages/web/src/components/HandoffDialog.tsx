@@ -27,6 +27,7 @@ export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId,
   const { meta } = useAppData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const busyRef = useRef(false);
   const targets = useMemo(
     () =>
       store
@@ -38,18 +39,29 @@ export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId,
   );
 
   const handoffTo = async (sessionId: string, title: string): Promise<void> => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true); setError('');
     try {
       await store.handoffDraft(sessionId, text);
       onHanded(sessionId, title);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
+  const continueIn = (agent: string): void => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true); setError('');
+    try { onContinueIn(agent, text); }
+    catch (cause) { busyRef.current = false; setBusy(false); setError(cause instanceof Error ? cause.message : String(cause)); }
+  };
+
   return (
-    <div className="modal-backdrop" onClick={onClose} data-testid="handoff-dialog">
+    <div className="modal-backdrop" onClick={() => { if (!busyRef.current) onClose(); }} data-testid="handoff-dialog">
       <div ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby="handoff-title" onClick={(event) => event.stopPropagation()}>
         <h2 id="handoff-title">带到…</h2>
         {error ? <p role="alert">{error}</p> : null}
@@ -64,7 +76,7 @@ export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId,
               type="button"
               className="menu-item"
               disabled={busy || !agentAvailable(id, meta)}
-              onClick={() => onContinueIn(id, text)}
+              onClick={() => continueIn(id)}
             >
               <AgentMark agent={id} size="md" />
               <span className="menu-item-body">
@@ -92,7 +104,7 @@ export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId,
           ))}
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
             <Icon name="x" size={14} />
             取消
           </button>
