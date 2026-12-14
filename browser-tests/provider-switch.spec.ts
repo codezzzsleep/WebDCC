@@ -65,6 +65,7 @@ it.each<{ agent: AgentId; width: number }>([
     });
     await page.goto(`${base}/s/${source.id}`);
     await expect.poll(() => page.getByTestId('composer-input').inputValue()).toBe(draft);
+    await expect.poll(() => page.getByTestId('model-menu').getAttribute('data-provider')).toBe('Original connection');
     await page.getByTestId('model-menu').click();
     await page.locator('[data-testid="model-option"][data-provider-name="Second connection"][data-model="fixture"]').click();
     await expect.poll(() => switcher.mock.calls.length).toBe(1);

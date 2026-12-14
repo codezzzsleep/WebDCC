@@ -171,11 +171,26 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     estimateSize: () => 260,
     overscan: 6,
   });
+  const stickyScrollActive = useRef(false);
+  const cancelStickyScroll = useCallback((): void => {
+    if (!stickyScrollActive.current) return;
+    stickyScrollActive.current = false;
+    virtualizer.cancelScroll();
+  }, [virtualizer]);
+  useLayoutEffect(() => {
+    stickyScrollActive.current = false;
+    virtualizer.cancelScroll();
+  }, [sessionId, conversation?.uuid, history, virtualizer]);
+  useEffect(() => () => {
+    stickyScrollActive.current = false;
+    virtualizer.cancelScroll();
+  }, [virtualizer]);
 
   const searchMatches = useMemo(() => searchTimelineTurns(turns, searchQuery), [turns, searchQuery]);
   const jumpToMatch = useCallback((index: number) => {
     const match = searchMatches[index];
     if (match === undefined) return;
+    stickyScrollActive.current = false;
     setMatchCursor(index);
     setStickToBottom(false);
     setExpanded(previous => ({ ...previous, [match.turnId]: true }));
@@ -241,6 +256,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     },
     restore: position => {
       const scope = scopeKey;
+      stickyScrollActive.current = false;
       setStickToBottom(false);
       const index = turns.findIndex(turn => turn.turnId === position.turnId);
       if (index < 0) { virtualizer.scrollToOffset(position.offset); return; }
@@ -260,7 +276,10 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
       setStickToBottom(true);
       setUnreadCount(0);
-      if (turns.length) virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
+      if (turns.length) {
+        stickyScrollActive.current = true;
+        virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
+      }
     },
   }), [scopeKey, turns, virtualizer]);
   const targetEvent = highlightSeq === undefined ? undefined : store.getEvents(sessionId).find(event => event.seq === highlightSeq);
@@ -275,6 +294,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     if (lastJump.current === key) return;
     lastJump.current = key;
     locating.current = true;
+    stickyScrollActive.current = false;
     setUnlocatedSeq(undefined);
     setStickToBottom(false);
     if (targetTurn >= 0 && targetHasRow) {
@@ -328,6 +348,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   const latestSteer = store.getConversationEvents(sessionId, history).findLast(event => event.turnId === latestVisibleTurnId && event.kind === 'user.message' && (event.data as EventData['user.message']).intent === 'steer');
   const goToQuestion = (question: StoredEvent): void => {
     const questionId = (question.data as EventData['question']).questionId;
+    stickyScrollActive.current = false;
     setStickToBottom(false);
     const index = turns.findIndex(turn => turn.turnId === question.turnId);
     if (index >= 0) virtualizer.scrollToIndex(index, { align: 'start' });
@@ -337,10 +358,15 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   };
 
   useEffect(() => {
-    if (stickToBottom && !locating.current && !editingQuestion() && turns.length > 0) {
+    if (!stickToBottom || editingQuestion()) {
+      cancelStickyScroll();
+      return;
+    }
+    if (!locating.current && turns.length > 0) {
+      stickyScrollActive.current = true;
       virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
     }
-  }, [sessionId, conversation?.uuid, history, turns.length, hotCount, stickToBottom, virtualizer]);
+  }, [sessionId, conversation?.uuid, history, turns.length, hotCount, stickToBottom, virtualizer, cancelStickyScroll]);
 
   useEffect(() => {
     if (!stickToBottom || locating.current || editingQuestion() || newestInput === undefined) return;
@@ -363,6 +389,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
   }, [sessionId, conversation?.uuid, history, newestInput, stickToBottom]);
 
   const markUserScrollIntent = (): void => {
+    cancelStickyScroll();
     userScrollIntent.current = true;
     if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
     userScrollTimer.current = setTimeout(() => { userScrollIntent.current = false; }, 100);
@@ -375,7 +402,10 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     pointerScrollActive.current = false;
     if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
     setStickToBottom(true); setUnreadCount(0);
-    if (turns.length > 0) virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
+    if (turns.length > 0) {
+      stickyScrollActive.current = true;
+      virtualizer.scrollToIndex(turns.length - 1, { align: 'end' });
+    }
     requestAnimationFrame(() => {
       const area = scrollRef.current;
       if (area !== null) area.scrollTop = area.scrollHeight;
@@ -388,6 +418,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     if (phase !== (retry ? 'error' : 'idle')) return;
     const before = store.historyBoundary(sessionId);
     if (before === undefined || before <= 1) return;
+    cancelStickyScroll();
     setStickToBottom(false);
     // A wheel gesture can travel beyond the whole rendered window. Carry
     // that intent across one extra page, never drain the entire history.
@@ -446,6 +477,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
     {latestSteer === undefined || history ? null : <div className="latest-steer" data-testid="latest-steer">
       <span>最近补充：{(latestSteer.data as EventData['user.message']).text}</span>
       <button type="button" className="btn small ghost" onClick={() => {
+        stickyScrollActive.current = false;
         setStickToBottom(false);
         const index = turns.findIndex(turn => turn.turnId === latestSteer.turnId);
         if (index >= 0) virtualizer.scrollToIndex(index, { align: 'start' });
@@ -505,7 +537,13 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
           if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) requestOlder(event.currentTarget);
         }
       }}
-      onFocusCapture={() => { if (editingQuestion()) setStickToBottom(false); }} data-testid="timeline">
+      onMouseDownCapture={event => {
+        if (event.target instanceof HTMLElement && event.target.closest('[data-testid="question-card"]') !== null) {
+          cancelStickyScroll();
+          setStickToBottom(false);
+        }
+      }}
+      onFocusCapture={() => { if (editingQuestion()) { cancelStickyScroll(); setStickToBottom(false); } }} data-testid="timeline">
       {searchOpen ? <div className="timeline-search-bar" role="search" onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); setSearchOpen(false); setSearchQuery(''); setMatchCursor(0); }
       }}>
