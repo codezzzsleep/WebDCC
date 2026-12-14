@@ -151,10 +151,9 @@ export function Sidebar({
         <Link to="/new" search={{}} className="icon-btn" aria-label="新会话" title="新会话" onClick={() => onNavigate?.()}>
           <Icon name="plusCircle" size={18} />
         </Link>
-        <Link to="/settings/providers" className="icon-btn" aria-label="Agent 与 Provider" title="Agent 与 Provider" onClick={() => onNavigate?.()}>
-          <Icon name="sliders" size={18} />
+        <Link to="/settings/providers" className={`icon-btn ${settingsActive ? 'active' : ''}`} aria-label="设置" title="设置（Agent、Provider 与 Watchdog）" data-testid="nav-providers" onClick={() => onNavigate?.()}>
+          <Icon name="settings" size={18} />
         </Link>
-        <Link to="/settings/watchdog" className="icon-btn" aria-label="Watchdog 看门狗" title="Watchdog 看门狗" onClick={() => onNavigate?.()}><Icon name="shield" size={18} /></Link>
         <button type="button" className="icon-btn" onClick={toggleTheme} aria-label="切换亮暗色" title={theme === 'dark' ? '切换到亮色' : '切换到暗色'}>
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
         </button>
@@ -169,6 +168,9 @@ export function Sidebar({
         <Link to="/" className="brand" aria-label="WebDCC 首页" onClick={() => onNavigate?.()}>
           <span className="brand-word">WebDCC</span>
           <span className="brand-tag">3 HARNESS</span>
+        </Link>
+        <Link to="/settings/providers" className={`icon-btn ${settingsActive ? 'active' : ''}`} aria-label="设置" title="设置（Agent、Provider 与 Watchdog）" data-testid="nav-providers" onClick={() => onNavigate?.()}>
+          <Icon name="settings" size={18} />
         </Link>
         <button type="button" className="icon-btn" onClick={onToggle} aria-label="收起侧边栏" title="收起侧边栏">
           <Icon name="panelLeft" size={18} />
@@ -186,22 +188,6 @@ export function Sidebar({
         <Icon name="plusCircle" />
         新会话
       </Link>
-
-      <nav className="sidebar-nav">
-        <Link
-          to="/settings/providers"
-          className={`nav-item ${settingsActive ? 'active' : ''}`}
-          data-testid="nav-providers"
-          onClick={() => onNavigate?.()}
-        >
-          <Icon name="sliders" />
-          Agent 与 Provider
-        </Link>
-        <Link to="/settings/watchdog" className="nav-item" activeProps={{ className: 'nav-item active' }} data-testid="nav-watchdog" onClick={() => onNavigate?.()}>
-          <Icon name="shield" />
-          Watchdog 看门狗
-        </Link>
-      </nav>
 
       <div className="sidebar-section-title">
         <span>工作区</span>

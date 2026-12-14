@@ -118,7 +118,7 @@ function RootLayout(): React.ReactElement {
         onToggle={() => mobile ? store.setDrawer(false) : setCollapsed((value) => !value)}
         onAddWorkspace={() => setAddOpen(true)}
         onNavigate={() => store.setDrawer(false)}
-        settingsActive={pathname.startsWith('/settings/') && pathname !== '/settings/watchdog'}
+        settingsActive={pathname.startsWith('/settings/')}
       />
       {!collapsed && !mobile ? <PanelResizeHandle panel="sidebar" label="调整会话栏宽度" /> : null}
       {store.drawerOpen ? <div className="drawer-backdrop" data-testid="drawer-backdrop" onClick={() => store.setDrawer(false)} /> : null}
