@@ -540,7 +540,6 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
       onMouseDownCapture={event => {
         if (event.target instanceof HTMLElement && event.target.closest('[data-testid="question-card"]') !== null) {
           cancelStickyScroll();
-          setStickToBottom(false);
         }
       }}
       onFocusCapture={() => { if (editingQuestion()) { cancelStickyScroll(); setStickToBottom(false); } }} data-testid="timeline">
@@ -615,7 +614,7 @@ export function Timeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, on
           );
         })}
       </div>
-      {!stickToBottom ? <div className="timeline-jump-wrap">
+      {!stickToBottom && !editingQuestion() ? <div className="timeline-jump-wrap">
         <button type="button" className="timeline-jump-bottom btn" aria-label={unreadCount > 0 ? '回到底部，' + unreadCount + ' 条新内容' : '回到底部'}
           onClick={jumpToLatest}>
           <Icon name="chevronDown" size={14} /> 回到底部{unreadCount > 0 ? '（' + unreadCount + '）' : ''}
