@@ -1,0 +1,27 @@
+{
+  "contract": "webdcc-artifacts@d75643da5615a40ddf2f44b196edea1ea714ad3a",
+  "math": [
+    {"name":"inline","text":"面积 $\\pi r^2$，半径已知。","tex":["\\pi r^2"],"display":[false]},
+    {"name":"display","text":"积分：\n\n$$\n\\int_0^1 x\\,dx = \\frac{1}{2}\n$$","tex":["\\int_0^1 x\\,dx = \\frac{1}{2}"],"display":[true]},
+    {"name":"matrix","text":"$$\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}$$","tex":["\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}"],"display":[true]},
+    {"name":"slash-inline","text":"结果为 \\(\\sqrt{a^2+b^2}\\)。","tex":["\\sqrt{a^2+b^2}"],"display":[false]},
+    {"name":"slash-display","text":"\\[\\sum_{i=1}^n i\\]","tex":["\\sum_{i=1}^n i"],"display":[true]},
+    {"name":"multiple","text":"$x$ 和 $y$，合计 $x+y$。","tex":["x","y","x+y"],"display":[false,false,false]},
+    {"name":"inline-code","text":"命令 `$HOME`，公式 $x^2$。","tex":["x^2"],"display":[false]},
+    {"name":"fenced-code","text":"```sh\necho $HOME\necho '$x$'\n```\n然后 $a_1$","tex":["a_1"],"display":[false]},
+    {"name":"tilde-fence","text":"~~~text\n$x$\n~~~","tex":[],"display":[]},
+    {"name":"escaped-currency","text":"费用 \\$20，折扣 \\$5。","tex":[],"display":[]},
+    {"name":"plain-currency","text":"价格 $5 和 $10。","tex":[],"display":[]},
+    {"name":"partial-inline","text":"计算 $\\frac{1}{","tex":[],"display":[]},
+    {"name":"partial-display","text":"$$\n\\begin{matrix}1 & 2","tex":[],"display":[]},
+    {"name":"destination","text":"[链接](https://example.invalid/$v$) 和 $x$","tex":["x"],"display":[false]},
+    {"name":"code-ticks","text":"``代码 ` $HOME $VALUE `` 和 $x$","tex":["x"],"display":[false]}
+  ],
+  "artifact": {
+    "valid": "{\"type\":\"form\",\"title\":\"公式反馈\",\"description\":\"核对 $x^2$\",\"fields\":[{\"id\":\"ok\",\"label\":\"$E=mc^2$ 是否正确\",\"type\":\"checkbox\",\"required\":true}]}",
+    "invalid": ["{}", "{\"type\":\"form\",\"title\":\"bad\",\"fields\":[]}"]
+  },
+  "mermaid":"flowchart LR\n A[Input] --> B[Result]",
+  "svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 50\"><circle cx=\"50\" cy=\"25\" r=\"20\" fill=\"blue\"/></svg>",
+  "delivery":"[打开成果](deliverables/result.html)"
+}

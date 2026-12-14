@@ -1,0 +1,21 @@
+# Signing keys & local config
+*.keystore
+*.jks
+local.properties
+.env
+.env.*
+
+# Build outputs
+builds/
+**/build/
+**/.gradle/
+*.apk
+*.aab
+*.ap_
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+__pycache__/
+*.pyc
