@@ -799,7 +799,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         />
 
         <div className="composer-bar" ref={barRef}>
-          <span className="composer-hints">Enter 发送 · Shift+Enter 换行{text.length >= 1000 ? <span className="composer-char-count">{text.length.toLocaleString()} 字</span> : null}</span>
+          {text.length >= 1000 ? <span className="composer-char-count">{text.length.toLocaleString()} 字</span> : null}
           {/* 附件 */}
           <span className="menu-anchor composer-attach">
             <button
