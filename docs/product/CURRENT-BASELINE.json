@@ -1,0 +1,173 @@
+{
+  "formatVersion": 1,
+  "observedAt": "2026-12-12T19:45:45Z",
+  "repository": {
+    "url": "https://github.com/codezzzsleep/WebDCC",
+    "defaultBranch": "main",
+    "mainCommit": "8ba5407f7937e85f8e1818f3c1a39d551a9df794",
+    "mainCommitDate": "2026-12-12",
+    "worktreeUsedForReview": "isolated worktrees based on the verified remote main commit",
+    "databaseSchemaCurrent": 18
+  },
+  "toolchain": {
+    "nodeRequired": ">=24",
+    "nodeObservedInWorkspace": "v26.13.0",
+    "pnpmLocked": "12.18.0",
+    "typescriptLocked": "5.9.3"
+  },
+  "nativeCompatibility": {
+    "dshLocked": "0.2.2-rc.1",
+    "dshCompatible": [
+      "0.2.2-rc.1",
+      "0.2.2-rc.5",
+      "0.2.3-alpha.2"
+    ],
+    "codexCompatible": [
+      "0.167.0",
+      "0.168.0",
+      "0.169.0",
+      "0.172.0",
+      "0.173.0"
+    ],
+    "claudeCodeLocked": "2.1.335",
+    "claudeAgentSdkLocked": "0.3.335",
+    "sourceOfCompatibilityClaims": "docs/deploy.md and native-inventory.json"
+  },
+  "githubSnapshot": {
+    "observedAt": "2026-12-12T19:45:45Z",
+    "openIssueCount": 90,
+    "vnextTaskCount": 58,
+    "vnextLabels": {
+      "status:blocked": 60,
+      "status:deferred": 4,
+      "status:in-progress": 1,
+      "status:needs-validation": 23
+    },
+    "openPullRequests": [
+      708,
+      709,
+      724,
+      778,
+      779,
+      780,
+      781,
+      785
+    ],
+    "mergedRecentPullRequests": {
+      "782": "390b290ab90d37adfa7078d921b2781f1435dcdb",
+      "777": "8ba5407f7937e85f8e1818f3c1a39d551a9df794"
+    },
+    "recentlyClosedTransientCIFollowups": [
+      789,
+      790
+    ],
+    "newOpenFollowupIssues": [
+      783,
+      784,
+      786,
+      787,
+      788,
+      791
+    ],
+    "taskStatusAuthority": "active-tasks.json on coord/vnext; GitHub labels are a display only"
+  },
+  "ciSnapshot": {
+    "runId": 49013915585,
+    "headCommit": "8ba5407f7937e85f8e1818f3c1a39d551a9df794",
+    "conclusion": "success",
+    "successfulJobs": [
+      "Browser tests (1/4)",
+      "Static checks and build",
+      "Unit tests (4/4)",
+      "Unit tests (3/4)",
+      "Browser tests (2/4)",
+      "Browser tests (4/4)",
+      "Browser tests (3/4)",
+      "Unit tests (2/4)",
+      "Unit tests (1/4)",
+      "CI checks"
+    ],
+    "failedJobs": [],
+    "failureDetails": [],
+    "runUrl": "https://github.com/codezzzsleep/WebDCC/actions/runs/49013915585",
+    "rerunNote": "Runs 48965949081 and 49013915585 passed all jobs after failed-job-only reruns; no source edits were needed for transient CI failures."
+  },
+  "testDeploymentSnapshot": {
+    "role": "isolated WebDCC deployment-test instance",
+    "service": "webdcc-test.service",
+    "serviceState": "active",
+    "serviceUser": "webdcc-test",
+    "servicePort": 8787,
+    "httpPort80Owner": "nginx",
+    "unauthenticatedRootStatus": 401,
+    "releaseDirectoryName": "d75643da-main-20261208-hh2eHS",
+    "releaseCommit": "d75643da5615a40ddf2f44b196edea1ea714ad3a",
+    "releaseBuiltAt": "2026-12-02T08:40:15.757171+00:00",
+    "releaseSourceFingerprint": "1d256331be05494ee34d38ecf1faf9bb015fd784922f694fb7e3809926913cd6",
+    "releaseSchemaFingerprint": "b9cd59c39203699d40ca80e4b8abeee6d7cf5c5202f5aa58d923da733d6cb34e",
+    "releaseDatabaseCompatibility": {
+      "minimum": 0,
+      "maximum": 18
+    },
+    "databaseSchemaObservedReadOnly": 18,
+    "nodeRuntimeObserved": "v26.13.0",
+    "nativeCommandsObserved": {
+      "codex": "0.172.0",
+      "dsh": "0.2.2-rc.1",
+      "claude": "not present in the service PATH or searched runtime directories"
+    },
+    "secretsFileMetadata": {
+      "present": true,
+      "mode": "0600",
+      "contentsRead": false
+    },
+    "candidateCommitDeployed": false,
+    "observedAt": "2026-12-12T19:35:40Z",
+    "httpPort80Url": "http://1.95.205.126/",
+    "httpPort80ProxyTarget": "http://127.0.0.1:8787",
+    "servicePidObserved": 248808
+  },
+  "acceptanceStateAtBaseline": {
+    "currentMainSourceTests": "run 49013915585 static/build, all unit shards, all browser shards and aggregate CI passed",
+    "currentMainBrowserTests": "run 49013915585 fully passed at main 8ba5407",
+    "currentMainNativeAcceptance": "not run",
+    "currentMainLiveProviderAcceptance": "not run",
+    "currentMainDeploymentAcceptance": "not run; deployment still on Dec 8 release",
+    "previousM9ReportCommit": "4080e26",
+    "previousM9ReportAppliesToCurrentMain": false,
+    "observedAt": "2026-12-12T19:35:40Z",
+    "targetServerBrowserEvidence": {
+      "treeCommit": "390b290ab90d37adfa7078d921b2781f1435dcdb",
+      "scope": "session-settings.spec.ts",
+      "result": "8/8 passed using a standalone source bundle copied into isolated test fixture",
+      "fullMainTreeMatch": false,
+      "note": "source behavior tree equals the post-WD-003 product code; docs-only #777 merge follows it, so this was not a full 8ba5407 tree validation"
+    },
+    "targetServerIssue789And790": "exact cases and related spec files passed with standalone prebuilt bundle; temporary helper restored byte-for-byte",
+    "targetServerIssue791": "both undeclared-catalog and rejected-catalog cases passed (2/2) with prebuilt source bundle",
+    "targetServerDeployment": "not updated; user requires final release on port 80 at 1.95.205.126"
+  },
+  "coordination": {
+    "branch": "coord/vnext",
+    "epoch": 2,
+    "ledgerRevision": 40,
+    "coordinatorId": "/root@codex-resume-01M9K12RSBZP08HZQFSSDR8C45",
+    "activeClaim": "WD-003 / 6490ba7f-5eb7-403a-ab7c-b2d8438a2d53"
+  },
+  "userReleaseDirection": {
+    "observedAt": "2026-12-12T19:45:45Z",
+    "scope": "comprehensive next release; all currently open Issues and PRs dispositioned; no deferred work carried into final release",
+    "source": "user direction, 2026-12-12/13; recorded at https://github.com/codezzzsleep/WebDCC/issues/726#issuecomment-7658432713",
+    "currentCounts": {
+      "openIssues": 90,
+      "openPRs": 8,
+      "openIssueStatusCounts": {
+        "status:blocked": 60,
+        "status:deferred": 4,
+        "status:in-progress": 1,
+        "status:needs-validation": 23
+      }
+    },
+    "endpoint": "http://1.95.205.126/ (HTTP 80)"
+  }
+}

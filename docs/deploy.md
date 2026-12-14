@@ -1,5 +1,7 @@
 # 部署与锁定版本
 
+> **版本范围：** 下表记录仓库协议基线和已核验兼容范围，不表示目标部署当前运行这些版本。实际部署应以本次发布的 `build-manifest.json` 和任务验收记录为准。产品范围与完整 vNext 发布门禁见 [docs/product/DECISIONS.md](product/DECISIONS.md)；较新的服务器观测保存在 [docs/product/CURRENT-BASELINE.json](product/CURRENT-BASELINE.json)。
+
 > M0 建立本文件，记录锁定版本与安装方式；M7 补齐 systemd 示例、服务端配置与上线步骤。
 
 ## 锁定版本
