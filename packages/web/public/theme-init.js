@@ -1,8 +1,11 @@
 (function () {
+  var saved;
   try {
-    var saved = window.localStorage.getItem('wdcc:theme');
-    if (saved === 'light' || saved === 'dark') {
-      document.documentElement.dataset.theme = saved;
-    }
-  } catch (e) {}
+    saved = window.localStorage.getItem('wdcc:theme');
+  } catch {
+    saved = null;
+  }
+  if (saved === 'light' || saved === 'dark') {
+    document.documentElement.dataset.theme = saved;
+  }
 })();

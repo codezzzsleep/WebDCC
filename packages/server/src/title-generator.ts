@@ -70,7 +70,7 @@ export function sanitizeGeneratedTitle(raw: string): string | null {
   cleaned = cleaned
     .replace(/[。．.!！?？,，;；:：]+$/g, '')
     .trim()
-    .replace(/^["'“”‘’「」『』《》【】\[\]]+|["'“”‘’「」『』《》【】\[\]]+$/g, '')
+    .replace(/^["'“”‘’「」『』《》【】[\]]+|["'“”‘’「」『』《》【】[\]]+$/g, '')
     .trim()
     .replace(/\s+/g, ' ')
     .replace(/[。．.!！?？,，;；:：]+$/g, '')
