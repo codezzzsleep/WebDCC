@@ -105,6 +105,8 @@ export class AppStore {
   }
   getNativeCommandRequest(sessionId: string): { line: string; id: string } | undefined { return this.nativeCommandRequests.get(sessionId); }
   private sessions = new Map<string, SessionMeta>();
+  /** Feed 补丁先于详情到达时会造出身份未知的会话，详情回来后必须以服务端为准。 */
+  private unhydratedFeedSessions = new Set<string>();
   private events = new Map<string, Map<number, StoredEvent>>();
   private hot = new Map<string, Map<string, HotItem>>();
   private hotRecoveries = new Map<string, HotRecovery>();
@@ -442,6 +444,7 @@ export class AppStore {
         if (message.patch.queueRevision !== undefined && this.visibleSessionIds.has(message.sessionId)) void this.refreshQueue(message.sessionId);
         this.feedSeq = Math.max(this.feedSeq, message.feedSeq);
         const existing = this.sessions.get(message.sessionId);
+        if (existing === undefined) this.unhydratedFeedSessions.add(message.sessionId);
         const patch = message.patch as Record<string, unknown>;
         const incomingConversation = patch['conversation'] as SessionDto['conversation'];
         if (incomingConversation !== undefined && incomingConversation.resetSeq < (existing?.conversation?.resetSeq ?? 0)) break;
@@ -810,7 +813,10 @@ export class AppStore {
 
   private applySessionDetail(sessionId: string, before: SessionMeta | undefined, detail: SessionMeta): SessionMeta {
     const live = this.sessions.get(sessionId);
-    const next = live !== before && live !== undefined ? { ...detail, ...live } : detail;
+    const merged = live !== before && live !== undefined ? { ...detail, ...live } : detail;
+    // 未读过详情的会话只能由 feed 补丁猜出 agent/workspaceId，不能盖过服务端详情。
+    const next = this.unhydratedFeedSessions.has(sessionId) ? { ...merged, agent: detail.agent, workspaceId: detail.workspaceId } : merged;
+    this.unhydratedFeedSessions.delete(sessionId);
     if ((detail.historyProjection?.revision ?? 0) > (next.historyProjection?.revision ?? 0)) next.historyProjection = detail.historyProjection;
     if ((detail.conversation?.resetSeq ?? 0) > (next.conversation?.resetSeq ?? 0)) {
       next.conversation = detail.conversation;
@@ -856,6 +862,7 @@ export class AppStore {
         if (serverLastSeq! < beforeDetailEnd || this.sessionRollbacks.has(sessionId)) {
           await this.resetSessionHistory(sessionId);
           if (cancelled()) return;
+          this.unhydratedFeedSessions.delete(sessionId);
           this.sessions.set(sessionId, detail as SessionMeta);
         }
         this.sessionServerEnds.set(sessionId, Math.max(serverLastSeq!, this.sessionServerEnds.get(sessionId) ?? 0));
