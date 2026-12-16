@@ -77,12 +77,12 @@ function DeliveredFileContent({ sessionId, workspaceId, seq, path, onHandoff }: 
           <span>{observation.file.size === undefined ? '文件大小未知' : `${observation.file.size} 字节`}</span>
           {observation.file.version ? <code>SHA-256 {observation.file.version}</code> : <p>文件超过完整读取上限，暂不能核对内容版本。</p>}
         </div> : null}
-        <div className="row-actions">
-          <button type="button" className="btn small" disabled={busy} onClick={refresh}>重新核对</button>
-          <button type="button" className="btn primary small" aria-describedby={observation?.status === 'available' && !observation.file?.version ? unavailableId : statusId} disabled={busy || observation?.status !== 'available' || !observation.file?.version} onClick={() => void handoff()}>{changed ? '按当前版本继续修改' : '继续修改'}</button>
-        </div>
       </div>
     </details>
+    <div className="row-actions delivered-file-actions">
+      <button type="button" className="btn small" disabled={busy} onClick={refresh}>重新核对</button>
+      <button type="button" className="btn primary small" aria-describedby={observation?.status === 'available' && !observation.file?.version ? unavailableId : statusId} disabled={busy || observation?.status !== 'available' || !observation.file?.version} onClick={() => void handoff()}>{changed ? '按当前版本继续修改' : '继续修改'}</button>
+    </div>
     {error ? <p className="status-failed delivered-file-error" role="alert">{error}</p> : null}
     {observation?.status === 'available' && observation.file ? <FileEditor key={`${workspaceId}:${observation.file.path}`} workspaceId={workspaceId} initial={observation.file} /> : null}
   </section>;
