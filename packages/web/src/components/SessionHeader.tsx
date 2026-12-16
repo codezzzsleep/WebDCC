@@ -44,6 +44,16 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
     return () => { document.title = 'WebDCC'; };
   }, [sessionId, session?.title, session?.status, pendingApprovals, pendingQuestions]);
   const [renaming, setRenaming] = useState(false);
+  const [headerCollapsed, setHeaderCollapsed] = useState(() => {
+    try { return window.localStorage.getItem('wdcc:header-collapsed') === '1'; } catch { return false; }
+  });
+  const toggleHeaderCollapsed = (): void => {
+    setHeaderCollapsed(prev => {
+      const next = !prev;
+      try { window.localStorage.setItem('wdcc:header-collapsed', next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const [draft, setDraft] = useState('');
   const renameSubmitting = useRef(false);
   const renameComposing = useRef(false);
@@ -167,6 +177,23 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
     return ra - rb || b.updatedAt.localeCompare(a.updatedAt);
   });
 
+  if (headerCollapsed) {
+    return (
+      <header className="session-header collapsed" data-testid="session-header" style={{ minHeight: 0, height: 0, padding: 0, borderBottom: 'none', position: 'relative', overflow: 'visible' }}>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="展开顶栏"
+          title="展开顶栏"
+          onClick={toggleHeaderCollapsed}
+          style={{ position: 'absolute', top: 6, right: 12, zIndex: 20, background: 'var(--bg)', border: '1px solid var(--border-l1)', borderRadius: 999, boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}
+        >
+          <Icon name="chevronDown" size={16} />
+        </button>
+      </header>
+    );
+  }
+
   return (
     <header className="session-header" data-testid="session-header">
       <div className="session-header-row">
@@ -203,11 +230,13 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
             {session?.title ?? '新会话'}
           </button>
         )}
-        <span className="harness-chip" title={`${agentText(agent).name}${modelText === '' ? '' : ` · ${modelText}`}`} data-testid="harness-chip">
-          <AgentMark agent={agent} />
-          <span className="agent-name">{agentText(agent).name}</span>
-          {modelText === '' ? null : <span className="chip-model">· {modelText}</span>}
-        </span>
+        {session?.agent ? (
+          <span className="harness-chip" title={`${agentText(agent).name}${modelText === '' ? '' : ` · ${modelText}`}`} data-testid="harness-chip">
+            <AgentMark agent={agent} />
+            <span className="agent-name">{agentText(agent).name}</span>
+            {modelText === '' ? null : <span className="chip-model">· {modelText}</span>}
+          </span>
+        ) : null}
         <span className="spacer" />
         <div className="header-actions" ref={actionsRef}>
           <button type="button" className="btn ghost" aria-expanded={nativeOpen} onClick={() => setNativeOpen(value => !value)}>原生控制</button>
@@ -322,6 +351,9 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
             ) : null}
           </span>
           <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="会话信息" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="会话信息" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">会话信息</span></button>
+          <button type="button" className="icon-btn" aria-label="收起顶栏" title="收起顶栏" onClick={toggleHeaderCollapsed}>
+            <Icon name="chevronUp" size={16} />
+          </button>
         </div>
       </div>
       {copyNotice ? <div className="session-copy-notice session-toast" role={copyNotice.error ? 'alert' : 'status'}>{copyNotice.text}</div> : null}
