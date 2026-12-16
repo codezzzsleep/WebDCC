@@ -15,7 +15,7 @@ export function TaskPanel({ sessionId }: { sessionId: string }): React.ReactElem
   const planOpen = planState.sessionId === sessionId && planState.open;
   const session = store.getSession(sessionId);
   const turns = store.getTurns(sessionId);
-  const plan = [...turns].reverse().find((turn) => turn.plan !== undefined)?.plan;
+  const plan = turns.at(-1)?.plan;
   const goalData = currentGoal(store.getConversationEvents(sessionId));
   const showGoal = goalData !== undefined && goalData.status !== 'cleared' && goalData.objective !== '';
   if (store.isViewingConversationHistory(sessionId) || plan === undefined && !showGoal) return null;
