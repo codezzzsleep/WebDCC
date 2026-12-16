@@ -12,6 +12,7 @@ import { SvgDiagram } from './SvgDiagram.js';
 import { remarkSvg } from '../lib/remark-svg.js';
 import { Icon } from './Icon.js';
 import { copyText } from '../lib/copy-text.js';
+import { highlightCode } from '../lib/code-highlight.js';
 import { extractCodeBlockInfo, extractTextFromChildren } from '../lib/code-block-utils.js';
 export const MarkdownWorkspace = createContext<string | undefined>(undefined);
 export const MarkdownSession = createContext<string | undefined>(undefined);
@@ -90,7 +91,7 @@ function CodeBlock({ code, language, lineCount }: { code: string; language: stri
     let cancelled = false;
     if (language === 'code') return undefined;
     void getHighlighter().then(instance => {
-      if (!cancelled) setResult({ code, language, theme, html: instance.codeToHtml(code, { lang: language, theme }) });
+      if (!cancelled) setResult({ code, language, theme, html: highlightCode(instance, code, language, theme) });
     }).catch(() => { if (!cancelled) setResult({ code, language, theme }); });
     return () => {
       cancelled = true;
