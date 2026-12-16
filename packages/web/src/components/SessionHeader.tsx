@@ -350,10 +350,10 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
               </div>
             ) : null}
           </span>
-          <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="会话信息" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="会话信息" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">会话信息</span></button>
           <button type="button" className="icon-btn" aria-label="收起顶栏" title="收起顶栏" onClick={toggleHeaderCollapsed}>
             <Icon name="chevronUp" size={16} />
           </button>
+          <button type="button" className={`btn ghost agent-inspector-toggle ${agentsOpen ? 'active' : ''}`} aria-label="会话信息" aria-expanded={agentsOpen} aria-controls="agent-inspector" onClick={onToggleAgents} title="会话信息" data-testid="subagents-toggle"><Icon name="informationList" size={18} /><span className="label">会话信息</span></button>
         </div>
       </div>
       {copyNotice ? <div className="session-copy-notice session-toast" role={copyNotice.error ? 'alert' : 'status'}>{copyNotice.text}</div> : null}
