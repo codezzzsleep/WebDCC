@@ -277,6 +277,9 @@ function ConnectionBar(): React.ReactElement | null {
   const total = store.unreadTotal();
   const [showConnecting, setShowConnecting] = useState(false);
   useEffect(() => {
+    // Session pages own document.title via SessionHeader; do not clobber it
+    // when unreadTotal changes from activity in another window/session.
+    if (window.location.pathname.startsWith('/s/')) return;
     document.title = total > 0 ? `(${total}) WebDCC` : 'WebDCC';
   }, [total]);
   useEffect(() => {
