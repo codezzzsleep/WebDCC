@@ -7,10 +7,12 @@ export interface SessionDocumentTitleInput {
 
 export function formatSessionDocumentTitle({ title, state, pendingApprovals, pendingQuestions }: SessionDocumentTitleInput): string {
   const sessionTitle = title?.trim() || '新会话';
-  const prefix = pendingApprovals > 0 || pendingQuestions > 0
-    ? '[待确认] '
-    : state === 'running' || state === 'starting' || state === 'waiting'
-      ? '[运行中] '
-      : '';
+  const prefix = pendingApprovals > 0 || pendingQuestions > 0 || state === 'waiting'
+    ? '🟡 '
+    : state === 'error' || state === 'failed'
+      ? '🔴 '
+      : state === 'running' || state === 'starting'
+        ? '🟢 '
+        : '';
   return `${prefix}${sessionTitle} · WebDCC`;
 }

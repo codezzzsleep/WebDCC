@@ -362,12 +362,21 @@ export class AppStore {
     // Native goals can complete/start turns faster than the browser paints.
     // Project all frames immediately, but notify React once per paint so
     // command input and pause controls remain responsive during that stream.
-    const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : queueMicrotask;
-    schedule(() => {
+    const flush = (): void => {
       this.notifyScheduled = false;
       this.version += 1;
       for (const listener of this.listeners) listener();
-    });
+    };
+    // requestAnimationFrame is paused in background tabs, which leaves
+    // document.title stuck on the running indicator until the user switches
+    // back. Fall back to setTimeout when the document is hidden.
+    if (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden)) {
+      requestAnimationFrame(flush);
+    } else if (typeof setTimeout === 'function') {
+      setTimeout(flush, 0);
+    } else {
+      queueMicrotask(flush);
+    }
   }
 
   private subscriptions(): { sessionId: string; afterSeq: number }[] {
