@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 54,
+  "ledgerRevision": 55,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-13T20:31:00Z",
+  "updatedAt": "2026-12-19T15:14:35Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -764,6 +764,54 @@
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
       "checkpointCommit": "876ffba73e4561469f62fc9177fb9a07b440848a"
+    },
+    {
+      "taskId": "ISSUE-797",
+      "attemptId": "73943b94-426e-48ea-a9a0-42c949096038",
+      "attemptNumber": 1,
+      "claimId": "claim-ISSUE-797-73943b94-426e-48ea-a9a0-42c949096038",
+      "requestId": "issue797-feed-replay-heartbeat-20261219",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+      "coordinationEpoch": 3,
+      "owner": {
+        "agentId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+        "sessionReference": "codex-cli:issue-797-fix",
+        "identityVerifiedBy": "user-authorized bug fix for GH issue #797; scope written before source changes"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "7719619322f05d2a0b74974c37f6773059ac0a4e",
+      "scope": {
+        "allowedPaths": [
+          "packages/server/src/hub.ts",
+          "packages/server/src/app.ts",
+          "packages/server/test/helpers.ts",
+          "packages/server/test/feed-replay-heartbeat.spec.ts"
+        ],
+        "proposedPaths": [],
+        "exclusiveResources": [
+          "ws-feed-replay",
+          "ws-heartbeat"
+        ],
+        "overlapCheckEvidence": "origin/main 77196193 and GH issue #797 checked; no active claim writes packages/server/src/hub.ts or the server sync specs."
+      },
+      "workspace": {
+        "worktreePath": "/root/WebDCC-worktrees/fix-feed-replay-797-20261219",
+        "branch": "fix/feed-replay-heartbeat-797-20261219",
+        "executionHost": "root"
+      },
+      "issuedAt": "2026-12-19T15:14:35Z",
+      "expiresAt": "2026-12-19T19:14:35Z",
+      "renewBy": "2026-12-19T17:14:35Z",
+      "status": "in_progress",
+      "issue": 797,
+      "lastCheckpoint": "Issue #797 opened with reproduction evidence; server-side non-blocking replay, heartbeat exemption and stale-cursor guard in progress.",
+      "mergeAuthority": "user manual review only; no auto-merge",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false
     }
   ],
   "history": [
@@ -1486,6 +1534,17 @@
       "headCommit": "876ffba73e4561469f62fc9177fb9a07b440848a",
       "targetBrowser": "Codex/DSH 2/2",
       "githubCI": "pending"
+    },
+    {
+      "ledgerRevision": 55,
+      "kind": "issue797_claim_opened",
+      "at": "2026-12-19T15:14:35Z",
+      "taskId": "ISSUE-797",
+      "attemptId": "73943b94-426e-48ea-a9a0-42c949096038",
+      "claimId": "claim-ISSUE-797-73943b94-426e-48ea-a9a0-42c949096038",
+      "issue": 797,
+      "baseCommit": "7719619322f05d2a0b74974c37f6773059ac0a4e",
+      "reason": "WebSocket feed replay blocks the event loop and the server closes clients with heartbeat timeout; user authorized the fix and manual PR review."
     }
   ]
 }
