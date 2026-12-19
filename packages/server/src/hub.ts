@@ -40,11 +40,10 @@ interface ClientState {
   lastPong: number;
   /** 正在回放 feed / 历史事件：期间不按 pong 超时判死（#797） */
   replaying: boolean;
-  /** 回放期间暂存的广播，回放结束后按序补发（#797） */
+  /** 回放期间暂存的 feed 广播，回放结束后按序补发（#797） */
   outbox: ServerMessage[];
-  /** 回放已送达的水位：补发时丢弃已被回放覆盖的消息（#797） */
+  /** 回放已送达的 feed 水位：补发时丢弃已被回放覆盖的补丁（#797） */
   replayedFeedSeq: number;
-  replayedEventSeq: Map<string, number>;
   replayStartedAt: number;
   replayEntries: number;
   replayMaxBatchMs: number;
@@ -108,7 +107,6 @@ export class LiveHub {
         replaying: false,
         outbox: [],
         replayedFeedSeq: 0,
-        replayedEventSeq: new Map(),
         replayStartedAt: 0,
         replayEntries: 0,
         replayMaxBatchMs: 0,
@@ -164,39 +162,28 @@ export class LiveHub {
     switch (message.op) {
       case 'hello': {
         client.id = message.clientId;
-        // 同一连接的 hello / subscribe 与命令串行执行，避免并发回放互相打断（#797）
-        const run = async (): Promise<void> => {
-          // 游标越过服务端最新序号（feed 被清理或库被替换）时必须重置，
-          // 否则客户端会静默停留在旧状态（#797）
-          const resumable = message.feedEpoch === this.feedEpoch
-            && Number.isFinite(message.feedAfter) && message.feedAfter >= 0
-            && message.feedAfter <= this.store.maxFeedSeq();
-          if (!resumable) this.send(client, { op: 'feed-reset', epoch: this.feedEpoch });
-          this.beginReplay(client);
-          try {
-            await this.replayFeed(client, resumable ? message.feedAfter : 0);
-            for (const item of message.subscribe) await this.subscribe(client, item.sessionId, item.afterSeq);
-          } finally {
-            this.endReplay(client);
-          }
-        };
-        const queued = client.commandQueue.then(run, run);
-        client.commandQueue = queued.catch(() => undefined);
-        await queued;
+        // 游标越过服务端最新序号（feed 被清理或库被替换）时必须重置，
+        // 否则客户端会静默停留在旧状态（#797）
+        const resumable = message.feedEpoch === this.feedEpoch
+          && Number.isFinite(message.feedAfter) && message.feedAfter >= 0
+          && message.feedAfter <= this.store.maxFeedSeq();
+        if (!resumable) this.send(client, { op: 'feed-reset', epoch: this.feedEpoch });
+        this.beginReplay(client);
+        try {
+          await this.replayFeed(client, resumable ? message.feedAfter : 0);
+          for (const item of message.subscribe) await this.subscribe(client, item.sessionId, item.afterSeq);
+        } finally {
+          this.endReplay(client);
+        }
         break;
       }
       case 'subscribe': {
-        const run = async (): Promise<void> => {
-          this.beginReplay(client);
-          try {
-            for (const item of message.subscribe) await this.subscribe(client, item.sessionId, item.afterSeq);
-          } finally {
-            this.endReplay(client);
-          }
-        };
-        const queued = client.commandQueue.then(run, run);
-        client.commandQueue = queued.catch(() => undefined);
-        await queued;
+        this.beginReplay(client);
+        try {
+          for (const item of message.subscribe) await this.subscribe(client, item.sessionId, item.afterSeq);
+        } finally {
+          this.endReplay(client);
+        }
         break;
       }
       case 'unsubscribe': {
@@ -305,10 +292,7 @@ export class LiveHub {
     if (session === undefined) return;
     const historicalThrough = afterSeq === 0 ? session.lastSeq : 0;
     let cursor = Math.max(0, Math.min(afterSeq, session.lastSeq));
-    client.replayedEventSeq.set(sessionId, cursor);
     for (;;) {
-      if (!this.clients.has(client) || client.socket.readyState !== 1) return;
-      const batchStartedAt = Date.now();
       const events = this.store.listEvents(sessionId, { after: cursor, limit: BACKFILL_LIMIT });
       if (events.length === 0) break;
       for (const event of events) {
@@ -316,11 +300,8 @@ export class LiveHub {
         this.send(client, message);
         cursor = event.seq;
       }
-      client.replayedEventSeq.set(sessionId, cursor);
       client.replayEntries += events.length;
-      client.replayMaxBatchMs = Math.max(client.replayMaxBatchMs, Date.now() - batchStartedAt);
       if (events.length < BACKFILL_LIMIT) break;
-      await this.paceReplay(client);
     }
     const hot = this.manager.hotSnapshot(sessionId);
     const snapshot: SnapshotMessage = { op: 'snapshot', sessionId, items: hot.items, throughSeq: cursor,
@@ -331,18 +312,17 @@ export class LiveHub {
     this.send(client, snapshot);
   }
 
-  /** 回放开始：广播改为入队，避免与回放交错造成重复或乱序（#797） */
+  /** 回放开始：feed 广播改为入队，避免与回放交错导致客户端丢弃旧补丁（#797） */
   private beginReplay(client: ClientState): void {
     client.replaying = true;
     client.outbox.length = 0;
     client.replayedFeedSeq = 0;
-    client.replayedEventSeq.clear();
     client.replayStartedAt = Date.now();
     client.replayEntries = 0;
     client.replayMaxBatchMs = 0;
   }
 
-  /** 回放结束：按水位去重后补发排队广播，并刷新心跳窗口（#797） */
+  /** 回放结束：按水位去重后补发排队的 feed，并刷新心跳窗口（#797） */
   private endReplay(client: ClientState): void {
     client.replaying = false;
     // 回放期间可能长时间收不到 pong；给一个完整心跳窗口，避免回放一结束就被判死
@@ -354,14 +334,13 @@ export class LiveHub {
     const queued = client.outbox.splice(0, client.outbox.length);
     for (const message of queued) {
       if (message.op === 'feed' && message.feedSeq <= client.replayedFeedSeq) continue;
-      if (message.op === 'event' && message.event.seq <= (client.replayedEventSeq.get(message.event.sessionId) ?? 0)) continue;
       this.send(client, message);
     }
   }
 
-  /** 广播出口：回放期间先入队（#797） */
+  /** 广播出口：回放期间只暂存 feed，其余消息保持原有即时投递语义（#797） */
   private deliver(client: ClientState, message: ServerMessage): void {
-    if (client.replaying) { client.outbox.push(message); return; }
+    if (client.replaying && message.op === 'feed') { client.outbox.push(message); return; }
     this.send(client, message);
   }
 
@@ -396,7 +375,7 @@ export class LiveHub {
       if (client.subs.has(event.sessionId)) {
         this.flushClientDeltas(client, pending => pending.sessionId === event.sessionId && pending.turnId === event.turnId &&
           (pending.itemKey === event.itemKey || event.kind === 'turn.completed'));
-        this.deliver(client, message);
+        this.send(client, message);
       }
     }
   }
@@ -407,7 +386,7 @@ export class LiveHub {
       if (client.subs.has(sessionId)) {
         this.flushClientDeltas(client, pending => pending.sessionId === sessionId && pending.itemKey === itemKey &&
           (turnId === undefined || pending.turnId === turnId));
-        this.deliver(client, message);
+        this.send(client, message);
       }
     }
   }
@@ -443,7 +422,7 @@ export class LiveHub {
         append: pending.chunks.join(''),
         ...(pending.turnId === undefined ? {} : { turnId: pending.turnId }),
       };
-      this.deliver(client, message);
+      this.send(client, message);
       client.pendingDeltas.delete(key);
     }
   }
