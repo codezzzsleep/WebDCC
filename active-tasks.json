@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 56,
+  "ledgerRevision": 57,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-19T15:27:11Z",
+  "updatedAt": "2026-12-19T16:04:42Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -806,15 +806,15 @@
       "issuedAt": "2026-12-19T15:14:35Z",
       "expiresAt": "2026-12-19T19:14:35Z",
       "renewBy": "2026-12-19T17:14:35Z",
-      "status": "pr_open",
+      "status": "pr_open_ci_green",
       "issue": 797,
-      "lastCheckpoint": "PR #798 opened (2 commits, no auto-merge). New regression spec fails on the previous hub and passes with the fix; packages/server 178 files / 1293 tests pass; typecheck and eslint clean.",
+      "lastCheckpoint": "PR #798 final: feed replay yields per 100-entry batch with drain backpressure, replaying clients are exempt from the pong deadline, feed broadcasts are queued and deduped by watermark, stale cursors force a reset. Event backfill stays atomic (first revision broke browser suites). CI green on run 50506496347; awaiting manual review, no merge, no deployment.",
       "mergeAuthority": "user manual review only; no auto-merge",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false,
       "pullRequest": 798,
       "pullRequestState": "open_awaiting_manual_review",
-      "checkpointCommit": "d2b883687f85bb4c68e48d6a4634a3470403e6b7"
+      "checkpointCommit": "113246e4"
     }
   ],
   "history": [
@@ -1561,6 +1561,20 @@
       "headCommit": "d2b883687f85bb4c68e48d6a4634a3470403e6b7",
       "autoMerge": false,
       "note": "Awaiting manual review; epoch persistence, bounded replay and DB hygiene remain follow-ups."
+    },
+    {
+      "ledgerRevision": 57,
+      "kind": "issue797_pr798_ci_green",
+      "at": "2026-12-19T16:04:42Z",
+      "taskId": "ISSUE-797",
+      "attemptId": "73943b94-426e-48ea-a9a0-42c949096038",
+      "claimId": "claim-ISSUE-797-73943b94-426e-48ea-a9a0-42c949096038",
+      "issue": 797,
+      "pullRequest": 798,
+      "headCommit": "113246e4",
+      "ci": "run 50506496347 all 10 checks pass",
+      "autoMerge": false,
+      "note": "Awaiting manual review; epoch persistence, bounded replay, event-backfill yielding and DB hygiene remain follow-ups."
     }
   ]
 }
