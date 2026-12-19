@@ -9,6 +9,7 @@ import { issueCookie } from '../src/auth.js';
 import type { Config } from '../src/config.js';
 import type { InteractionRecorder } from '../src/interaction-recorder.js';
 import { openDb, type Db } from '../src/db.js';
+import type { HubTiming, LiveHub } from '../src/hub.js';
 import { FileStore } from '../src/files.js';
 import { SessionManager } from '../src/manager.js';
 import { ProviderRegistry } from '../src/providers.js';
@@ -25,6 +26,7 @@ export interface TestApp {
   files: FileStore;
   config: Config;
   dsh: DshConnectionStore;
+  hub: LiveHub;
   dataDir: string;
   cookie: string;
   close: () => Promise<void>;
@@ -39,7 +41,7 @@ for (const key of ['HOME', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'DSH_HOME'] as con
 process.env['WDCC_TEST_HOOKS'] = '1';
 assertTestIsolation(process.env);
 
-export async function createTestApp(adapterOptions: FakeAdapterOptions = {}, token: string = TEST_TOKEN, configPatch: Partial<Config> = {}, options: { webDist?: string; dbPath?: string; recorder?: InteractionRecorder } = {}): Promise<TestApp> {
+export async function createTestApp(adapterOptions: FakeAdapterOptions = {}, token: string = TEST_TOKEN, configPatch: Partial<Config> = {}, options: { webDist?: string; dbPath?: string; recorder?: InteractionRecorder; hubTiming?: HubTiming } = {}): Promise<TestApp> {
   const dataDir = await mkdtemp(join(tmpdir(), 'wdcc-test-'));
   const db: Db = openDb(options.dbPath ?? ':memory:');
   const store = new Store(db);
@@ -82,6 +84,7 @@ export async function createTestApp(adapterOptions: FakeAdapterOptions = {}, tok
     files,
     config,
     dsh,
+    hub,
     dataDir,
     cookie: `wdcc-auth=${issueCookie(token)}`,
     async close() {
