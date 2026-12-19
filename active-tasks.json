@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 58,
+  "ledgerRevision": 59,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-19T16:54:44Z",
+  "updatedAt": "2026-12-19T17:04:02Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -857,13 +857,15 @@
       "issuedAt": "2026-12-19T16:54:44Z",
       "expiresAt": "2026-12-19T20:54:44Z",
       "renewBy": "2026-12-19T18:54:44Z",
-      "status": "in_progress",
+      "status": "pr_open_deployed",
       "issue": 799,
-      "lastCheckpoint": "Production outage 2026-12-20 00:26-00:49 CST: server main thread deadlocked in a synchronous native probe (poll nfds=1 timeout=5000 loop, children already zombies, stdio pipes held only by the server). Restart restored service. Fix in progress: make codex/dsh probes asynchronous with a hard timeout that resolves without waiting for pipe EOF.",
+      "lastCheckpoint": "PR #800 opened (base fix/feed-replay-heartbeat-797-20261219, no auto-merge). Production hotfix deployed 2026-12-20 01:01 CST: server dist + web dist rebuilt at 2702a123, backups dist-20261219T170109Z-113246e4 / web-dist-20261219T170109Z-113246e4 / release.env.20261219T170109Z. Verified: /api/meta no longer blocks the event loop (main thread stays in epoll_wait, only brief fsync), concurrent static request 3.9ms, /api/meta 3.8-5.2s -> ~1.5s, WS full replay 23,841 feed msgs with connection OPEN, NRestarts=0.",
       "mergeAuthority": "user manual review only; no auto-merge",
       "deploymentAuthorityAdded": true,
       "externalMessageAuthorityAdded": false,
-      "checkpointCommit": "113246e438ce44185bbf5ea28d1a5cdcfdf5125a"
+      "checkpointCommit": "2702a123d2f97212027f08c1b3a4d2b08bcff3aa",
+      "pullRequest": 800,
+      "pullRequestState": "open_awaiting_manual_review"
     }
   ],
   "history": [
@@ -1635,6 +1637,19 @@
       "issue": 799,
       "baseCommit": "113246e438ce44185bbf5ea28d1a5cdcfdf5125a",
       "note": "Claim registered before editing adapter probe code; production already runs PR #798 build, so this fix stacks on that head."
+    },
+    {
+      "ledgerRevision": 59,
+      "kind": "issue799_pr800_deployed",
+      "at": "2026-12-19T17:04:02Z",
+      "taskId": "ISSUE-799",
+      "attemptId": "4d07d9c5-598f-44cc-af7c-90ffc12a2483",
+      "claimId": "claim-ISSUE-799-4d07d9c5-598f-44cc-af7c-90ffc12a2483",
+      "issue": 799,
+      "pullRequest": 800,
+      "headCommit": "2702a123",
+      "autoMerge": false,
+      "note": "Async native probes with hard timeout; production deployed and verified. Awaiting manual review."
     }
   ]
 }
