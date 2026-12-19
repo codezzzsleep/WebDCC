@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 55,
+  "ledgerRevision": 56,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-19T15:14:35Z",
+  "updatedAt": "2026-12-19T15:27:11Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -806,12 +806,15 @@
       "issuedAt": "2026-12-19T15:14:35Z",
       "expiresAt": "2026-12-19T19:14:35Z",
       "renewBy": "2026-12-19T17:14:35Z",
-      "status": "in_progress",
+      "status": "pr_open",
       "issue": 797,
-      "lastCheckpoint": "Issue #797 opened with reproduction evidence; server-side non-blocking replay, heartbeat exemption and stale-cursor guard in progress.",
+      "lastCheckpoint": "PR #798 opened (2 commits, no auto-merge). New regression spec fails on the previous hub and passes with the fix; packages/server 178 files / 1293 tests pass; typecheck and eslint clean.",
       "mergeAuthority": "user manual review only; no auto-merge",
       "deploymentAuthorityAdded": false,
-      "externalMessageAuthorityAdded": false
+      "externalMessageAuthorityAdded": false,
+      "pullRequest": 798,
+      "pullRequestState": "open_awaiting_manual_review",
+      "checkpointCommit": "d2b883687f85bb4c68e48d6a4634a3470403e6b7"
     }
   ],
   "history": [
@@ -1545,6 +1548,19 @@
       "issue": 797,
       "baseCommit": "7719619322f05d2a0b74974c37f6773059ac0a4e",
       "reason": "WebSocket feed replay blocks the event loop and the server closes clients with heartbeat timeout; user authorized the fix and manual PR review."
+    },
+    {
+      "ledgerRevision": 56,
+      "kind": "issue797_pr798_opened",
+      "at": "2026-12-19T15:27:11Z",
+      "taskId": "ISSUE-797",
+      "attemptId": "73943b94-426e-48ea-a9a0-42c949096038",
+      "claimId": "claim-ISSUE-797-73943b94-426e-48ea-a9a0-42c949096038",
+      "issue": 797,
+      "pullRequest": 798,
+      "headCommit": "d2b883687f85bb4c68e48d6a4634a3470403e6b7",
+      "autoMerge": false,
+      "note": "Awaiting manual review; epoch persistence, bounded replay and DB hygiene remain follow-ups."
     }
   ]
 }
