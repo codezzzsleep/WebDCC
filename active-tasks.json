@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
   "coordinationEpoch": 3,
-  "ledgerRevision": 57,
+  "ledgerRevision": 58,
   "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-19T16:04:42Z",
+  "updatedAt": "2026-12-19T16:54:44Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -815,6 +815,55 @@
       "pullRequest": 798,
       "pullRequestState": "open_awaiting_manual_review",
       "checkpointCommit": "113246e4"
+    },
+    {
+      "taskId": "ISSUE-799",
+      "attemptId": "4d07d9c5-598f-44cc-af7c-90ffc12a2483",
+      "attemptNumber": 1,
+      "claimId": "claim-ISSUE-799-4d07d9c5-598f-44cc-af7c-90ffc12a2483",
+      "requestId": "issue799-native-probe-async-20261220",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+      "coordinationEpoch": 3,
+      "owner": {
+        "agentId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+        "sessionReference": "codex-cli:issue-799-fix",
+        "identityVerifiedBy": "user-authorized production hotfix for GH issue #799; scope written before source changes"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "113246e438ce44185bbf5ea28d1a5cdcfdf5125a",
+      "scope": {
+        "allowedPaths": [
+          "packages/adapters/codex/src/adapter.ts",
+          "packages/adapters/dsh/src/adapter.ts",
+          "packages/adapters/codex/test/native-probe.spec.ts",
+          "packages/adapters/dsh/test/native-probe.spec.ts"
+        ],
+        "proposedPaths": [],
+        "exclusiveResources": [
+          "native-probe",
+          "server-event-loop"
+        ],
+        "overlapCheckEvidence": "origin/main and GH issue #799 checked; no active claim writes packages/adapters/codex/src/adapter.ts or packages/adapters/dsh/src/adapter.ts. Stacked on PR #798 head because production already runs that build."
+      },
+      "workspace": {
+        "worktreePath": "/root/WebDCC-worktrees/fix-feed-replay-797-20261219",
+        "branch": "fix/native-probe-async-799-20261220",
+        "executionHost": "root"
+      },
+      "issuedAt": "2026-12-19T16:54:44Z",
+      "expiresAt": "2026-12-19T20:54:44Z",
+      "renewBy": "2026-12-19T18:54:44Z",
+      "status": "in_progress",
+      "issue": 799,
+      "lastCheckpoint": "Production outage 2026-12-20 00:26-00:49 CST: server main thread deadlocked in a synchronous native probe (poll nfds=1 timeout=5000 loop, children already zombies, stdio pipes held only by the server). Restart restored service. Fix in progress: make codex/dsh probes asynchronous with a hard timeout that resolves without waiting for pipe EOF.",
+      "mergeAuthority": "user manual review only; no auto-merge",
+      "deploymentAuthorityAdded": true,
+      "externalMessageAuthorityAdded": false,
+      "checkpointCommit": "113246e438ce44185bbf5ea28d1a5cdcfdf5125a"
     }
   ],
   "history": [
@@ -1575,6 +1624,17 @@
       "ci": "run 50506496347 all 10 checks pass",
       "autoMerge": false,
       "note": "Awaiting manual review; epoch persistence, bounded replay, event-backfill yielding and DB hygiene remain follow-ups."
+    },
+    {
+      "ledgerRevision": 58,
+      "kind": "issue799_claim",
+      "at": "2026-12-19T16:54:44Z",
+      "taskId": "ISSUE-799",
+      "attemptId": "4d07d9c5-598f-44cc-af7c-90ffc12a2483",
+      "claimId": "claim-ISSUE-799-4d07d9c5-598f-44cc-af7c-90ffc12a2483",
+      "issue": 799,
+      "baseCommit": "113246e438ce44185bbf5ea28d1a5cdcfdf5125a",
+      "note": "Claim registered before editing adapter probe code; production already runs PR #798 build, so this fix stacks on that head."
     }
   ]
 }
