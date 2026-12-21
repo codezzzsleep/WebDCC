@@ -123,9 +123,10 @@ it('forces a reset when the client cursor is ahead of the newest feed sequence (
     await first.close();
 
     const ahead = await connect(ctx, base);
+    await expect.poll(() => ahead.frames.some(frame => frame.op === 'ping'), { timeout: 5000 }).toBe(true);
     ahead.send({ op: 'hello', clientId: 'ahead', feedAfter: ctx.store.maxFeedSeq() + 1000, feedEpoch: reset.epoch, subscribe: [] });
-    await expect.poll(() => feedFrames(ahead).length, { timeout: 5000 }).toBeGreaterThan(0);
-    expect(ahead.frames[0]).toMatchObject({ op: 'feed-reset' });
+    await expect.poll(() => ahead.frames.some(frame => frame.op === 'feed-reset'), { timeout: 5000 }).toBe(true);
+    expect(ahead.frames[0]).toMatchObject({ op: 'ping' });
     await ahead.close();
 
     const current = await connect(ctx, base);
