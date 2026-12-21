@@ -77,6 +77,7 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
   const diagram = /\.(mmd|mermaid)$/i.test(file.path);
   const switchable = html || markdown || diagram;
   const binary = file.readOnlyReason?.startsWith('二进制') === true;
+  const hasTextContent = !binary && !pdf;
 
   useEffect(() => {
     if (initial.version === fileRef.current.version) return;
@@ -177,7 +178,7 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
         <span className="file-editor-name">{file.path}</span>{dirty ? <span className="file-editor-dirty-dot" aria-label="有未保存更改" role="img" /> : null}
         {dirty ? <span className="muted" role="status">未保存 · 草稿已暂存</span> : saved ? <span className="muted" role="status">已保存</span> : null}
         <span className="spacer" />
-        <button type="button" className="btn small" onClick={() => void copyContent()}>{copied ? '已复制' : '复制内容'}</button>
+        {hasTextContent ? <button type="button" className="btn small" onClick={() => void copyContent()}>{copied ? '已复制' : '复制内容'}</button> : null}
         <a className="btn small" href={api.rawUrl(workspaceId, file.path)} download={file.path.split('/').at(-1)} title={dirty ? '下载磁盘中已保存的原文件' : undefined}>下载</a>
         {switchable ? <div className="file-preview-tabs" aria-label="查看方式"><button type="button" className={`btn small ${view === 'preview' ? 'primary' : ''}`} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>{html ? '页面' : '预览'}</button><button type="button" className={`btn small ${view === 'source' ? 'primary' : ''}`} aria-pressed={view === 'source'} onClick={() => setView('source')}>源码</button></div> : null}
         {image ? <a href={api.rawUrl(workspaceId, file.path)} target="_blank" rel="noreferrer">打开原图</a> : binary ? null : !editing ? <button type="button" className="btn small" disabled={!file.editable} onClick={() => { setEditing(true); setView('source'); }}>编辑</button> : <>
@@ -195,7 +196,7 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
         : markdown && view === 'preview' ? <MarkdownWorkspace.Provider value={workspaceId}><Markdown text={text} /></MarkdownWorkspace.Provider>
         : editing ? <textarea ref={textarea} className="text-input file-editor-input" aria-label={`编辑 ${file.path}`} value={text} spellCheck={false} wrap="off" readOnly={!file.editable} onChange={event => update(event.target.value)} onKeyDown={indent} />
         : file.content === '' ? <p className="muted">文件为空</p> : <pre className="code-block" tabIndex={0}><code>{file.content}</code></pre>}
-      <div className="file-editor-footer muted"><span>{text.split('\n').length} 行 · {text.length} 字符</span><span>Tab 缩进 · Esc 退出焦点 · Ctrl+S 保存</span></div>
+      {hasTextContent ? <div className="file-editor-footer muted"><span>{text.split('\n').length} 行 · {text.length} 字符</span><span>Tab 缩进 · Esc 退出焦点 · Ctrl+S 保存</span></div> : null}
     </section>
   );
 }
