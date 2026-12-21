@@ -57,13 +57,15 @@ const DELTA_FLUSH_MS = 50;
 const BACKFILL_LIMIT = 500;
 /** 回放批大小：整段回放必须分批让出事件循环，否则心跳与 HTTP 会被饿死（#797） */
 const REPLAY_BATCH = 100;
-/** 套接字缓冲高水位：超过后等待 drain，避免一次性堆积整段回放（#797） */
+/** 套接字缓冲高水位：超过后让出事件循环，避免一次性堆积整段回放（#797） */
 const REPLAY_HIGH_WATER_BYTES = 1 << 20;
+const REPLAY_BACKPRESSURE_POLL_MS = 10;
 
 /** 心跳时序可注入，便于用极短窗口验证回放期间不被判死（#797） */
 export interface HubTiming {
   pingIntervalMs?: number;
   deadAfterMs?: number;
+  replayHighWaterBytes?: number;
 }
 
 interface ReplayMetrics {
@@ -80,6 +82,7 @@ export class LiveHub {
   private flushTimer: NodeJS.Timeout | null = null;
   private readonly pingIntervalMs: number;
   private readonly deadAfterMs: number;
+  private readonly replayHighWaterBytes: number;
   private readonly replayMetrics: ReplayMetrics = { replays: 0, entries: 0, maxBatchMs: 0, lastDurationMs: 0 };
 
   constructor(
@@ -92,6 +95,7 @@ export class LiveHub {
   ) {
     this.pingIntervalMs = timing.pingIntervalMs ?? PING_INTERVAL_MS;
     this.deadAfterMs = timing.deadAfterMs ?? DEAD_AFTER_MS;
+    this.replayHighWaterBytes = timing.replayHighWaterBytes ?? REPLAY_HIGH_WATER_BYTES;
   }
 
   attach(app: FastifyInstance): void {
@@ -344,21 +348,14 @@ export class LiveHub {
     this.send(client, message);
   }
 
-  /** 分批让出事件循环，并在套接字缓冲过高时等待 drain（#797） */
+  /** 分批让出事件循环，并在套接字缓冲过高时轮询公开水位（#797） */
   private async paceReplay(client: ClientState): Promise<void> {
     await new Promise<void>(resolve => { setImmediate(resolve); });
-    while (client.socket.readyState === 1 && client.socket.bufferedAmount > REPLAY_HIGH_WATER_BYTES) {
-      await new Promise<void>(resolve => {
-        const done = (): void => {
-          client.socket.off('drain', done);
-          client.socket.off('close', done);
-          client.socket.off('error', done);
-          resolve();
-        };
-        client.socket.once('drain', done);
-        client.socket.once('close', done);
-        client.socket.once('error', done);
-      });
+    while (client.socket.readyState === 1 && client.socket.bufferedAmount > this.replayHighWaterBytes) {
+      // ws exposes bufferedAmount but does not proxy the underlying TCP
+      // socket's `drain` event. Polling keeps the backpressure path tied to a
+      // public API and still yields the event loop between writes.
+      await new Promise<void>(resolve => { setTimeout(resolve, REPLAY_BACKPRESSURE_POLL_MS); });
     }
   }
 

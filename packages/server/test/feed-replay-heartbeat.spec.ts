@@ -54,6 +54,13 @@ function seedFeed(ctx: TestApp, sessionId: string, rows: number): number {
   return ctx.store.maxFeedSeq();
 }
 
+function pauseClientReads(socket: WebSocket): () => void {
+  const transport = (socket as WebSocket & { _socket?: { pause: () => void; resume: () => void } })._socket;
+  if (transport === undefined) throw new Error('WebSocket transport is not ready');
+  transport.pause();
+  return () => transport.resume();
+}
+
 const feedFrames = (probe: Probe): ServerMessage[] => probe.frames.filter(frame => frame.op === 'feed');
 
 it('keeps a client that cannot answer pings alive through a full feed replay (#797)', async () => {
@@ -127,6 +134,29 @@ it('forces a reset when the client cursor is ahead of the newest feed sequence (
     expect(current.frames.some(frame => frame.op === 'feed-reset')).toBe(false);
     await current.close();
   } finally {
+    await ctx.close();
+  }
+});
+
+it('does not wait forever for a WebSocket drain event after a slow client resumes (#797)', async () => {
+  const ctx = await createTestApp({}, TEST_TOKEN, {}, { hubTiming: { replayHighWaterBytes: 1 } });
+  const restore = slowFeedSince(ctx, 10);
+  try {
+    const { sessionId } = await seedWorkspaceAndSession(ctx);
+    const expected = seedFeed(ctx, sessionId, 3_000);
+    // Pause the client transport so the server's public bufferedAmount crosses
+    // the replay high-water mark before the client starts reading again.
+    const probe = await connect(ctx, await listen(ctx));
+    probe.send({ op: 'hello', clientId: 'slow-browser', feedAfter: 0, feedEpoch: 'stale-epoch', subscribe: [] });
+    await expect.poll(() => ctx.hub.replayingClients, { timeout: 5000 }).toBe(1);
+    const resume = pauseClientReads(probe.socket);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    resume();
+    await expect.poll(() => feedFrames(probe).length, { timeout: 20_000 }).toBe(expected);
+    expect(ctx.hub.replayingClients).toBe(0);
+    await probe.close();
+  } finally {
+    restore();
     await ctx.close();
   }
 });
