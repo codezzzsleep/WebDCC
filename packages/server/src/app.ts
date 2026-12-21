@@ -11,7 +11,7 @@ import { authorityOf, authState, cookieHeaderValue, cookieNameFor, isAuthenticat
 import type { Config } from './config.js';
 import { CommandDispatcher } from './dispatcher.js';
 import type { FileStore } from './files.js';
-import { LiveHub } from './hub.js';
+import { LiveHub, type HubTiming } from './hub.js';
 import type { SessionManager } from './manager.js';
 import type { ProviderRegistry } from './providers.js';
 import type { DshConnectionStore } from './dsh-connection.js';
@@ -54,6 +54,7 @@ export interface BuildAppOptions {
   commit?: string;
   builtAt?: string;
   recorder?: InteractionRecorder;
+  hubTiming?: HubTiming;
 }
 
 export interface BuiltApp {
@@ -79,7 +80,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   store.nativeEvents.addSecret(config.token);
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024, trustProxy: config.trustProxy ?? false });
   const dispatcher = new CommandDispatcher(store, manager, files, options.recorder);
-  const hub = new LiveHub(store, manager, dispatcher, config.token, `${config.host}:${config.port}`);
+  const hub = new LiveHub(store, manager, dispatcher, config.token, `${config.host}:${config.port}`, options.hubTiming);
 
   await app.register(websocket);
   const mainHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host.includes(':') ? `[${config.host}]` : config.host;
