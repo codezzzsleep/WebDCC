@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { LIVE_FIELD_LIMIT } from '@webdcc/protocol';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
@@ -632,6 +632,36 @@ export function buildTurnStartParams(
   };
 }
 
+type ProbeCommandResult = { status: number | null; stdout: string };
+
+/**
+ * 原生探测必须异步并带硬超时：同步 spawnSync 会阻塞事件循环，
+ * 孙进程一旦继承 stdio 管道就永远等不到 EOF，主线程会永久死锁、整站不可用。
+ */
+function runProbeCommand(command: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ProbeCommandResult> {
+  return new Promise<ProbeCommandResult>((resolve) => {
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let settled = false;
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    function finish(status: number | null): void {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeAllListeners();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      resolve({ status, stdout });
+    }
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => { stdout += chunk; });
+    child.stderr?.resume();
+    child.on('error', () => finish(null));
+    child.on('close', (code) => finish(code));
+  });
+}
+
 export class CodexAdapter implements AgentAdapter {
   readonly id = 'codex' as const;
   private readonly listeners: ((sessionId: string, event: AdapterEvent) => void)[] = [];
@@ -732,7 +762,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async probe(): Promise<ProbeResult> {
-    const result = spawnSync(this.options.command ?? 'codex', ['--version'], { encoding: 'utf8', env: this.options.env ?? process.env, timeout: 5000 });
+    const result = await runProbeCommand(this.options.command ?? 'codex', ['--version'], this.options.env ?? process.env, 5000);
     if (result.status !== 0) {
       return { installed: false, pinnedVersion: PINNED_VERSION, auth: 'unknown', notes: ['服务器上没有安装 Codex CLI'] };
     }
@@ -905,10 +935,10 @@ export class CodexAdapter implements AgentAdapter {
     return { command: this.options.command ?? 'codex', args, env };
   }
 
-  private startProcess(sessionId: string, opts: CreateOpts, nativeVersion: string): SessionRuntime {
+  private async startProcess(sessionId: string, opts: CreateOpts, nativeVersion: string): Promise<SessionRuntime> {
     const spec = this.buildLaunchSpec(opts);
     const nativeHelp = process.platform !== 'win32' && ['0.168.0', '0.169.0', '0.172.0'].includes(nativeVersion)
-      ? spawnSync(spec.command ?? 'codex', ['app-server', '--help'], { env: { ...(this.options.env ?? process.env), ...spec.env }, encoding: 'utf8', timeout: 1500 }) : undefined;
+      ? await runProbeCommand(spec.command ?? 'codex', ['app-server', '--help'], { ...(this.options.env ?? process.env), ...spec.env }, 1500) : undefined;
     const directory = nativeHelp?.status === 0 && nativeHelp.stdout.includes('unix://') ? mkdtempSync(join(tmpdir(), 'wdcc-codex-peer-')) : undefined;
     const socketPath = directory === undefined ? undefined : join(directory, 'host.sock');
     let traceIndex = 0;
@@ -1046,7 +1076,7 @@ export class CodexAdapter implements AgentAdapter {
 
   async create(opts: CreateOpts): Promise<{ nativeId: string }> {
     const nativeVersion = await this.requireCompatibleVersion();
-    const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
+    const runtime = await this.startProcess(opts.sessionId, opts, nativeVersion);
     runtime.contextCatalogPath = opts.provider?.codexCatalogPath;
     try {
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
@@ -1066,7 +1096,7 @@ export class CodexAdapter implements AgentAdapter {
 
   async resume(opts: CreateOpts & { nativeId: string }): Promise<void> {
     const nativeVersion = await this.requireCompatibleVersion();
-    const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
+    const runtime = await this.startProcess(opts.sessionId, opts, nativeVersion);
     runtime.contextCatalogPath = opts.provider?.codexCatalogPath;
     try {
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] resume process started');

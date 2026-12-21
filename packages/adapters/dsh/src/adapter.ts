@@ -1,6 +1,6 @@
 import { attachDshTerminal } from './terminal.js';
 import type { NativeTerminalAttachment, NativeTerminalOutput, NativeTerminalTarget, NativeTerminalEnvironment } from '@webdcc/protocol';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -367,6 +367,36 @@ export function providerForModel(catalog: DshModelCatalog, model: string): strin
   if (providers.length === 1) return providers[0];
   if (catalog.default?.model === model && typeof catalog.default.provider === 'string') return catalog.default.provider;
   return undefined;
+}
+
+type ProbeCommandResult = { status: number | null; stdout: string };
+
+/**
+ * 原生探测必须异步并带硬超时：同步 spawnSync 会阻塞事件循环，
+ * 孙进程一旦继承 stdio 管道就永远等不到 EOF，主线程会永久死锁、整站不可用。
+ */
+function runProbeCommand(command: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ProbeCommandResult> {
+  return new Promise<ProbeCommandResult>((resolve) => {
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let settled = false;
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    function finish(status: number | null): void {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeAllListeners();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      resolve({ status, stdout });
+    }
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => { stdout += chunk; });
+    child.stderr?.resume();
+    child.on('error', () => finish(null));
+    child.on('close', (code) => finish(code));
+  });
 }
 
 export class DshAdapter implements AgentAdapter {
@@ -1072,7 +1102,7 @@ export class DshAdapter implements AgentAdapter {
         };
       }
     }
-    const result = spawnSync(this.options.command ?? 'dsh', ['--version'], { encoding: 'utf8' });
+    const result = await runProbeCommand(this.options.command ?? 'dsh', ['--version'], process.env, 5000);
     if (result.status !== 0) {
       return { installed: false, pinnedVersion: PINNED_VERSION, auth: 'unknown', notes: ['服务器上没有安装 DSH'] };
     }
