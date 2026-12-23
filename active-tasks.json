@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "coordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
-  "coordinationEpoch": 3,
-  "ledgerRevision": 59,
-  "baseCommit": "e9bf8df8c2e1a21714e42dec057ebcedf8585388",
-  "updatedAt": "2026-12-19T17:04:02Z",
+  "coordinatorId": "/root@codex-thread-01a296ee-6ba1-7042-87ce-8228dc190c42",
+  "coordinationEpoch": 4,
+  "ledgerRevision": 61,
+  "baseCommit": "a5767963430820a1693d3b3b34ddd69d1d9a73ec",
+  "updatedAt": "2026-12-23T05:10:38Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -424,7 +424,8 @@
       "issuedAt": "2026-12-13T13:58:24Z",
       "expiresAt": "2026-12-13T16:58:24Z",
       "renewBy": "2026-12-13T14:28:24Z",
-      "status": "active",
+      "status": "expired",
+      "expiryAction": "reconciled_epoch4_handoff_no_active_writer_or_test_process",
       "lastCheckpoint": "Refresh accepted product authority/current baseline after current GitHub, PR and target read-back; no product code.",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -480,7 +481,8 @@
       "issuedAt": "2026-12-13T13:58:24Z",
       "expiresAt": "2026-12-13T16:58:24Z",
       "renewBy": "2026-12-13T14:28:24Z",
-      "status": "active",
+      "status": "expired",
+      "expiryAction": "reconciled_epoch4_handoff_no_active_writer_or_test_process",
       "lastCheckpoint": "Current-main source observations and repeated CI reruns are recorded under #729, #526, #62, #66, #733. Focused target tests pass for artifact/question/reasoning/Claude task; steer geometry passes but long-history cold-refresh summary is missing (#62/#88). CI-only geometry discrepancy 7.78px remains. Temporary test helpers/specs are restored byte-for-byte.",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -531,7 +533,8 @@
       "issuedAt": "2026-12-13T13:58:24Z",
       "expiresAt": "2026-12-13T16:58:24Z",
       "renewBy": "2026-12-13T14:28:24Z",
-      "status": "active",
+      "status": "expired",
+      "expiryAction": "reconciled_epoch4_handoff_no_active_writer_or_test_process",
       "lastCheckpoint": "Integrate legacy unfinished-turn recovery after independent review; current target cases pass, full candidate GitHub CI still has unrelated browser failures.",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -583,7 +586,8 @@
       "issuedAt": "2026-12-13T13:58:24Z",
       "expiresAt": "2026-12-13T16:58:24Z",
       "renewBy": "2026-12-13T14:28:24Z",
-      "status": "active",
+      "status": "expired",
+      "expiryAction": "reconciled_epoch4_handoff_no_active_writer_or_test_process",
       "lastCheckpoint": "Integrate Diff soft-wrap/raw-patch behavior after target verification; current candidate full GitHub CI has unrelated browser-shard failures.",
       "mergeAuthority": "designated integrator only with existing user authority",
       "deploymentAuthorityAdded": false,
@@ -756,7 +760,8 @@
       "issuedAt": "2026-12-13T20:05:00Z",
       "expiresAt": "2026-12-13T23:05:00Z",
       "renewBy": "2026-12-13T20:35:00Z",
-      "status": "active",
+      "status": "expired",
+      "expiryAction": "reconciled_epoch4_handoff_no_active_writer_or_test_process",
       "lastCheckpoint": "PR #795 adds a second guarded animation-frame scroll after virtualizer measurement; it stays within the same mounted timeline, outside question editing, and only within the existing 80px follow threshold. Current-main #780 rerun still failed the old geometry check before this fix. Target 126 Codex/DSH focused scenarios pass 2/2 on this new source; web typecheck/ESLint and diff check pass. Full GitHub CI pending.",
       "pullRequest": 795,
       "pullRequestState": "open_ci_pending",
@@ -866,6 +871,49 @@
       "checkpointCommit": "2702a123d2f97212027f08c1b3a4d2b08bcff3aa",
       "pullRequest": 800,
       "pullRequestState": "open_awaiting_manual_review"
+    },
+    {
+      "taskId": "ISSUE-526-ANSWER-VISIBILITY",
+      "attemptId": "c6b1d1c1-2134-4471-8db2-11258a4415db",
+      "attemptNumber": 1,
+      "claimId": "claim-ISSUE-526-ANSWER-VISIBILITY-8fc7db06-870d-47a5-8530-933a7f18ccf3",
+      "requestId": "issue526-answer-visibility-20261223T051038Z",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a296ee-6ba1-7042-87ce-8228dc190c42",
+      "coordinationEpoch": 4,
+      "owner": {
+        "agentId": "/root@codex-thread-01a296ee-6ba1-7042-87ce-8228dc190c42",
+        "sessionReference": "codex-thread:01a296ee-6ba1-7042-87ce-8228dc190c42",
+        "identityVerifiedBy": "explicit user continuation; previous coordinator lease expired; no active writer or test process found"
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "a5767963430820a1693d3b3b34ddd69d1d9a73ec",
+      "scope": {
+        "allowedPaths": [
+          "packages/web/src/components/Timeline.tsx",
+          "packages/web/src/index.css",
+          "browser-tests/question-experience.spec.ts"
+        ],
+        "proposedPaths": ["browser-tests/question-experience.spec.ts"],
+        "exclusiveResources": ["question-answer-surface", "question-answer-visibility"],
+        "overlapCheckEvidence": "Current origin/main a5767963, stale claims reconciled at epoch 4, no active source/test process; #526 answer-entry visibility is independent from the cold-open discovery candidate."
+      },
+      "workspace": {
+        "worktreePath": "/root/WebDCC-worktrees/issue526-answer-visibility-20261223",
+        "branch": "fix/issue526-answer-visibility-20261223",
+        "executionHost": "root"
+      },
+      "issuedAt": "2026-12-23T05:10:38Z",
+      "expiresAt": "2026-12-23T08:10:38Z",
+      "renewBy": "2026-12-23T05:40:38Z",
+      "status": "active",
+      "lastCheckpoint": "Claimed confirmed #526 mobile first-viewport answer-entry defect. Preserve native question identity, draft state, multi-question navigation, and answer receipt semantics.",
+      "mergeAuthority": "user authorized merge after sufficient tests and no unresolved checks",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false
     }
   ],
   "history": [
@@ -1347,7 +1395,8 @@
       "attemptId": "6490ba7f-5eb7-403a-ab7c-b2d8438a2d53",
       "expiresAt": "2026-12-12T22:00:28Z",
       "renewBy": "2026-12-12T19:35:28Z",
-      "status": "active",
+      "status": "expired",
+      "expiryAction": "reconciled_epoch4_handoff_no_active_writer_or_test_process",
       "evidence": "48965949081 fully passed; target 789 exact and full session-settings 8/8 passed; diagnostics restored",
       "next": "complete planning source PR 777 post-base CI rerun, then proceed through remaining PRs/issues"
     },
@@ -1367,6 +1416,35 @@
         "input-preparation"
       ],
       "note": "Bounded review/integration of existing PR #709; current base and evidence must be refreshed before merge."
+    },
+    {
+      "ledgerRevision": 60,
+      "kind": "coordinator_takeover_epoch4",
+      "at": "2026-12-23T05:10:38Z",
+      "previousCoordinatorId": "/root@codex-thread-01a268ac-3a0d-76e1-8480-c7187590c268",
+      "previousEpoch": 3,
+      "coordinatorId": "/root@codex-thread-01a296ee-6ba1-7042-87ce-8228dc190c42",
+      "coordinationEpoch": 4,
+      "verifiedMain": "a5767963430820a1693d3b3b34ddd69d1d9a73ec",
+      "scope": "User-directed continuation; stale claims reconciled after no active writer/test process was found."
+    },
+    {
+      "ledgerRevision": 61,
+      "kind": "claim_issued_issue526_answer_visibility",
+      "at": "2026-12-23T05:10:38Z",
+      "taskId": "ISSUE-526-ANSWER-VISIBILITY",
+      "attemptId": "c6b1d1c1-2134-4471-8db2-11258a4415db",
+      "claimId": "claim-ISSUE-526-ANSWER-VISIBILITY-8fc7db06-870d-47a5-8530-933a7f18ccf3",
+      "issue": 526,
+      "parentTask": "WD-012",
+      "baseCommit": "a5767963430820a1693d3b3b34ddd69d1d9a73ec",
+      "paths": [
+        "packages/web/src/components/Timeline.tsx",
+        "packages/web/src/index.css",
+        "browser-tests/question-experience.spec.ts"
+      ],
+      "exclusiveResources": ["question-answer-surface", "question-answer-visibility"],
+      "note": "Independent defect fix: the answer controls for the first pending question are below the visible answer-panel body on tested 390px layouts. Cold-open pending-question discovery remains a separate follow-up."
     },
     {
       "ledgerRevision": 42,
