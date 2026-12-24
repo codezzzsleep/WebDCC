@@ -19,6 +19,22 @@ test('Web editing saves real bytes, retains navigation drafts and rejects stale 
   expect((await (await page.request.get(endpoint, { params: { path: name } })).json()).content).toBe('外部修改\r\n');
   page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: '重新加载', exact: true }).click(); await expect(text).toHaveValue('外部修改\n');
 });
+test('source-linked long Markdown artifacts scroll inside the dock', async ({ page }) => {
+  await login(page); const { sessionId } = await createSession(page, 'codex'); await waitForTurnComplete(page);
+  const session = await (await page.request.get(`/api/sessions/${sessionId}`)).json();
+  const path = 'deliverables/long-report.md';
+  const content = Array.from({ length: 120 }, (_, index) => `## Section ${index + 1}\n\nReport paragraph ${index + 1}.`).join('\n\n');
+  await page.route(`**/api/sessions/${sessionId}/artifact-file*`, route => route.fulfill({ json: {
+    sessionId, workspaceId: session.workspaceId, seq: 1, path, observedAt: new Date().toISOString(), status: 'available',
+    file: { path, content, truncated: false, editable: true, version: 'a'.repeat(64), size: content.length, newline: 'lf' },
+  } }));
+  await page.goto(`/s/${sessionId}?dock=files&path=${encodeURIComponent(path)}&source=1`);
+  const panel = page.getByTestId('delivered-file');
+  await expect(panel.getByRole('heading', { name: 'Section 1', exact: true })).toBeVisible();
+  await panel.hover();
+  await page.mouse.wheel(0, 1200);
+  await expect.poll(() => panel.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+});
 test('tab badge counts background completion once and clears on viewing/reload', async ({ page }) => {
   await login(page); const first = await createSession(page, 'codex', '第一会话'); await waitForTurnComplete(page);
   await createSession(page, 'codex', '第二会话'); await waitForTurnComplete(page); await expect(page).toHaveTitle('WebDCC');
