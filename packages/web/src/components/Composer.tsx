@@ -104,7 +104,10 @@ export function Composer({ mode, workspaceId, initialText }: ComposerProps): Rea
     const backend = new InputPreparationStore<PreparedPart>();
     const uploads = new UploadController({ store: backend, scopeSession: id => id.startsWith('new:') ? undefined : id });
     const synced = new SyncedInputDraftStore(backend, uploads, id => store.getDraft(id));
-    const drafts = new DraftController(synced);
+    let recovery: Storage | undefined;
+    try { recovery = window.sessionStorage; }
+    catch (cause) { console.warn('无法使用标签页存储，离开页面时无法暂存未写入的草稿', cause); }
+    const drafts = new DraftController(synced, recovery);
     return { backend, uploads, drafts, synced, input: new ComposerInputController(drafts, uploads, () => capabilitiesRef.current) };
   });
   const [preparationVersion, setPreparationVersion] = useState(0);
@@ -196,7 +199,12 @@ export function Composer({ mode, workspaceId, initialText }: ComposerProps): Rea
     const offDrafts = controls.drafts.subscribe(changed);
     const offUploads = controls.uploads.subscribe(task => { changed(); void controls.synced.sync(task.sessionId); });
     const offSync = controls.synced.subscribe(changed);
-    return () => { offDrafts(); offUploads(); offSync(); };
+    const checkpoint = (): void => {
+      try { controls.drafts.checkpoint(); }
+      catch (cause) { console.error('离开页面时暂存草稿失败', cause); }
+    };
+    window.addEventListener('pagehide', checkpoint);
+    return () => { window.removeEventListener('pagehide', checkpoint); offDrafts(); offUploads(); offSync(); };
   }, [controls]);
   const draftSessionId = sessionId ?? `new:${workspaceId}`;
   useComposerHeight(textareaRef, text, draftSessionId);

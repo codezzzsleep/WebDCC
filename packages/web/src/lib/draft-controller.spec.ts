@@ -13,6 +13,65 @@ function backend() {
   };
   return { values, store };
 }
+function tabStorage() {
+  const items = new Map<string, string>();
+  return {
+    items,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem(key: string, value: string) { items.set(key, value); },
+    removeItem(key: string) { items.delete(key); },
+  };
+}
+it('an immediate full navigation restores the pending edit over the empty durable draft in the same tab', async () => {
+  const { store, values } = backend(); const tab = tabStorage();
+  values.set('A', { sessionId: 'A', revision: 0, text: '', contentParts: { version: 1, parts: [] }, updatedAt: 1 });
+  // The old document goes away before IndexedDB commits.
+  const before = new DraftController({ ...store, putDraft: () => new Promise<void>(() => {}) }, tab);
+  await before.open('A');
+  before.update('保留草稿', { version: 1, parts: [{ type: 'image', fileId: 'image' }] });
+  await Promise.resolve();
+  before.checkpoint();
+  expect(values.get('A')?.text).toBe('');
+  const after = new DraftController(store, tab);
+  expect((await after.open('B')).text).toBe('');
+  expect((await after.open('A')).text).toBe('保留草稿');
+  await after.flush();
+  expect(values.get('A')).toMatchObject({ revision: 1, text: '保留草稿', contentParts: { parts: [{ fileId: 'image' }] } });
+  after.checkpoint();
+  expect(tab.items.size).toBe(0);
+});
+it('recovers queued edits when the first write commits after pagehide, including a pending clear', async () => {
+  const { store, values } = backend(); const tab = tabStorage();
+  let commit!: () => Promise<void>;
+  const before = new DraftController({ ...store, putDraft: (draft, expected) => {
+    commit = () => store.putDraft(draft, expected);
+    return new Promise<void>(() => {});
+  } }, tab);
+  await before.open('A');
+  before.update('already sent');
+  before.clearIfUnchanged(before.token()!);
+  await Promise.resolve();
+  before.checkpoint();
+  await commit();
+  expect(values.get('A')?.text).toBe('already sent');
+  const after = new DraftController(store, tab);
+  await after.open('A'); await after.flush();
+  expect(values.get('A')).toMatchObject({ revision: 2, text: '' });
+});
+it('does not overwrite another tab that committed a different edit while navigating', async () => {
+  const { store, values } = backend(); const tab = tabStorage();
+  const before = new DraftController({ ...store, putDraft: () => new Promise<void>(() => {}) }, tab);
+  await before.open('A'); before.update('first'); before.update('mine');
+  await Promise.resolve(); before.checkpoint();
+  values.set('A', { sessionId: 'A', revision: 1, text: 'other tab', contentParts: { version: 1, parts: [] }, updatedAt: 2 });
+  const after = new DraftController(store, tab);
+  await after.open('A');
+  await expect(after.flush()).rejects.toBeInstanceOf(DraftConflictError);
+  expect(after.snapshot()?.text).toBe('mine');
+  expect(values.get('A')?.text).toBe('other tab');
+  await after.resolveConflict('stored');
+  expect(after.snapshot()?.text).toBe('other tab');
+});
 it('a late A read cannot overwrite B text or attachments, and reopened drafts restore both', async () => {
   const { store, values } = backend(); let finish!: (draft: InputDraft<Part>) => void;
   const load = store.getDraft;

@@ -296,6 +296,35 @@ it.each(['rollback', 'feed reset'])('discards late queue and pending approval re
   expect(store.pendingApprovalError('s')).toBeUndefined();
 });
 
+it.each(['before', 'after'] as const)('shows steer acceptance from a queue snapshot arriving %s the ACK while outbox deletion is pending', async order => {
+  const store = new AppStore(); const connection = mocks.options.at(-1)!;
+  connection.onState('online', 0);
+  const deletion = deferred<void>();
+  mocks.deleteOutbox.mockReturnValueOnce(deletion.promise);
+  await store.sendStructuredMessage('s', 'more', parts('more'), 'steer', 't', 'cmd');
+  const steer: StoredEvent = { ...event(1), kind: 'user.message', data: { text: 'more', intent: 'steer', clientCommandId: 'cmd' } };
+  store.applyEvent(steer);
+  expect(store.inputDeliveryLabel('s', 'cmd')).toBe('正在提交');
+
+  mocks.queue.mockResolvedValue({ revision: 2, inputs: [{ commandId: 'cmd', turnId: 'admission', sessionId: 's',
+    state: 'native-accepted', input: { text: 'more', delivery: 'steer', expectedTurnId: 't' } }] });
+  if (order === 'before') await store.refreshQueue('s');
+  connection.onMessage({ op: 'ack', clientCommandId: 'cmd', result: { ok: true, value: { turnId: 't', queued: false, confirmed: false } } });
+  expect(mocks.deleteOutbox).toHaveBeenCalledWith('cmd');
+  if (order === 'after') {
+    expect(store.inputDeliveryLabel('s', 'cmd')).not.toBe('原生已接收');
+    await store.refreshQueue('s');
+  }
+  expect(store.inputDeliveryLabel('s', 'cmd')).toBe('原生已接收');
+  deletion.resolve(); await deletion.promise;
+  expect(store.inputDeliveryLabel('s', 'cmd')).toBe('原生已接收');
+
+  mocks.getEvents.mockResolvedValue([steer]); mocks.detail.mockResolvedValue({ id: 's', lastSeq: 1 });
+  const fresh = new AppStore();
+  await fresh.ensureSession('s');
+  expect(fresh.inputDeliveryLabel('s', 'cmd')).toBe('原生已接收');
+});
+
 it('retains a queued ACK through stale reads until a newer authoritative queue snapshot', async () => {
   const store = new AppStore(); const connection = mocks.options.at(-1)!;
   await store.refreshQueue('s');

@@ -1379,7 +1379,12 @@ export class AppStore {
 
   inputDeliveryLabel(sessionId: string, commandId?: string): string {
     if (commandId === undefined) return '服务端已记录';
-    const state = this.outbox.get(commandId)?.status ?? this.durableQueue.get(sessionId)?.find(row => row.commandId === commandId)?.state;
+    // A successful ACK stays in the outbox until IndexedDB deletion finishes.
+    // It can also mean queued, so use the same delivery evidence as a cold load.
+    const local = this.outbox.get(commandId)?.status;
+    const state = local === undefined || local === 'sent'
+      ? this.durableQueue.get(sessionId)?.find(row => row.commandId === commandId)?.state
+      : local;
     if (state === 'uncertain') return '原生接收待核对';
     if (state === 'failed') return '提交失败';
     if (state === 'native-accepted' || state === 'completed') return '原生已接收';
