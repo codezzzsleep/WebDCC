@@ -20,6 +20,11 @@ interface Frame {
   readonly bytes: number;
 }
 
+interface QueuedFeed {
+  readonly feedSeq: number;
+  readonly frame: Frame;
+}
+
 // A batch can be shared only by recipients that saw the same first chunk.
 interface DeltaBatch {
   itemKey: string;
@@ -51,9 +56,12 @@ interface ClientState {
   ready: Set<Stream>;
   immediate?: NodeJS.Immediate;
   pressureTimer?: NodeJS.Timeout;
+  replayTimer?: NodeJS.Timeout;
   pressureSince?: number;
   queuedBytes: number;
   queuedCount: number;
+  replayBarrier: boolean;
+  replayOutbox: QueuedFeed[];
   commandQueueCount: number;
   commandQueueBytes: number;
   closed: boolean;
@@ -71,6 +79,8 @@ const DELTA_FLUSH_MS = 50;
 const SLICE_FRAMES = 64;
 const SLICE_BYTES = 256 * 1024;
 const SLICE_MS = 4;
+const REPLAY_BATCH = 100;
+const REPLAY_BACKPRESSURE_POLL_MS = 10;
 const MAX_SUBSCRIPTIONS = 64;
 const MAX_COMMAND_QUEUE_COUNT = 64;
 const MAX_COMMAND_QUEUE_BYTES = 16 * 1024 * 1024;
@@ -81,6 +91,20 @@ const OUTBOUND_STALLED_MS = 15_000;
 const MAX_QUEUED_BYTES = 16 * 1024 * 1024;
 const MAX_QUEUED_FRAMES = 16_384;
 const performanceChannel = channel('webdcc.performance.v1');
+
+/** 心跳和回放水位可注入，便于在短窗口中验证回放期间的服务行为。 */
+export interface HubTiming {
+  pingIntervalMs?: number;
+  deadAfterMs?: number;
+  replayHighWaterBytes?: number;
+}
+
+interface ReplayMetrics {
+  replays: number;
+  entries: number;
+  maxBatchMs: number;
+  lastDurationMs: number;
+}
 
 function encode(message: ServerMessage): Frame {
   const serialized = JSON.stringify(message);
@@ -100,6 +124,10 @@ export class LiveHub {
   private readonly pendingDeltaClients = new Set<ClientState>();
   private pingTimer: NodeJS.Timeout | null = null;
   private flushTimer: NodeJS.Timeout | null = null;
+  private readonly pingIntervalMs: number;
+  private readonly deadAfterMs: number;
+  private readonly replayHighWaterBytes: number;
+  private readonly replayMetrics: ReplayMetrics = { replays: 0, entries: 0, maxBatchMs: 0, lastDurationMs: 0 };
 
   constructor(
     private readonly store: Store,
@@ -107,7 +135,12 @@ export class LiveHub {
     private readonly dispatcher: CommandDispatcher,
     private readonly token: string,
     private readonly fallbackAuthority = '127.0.0.1:0',
-  ) {}
+    timing: HubTiming = {},
+  ) {
+    this.pingIntervalMs = timing.pingIntervalMs ?? PING_INTERVAL_MS;
+    this.deadAfterMs = timing.deadAfterMs ?? DEAD_AFTER_MS;
+    this.replayHighWaterBytes = timing.replayHighWaterBytes ?? 1 << 20;
+  }
 
   attach(app: FastifyInstance): void {
     app.get('/api/ws', { websocket: true }, (socket, request) => {
@@ -121,6 +154,8 @@ export class LiveHub {
         ready: new Set(),
         queuedBytes: 0,
         queuedCount: 0,
+        replayBarrier: false,
+        replayOutbox: [],
         commandQueueCount: 0,
         commandQueueBytes: 0,
         closed: false,
@@ -141,7 +176,7 @@ export class LiveHub {
       socket.on('error', () => this.closeClient(client, 1011, 'WebSocket transport error'));
     });
 
-    this.pingTimer = setInterval(() => this.heartbeat(), PING_INTERVAL_MS);
+    this.pingTimer = setInterval(() => this.heartbeat(), this.pingIntervalMs);
     this.pingTimer.unref?.();
     this.flushTimer = setInterval(() => this.flushDeltas(), DELTA_FLUSH_MS);
     this.flushTimer.unref?.();
@@ -228,7 +263,7 @@ export class LiveHub {
   }
 
   private schedule(client: ClientState): void {
-    if (client.closed || !client.ready.size || client.immediate || client.pressureSince !== undefined) return;
+    if (client.closed || !client.ready.size || client.immediate || client.replayTimer || client.pressureSince !== undefined) return;
     client.immediate = setImmediate(() => {
       client.immediate = undefined;
       try {
@@ -239,9 +274,82 @@ export class LiveHub {
     });
   }
 
+  private hasReplayStreams(client: ClientState): boolean {
+    return client.feed?.phase === 'replaying' || [...client.subs.values()].some(stream => stream.phase === 'replaying');
+  }
+
+  private isReplaying(client: ClientState): boolean {
+    return client.replayBarrier || this.hasReplayStreams(client);
+  }
+
+  private beginReplay(client: ClientState, clearOutbox: boolean): void {
+    client.replayBarrier = true;
+    if (!clearOutbox) return;
+    for (const queued of client.replayOutbox) {
+      client.queuedBytes -= queued.frame.bytes;
+      client.queuedCount--;
+    }
+    client.replayOutbox.length = 0;
+  }
+
+  private queueReplayFeed(client: ClientState, feedSeq: number, frame: Frame): void {
+    const feed = client.feed;
+    const lastQueued = client.replayOutbox.at(-1)?.feedSeq ?? feed?.lastSeq ?? 0;
+    if (feedSeq <= lastQueued) return;
+    if (client.queuedCount >= MAX_QUEUED_FRAMES ||
+        (client.queuedCount > 0 && client.queuedBytes + frame.bytes > MAX_QUEUED_BYTES)) {
+      this.reportPressure(client, 1013);
+      this.closeClient(client, 1013, 'WebSocket backlog full');
+      return;
+    }
+    client.replayOutbox.push({ feedSeq, frame });
+    client.queuedBytes += frame.bytes;
+    client.queuedCount++;
+  }
+
+  private finishReplay(client: ClientState): void {
+    if (!client.replayBarrier || this.hasReplayStreams(client)) return;
+    client.replayBarrier = false;
+    client.lastPong = Date.now();
+    const queued = client.replayOutbox.splice(0, client.replayOutbox.length);
+    const feed = client.feed;
+    const target = feed && this.active(client, feed) ? feed : client.control;
+    for (const item of queued) {
+      client.queuedBytes -= item.frame.bytes;
+      client.queuedCount--;
+      if (feed && item.feedSeq <= feed.lastSeq) continue;
+      if (feed) feed.lastSeq = item.feedSeq;
+      // Re-enter the normal delivery path so a newly saturated socket keeps
+      // the remaining feed frames in its bounded per-stream queue instead of
+      // dropping them after the replay barrier is lifted.
+      this.deliver(client, target, item.frame);
+      if (client.closed) break;
+    }
+  }
+
+  /** Yield while the public WebSocket buffer is above the replay water mark.
+   * `ws` does not expose a stable drain event, so polling keeps this bounded
+   * path independent from private transport internals and resumes promptly. */
+  private pauseReplay(client: ClientState): void {
+    if (client.closed || client.replayTimer) return;
+    const poll = (): void => {
+      client.replayTimer = undefined;
+      if (client.closed || client.socket.readyState !== 1) return;
+      if (this.hasReplayStreams(client) && client.socket.bufferedAmount > this.replayHighWaterBytes) {
+        client.replayTimer = setTimeout(poll, REPLAY_BACKPRESSURE_POLL_MS);
+        client.replayTimer.unref?.();
+        return;
+      }
+      this.schedule(client);
+    };
+    client.replayTimer = setTimeout(poll, REPLAY_BACKPRESSURE_POLL_MS);
+    client.replayTimer.unref?.();
+  }
+
   // A single cooperative budget per connection, even for multi-session hello.
   // The iterator is advanced only while writable. Control frames bypass history.
   private drain(client: ClientState): void {
+    const wasReplaying = this.isReplaying(client);
     const started = performance.now();
     let frames = 0;
     let bytes = 0;
@@ -251,6 +359,10 @@ export class LiveHub {
       if (!this.active(client, stream)) {
         this.cancelStream(client, stream);
         continue;
+      }
+      if (stream.phase === 'replaying' && client.socket.bufferedAmount > this.replayHighWaterBytes) {
+        this.pauseReplay(client);
+        break;
       }
       replaying ||= stream.phase === 'replaying';
       if (stream.replay && !stream.next) {
@@ -283,6 +395,8 @@ export class LiveHub {
       if (frames >= SLICE_FRAMES || bytes >= SLICE_BYTES || performance.now() - started >= SLICE_MS) break;
     }
     if (replaying) performanceChannel.publish({ kind: 'ws-replay', durationMs: performance.now() - started, bytes, frames });
+    this.finishReplay(client);
+    if (wasReplaying && !this.isReplaying(client)) client.lastPong = Date.now();
     this.schedule(client);
   }
 
@@ -299,7 +413,7 @@ export class LiveHub {
     stream.pending.length = 0;
   }
 
-  private removeSubscription(client: ClientState, sessionId: string): void {
+  private removeSubscription(client: ClientState, sessionId: string, finish = true): void {
     const stream = client.subs.get(sessionId);
     if (stream) this.cancelStream(client, stream);
     client.subs.delete(sessionId);
@@ -308,6 +422,7 @@ export class LiveHub {
     const members = this.subscribers.get(sessionId);
     members?.delete(client);
     if (!members?.size) this.subscribers.delete(sessionId);
+    if (finish) this.finishReplay(client);
   }
 
   private closeClient(client: ClientState, code: number, reason: string): void {
@@ -321,9 +436,16 @@ export class LiveHub {
     client.closed = true;
     this.clients.delete(client);
     if (client.pressureTimer) clearTimeout(client.pressureTimer);
+    if (client.replayTimer) clearTimeout(client.replayTimer);
     if (client.feed) this.cancelStream(client, client.feed);
     this.cancelStream(client, client.control);
     for (const sessionId of client.subs.keys()) this.removeSubscription(client, sessionId);
+    for (const queued of client.replayOutbox) {
+      client.queuedBytes -= queued.frame.bytes;
+      client.queuedCount--;
+    }
+    client.replayOutbox.length = 0;
+    client.replayBarrier = false;
     this.releaseQuestionWaits(client);
   }
 
@@ -342,16 +464,27 @@ export class LiveHub {
     }
     switch (message.op) {
       case 'hello': {
+        this.beginReplay(client, true);
         if (client.feed) this.cancelStream(client, client.feed);
-        const reset = message.feedEpoch !== this.feedEpoch;
         const throughSeq = this.store.maxFeedSeq();
+        // A cursor is resumable only when it belongs to this hub epoch and is
+        // within the retained feed range. An ahead cursor otherwise leaves a
+        // restored client silently idle after a database replacement or
+        // compaction.
+        const resumable = message.feedEpoch === this.feedEpoch
+          && Number.isFinite(message.feedAfter) && message.feedAfter >= 0
+          && message.feedAfter <= throughSeq;
+        const reset = !resumable;
         client.feed = this.startReplay(client, null, throughSeq,
-          this.replayFeed(reset ? 0 : message.feedAfter, throughSeq, reset));
+          this.replayFeed(resumable ? message.feedAfter : 0, throughSeq, reset));
         this.subscribe(client, message.subscribe);
+        this.finishReplay(client);
         break;
       }
       case 'subscribe': {
+        this.beginReplay(client, !client.replayBarrier);
         this.subscribe(client, message.subscribe);
+        this.finishReplay(client);
         break;
       }
       case 'unsubscribe': {
@@ -445,16 +578,31 @@ export class LiveHub {
   }
 
   private *replayFeed(cursor: number, throughSeq: number, reset: boolean): Generator<Frame, void> {
-    if (reset) yield encode({ op: 'feed-reset', epoch: this.feedEpoch });
-    while (cursor < throughSeq) {
-      const entries = this.store.feedSince(cursor, SLICE_FRAMES);
-      if (!entries.length) return; // Compaction can leave holes, including the tail.
-      for (const entry of entries) {
-        if (entry.feedSeq > throughSeq) return;
-        if (entry.feedSeq <= cursor) throw new Error('non-advancing feed cursor');
-        cursor = entry.feedSeq;
-        yield encode({ op: 'feed', feedSeq: cursor, sessionId: entry.sessionId, patch: entry.patch });
+    const started = Date.now();
+    let entriesSent = 0;
+    let maxBatchMs = 0;
+    try {
+      if (reset) yield encode({ op: 'feed-reset', epoch: this.feedEpoch });
+      while (cursor < throughSeq) {
+        const batchStarted = Date.now();
+        // Keep database work bounded. The stream scheduler yields between
+        // batches, allowing pings and HTTP requests to run during a replay.
+        const entries = this.store.feedSince(cursor, REPLAY_BATCH);
+        maxBatchMs = Math.max(maxBatchMs, Date.now() - batchStarted);
+        if (!entries.length) return; // Compaction can leave holes, including the tail.
+        for (const entry of entries) {
+          if (entry.feedSeq > throughSeq) return;
+          if (entry.feedSeq <= cursor) throw new Error('non-advancing feed cursor');
+          cursor = entry.feedSeq;
+          entriesSent++;
+          yield encode({ op: 'feed', feedSeq: cursor, sessionId: entry.sessionId, patch: entry.patch });
+        }
       }
+    } finally {
+      this.replayMetrics.replays += 1;
+      this.replayMetrics.entries += entriesSent;
+      this.replayMetrics.maxBatchMs = Math.max(this.replayMetrics.maxBatchMs, maxBatchMs);
+      this.replayMetrics.lastDurationMs = Date.now() - started;
     }
   }
 
@@ -464,7 +612,7 @@ export class LiveHub {
     for (const [sessionId, afterSeq] of new Map(items.map(item => [item.sessionId, item.afterSeq]))) {
       const session = this.store.getSession(sessionId);
       if (!session) {
-        this.removeSubscription(client, sessionId);
+        this.removeSubscription(client, sessionId, false);
         this.releaseQuestionWaits(client, sessionId);
         continue;
       }
@@ -478,7 +626,7 @@ export class LiveHub {
       // before any setImmediate, so later deltas cannot apply twice.
       const snapshot = encode({ op: 'snapshot', sessionId, throughSeq, items: hot.items,
         recovery: hot.recovery, completed: hot.completed, completedRecovery: hot.completedRecovery });
-      this.removeSubscription(client, sessionId);
+      this.removeSubscription(client, sessionId, false);
       const stream = this.startReplay(client, sessionId, throughSeq,
         this.replaySession(sessionId, afterSeq, throughSeq, snapshot));
       client.subs.set(sessionId, stream);
@@ -508,6 +656,13 @@ export class LiveHub {
     if (!this.clients.size) return;
     const frame = encode({ op: 'feed', feedSeq, sessionId, patch });
     for (const client of this.clients) {
+      // During the complete hello/subscribe boundary, only feed broadcasts
+      // are held back. Control responses and session replay retain their own
+      // stream ordering and are never placed in this outbox.
+      if (client.replayBarrier && client.feed) {
+        this.queueReplayFeed(client, feedSeq, frame);
+        continue;
+      }
       const stream = client.feed;
       if (!stream || feedSeq <= stream.lastSeq) continue;
       stream.lastSeq = feedSeq;
@@ -597,7 +752,10 @@ export class LiveHub {
   private heartbeat(): void {
     const now = Date.now();
     for (const client of this.clients) {
-      if (now - client.lastPong > DEAD_AFTER_MS) {
+      // A browser may be busy applying a large replay and cannot answer pings
+      // until its main thread yields. Keep sending pings, but defer timeout
+      // enforcement until the replay boundary has completed.
+      if (!this.isReplaying(client) && now - client.lastPong > this.deadAfterMs) {
         this.closeClient(client, 1001, 'heartbeat timeout');
         continue;
       }
@@ -609,6 +767,17 @@ export class LiveHub {
     return this.clients.size;
   }
 
+  /** 回放观测，供服务端健康测试确认批量回放确实让出了事件循环。 */
+  get replay(): Readonly<ReplayMetrics> {
+    return this.replayMetrics;
+  }
+
+  get replayingClients(): number {
+    let count = 0;
+    for (const client of this.clients) if (this.isReplaying(client)) count++;
+    return count;
+  }
+
   /** 供测试用：主动断开所有连接（模拟网络切换） */
   dropAllConnections(): void {
     for (const client of this.clients) {
@@ -618,8 +787,9 @@ export class LiveHub {
   }
 }
 
-function toAckResult(result: DispatchResult): { ok: true; value?: unknown } | { ok: false; error: string; code?: string } {
+function toAckResult(result: DispatchResult): { ok: true; value?: unknown } | { ok: false; error: string; code?: string; admitted?: false } {
   return result.ok
     ? { ok: true, ...(result.value === undefined ? {} : { value: result.value }) }
-    : { ok: false, error: result.error ?? 'unknown error', ...(result.code === undefined ? {} : { code: result.code }) };
+    : { ok: false, error: result.error ?? 'unknown error', ...(result.code === undefined ? {} : { code: result.code }),
+      ...(result.admitted === false ? { admitted: false } : {}) };
 }

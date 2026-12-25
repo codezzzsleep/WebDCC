@@ -40,6 +40,8 @@ it('NP-12 browser edits preserve draft on a stale save, preview the Host and sep
     expect(host.calls.filter(call => call.method === 'settings/mutate')).toEqual([]);
     await page.getByRole('button', { name: '刷新并重新核对' }).click();
     await expect.poll(() => page.getByRole('alert').count()).toBe(0);
+    expect(await context.inputValue()).toBe('333');
+    expect(await page.getByLabel('输入类型', { exact: true }).inputValue()).toBe('text-image');
     await page.getByRole('button', { name: '查看变更' }).click();
     await preview.waitFor();
     await preview.getByRole('button', { name: '确认保存' }).click();

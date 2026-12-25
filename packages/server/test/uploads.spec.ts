@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, type TestApp } from './helpers.js';
 
@@ -143,6 +144,49 @@ describe('A6-6f 可续传上传', () => {
       headers: { cookie: ctx.cookie },
     });
     expect(complete.statusCode).toBe(400);
+  });
+
+  it('只返回经过完整 CAS 校验的单范围，并拒绝多范围请求', async () => {
+    const payload = Buffer.from('0123456789abcdefghijklmnopqrstuvwxyz');
+    const file = await ctx.files.putBuffer(payload, 'range-fixture.bin', 'application/octet-stream');
+    const url = `/files/${file.id}`;
+    const first = await ctx.app.inject({ method: 'GET', url, headers: { cookie: ctx.cookie, range: 'bytes=2-7' } });
+    expect(first.statusCode).toBe(206);
+    expect(first.rawPayload).toEqual(payload.subarray(2, 8));
+    expect(first.headers['content-range']).toBe(`bytes 2-7/${payload.length}`);
+    expect(first.headers['content-length']).toBe('6');
+
+    const multi = await ctx.app.inject({ method: 'GET', url, headers: { cookie: ctx.cookie, range: 'bytes=0-1,4-5' } });
+    expect(multi.statusCode).toBe(416);
+    expect(multi.headers['content-range']).toBe(`bytes */${payload.length}`);
+    expect(multi.rawPayload).toHaveLength(0);
+  });
+
+  it('returns 416 for unsatisfiable ranges, including an empty CAS object', async () => {
+    const payload = Buffer.from('range bounds');
+    const file = await ctx.files.putBuffer(payload, 'bounds.bin', 'application/octet-stream');
+    const outOfBounds = await ctx.app.inject({ method: 'GET', url: `/files/${file.id}`, headers: { cookie: ctx.cookie, range: `bytes=${payload.length}-` } });
+    expect(outOfBounds.statusCode).toBe(416);
+    expect(outOfBounds.headers['content-range']).toBe(`bytes */${payload.length}`);
+    expect(outOfBounds.rawPayload).toHaveLength(0);
+
+    const empty = await ctx.files.putBuffer(Buffer.alloc(0), 'empty-range.bin', 'application/octet-stream');
+    const emptyRange = await ctx.app.inject({ method: 'GET', url: `/files/${empty.id}`, headers: { cookie: ctx.cookie, range: 'bytes=0-0' } });
+    expect(emptyRange.statusCode).toBe(416);
+    expect(emptyRange.headers['content-range']).toBe('bytes */0');
+    expect(emptyRange.rawPayload).toHaveLength(0);
+  });
+
+  it('rejects a Range response after a same-size CAS overwrite', async () => {
+    const payload = Buffer.from('trusted range bytes');
+    const file = await ctx.files.putBuffer(payload, 'corrupt-range.bin', 'application/octet-stream');
+    await writeFile(ctx.files.objectPath(file.sha256), Buffer.alloc(payload.length, 42));
+    const response = await ctx.app.inject({ method: 'GET', url: `/files/${file.id}`, headers: { cookie: ctx.cookie, range: 'bytes=0-5' } });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'cas-corrupt' });
+    const full = await ctx.app.inject({ method: 'GET', url: `/files/${file.id}`, headers: { cookie: ctx.cookie } });
+    expect(full.statusCode).toBe(409);
+    expect(full.json()).toMatchObject({ code: 'cas-corrupt' });
   });
 
   it('没有客户端 sha256 时由服务端完成校验并保存', async () => {

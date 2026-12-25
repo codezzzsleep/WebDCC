@@ -3,6 +3,7 @@ import { isValidEventData, type EventData, type EventKind, type HotRecovery, typ
 import type { NativeEventStore } from './native-events.js';
 import type { NativeProjectionContexts } from './native-projection-context.js';
 import { jsonValueEqual } from './json-value-equal.js';
+import { hasOmittedNativeContent } from './native-projection-rebuild.js';
 import type { CompletedSnapshot } from './native-completed-snapshot.js';
 
 export interface HotSnapshot extends Partial<CompletedSnapshot> { items: SnapshotItem[]; recovery?: HotRecovery }
@@ -10,11 +11,6 @@ export interface HotRecoveryOptions { maxRecords?: number; maxBytes?: number; id
 const object = (value: unknown): Record<string, unknown> | undefined => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const key = (turnId: string | null, itemKey: string) => JSON.stringify([turnId, itemKey]);
 const supported = new Set<EventKind>(['assistant.message', 'reasoning', 'command', 'tool.call', 'file.read', 'file.change', 'turn.diff', 'plan']);
-function omitted(value: unknown, depth = 0): boolean {
-  if (depth > 64) return true;
-  if (typeof value === 'string') return /<redacted>|<unserializable>|\*{3,}/.test(value);
-  return value !== null && typeof value === 'object' && (Object.hasOwn(value, 'omitted') || Object.values(value).some(child => omitted(child, depth + 1)));
-}
 
 /** Reconstruct a lost observation, never a writer or native execution result.
  * Incomplete input fails closed: a missing later cancel must not revive an item. */
@@ -33,9 +29,10 @@ export function recoverNativeHot(native: NativeEventStore, contexts: NativeProje
   const ended = new Set<string | null>();
   const boundary = session.conversation?.resetSeq ?? 0;
   const boundaryEnvelope = source.boundaryEnvelope(boundary);
+  const pageAfter = (after: number, limit: number) => native.list(session.id, after, limit, { scope: 'hot', identity: options.identity });
   let after = boundaryEnvelope; let count = 0; let bytes = 0; let relevant = false;
   while (count < maxRecords) {
-    const page = native.list(session.id, after, Math.min(500, maxRecords - count) + 1);
+    const page = pageAfter(after, Math.min(500, maxRecords - count) + 1);
     if (page.length === 0) break;
     const rows = page.slice(0, Math.min(500, maxRecords - count));
     for (const row of rows) {
@@ -51,6 +48,23 @@ export function recoverNativeHot(native: NativeEventStore, contexts: NativeProje
       if (published !== undefined && published.seq <= boundary) continue;
       if (published?.kind === 'turn.completed') continue;
       if (published !== undefined && row.channel === 'item.complete') { items.delete(key(published.turnId, published.itemKey)); closed.add(key(published.turnId, published.itemKey)); continue; }
+      if (row.agent === session.agent && row.nativeId === session.nativeId && row.ownerId && row.nativeId) {
+        if (row.channel === 'item.complete' && source.handledInput !== undefined) {
+          let raw;
+          try { raw = native.get(row.id); } catch { issue(row.id, 'source-payload-invalid'); continue; }
+          if (raw !== undefined && source.handledInput(raw, options.identity)) {
+            bytes += Buffer.byteLength(JSON.stringify(raw.payload));
+            if (bytes > maxBytes) { issue(row.id, 'recovery-scan-size-limit'); recovery.hasMore = true; break; }
+            continue;
+          }
+        }
+        // Closed public turns cannot have open items. Do not attempt to
+        // reconstruct their transient deltas from redacted or older bodies.
+        if (['item.start', 'item.delta', 'item.update'].includes(row.channel)) {
+          const turn = source.assignedTurn?.(row, options.identity);
+          if (turn !== undefined && source.ended(turn)) continue;
+        }
+      }
       if (row.schemaHash !== native.schemaHash) { issue(row.id, 'source-schema-not-supported'); continue; }
       if (row.agent !== session.agent || !row.nativeId || !row.ownerId || !Number.isSafeInteger(row.generation) || Number(row.generation) < 1) { issue(row.id, 'source-identity-incomplete'); continue; }
       if (row.nativeId !== session.nativeId) { issue(row.id, 'child-native-hot-not-supported'); continue; }
@@ -69,7 +83,8 @@ export function recoverNativeHot(native: NativeEventStore, contexts: NativeProje
       if (event['runtime'] !== undefined && !jsonValueEqual(event['runtime'], context.identity)
         || event['nativeTurnId'] !== undefined && event['nativeTurnId'] !== row.nativeTurnId
         || event['nativeSeq'] !== undefined && event['nativeSeq'] !== row.nativeSeq) { issue(row.id, 'mapping-source-identity-conflict'); continue; }
-      if (row.payloadCoverage !== 'redacted' || native.restricted(session.id) || omitted(payload) || !jsonValueEqual(native.diagnosticValue(payload), payload)) {
+      if (row.payloadCoverage !== 'redacted' || row.payloadRedacted === true || native.restricted(session.id)
+        || hasOmittedNativeContent(payload, row.payloadRedacted) || !jsonValueEqual(native.diagnosticValue(payload), payload)) {
         issue(row.id, 'source-content-incomplete-or-sensitive'); continue;
       }
       if (row.channel === 'turn.end') {
@@ -112,7 +127,7 @@ export function recoverNativeHot(native: NativeEventStore, contexts: NativeProje
     if (!recovery.hasMore) break;
     recovery.hasMore = false;
   }
-  if (count === maxRecords && native.list(session.id, after, 1).length > 0) { recovery.hasMore = true; issue(null, 'recovery-record-limit'); }
+  if (count === maxRecords && pageAfter(after, 1).length > 0) { recovery.hasMore = true; issue(null, 'recovery-record-limit'); }
   for (const [id, item] of items) if (ended.has(item.turnId ?? null) || source.ended(item.turnId ?? null)) items.delete(id);
   if (Buffer.byteLength(JSON.stringify([...items.values()])) > maxBytes) issue(null, 'recovery-output-size-limit');
   return { items: recovery.coverage === 'partial' ? [] : [...items.values()],

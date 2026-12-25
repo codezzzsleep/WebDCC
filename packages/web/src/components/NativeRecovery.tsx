@@ -54,6 +54,7 @@ function NativeRecoverySession({ sessionId, refreshRevision, onApplied }: { sess
   return <section aria-label="执行恢复"><h2>核对原生执行</h2>
     <p>读取原生记录，确认上次执行是否结束。恢复只收敛已确认的轮次，排队输入继续保留，发送由你另行发起。</p>
     {capabilities?.canObserve === false ? <p role="status">{capabilities.reason}</p> : null}
+    {capabilities?.continuation ? <Link to="/s/$sid" params={{ sid: sessionId }} search={{}} className="btn">返回原会话继续，保留上轮未知结果</Link> : null}
     <button className="btn" disabled={busy || !canObserve} onClick={() => { void run(false); }}>读取原生状态</button>
     {capabilities?.canReadHistory ? <button className="btn" disabled={busy} onClick={() => { void readHistory(); }}>读取原生历史（仅查看）</button> : null}
     {history === undefined ? null : <details open><summary>本次原生历史窗口</summary>
@@ -61,7 +62,7 @@ function NativeRecoverySession({ sessionId, refreshRevision, onApplied }: { sess
       <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(history, null, 2)}</pre>
       {nextPage === undefined ? null : <button className="btn" disabled={busy} onClick={() => { void readHistory(nextPage); }}>读取下一页原生历史</button>}
     </details>}
-    {capabilities !== undefined && (capabilities.canObserve === false || view?.observation.releasePolicy === 'unverified') ? <div>
+    {capabilities !== undefined && !capabilities.continuation && (capabilities.canObserve === false || view?.observation.releasePolicy === 'unverified') ? <div>
       {capabilities.agent === 'dsh' ? <NativeDshSurface sessionId={sessionId} /> : capabilities.agent === 'codex' || capabilities.agent === 'claude-code' ? <NativeSurface sessionId={sessionId} agent={capabilities.agent} /> : null}
       <p>请先在原生入口核对旧任务。独立新会话与旧任务分开，原输入和队列仍保留。</p>
       <Link to="/new" search={{ w: capabilities.workspaceId, agent: capabilities.agent }} className="btn">新建独立会话</Link>

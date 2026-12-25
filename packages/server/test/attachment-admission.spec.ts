@@ -1,13 +1,14 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { cp, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeAdapter } from '@webdcc/fake-adapter';
 import type { AdapterEvent, Command, InputContent, UserInput } from '@webdcc/protocol';
 import { buildApp } from '../src/app.js';
 import { CURRENT_SCHEMA_VERSION, openDb } from '../src/db.js';
+import * as processIdentity from '../src/process-identity.js';
 import { Store } from '../src/store.js';
 import { SessionManager } from '../src/manager.js';
 import { FileStore } from '../src/files.js';
@@ -19,6 +20,24 @@ import { createTestApp, seedWorkspaceAndSession, TEST_TOKEN, type TestApp } from
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nAAAAABJRU5ErkJggg==', 'base64');
 const hash = (value: Buffer) => createHash('sha256').update(value).digest('hex');
+
+// The fake adapter needs neither Linux procfs nor provider directory fsync.
+if (process.platform === 'win32') {
+  vi.spyOn(processIdentity, 'captureProcess').mockImplementation(pid => pid === process.pid
+    ? { pid, bootId: 'test-boot', machineId: 'test-machine', startTicks: '1', profilePath: null } : undefined);
+  vi.spyOn(ProviderRegistry.prototype, 'init').mockResolvedValue(undefined);
+}
+
+// The server requires Linux /proc/self/fd for upload staging and CAS I/O.
+// Exercise the real descriptors on Linux and the refusal path on Windows.
+const itWithCas = it.runIf(process.platform === 'linux');
+
+function seedMigrationFile(store: Store, files: FileStore, bytes: Buffer, name: string, mime: string) {
+  if (process.platform === 'linux') return files.putBuffer(bytes, name, mime);
+  // The migration itself operates on persisted metadata.
+  return store.insertFile({ id: randomUUID(), sha256: hash(bytes), name, mime, size: bytes.length });
+}
+
 class CapturingAdapter extends FakeAdapter {
   readonly sent: { sessionId: string; input: UserInput }[] = [];
   readonly steered: { sessionId: string; input: UserInput }[] = [];
@@ -48,21 +67,40 @@ async function send(ctx: Pick<TestApp, 'app' | 'cookie'>, command: Command) {
   return ctx.app.inject({ method: 'POST', url: '/api/commands', headers: { cookie: ctx.cookie }, payload: { command } });
 }
 async function fixture() {
-  const ctx = await createTestApp(); const adapter = new CapturingAdapter({ id: 'dsh' }); ctx.manager.registerAdapter(adapter);
-  const { sessionId } = await seedWorkspaceAndSession(ctx); return { ...ctx, adapter, sessionId };
+  const ctx = await createTestApp();
+  try {
+    const adapter = new CapturingAdapter({ id: 'dsh' }); ctx.manager.registerAdapter(adapter);
+    const { sessionId } = await seedWorkspaceAndSession(ctx);
+    return { ...ctx, adapter, sessionId };
+  } catch (error) {
+    await ctx.close();
+    throw error;
+  }
 }
 async function persistent(dataDir: string) {
-  const db = openDb(join(dataDir, 'webdcc.db')); const store = new Store(db); const files = new FileStore(dataDir, store); await files.init();
+  // Store construction can fail before the caller has a fixture to close.
+  // Register in reverse shutdown order and transfer ownership only once ready.
+  await using setup = new AsyncDisposableStack();
+  const db = openDb(join(dataDir, 'webdcc.db'));
+  setup.defer(() => { db.close(); });
+  const store = new Store(db); const files = new FileStore(dataDir, store); await files.init();
   const providers = new ProviderRegistry(store, dataDir); await providers.init(); const dsh = new DshConnectionStore(dataDir); await dsh.init();
-  const manager = new SessionManager(store, { idleDisposeMin: 0, files }); const adapter = new CapturingAdapter({ id: 'dsh' }); manager.registerAdapter(adapter);
+  let app: TestApp['app'] | null = null;
+  setup.defer(async () => { await app?.close(); });
+  const manager = new SessionManager(store, { idleDisposeMin: 0, files });
+  setup.defer(() => manager.disposeAll());
+  const adapter = new CapturingAdapter({ id: 'dsh' }); manager.registerAdapter(adapter);
   const config = { host: '127.0.0.1', port: 0, dataDir, token: TEST_TOKEN, dshPort: 0, idleDisposeMin: 0, version: 'test' };
-  const { app } = await buildApp({ config, store, files, manager, providers, dsh }); await app.ready();
+  app = (await buildApp({ config, store, files, manager, providers, dsh })).app;
+  await app.ready();
   const cookie = `wdcc-auth=${issueCookie(TEST_TOKEN)}`;
-  return { app, store, files, manager, adapter, cookie, db, async close() { await manager.disposeAll(); await app.close(); db.close(); } };
+  const resources = setup.move();
+  const close = () => resources.disposeAsync();
+  return { app, store, files, manager, adapter, cookie, db, close, [Symbol.asyncDispose]: close };
 }
 
 describe('structured input server API → journal → native adapter', () => {
-  it('keeps real PNG MIME/name aliases independent while deduplicating the exact bytes across sessions', async () => {
+  itWithCas('keeps real PNG MIME/name aliases independent while deduplicating the exact bytes across sessions', async () => {
     const ctx = await fixture();
     try {
       const generic = await upload(ctx, PNG, { name: 'generic.bin', mime: 'application/octet-stream', sessionId: ctx.sessionId });
@@ -79,7 +117,7 @@ describe('structured input server API → journal → native adapter', () => {
       expect(await readFile(ctx.files.objectPath(hash(PNG)))).toEqual(PNG);
     } finally { await ctx.close(); }
   });
-  it('preserves exact text and ordered real image/file parts without a hidden prompt', async () => {
+  itWithCas('preserves exact text and ordered real image/file parts without a hidden prompt', async () => {
     const ctx = await fixture();
     try {
       const imageId = await upload(ctx, PNG, { name: 'image.png', mime: 'image/png', sessionId: ctx.sessionId });
@@ -99,7 +137,7 @@ describe('structured input server API → journal → native adapter', () => {
     } finally { await ctx.close(); }
   });
 
-  it('rejects absent, corrupt, symlinked and mismatched references before command acceptance', async () => {
+  itWithCas('rejects absent, corrupt, symlinked and mismatched references before command acceptance', async () => {
     const ctx = await fixture();
     try {
       const bytes = Buffer.from('trusted attachment'); const fileId = await upload(ctx, bytes, { name: 'file.txt', mime: 'text/plain', sessionId: ctx.sessionId });
@@ -116,7 +154,7 @@ describe('structured input server API → journal → native adapter', () => {
     } finally { await ctx.close(); }
   });
 
-  it('requires an explicit grant across sessions and checks actual image MIME', async () => {
+  itWithCas('requires an explicit grant across sessions and checks actual image MIME', async () => {
     const ctx = await fixture();
     try {
       const { sessionId: other } = await seedWorkspaceAndSession(ctx); const fileId = await upload(ctx, Buffer.from('file bytes'), { name: 'file.txt', mime: 'text/plain', sessionId: ctx.sessionId });
@@ -129,7 +167,7 @@ describe('structured input server API → journal → native adapter', () => {
     } finally { await ctx.close(); }
   });
 
-  it('retains a corrupt queued input at its ordinal and requires explicit repair/retry', async () => {
+  itWithCas('retains a corrupt queued input at its ordinal and requires explicit repair/retry', async () => {
     const ctx = await fixture();
     try {
       const bytes = Buffer.from('queued original bytes'); const fileId = await upload(ctx, bytes, { name: 'queue.txt', mime: 'text/plain', sessionId: ctx.sessionId });
@@ -147,7 +185,7 @@ describe('structured input server API → journal → native adapter', () => {
     } finally { await ctx.close(); }
   });
 
-  it('pins steer UUIDs to the verified active turn and prevents stale or cross-session targeting', async () => {
+  itWithCas('pins steer UUIDs to the verified active turn and prevents stale or cross-session targeting', async () => {
     const ctx = await fixture();
     try {
       await send(ctx, { op: 'send', clientCommandId: 'steer-active', sessionId: ctx.sessionId, text: 'active' }); const active = ctx.manager.getRuntime(ctx.sessionId)!.turnId!;
@@ -205,32 +243,96 @@ describe('structured input server API → journal → native adapter', () => {
 });
 
 describe('remote draft CAS and durable attachment migration', () => {
-  it('migrates the v12 UNIQUE SHA constraint without changing old file identities or session grants', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'wdcc-alias-migrate-')); const path = join(root, 'old.db'); let db = openDb(path);
+  it('closes the on-disk database and preserves the original setup failure', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wdcc-setup-failure-'));
+    const failure = new Error('injected file store initialization failure');
+    const init = vi.spyOn(FileStore.prototype, 'init').mockRejectedValueOnce(failure);
+    const close = vi.spyOn(Database.prototype, 'close');
     try {
+      await expect(persistent(root)).rejects.toBe(failure);
+      expect(close.mock.contexts).toContainEqual(expect.objectContaining({ name: join(root, 'webdcc.db'), open: false }));
+    } finally {
+      close.mockRestore();
+      init.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('closes the app and database even when manager shutdown fails', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wdcc-shutdown-failure-'));
+    try {
+      await using ctx = await persistent(root);
+      const failure = new Error('injected manager shutdown failure');
+      const dispose = ctx.manager.disposeAll.bind(ctx.manager);
+      const shutdown = vi.spyOn(ctx.manager, 'disposeAll').mockImplementationOnce(async () => {
+        await dispose();
+        throw failure;
+      });
+      const closeApp = vi.spyOn(ctx.app, 'close');
+      await expect(ctx.close()).rejects.toBe(failure);
+      expect(shutdown).toHaveBeenCalledBefore(closeApp);
+      expect(ctx.db.open).toBe(false);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  it.runIf(process.platform === 'win32')('rejects uploads and CAS writes without persisting partial files on Windows', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wdcc-unsupported-cas-'));
+    try {
+      await using ctx = await persistent(root);
+      const response = await ctx.app.inject({
+        method: 'POST', url: '/api/uploads', headers: { cookie: ctx.cookie },
+        payload: { name: 'image.png', mime: 'image/png', size: PNG.length, sha256: hash(PNG) },
+      });
+      expect(response.statusCode).toBe(501);
+      await expect(ctx.files.putBuffer(PNG, 'image.png', 'image/png')).rejects.toMatchObject({ statusCode: 501 });
+      expect(ctx.store.listUploads()).toHaveLength(0);
+      expect(ctx.store.fileStorageUsage()).toEqual({ stored: 0, pending: 0 });
+      expect(await readdir(join(root, 'uploads'))).toEqual([]);
+      expect(await readdir(join(root, 'files'))).toEqual([]);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  it('migrates the v12 UNIQUE SHA constraint without changing old file identities or session grants', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wdcc-alias-migrate-')); const path = join(root, 'old.db');
+    let db: Database.Database | undefined;
+    try {
+      db = openDb(path);
       const store = new Store(db); const workspace = store.createWorkspace('old', root); const session = store.createSession({ workspaceId: workspace.id, agent: 'dsh' }); const files = new FileStore(root, store); await files.init();
-      const file = await files.putBuffer(PNG, 'generic.bin', 'application/octet-stream'); await files.attachToSession(session.id, file.id); const oldGrant = db.prepare('SELECT * FROM file_session_grants').all(); store.setDraft(session.id, 'original draft', [file.id]);
+      const file = await seedMigrationFile(store, files, PNG, 'generic.bin', 'application/octet-stream');
+      if (process.platform === 'linux') await files.attachToSession(session.id, file.id);
+      else store.grantFile(session.id, file.id, 'user-attach');
+      const oldGrant = db.prepare('SELECT * FROM file_session_grants').all(); store.setDraft(session.id, 'original draft', [file.id]);
       db.pragma('foreign_keys = OFF'); db.exec(`CREATE TABLE files_v12 (id TEXT PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL);
         INSERT INTO files_v12 SELECT id, sha256, name, mime, size, created_at FROM files; DROP TABLE files; ALTER TABLE files_v12 RENAME TO files;`); db.pragma('foreign_keys = ON'); db.pragma('user_version = 12'); db.close();
       db = openDb(path); const migrated = new Store(db); expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION); expect(migrated.getFile(file.id)).toEqual(file); expect(db.prepare('SELECT * FROM file_session_grants').all()).toEqual(oldGrant); expect(migrated.getDraft(session.id)).toMatchObject({ text: 'original draft', fileIds: [file.id] }); expect(db.pragma('foreign_key_check')).toEqual([]);
-      const currentFiles = new FileStore(root, migrated); const alias = await currentFiles.initUpload({ name: 'image.png', size: PNG.length, sha256: hash(PNG), mime: 'image/png', sessionId: session.id }); expect(alias.existingFileId).not.toBe(file.id);
-      expect(await currentFiles.resolveAttachment({ type: 'image', fileId: alias.existingFileId! }, session.id)).toMatchObject({ mime: 'image/png', name: 'image.png', sha256: hash(PNG) }); expect(migrated.getFile(file.id)).toEqual(file);
-    } finally { if (db.open) db.close(); await rm(root, { recursive: true, force: true }); }
+      const currentFiles = new FileStore(root, migrated);
+      if (process.platform === 'linux') {
+        const alias = await currentFiles.initUpload({ name: 'image.png', size: PNG.length, sha256: hash(PNG), mime: 'image/png', sessionId: session.id });
+        expect(alias.existingFileId).not.toBe(file.id);
+        expect(await currentFiles.resolveAttachment({ type: 'image', fileId: alias.existingFileId! }, session.id)).toMatchObject({ mime: 'image/png', name: 'image.png', sha256: hash(PNG) });
+      } else {
+        const alias = await seedMigrationFile(migrated, currentFiles, PNG, 'image.png', 'image/png');
+        expect(alias.id).not.toBe(file.id);
+        expect(migrated.getFile(alias.id)).toMatchObject({ sha256: file.sha256, mime: 'image/png', name: 'image.png' });
+      }
+      expect(migrated.getFile(file.id)).toEqual(file);
+    } finally { if (db?.open) db.close(); await rm(root, { recursive: true, force: true }); }
   });
 
-  it('backs up one encrypted CAS object for multiple MIME aliases and restores every fileId/grant', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'wdcc-alias-backup-')); const sourceDir = join(root, 'source'); await mkdir(sourceDir); const key = randomBytes(32);
-    let source: Awaited<ReturnType<typeof persistent>> | undefined; let restored: Awaited<ReturnType<typeof persistent>> | undefined;
+  itWithCas('backs up one encrypted CAS object for multiple MIME aliases and restores every fileId/grant', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wdcc-alias-backup-')); const sourceDir = join(root, 'source'); const key = randomBytes(32);
     try {
-      source = await persistent(sourceDir); const workspace = source.store.createWorkspace('aliases', root); const session = await source.manager.createSession({ workspaceId: workspace.id, agent: 'dsh' });
+      await using source = await persistent(sourceDir);
+      const workspace = source.store.createWorkspace('aliases', root); const session = await source.manager.createSession({ workspaceId: workspace.id, agent: 'dsh' });
       const generic = await upload(source, PNG, { name: 'generic.bin', mime: 'application/octet-stream', sessionId: session.id }); const image = await upload(source, PNG, { name: 'image.png', mime: 'image/png', sessionId: session.id });
       const backupDir = join(root, 'backup'); await createEncryptedBackup({ db: source.db, dataDir: sourceDir, destination: backupDir, key, consistency: 'operator-declared-offline', withMetadataSnapshot: capture => capture() }); const manifest = await inspectEncryptedBackup({ backupDir, key }); expect(manifest.entries.filter(entry => entry.path.startsWith('files/'))).toHaveLength(1); expect(manifest.tableCounts['files']).toBe(2);
-      const destination = join(root, 'restored'); await restoreEncryptedBackup({ backupDir, destination, key }); restored = await persistent(destination);
+      const destination = join(root, 'restored'); await restoreEncryptedBackup({ backupDir, destination, key });
+      await using restored = await persistent(destination);
       expect(restored.store.getFile(generic)).toMatchObject({ name: 'generic.bin', mime: 'application/octet-stream' }); expect(restored.store.getFile(image)).toMatchObject({ name: 'image.png', mime: 'image/png' }); expect(restored.store.hasFileGrant(session.id, generic)).toBe(true); expect(restored.store.hasFileGrant(session.id, image)).toBe(true);
       expect(await restored.files.resolveAttachment({ type: 'image', fileId: image }, session.id)).toMatchObject({ path: join(destination, 'files', hash(PNG).slice(0, 2), hash(PNG)), mime: 'image/png' }); expect(restored.store.fileStorageUsage().stored).toBe(PNG.length);
-    } finally { key.fill(0); await source?.close(); await restored?.close(); await rm(root, { recursive: true, force: true }); }
+    } finally { key.fill(0); await rm(root, { recursive: true, force: true }); }
   });
-  it('enforces CAS, preserves structured order, and rejects corrupt/ungranted draft attachments', async () => {
+  itWithCas('enforces CAS, preserves structured order, and rejects corrupt/ungranted draft attachments', async () => {
     const ctx = await fixture();
     try {
       const fileId = await upload(ctx, Buffer.from('draft'), { name: 'draft.txt', mime: 'text/plain', sessionId: ctx.sessionId });
@@ -246,37 +348,48 @@ describe('remote draft CAS and durable attachment migration', () => {
   });
 
   it('migrates only old persisted user references and rolls back a failed schema migration', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'wdcc-grants-migration-')); const path = join(root, 'old.db'); let db = openDb(path);
+    const root = await mkdtemp(join(tmpdir(), 'wdcc-grants-migration-')); const path = join(root, 'old.db');
+    let db: Database.Database | undefined;
     try {
+      db = openDb(path);
       const store = new Store(db); const workspace = store.createWorkspace('old', root); const a = store.createSession({ workspaceId: workspace.id, agent: 'dsh' }); const b = store.createSession({ workspaceId: workspace.id, agent: 'dsh' });
-      const files = new FileStore(root, store); await files.init(); const referenced = await files.putBuffer(Buffer.from('old bytes'), 'old.txt', 'text/plain'); const orphan = await files.putBuffer(Buffer.from('orphan'), 'orphan.txt', 'text/plain');
+      const files = new FileStore(root, store); await files.init();
+      const referenced = await seedMigrationFile(store, files, Buffer.from('old bytes'), 'old.txt', 'text/plain');
+      const orphan = await seedMigrationFile(store, files, Buffer.from('orphan'), 'orphan.txt', 'text/plain');
       store.journal.claim({ op: 'send', clientCommandId: 'old-command', sessionId: a.id, text: 'old exact text' }); store.journal.enqueue('old-command', a.id, 'old-turn', { text: 'old exact text', contentParts: { version: 1, parts: [{ type: 'text', text: 'old exact text' }, { type: 'file', fileId: referenced.id, path: '/old/path', name: referenced.name, mime: referenced.mime, sha256: referenced.sha256, size: referenced.size }] } });
       store.setDraft(b.id, 'old draft', [referenced.id]); const oldEvent = store.appendEvent({ sessionId: a.id, turnId: 'old', itemKey: 'user', kind: 'user.message', data: { text: 'old event', images: [referenced.id] } });
       store.appendEvent({ sessionId: a.id, turnId: 'old', itemKey: 'tool', kind: 'internal', data: { nativeType: 'file', fileId: orphan.id } as never });
       db.exec('ALTER TABLE native_input_ids DROP COLUMN target_turn_id; ALTER TABLE input_queue DROP COLUMN preparation_error; ALTER TABLE uploads DROP COLUMN session_id; ALTER TABLE drafts DROP COLUMN revision; ALTER TABLE drafts DROP COLUMN content_parts;');
       db.exec("CREATE TRIGGER fail_grant BEFORE INSERT ON file_session_grants BEGIN SELECT RAISE(ABORT, 'injected migration fault'); END;"); db.pragma('user_version = 11'); db.close();
-      expect(() => openDb(path)).toThrow('injected migration fault'); const failed = new Database(path); expect(failed.pragma('user_version', { simple: true })).toBe(11); expect((failed.prepare('PRAGMA table_info(drafts)').all() as { name: string }[]).map(column => column.name)).not.toContain('revision'); failed.exec('DROP TRIGGER fail_grant'); failed.close();
+      expect(() => openDb(path).close()).toThrow('injected migration fault');
+      db = new Database(path);
+      expect(db.pragma('user_version', { simple: true })).toBe(11);
+      expect((db.prepare('PRAGMA table_info(drafts)').all() as { name: string }[]).map(column => column.name)).not.toContain('revision');
+      db.exec('DROP TRIGGER fail_grant'); db.close();
       db = openDb(path); const migrated = new Store(db); expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION); expect(migrated.hasFileGrant(a.id, referenced.id)).toBe(true); expect(migrated.hasFileGrant(b.id, referenced.id)).toBe(true); expect(migrated.hasFileGrant(a.id, orphan.id)).toBe(false); expect(migrated.hasFileGrant(b.id, orphan.id)).toBe(false);
       expect(migrated.allEvents(a.id)[0]).toEqual(oldEvent); expect(migrated.getDraft(b.id)).toMatchObject({ revision: 0, text: 'old draft', fileIds: [referenced.id] }); expect(migrated.journal.queue(a.id)[0]?.input.text).toBe('old exact text'); db.close(); db = openDb(path); expect(new Store(db).hasFileGrant(a.id, orphan.id)).toBe(false);
-      db.exec('ALTER TABLE input_queue DROP COLUMN preparation_error'); db.close(); expect(() => openDb(path)).toThrow('schema v12 不完整');
-    } finally { if (db.open) db.close(); await rm(root, { recursive: true, force: true }); }
+      db.exec('ALTER TABLE input_queue DROP COLUMN preparation_error'); db.close(); expect(() => openDb(path).close()).toThrow('schema v12 不完整');
+    } finally { if (db?.open) db.close(); await rm(root, { recursive: true, force: true }); }
   });
 
-  it('resolves copied queued attachments from the new data directory after a restart', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'wdcc-queue-cas-restore-')); const sourceDir = join(root, 'source'); const targetDir = join(root, 'target'); await mkdir(sourceDir);
-    let source: Awaited<ReturnType<typeof persistent>> | undefined; let target: Awaited<ReturnType<typeof persistent>> | undefined;
+  itWithCas('resolves copied queued attachments from the new data directory after a restart', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wdcc-queue-cas-restore-')); const sourceDir = join(root, 'source'); const targetDir = join(root, 'target');
     try {
-      source = await persistent(sourceDir); const workspace = source.store.createWorkspace('copied', root); const session = await source.manager.createSession({ workspaceId: workspace.id, agent: 'dsh' });
+      await using source = await persistent(sourceDir);
+      const workspace = source.store.createWorkspace('copied', root); const session = await source.manager.createSession({ workspaceId: workspace.id, agent: 'dsh' });
       const bytes = Buffer.from('restored attachment bytes'); const fileId = await upload(source, bytes, { name: 'restored.txt', mime: 'text/plain', sessionId: session.id });
       await send(source, { op: 'send', clientCommandId: 'restore-active', sessionId: session.id, text: 'active' });
       const command: Command = { op: 'send', clientCommandId: 'restore-queued', sessionId: session.id, text: ' preserved\r\n', contentParts: { version: 1, parts: [{ type: 'file', fileId }, { type: 'text', text: ' preserved\r\n' }] } }; expect((await send(source, command)).json()).toMatchObject({ ok: true, value: { queued: true } });
-      const permissions = source.store.getSession(session.id)!.permissions!; source.store.updateSession(session.id, { permissions: { ...permissions, phase: 'failed', revision: permissions.revision + 1 } }); source.adapter.finish(session.id, 1); await waitFor(() => source!.manager.getRuntime(session.id)!.turnId === null);
-      const old = source.store.journal.queue(session.id)[0]!; expect(JSON.stringify(old.input)).toContain(sourceDir); await source.close(); source = undefined;
+      const permissions = source.store.getSession(session.id)!.permissions!; source.store.updateSession(session.id, { permissions: { ...permissions, phase: 'failed', revision: permissions.revision + 1 } }); source.adapter.finish(session.id, 1); await waitFor(() => source.manager.getRuntime(session.id)!.turnId === null);
+      const old = source.store.journal.queue(session.id)[0]!;
+      expect(old.input.contentParts?.parts[0]).toMatchObject({ fileId, path: source.files.objectPath(hash(bytes)) });
+      await source.close();
       await cp(sourceDir, targetDir, { recursive: true }); await writeFile(join(sourceDir, 'files', hash(bytes).slice(0, 2), hash(bytes)), Buffer.alloc(bytes.length, 2));
-      target = await persistent(targetDir); expect(target.adapter.sent).toHaveLength(0);
+      await using target = await persistent(targetDir);
+      expect(target.adapter.sent).toHaveLength(0);
       expect((await send(target, { op: 'set-access-mode', clientCommandId: 'restore-access', sessionId: session.id, accessMode: 'read-only' })).json()).toMatchObject({ ok: true });
       const input = target.adapter.sent[0]!.input; expect(input.text).toBe(' preserved\r\n'); expect(input.contentParts?.parts[0]).toMatchObject({ fileId, path: join(targetDir, 'files', hash(bytes).slice(0, 2), hash(bytes)), sha256: hash(bytes) });
       expect(target.store.journal.get('restore-queued')?.turnId).toBe(old.turnId); expect(target.store.journal.get('restore-queued')?.payload).toEqual(command); expect(target.store.journal.nativeInput(session.id, input.nativeRequestId!)).toEqual({ commandId: 'restore-queued', turnId: old.turnId });
-    } finally { await source?.close(); await target?.close(); await rm(root, { recursive: true, force: true }); }
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
 });

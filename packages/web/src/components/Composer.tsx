@@ -18,6 +18,7 @@ import { useAppData } from '../lib/appData.js';
 import { SessionTokenCount } from './SessionTokenCount.js';
 import { sessionStats } from '../lib/session-stats.js';
 import { AgentMark } from './AgentMark.js';
+import { ContinueAfterLoss } from './ContinueAfterLoss.js';
 import { Icon } from './Icon.js';
 import { InputPreparationStore } from '../lib/input-preparation-store.js';
 import { DraftConflictError, DraftController } from '../lib/draft-controller.js';
@@ -38,6 +39,7 @@ type ComposerMode =
     }
   | {
       kind: 'new';
+      sessionPreset?: React.ReactNode;
       agent: string;
       onAgentChange: (agent: string) => void;
       choice: ModelChoice;
@@ -51,6 +53,7 @@ type ComposerMode =
 interface ComposerProps {
   mode: ComposerMode;
   workspaceId: string;
+  initialText?: string;
 }
 
 interface MentionState {
@@ -76,7 +79,7 @@ function isIntentionalAbort(cause: unknown): boolean {
     && (cause as { name?: unknown }).name === 'AbortError';
 }
 
-export function Composer({ mode, workspaceId }: ComposerProps): React.ReactElement {
+export function Composer({ mode, workspaceId, initialText }: ComposerProps): React.ReactElement {
   useStoreVersion();
   const { meta, providers } = useAppData();
   const isSession = mode.kind === 'session';
@@ -92,7 +95,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const providerSwitch = useProviderSwitch(sessionId);
   const setting = useSessionSetting(sessionId);
 
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
   const [openedQuestionContext, setOpenedQuestionContext] = useState<string>();
   const [composing, setComposing] = useState(false);
   const compositionEndedAt = useRef<number | undefined>(undefined);
@@ -236,11 +239,11 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     return () => { active = false; };
   }, [agent, sessionId, session?.model, session?.reasoningEffort, session?.updatedAt]);
   useEffect(() => {
-    setText(''); promptHistory.current = { index: -1, draftBeforeHistory: '' }; dragDepth.current = 0; setDraggingFiles(false);
+    setText(initialText ?? ''); promptHistory.current = { index: -1, draftBeforeHistory: '' }; dragDepth.current = 0; setDraggingFiles(false);
     setError(null); setMenu(null); setReadableSessionId(undefined); setMention({ open: false, query: '', start: 0 });
-    void controls.drafts.open(draftSessionId).catch(cause => setError(String(cause)));
+    void controls.drafts.open(draftSessionId, initialText === undefined ? undefined : { text: initialText }).catch(cause => setError(String(cause)));
     void controls.uploads.restore(draftSessionId).catch(cause => setError(String(cause)));
-  }, [draftSessionId, controls]);
+  }, [draftSessionId, controls, initialText]);
   useEffect(() => {
     if (sessionId === null) return;
     return store.bindDraftAppender(sessionId, async appended => {
@@ -374,6 +377,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }, [menu]);
 
   const running = session?.status === 'running' || session?.status === 'waiting';
+  const uncertainTurn = sessionId !== null && !running && agent === 'antigravity' ? store.uncertainInput(sessionId) : undefined;
   const stopTurnId = !running || sessionId === null ? undefined : store.getTurns(sessionId, false).findLast(turn =>
     turn.pending === undefined && turn.observation !== 'lost' && ['starting', 'running', 'waiting'].includes(turn.state))?.turnId;
   const stopError = sessionId === null ? undefined : store.interruptError(sessionId);
@@ -401,7 +405,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }, [agent, mode, catalogReady, selectedModel]);
   // Claude's SDK accepts image content blocks; supportedModels does not expose
   // modalities. Actual Provider/model support remains the native result.
-  capabilitiesRef.current = { contentTypes: agent === 'codex' ? ['text', 'image', 'audio', 'skill'] : ['text', 'image', 'file'], inputModalities: agent === 'claude-code' ? ['text', 'image'] : selectedModel?.inputModalities,
+  capabilitiesRef.current = { contentTypes: agent === 'codex' ? ['text', 'image', 'audio', 'skill'] : agent === 'antigravity' ? ['text', 'image', 'audio', 'file'] : ['text', 'image', 'file'], inputModalities: agent === 'claude-code' ? ['text', 'image'] : selectedModel?.inputModalities ?? (agent === 'antigravity' ? ['text', 'image', 'audio'] : undefined),
     workspaceFileReferences: agent === 'codex', collaborationModes: agent === 'codex' ? inputModes.modes.map(mode => mode.id) : [],
     intents: running ? agent === 'codex' || agent === 'dsh' ? ['queue', 'steer'] : ['queue'] : ['send'], running,
     ...(mode.kind === 'new' && (workspaceId === '' || mode.unavailableWorkspace !== undefined) ? { unavailableReason: mode.unavailableWorkspace ?? '请先选择工作区' } : {}) };
@@ -426,12 +430,12 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }), [controls]);
   const currentReasoning = agent === 'dsh' && mode.kind === 'session'
     ? dshReasoningObservation.confirmed ? dshReasoningObservation.effort! : session?.reasoningEffort ?? '沿用原生'
-    : (agent === 'dsh' || agent === 'codex') && mode.kind === 'new' ? mode.choice.reasoningEffort ?? `沿用原生${selectedModel?.defaultReasoningEffort === undefined ? '' : `（默认 ${selectedModel.defaultReasoningEffort}）`}`
+    : (agent === 'dsh' || agent === 'codex' || agent === 'antigravity') && mode.kind === 'new' ? mode.choice.reasoningEffort ?? `沿用原生${selectedModel?.defaultReasoningEffort === undefined ? '' : `（默认 ${selectedModel.defaultReasoningEffort}）`}`
     : mode.kind === 'session' ? session?.reasoningEffort ?? '沿用原生' : (mode.choice.reasoningEffort ?? 'medium');
   const dshReasoningModel = mode.kind === 'session' && dshReasoningObservation.provider !== undefined && dshReasoningObservation.model !== undefined
     ? modelOptions.find(option => matchesDshRoute(option.id, dshReasoningObservation.provider!, dshReasoningObservation.model!)) : selectedModel;
   const reasoningEfforts: readonly string[] = agent === 'dsh' ? dshReasoningModel?.reasoningEfforts ?? [] : agent === 'claude-code' ? CLAUDE_REASONING_EFFORTS : selectedModel?.reasoningEfforts ?? [];
-  const reasoningNote = agent !== 'codex' ? undefined : !catalogReady ? '正在读取当前模型目录'
+  const reasoningNote = agent !== 'codex' && agent !== 'antigravity' ? undefined : !catalogReady ? '正在读取当前模型目录'
     : reasoningEfforts.length === 0 ? '当前模型目录不可得或未声明可调整的思考等级'
     : mode.kind === 'session' && session?.reasoningEffort !== undefined && !reasoningEfforts.includes(session.reasoningEffort) ? '当前档位未在当前模型目录中声明，请重新选择' : undefined;
   const currentProvider = providerOf(currentProviderId);
@@ -524,6 +528,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   };
 
   const submit = async (intent: ComposerIntent = running ? 'queue' : 'send'): Promise<void> => {
+    if (uncertainTurn) return;
     if (submitting.current || providerSwitch.blocked || setting.busy) return;
     if (sessionId !== null && store.isViewingConversationHistory(sessionId)) { setError('正在查看此前对话，请先返回当前对话'); return; }
     submitting.current = true;
@@ -643,7 +648,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     if (mode.kind === 'new') {
       rememberModel(agent, providerId, model);
       const { reasoningEffort, ...choice } = mode.choice;
-      const supportsPreviousEffort = agent !== 'dsh' && agent !== 'codex' || providerId === currentProviderId && modelOptions.find(option => option.id === model)?.reasoningEfforts?.includes(reasoningEffort ?? '') === true;
+      const supportsPreviousEffort = agent === 'claude-code' || providerId === currentProviderId && modelOptions.find(option => option.id === model)?.reasoningEfforts?.includes(reasoningEffort ?? '') === true;
       mode.onChoice({ ...choice, providerId, model, ...(reasoningEffort === undefined || !supportsPreviousEffort ? {} : { reasoningEffort }) });
     } else if (sessionId !== null && model !== '') {
       if (providerId !== currentProviderId && providerId !== null) void providerSwitch.run(providerId, model);
@@ -674,7 +679,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     ? controls.input.commandReason(historyActive ? text : undefined)
     : controls.input.reason(sendIntent, historyActive ? text : undefined);
   const viewingHistory = sessionId !== null && store.isViewingConversationHistory(sessionId);
-  const sendDisabled = busy || providerSwitch.blocked || setting.busy || blockedReason !== undefined || viewingHistory;
+  const sendDisabled = busy || providerSwitch.blocked || setting.busy || blockedReason !== undefined || viewingHistory || !!uncertainTurn;
   const blockingQuestions = sessionId === null || viewingHistory ? [] : latestQuestions(store.getConversationEvents(sessionId, false))
     .filter(event => (event.data as { isBlocking?: boolean }).isBlocking !== false && awaitsQuestionAnswer(event));
   const questionContext = JSON.stringify([sessionId, blockingQuestions.map(event => event.itemKey)]);
@@ -711,6 +716,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
 
   return (
     <div className="composer-wrap" data-testid="composer">
+      {sessionId && uncertainTurn && !viewingHistory ? <ContinueAfterLoss key={sessionId + uncertainTurn} sessionId={sessionId} turnId={uncertainTurn} /> : null}
       {canCompactForQuestions && openedQuestionContext === questionContext ? <button type="button" className="btn composer-return-question" onClick={() => setOpenedQuestionContext(undefined)}>收起消息框，继续回答</button> : null}
       <div className={`composer${draggingFiles ? ' is-file-dragover' : ''}`}
         onFocusCapture={() => setComposing(true)}
@@ -828,7 +834,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
         />
 
         <div className="composer-bar" ref={barRef}>
-          <span className="composer-hints">Enter 发送 · Shift+Enter 换行{text.length >= 1000 ? <span className="composer-char-count">{text.length.toLocaleString()} 字</span> : null}</span>
+          {text.length >= 1000 ? <span className="composer-char-count">{text.length.toLocaleString()} 字</span> : null}
           {/* 附件 */}
           <span className="menu-anchor composer-attach">
             <button
@@ -936,7 +942,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                         type="button"
                         role="menuitem"
                         className="menu-item"
-                        disabled={!agentAvailable(id, meta)}
+                        disabled={!agentAvailable(id, meta, providers)}
                         onClick={() => {
                           setMenu(null);
                           mode.onContinueIn(id);
@@ -947,7 +953,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                         <span className="menu-item-body">
                           在 {agentText(id).name} 中继续…
                           <span className="menu-item-sub">
-                            {agentAvailable(id, meta) ? '新建接续会话，把最后一条回答放进输入框（可改，不会自动发送）' : '这个 Agent 现在不可用'}
+                            {agentAvailable(id, meta, providers) ? '新建接续会话，把最后一条回答放进输入框（可改，不会自动发送）' : '这个 Agent 现在不可用'}
                           </span>
                         </span>
                       </button>
@@ -961,7 +967,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                       role="menuitemradio"
                       aria-checked={id === agent}
                       className="menu-item"
-                      disabled={!agentAvailable(id, meta)}
+                      disabled={!agentAvailable(id, meta, providers)}
                       onClick={() => {
                         setMenu(null);
                         mode.onAgentChange(id);
@@ -1083,8 +1089,9 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
               <span className="pill-text">思考 {currentReasoning}</span><Icon name="chevronDown" size={12} className="caret" />
             </button>
             {menu === 'model' || menu === 'reasoning' ? <ModelSettingsMenu key={agent + ':' + currentProviderId} view={menu} onView={setMenu} agent={agent} groups={groups} options={modelOptions} providerId={currentProviderId} model={currentModel}
+              sessionPreset={mode.kind === 'new' ? mode.sessionPreset : undefined}
               providerSettingsLink={<Link to="/settings/providers" search={{ agent: AGENT_IDS.find(id => id === agent) }} className="menu-item" role="menuitem">管理 Provider</Link>}
-              blocked={setting.busy || providerSwitch.blocked} crossProviderBlocked={isSession && (running || busy || uploading)} onPick={pickModel}
+              blocked={setting.busy || providerSwitch.blocked} crossProviderBlocked={isSession && (running || busy || uploading || agent === 'antigravity')} onPick={pickModel}
               onReadableContinuation={sessionId !== null && agent === 'codex' && session?.nativeId && !session.archived ? () => {
                 setMenu(null); setReadableSessionId(sessionId);
               } : undefined}>

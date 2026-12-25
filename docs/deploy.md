@@ -1,5 +1,7 @@
 # 部署与锁定版本
 
+> **版本范围：** 下表记录仓库协议基线和已核验兼容范围，不表示目标部署当前运行这些版本。实际部署应以本次发布的 `build-manifest.json` 和任务验收记录为准。产品范围与完整 vNext 发布门禁见 [docs/product/DECISIONS.md](product/DECISIONS.md)；较新的服务器观测保存在 [docs/product/CURRENT-BASELINE.json](product/CURRENT-BASELINE.json)。
+
 > M0 建立本文件，记录锁定版本与安装方式；M7 补齐 systemd 示例、服务端配置与上线步骤。
 
 ## 锁定版本
@@ -12,7 +14,7 @@
 | pnpm | **12.18.0** | `pnpm -v` | `packageManager` 字段已锁定；`onlyBuiltDependencies: [esbuild]` |
 | TypeScript | **5.9.3** | `npx tsc -v` | 未用 7.0.2：`typescript-eslint@8.72.2` 明确拒绝 TS 7（`typescript-eslint does not support TS 7.0`） |
 | DeepSeek Harness（DSH） | **0.2.2-rc.1** | `dsh --version` | 与 SPEC 中【已实测】结论对应的版本 |
-| Codex CLI | **0.167.0–0.169.0、0.172.0、0.173.0** | `codex --version` | 原始协议/fixtures 基线为 0.167.0；响应按实际版本选择 0.169.0、0.172.0 或 0.173.0 官方导出合同；其他版本及预发布仍受限 |
+| Codex CLI | **0.167.0–0.169.0、0.172.0、0.173.0、0.177.0** | `codex --version` | 原始协议/fixtures 基线为 0.167.0；响应按实际版本选择 0.169.0、0.172.0、0.173.0 或 0.177.0 官方导出合同；其他版本及预发布仍受限 |
 | Claude Code | **2.1.335** | `claude --version` | 我们只通过 Agent SDK 驱动，不直接调 `claude -p` |
 | Claude Agent SDK | **0.3.335** | `node -p "require('@anthropic-ai/claude-agent-sdk/package.json').version"` | `@webdcc/adapter-claude` 的依赖 |
 | Vitest | **3.2.7** | `npx vitest --version` | 不能用 5.x：它依赖 rolldown 原生二进制，本机 Xeon 6266C 无 AVX2，直接 `Illegal instruction (core dumped)` |

@@ -75,13 +75,13 @@ export function ServerMetricsStatus({ collapsed = false, onExpand }: { collapsed
           <small>{expanded ? '收起详情' : '查看详情'}</small>
           <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={13} />
         </span>
-        <span className="server-metrics-summary-row">
+        <span className="server-metrics-summary-row server-metrics-summary-tri">
           <span className={`server-metric ${tone(metrics.cpu.usagePercent)}`}><b>CPU</b> {metrics.cpu.usagePercent.toFixed(1)}%</span>
           <span className={`server-metric ${tone(metrics.memory.usedPercent)}`}><b>内存</b> {metrics.memory.usedPercent.toFixed(1)}%</span>
+          <span className={`server-metric ${tone(metrics.disk.usedPercent)}`}><b>磁盘</b> {metrics.disk.usedPercent.toFixed(1)}%</span>
         </span>
         <span className="server-metrics-summary-row">
           <span className="server-metric server-metric-network"><b>网络</b><span>↓ {rate(metrics.network.rxBytesPerSec)}</span><span>↑ {rate(metrics.network.txBytesPerSec)}</span></span>
-          <span className={`server-metric ${tone(metrics.disk.usedPercent)}`}><b>磁盘</b> {metrics.disk.usedPercent.toFixed(1)}%</span>
         </span>
       </button>
       {error ? <p role="alert" className="muted">资源更新失败：{error} <button type="button" className="btn small" disabled={loading} onClick={retry}>重试</button></p> : null}

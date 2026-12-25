@@ -1,14 +1,19 @@
 # WebDCC
 
-WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界面驱动三个彼此平级的原装 Agent：
+WebDCC 是一个部署在个人服务器上的统一网页端，用同一套界面驱动四个彼此平级的原装 Agent：
 
 - DeepSeek Harness（DSH）
 - Codex
 - Claude Code
+- Google Antigravity（官方 CLI 的 ACP 接口）
 
-WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。完整边界和协议以 [SPEC.md](SPEC.md) 为准。
+WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示原生事件。**好用是必要条件，保留各 Agent 的原生能力是核心边界。** WebDCC 不替换、拼接或重写官方系统提示词，不修改原生 Harness 实现；Skills、MCP 和 Provider 等扩展配置使用各 Agent 的原生机制及其作用域。原始交互和模型传输采用旁路记录，保留原生工具、权限和运行流程，便于跟随官方版本升级。v1 架构与协议细节见 [SPEC.md](SPEC.md)，当前产品范围见[产品合同](docs/product/DECISIONS.md)。
+
+vNext 产品范围和当前决定见[产品合同](docs/product/DECISIONS.md)。其中与早期范围冲突的部分，以新合同为准，包括共用扩展、Provider 切换、Android 维护和跨会话协作。任务状态与验收结果单独记录，规划源文件快照不代表实时状态。
 
 能力状态、逐项接受证据和原生版本升级顺序见 [原生能力交付与升级](docs/native-delivery-and-upgrades.md)。源码接入、源码检查与真实原生接受分别记录。
+
+Antigravity 的安装、登录、支持范围和验证状态见 [Antigravity 接入](docs/antigravity.md)。它直接使用官方 `agy acp`，模型与凭据由原生 CLI 管理。
 
 ## 当前状态
 
@@ -28,7 +33,7 @@ WebDCC 负责启动或连接 Agent、逐字发送用户输入、保存并展示�
 
 Claude Provider 的高级选项及编辑表单可填写可选的 **Sonnet 模型 ID**。使用该 Provider 实际支持的 ID；原生选择 `sonnet` 时会采用此映射。它通过 `ANTHROPIC_DEFAULT_SONNET_MODEL` 生效，不指定或强制子 Agent 使用 Sonnet，也不改变主会话所选模型。留空沿用原生配置，保存后在下一次原生运行启动时生效，已有连接不会自动重启。
 
-M8 的完整 138 项双遍验收仍在继续，当前仓库中的验收报告会明确标出已通过、失败和未实现项目。
+M8 的完整 138 项双遍验收报告保留为历史能力记录，并明确标出已通过、失败和未实现项目。vNext 的交付范围与完成门禁以[产品合同](docs/product/DECISIONS.md)和 WD-504 发布任务为准。
 
 <a id="使用-web-artifacts先安装-skill"></a>
 
@@ -68,9 +73,13 @@ Session Manager 已按平台选择为 Codex/Claude 准备上述扩展。DSH 的�
 
 ## 原生 Android 客户端
 
-[Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
+- **3.13.0（versionCode 17）**：[Android 3.13.0 源码](WebDCC-Android/README.md) · [构建说明](WebDCC-Android/ANDROID-3.13-BUILD.md) · [版本报告](WebDCC-Android/ANDROID-3.13-REPORT.md)
+  - 独立目录 `WebDCC-Android/`，包含 Compose 源码、独立个人待办（Todo）模块、共享图形渲染器与协议样本，最低要求 Android 8.0（API 26）。
+  - 公开仓库版本已脱敏移除签名私钥（`.keystore`）、预构建 APK 及 QA 过程产物；构建正式签名包时请通过 Gradle 属性（`webdcc.releaseKeystore`、`webdcc.releaseStorePassword`、`webdcc.releaseKeyAlias`、`webdcc.releaseKeyPassword`）提供自己的 keystore。
+- **3.9.0（versionCode 13）**：[Android 3.9.0 源码](android/README.md) · [v1.1 APK Release](https://github.com/codezzzsleep/WebDCC/releases/tag/v1.1)
+  - 对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。
 
-Android 使用独立版本号。当前源码为 **3.9.0 / versionCode 13**，对应 WebDCC v1.1 附带的 APK；构建、发布来源及验证范围见 [Android 源码说明](android/SOURCE_IMPORT.md)。Android 与网页版分别迭代，不要求功能同时更新。
+Android 使用独立版本号，源码和许可记录保留，但不属于 vNext 维护目标；手机端继续通过移动 Web 支持。
 
 ## 架构
 
@@ -117,7 +126,7 @@ pnpm build
 
 GitHub Actions 的 `CI` 工作流在 PR 创建或更新、向 `main` 推送时运行，也可从 Actions 页面手动触发。工作流使用 Node.js 24 和 `packageManager` 锁定的 pnpm，独立显示类型、Lint、原生协议清单和构建结果；单元测试和浏览器测试各分为 4 组并行运行，覆盖完整测试集。浏览器检查先安装 Chromium 并校验固定原生测试基线。各组的测试日志和生成的 `web_review/evidence` 报告作为 artifact 保留 7 天；真实 Agent 验收仍按各自验收流程执行。
 
-本轮修复合同和 48 项进度见 [实施 SPEC](web_review/WebDCC_NATIVE_PARITY_SPEC.md) 和 [修复进度](web_review/IMPLEMENTATION_PROGRESS.md)。该合同替代旧 SPEC 中与原生历史、PTY 和 DSH 原生入口冲突的范围条款。
+原生对等审查的历史设计和进度快照见 [旧实施 SPEC](web_review/WebDCC_NATIVE_PARITY_SPEC.md) 与[旧进度记录](web_review/IMPLEMENTATION_PROGRESS.md)。它们保留技术证据，不定义当前 vNext 范围；当前产品合同、任务账本和发布门禁见[产品合同](docs/product/DECISIONS.md)。
 
 使用域名或 HTTPS 代理时，设置 `WDCC_PUBLIC_ORIGINS=https://你的域名`，并用 `WDCC_TRUST_PROXY` 指定实际代理地址/CIDR；代理保留外部 Host 头。默认不信任 forwarded headers，非法 Host/Origin 被拒绝。HTTPS 响应使用 Secure Cookie。上传的 HTML/SVG 作为下载返回。
 
@@ -144,6 +153,60 @@ WDCC_HOST=0.0.0.0 WDCC_PORT=80 pnpm start
 ```
 
 systemd 示例和环境变量说明见 [docs/deploy.md](docs/deploy.md)。生产 attach 模式下，WebDCC 不启动或停止用户的 DSH；它会自动连接已经运行的 DSH 进程。
+
+## 原生 Agent 放权配置
+
+WebDCC 保留各 Agent 的原生权限机制。如果在个人可信服务器上希望减少交互审批弹窗，可直接按以下方式配置对应 Agent 的原生权限文件（**注意：放权会允许 Agent 自动执行命令或修改文件，仅建议在个人可信环境使用**）。
+
+### Antigravity CLI 放权（Full access）
+
+在运行 Antigravity 的同一用户环境下执行以下脚本，写入 `~/.gemini/antigravity-cli/settings.json`：
+
+```bash
+python3 -c 'if 1:
+  import json, os
+  f = os.path.expanduser(
+    "~/.gemini/antigravity-cli/settings.json"
+  )
+  os.makedirs(os.path.dirname(f), exist_ok=True)
+  c = (
+    json.load(open(f))
+    if os.path.exists(f) and os.path.getsize(f)
+    else {}
+  )
+  c.update({
+    "agentMode": "accept-edits",
+    "toolPermission": "always-proceed",
+    "allowNonWorkspaceAccess": True,
+    "enableTerminalSandbox": False,
+    "artifactReviewPolicy": "always-proceed",
+  })
+  with open(f, "w") as w:
+    json.dump(c, w, indent=2, ensure_ascii=False)
+    w.write("\n")
+  print("Full access 已写入:", f)
+'
+```
+
+### Claude Code 放权（自动编辑模式放行常用工具）
+
+可将以下提示词直接发送给服务器上的 Agent，自动定位并配置实际生效的 Claude Code `settings.json`：
+
+```text
+请直接配置这台服务器上我实际使用的 Claude Code，目标是在「自动编辑」模式下，常用工具可以直接运行，少弹审批窗口。
+
+1. 先确认 Claude Code 的实际运行用户、HOME、CLAUDE_CONFIG_DIR 和启动参数，定位它真正读取的用户级 settings.json。检查项目级配置和启动参数是否有权限覆盖。
+2. 如果 settings.json 已存在，先备份。编辑范围限于这三项：
+   - permissions.allow：把我附上的旧白名单合并进去并去重。如果我没有附旧白名单，先放行 Bash、Read、Edit、Write、Glob、Grep、NotebookEdit，以及我已配置的常用 MCP 工具。
+   - permissions.defaultMode：设为 "auto"。
+   - enableAllProjectMcpServers：设为 true。
+3. 如果界面用 --permission-mode acceptEdits 启动，就保留「自动编辑」模式，在该模式下验证白名单。启动参数会覆盖用户设置里的默认模式。
+4. 验证 JSON 和配置路径。如果可以操作我实际使用的界面，新开一个 Claude Code 会话，让它实际调用 Bash 运行：
+   python3 -c 'print("CLAUDE_BASH_OK")'
+   确认命令输出正确，并查看是否出现审批弹窗。如果只能验证配置文件，请在结果中说明界面验证还没做。
+
+直接完成配置，最后一次性告诉我修改了哪个文件、当前生效的权限模式，以及验证结果。遇到必须由我处理的阻塞时再问我。
+```
 
 ## 测试
 

@@ -25,6 +25,7 @@ export interface ProviderInput {
 }
 
 export const AGENT_PROTOCOLS: Record<string, string[]> = {
+  antigravity: ['gemini-api'],
   codex: ['openai-responses'],
   'claude-code': ['anthropic-messages'],
   dsh: [],

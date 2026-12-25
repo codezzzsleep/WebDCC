@@ -123,6 +123,8 @@ export class AppStore {
   private inactiveSessions = new Set<string>();
   private initialization?: Promise<void>;
   private restoration?: Promise<void>;
+  /** Feed 补丁先于详情到达时会造出身份未知的会话，详情回来后必须以服务端为准。 */
+  private unhydratedFeedSessions = new Set<string>();
   private events = new Map<string, Map<number, StoredEvent>>();
   private eventIndexes = new Map<string, { max: number; items: Set<string>; terminal: Set<string | null> }>();
   private hot = new Map<string, Map<string, HotItem>>();
@@ -179,11 +181,7 @@ export class AppStore {
   /** 每个会话的订阅游标：新浏览器打开大会话时从服务端最新 seq 开始，不整段重拉 */
   private readonly coverage = new CachedEventCoverage();
   private readonly olderHistory = new OlderEventHistory({
-    before: sessionId => {
-      const map = this.events.get(sessionId); if (map === undefined || map.size === 0) return undefined;
-      let first = this.maxSeq(sessionId); while (first > 1 && map.has(first - 1)) first--;
-      return first;
-    },
+    before: sessionId => this.historyBoundary(sessionId),
     cached: (sessionId, before, limit) => cache.getEventsBefore(sessionId, before, limit),
     fetch: (sessionId, before, limit) => api.events(sessionId, { before, limit }),
     persist: events => this.persistEvents(events),
@@ -482,12 +480,21 @@ export class AppStore {
     // Native goals can complete/start turns faster than the browser paints.
     // Project all frames immediately, but notify React once per paint so
     // command input and pause controls remain responsive during that stream.
-    const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : queueMicrotask;
-    schedule(() => {
+    const flush = (): void => {
       this.notifyScheduled = false;
       this.version += 1;
       for (const listener of this.listeners) listener();
-    });
+    };
+    // requestAnimationFrame is paused in background tabs, which leaves
+    // document.title stuck on the running indicator until the user switches
+    // back. Fall back to setTimeout when the document is hidden.
+    if (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden)) {
+      requestAnimationFrame(flush);
+    } else if (typeof setTimeout === 'function') {
+      setTimeout(flush, 0);
+    } else {
+      queueMicrotask(flush);
+    }
   }
 
   private subscriptions(): { sessionId: string; afterSeq: number }[] {
@@ -622,6 +629,7 @@ export class AppStore {
         if (message.patch.queueRevision !== undefined && this.visibleSessionIds.has(message.sessionId)) void this.refreshQueue(message.sessionId);
         this.feedSeq = Math.max(this.feedSeq, message.feedSeq);
         const existing = this.sessions.get(message.sessionId);
+        if (existing === undefined) this.unhydratedFeedSessions.add(message.sessionId);
         const patch = message.patch as Record<string, unknown>;
         const incomingConversation = patch['conversation'] as SessionDto['conversation'];
         if (incomingConversation !== undefined && incomingConversation.resetSeq < (existing?.conversation?.resetSeq ?? 0)) break;
@@ -764,35 +772,37 @@ export class AppStore {
   private finishCommand(clientCommandId: string, result: Extract<ServerMessage, { op: 'ack' }>['result']): void {
     this.dispatchedInteractions.delete(clientCommandId);
     const entry = this.outbox.get(clientCommandId);
-    if (!entry || entry.status !== 'pending') return;
-    const { command } = entry;
     const value = result.ok && result.value !== null && typeof result.value === 'object'
       ? result.value as { queued?: unknown; submitted?: unknown; turnId?: string } : undefined;
     const queued = value?.queued === true;
-    entry.status = result.ok ? 'sent' : result.code === 'uncertain' ? 'uncertain' : 'failed';
-    entry.error = result.ok ? undefined : result.error;
-    if (command.op === 'answer' || command.op === 'approve') {
-      const id = command.op === 'answer' ? command.questionId : command.approvalId;
-      const key = JSON.stringify([command.sessionId, command.op, id]);
-      if (this.interactionSubmissions.get(key)?.commandId === clientCommandId) {
-        const status = value?.submitted === false ? 'collected' : queued ? 'queued' : entry.status;
-        this.interactionSubmissions.set(key, { commandId: clientCommandId, status, ...(result.ok ? {} : { error: result.error }) });
+    const uncertain = !result.ok && result.code === 'uncertain' && result.admitted !== false;
+    if (entry !== undefined) {
+      const { command } = entry;
+      entry.status = result.ok ? 'sent' : uncertain ? 'uncertain' : 'failed';
+      entry.error = result.ok ? undefined : result.error;
+      if (command.op === 'answer' || command.op === 'approve') {
+        const id = command.op === 'answer' ? command.questionId : command.approvalId;
+        const key = JSON.stringify([command.sessionId, command.op, id]);
+        if (this.interactionSubmissions.get(key)?.commandId === clientCommandId) {
+          const status = value?.submitted === false ? 'collected' : queued ? 'queued' : entry.status;
+          this.interactionSubmissions.set(key, { commandId: clientCommandId, status, ...(result.ok ? {} : { error: result.error }) });
+        }
       }
-    }
-    if (command.op === 'interrupt' && this.interruptRequests.get(command.sessionId)?.commandId === command.clientCommandId) {
-      this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId, ...(result.ok ? {} : { error: result.error }) });
-    }
-    if (command.op === 'send') {
-      const row = this.pending.get(command.sessionId)?.find(item => item.clientCommandId === clientCommandId);
-      if (row) {
-        row.status = queued ? 'queued' : entry.status;
-        row.error = entry.error;
-        if (value?.turnId !== undefined) row.turnId = value.turnId;
-        if (queued) this.queuedAcks.set(row.clientCommandId, { read: this.queueReads, revision: this.queueRevisions.get(command.sessionId) ?? 0 });
+      if (command.op === 'interrupt' && this.interruptRequests.get(command.sessionId)?.commandId === command.clientCommandId) {
+        this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId, ...(result.ok ? {} : { error: result.error }) });
       }
+      this.persistOutcome(entry);
     }
-    this.persistOutcome(entry);
-    this.notify('sessionId' in entry.command ? entry.command.sessionId : undefined);
+    for (const [sessionId, list] of this.pending) {
+      const match = list.find(item => item.clientCommandId === clientCommandId);
+      if (match === undefined) continue;
+      match.status = result.ok ? queued ? 'queued' : 'sent' : uncertain ? 'uncertain' : 'failed';
+      match.error = result.ok ? undefined : result.error;
+      if (result.ok && value?.turnId !== undefined) match.turnId = value.turnId;
+      if (queued) this.queuedAcks.set(match.clientCommandId, { read: this.queueReads, revision: this.queueRevisions.get(sessionId) ?? 0 });
+      this.pending.set(sessionId, list);
+    }
+    this.notify(entry !== undefined && 'sessionId' in entry.command ? entry.command.sessionId : undefined);
   }
 
   private sendAdmitted(command: Command): void {
@@ -996,6 +1006,8 @@ export class AppStore {
     this.interests.add(sessionId);
     this.inactiveSessions.delete(sessionId);
     const existing = this.sessionHydrations.get(sessionId);
+    // A rapid reopen (including StrictMode remount) may precede the previous
+    // aborted request's finally. Only share a request that can still subscribe.
     if (existing !== undefined && !this.sessionHydrationControllers.get(sessionId)?.signal.aborted) return existing;
     for (const key of this.interactionLookupAttempts.keys()) if ((JSON.parse(key) as string[])[0] === sessionId) this.interactionLookupAttempts.delete(key);
     const controller = new AbortController();
@@ -1020,7 +1032,10 @@ export class AppStore {
 
   private applySessionDetail(sessionId: string, before: SessionMeta | undefined, detail: SessionMeta): SessionMeta {
     const live = this.sessions.get(sessionId);
-    const next = live !== before && live !== undefined ? { ...detail, ...live } : detail;
+    const merged = live !== before && live !== undefined ? { ...detail, ...live } : detail;
+    // 未读过详情的会话只能由 feed 补丁猜出 agent/workspaceId，不能盖过服务端详情。
+    const next = this.unhydratedFeedSessions.has(sessionId) ? { ...merged, agent: detail.agent, workspaceId: detail.workspaceId } : merged;
+    this.unhydratedFeedSessions.delete(sessionId);
     if ((detail.historyProjection?.revision ?? 0) > (next.historyProjection?.revision ?? 0)) next.historyProjection = detail.historyProjection;
     if ((detail.conversation?.resetSeq ?? 0) > (next.conversation?.resetSeq ?? 0)) {
       next.conversation = detail.conversation;
@@ -1037,7 +1052,7 @@ export class AppStore {
     const t0 = performance.now();
     this.trace['ensureStart'] = t0;
     if (this.events.has(sessionId) === false) {
-      const cached = await cache.getEvents(sessionId, 500).catch(() => []);
+      const cached = await cache.getEvents(sessionId, 200).catch(() => []);
       if (cancelled()) return;
       this.coverage.record(cached);
       // 等缓存的这段时间里，实时通道可能已经送来了新事件（例如刚发出的 user.message）：
@@ -1066,6 +1081,7 @@ export class AppStore {
         if (serverLastSeq! < beforeDetailEnd || this.sessionRollbacks.has(sessionId)) {
           await this.resetSessionHistory(sessionId);
           if (cancelled()) return;
+          this.unhydratedFeedSessions.delete(sessionId);
           this.setSession(sessionId, detail as SessionMeta);
         }
         this.sessionServerEnds.set(sessionId, Math.max(serverLastSeq!, this.sessionServerEnds.get(sessionId) ?? 0));
@@ -1131,6 +1147,13 @@ export class AppStore {
     this.notify(sessionId);
   }
 
+  historyBoundary(sessionId: string): number | undefined {
+    const map = this.events.get(sessionId);
+    if (!map?.size) return undefined;
+    let first = this.maxSeq(sessionId);
+    while (first > 1 && map.has(first - 1)) first--;
+    return first;
+  }
   loadOlder(sessionId: string): Promise<boolean> { return this.olderHistory.load(sessionId); }
   getOlderHistoryState(sessionId: string): OlderHistoryState { return this.olderHistory.state(sessionId); }
 
@@ -1316,6 +1339,10 @@ export class AppStore {
     const subscribed = this.subscriptionGenerations.get(sessionId);
     return () => generation === this.historyGeneration.get(sessionId) && feed === this.feedEpoch &&
       !this.sessionRollbacks.has(sessionId) && (!subscription || (epoch === this.connectionEpoch && subscribed === this.subscriptionGenerations.get(sessionId)));
+  }
+
+  uncertainInput(sessionId: string): string | undefined {
+    return this.durableQueue.get(sessionId)?.find(row => row.state === 'uncertain')?.turnId;
   }
 
   async refreshQueue(sessionId: string): Promise<void> {

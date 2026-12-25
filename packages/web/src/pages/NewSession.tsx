@@ -91,7 +91,7 @@ async function stageSlashDraft(sessionId: string, attempt: NewSessionAttempt, te
 
 interface NewSessionProps {
   /** 由路由层传入（"/" 和 "/new" 共用这个组件，不能直接用 useSearch） */
-  initial?: { w?: string; agent?: string };
+  initial?: { w?: string; agent?: string; prompt?: string };
 }
 
 const LAST_AGENT_KEY = 'wdcc:last-agent';
@@ -146,11 +146,11 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
   // 选中的 Agent 不可用时，换成第一个可用的
   useEffect(() => {
     if (meta === null) return;
-    if (!agentAvailable(agent, meta)) {
-      const first = AGENT_IDS.find((id) => agentAvailable(id, meta));
+    if (!agentAvailable(agent, meta, providers)) {
+      const first = AGENT_IDS.find((id) => agentAvailable(id, meta, providers));
       if (first !== undefined) setAgent(first);
     }
-  }, [meta, agent]);
+  }, [meta, agent, providers]);
 
   const workspace = workspaces.find((item) => item.id === workspaceId);
   const choice = choiceOverride[agent] ?? defaultChoice(agent, meta?.agents[agent], providers);
@@ -161,7 +161,7 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
     () =>
       AGENT_IDS.map((id) => ({
         id,
-        available: agentAvailable(id, meta),
+        available: agentAvailable(id, meta, providers),
         status: agentStatusLine(id, meta, providers, dsh),
       })),
     [meta, providers, dsh],
@@ -296,13 +296,13 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
                         {item.id === workspaceId ? <Icon name="check" size={15} strokeWidth={2.2} className="check" /> : null}
                       </button>
                     ))}
-                    {workspaces.length === 0 ? <div className="menu-note">还没有工作区，先在左侧添加一个</div> : null}
+                    {loaded && workspaces.length === 0 ? <div className="menu-note">还没有工作区，先在左侧添加一个</div> : null}
                   </div>
                 ) : null}
               </span>{' '}
               里开始
             </h1>
-            <p>先选 Harness，再从它的 Provider 和模型中选择；每个 Harness 保留自己的工具、提示词和权限。</p>
+            <p>先选 Harness，再选择它的模型和配置；每个 Harness 保留自己的工具、提示词和权限。</p>
             {loaded && workspaceId !== '' && workspace === undefined ? <p role="status">原工作区已归档或移除，草稿仍保留。请恢复工作区，或从上方重新选择后继续。</p> : null}
           </div>
 
@@ -327,29 +327,30 @@ export function NewSession({ initial }: NewSessionProps): React.ReactElement {
               </button>
             ))}
           </div>
-          {(agent === 'claude-code' || agent === 'codex') && workspace !== undefined ? <NativeHistoryDirectory key={`${workspaceId}:${agent}`} workspaceId={workspaceId} workspaceName={workspace.name} agent={agent} /> : null}
+          {workspace !== undefined ? <NativeHistoryDirectory key={`${workspaceId}:${agent}`} workspaceId={workspaceId} workspaceName={workspace.name} agent={agent} /> : null}
         </div>
       </div>
       <div className="composer-area">
-        {agent === 'dsh' ? <details className="dsh-create-preset" data-testid="dsh-create-preset" onToggle={event => {
-          if (event.currentTarget.open && presets === undefined && !presetReading) readPresets();
-        }}>
-          <summary>DSH 高级设置</summary>
-          <label>会话预设<select className="text-input" value={preset} onChange={event => setPreset(event.target.value)}>
-            <option value="">沿用默认预设</option>
-            {presets?.map(item => <option key={item.id} value={item.id} disabled={item.broken !== undefined}>
-              {item.name ?? item.id}{item.isDefault ? '（当前默认）' : ''}{item.broken === undefined ? '' : `（不可用：${item.broken}）`}
-            </option>)}
-          </select></label>
-          {presetReading ? <p role="status">正在读取预设…</p> : null}
-          {presetError ? <><p role="alert">{presetError}</p><button type="button" className="btn small" onClick={readPresets}>重试</button></> : null}
-        </details> : null}
         <Composer
           workspaceId={workspaceId}
+          initialText={initial?.prompt}
           mode={{
             kind: 'new',
             agent,
             onAgentChange: pickAgent,
+            sessionPreset: agent === 'dsh' ? <details className="dsh-create-preset" data-testid="dsh-create-preset" onToggle={event => {
+              if (event.currentTarget.open && presets === undefined && !presetReading) readPresets();
+            }}>
+              <summary>会话预设{preset ? ' · ' + (presets?.find(item => item.id === preset)?.name ?? preset) : ''}</summary>
+              <label><select aria-label="会话预设" className="text-input" value={preset} onChange={event => setPreset(event.target.value)}>
+                <option value="">沿用默认预设</option>
+                {presets?.map(item => <option key={item.id} value={item.id} disabled={item.broken !== undefined}>
+                  {item.name ?? item.id}{item.isDefault ? '（当前默认）' : ''}{item.broken === undefined ? '' : `（不可用：${item.broken}）`}
+                </option>)}
+              </select></label>
+              {presetReading ? <p role="status">正在读取预设…</p> : null}
+              {presetError ? <><p role="alert">{presetError}</p><button type="button" className="btn small" onClick={readPresets}>重试</button></> : null}
+            </details> : null,
             choice,
             onChoice: (next) => {
               if (next.model !== '') rememberModel(agent, next.providerId, next.model);

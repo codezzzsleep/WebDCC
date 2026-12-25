@@ -1,6 +1,7 @@
 {
   "formatVersion": 1,
   "baseline": {
+    "antigravity": "1.5.29",
     "codex": "0.167.0",
     "claude-code": "0.3.335",
     "claudeCli": "2.1.335",
@@ -8,12 +9,16 @@
     "os": "linux"
   },
   "compatibleVersions": {
+    "antigravity": [
+      "1.5.29"
+    ],
     "codex": [
       "0.167.0",
       "0.168.0",
       "0.169.0",
       "0.172.0",
-      "0.173.0"
+      "0.173.0",
+      "0.177.0"
     ],
     "dsh": [
       "0.2.2-rc.1",
@@ -22,6 +27,10 @@
     ]
   },
   "sources": {
+    "antigravity": {
+      "path": "fixtures/antigravity/acp-catalog.json",
+      "sha256": "8889959074f5f073d08744af70ea5fc64276c1b8322e107095f738a84e68390c"
+    },
     "codex": {
       "path": "packages/adapters/codex/src/json-schema/codex_app_server_protocol.schemas.json",
       "sha256": "021462a9bacd117f4cd40c256a4888619d059cec6a65b795198d521ba660e554"
@@ -40,6 +49,11 @@
       "nativeVersion": "0.173.0",
       "path": "packages/adapters/codex/src/json-schema/compatibility-0.173.0.schemas.json",
       "sha256": "b10b8bc4435e24ea060b2b3f5e6126f651f6412f5c94929d3eea742b5b9d1387"
+    },
+    "codexCompatibility177": {
+      "nativeVersion": "0.177.0",
+      "path": "packages/adapters/codex/src/json-schema/compatibility-0.177.0.schemas.json",
+      "sha256": "528e16aef99b3217422008d32ef19452f77746f3c3e0f31705295e4398f9dcf0"
     },
     "codexQuestionModes": {
       "path": "packages/adapters/codex/src/schema-experimental/question-modes.schemas.json",
@@ -67,6 +81,91 @@
     }
   },
   "entries": [
+    {
+      "agent": "antigravity",
+      "method": "initialize",
+      "role": "internal",
+      "capabilityId": "antigravity.session",
+      "reason": "ACP protocol negotiation; no separate user action."
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/cancel",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/close",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/fork",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/list",
+      "role": "observation",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/load",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/new",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/prompt",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/request_permission",
+      "role": "action",
+      "capabilityId": "antigravity.permissions"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/resume",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/set_config_option",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/set_mode",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/set_model",
+      "role": "action",
+      "capabilityId": "antigravity.session"
+    },
+    {
+      "agent": "antigravity",
+      "method": "session/update",
+      "role": "observation",
+      "capabilityId": "antigravity.updates"
+    },
     {
       "agent": "claude-code",
       "method": "archiveSession",

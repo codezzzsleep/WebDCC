@@ -342,3 +342,19 @@ it('retains the history and recovery row for an inactive unresolved command', as
   expect(store.getEvents('s')).toHaveLength(1);
   expect(store.getPending('s')).toMatchObject([{ clientCommandId: 'cmd', status: 'uncertain' }]);
 });
+
+it('rapidly reopening the same session never shares a cancelled read or lets it clear a replacement', async () => {
+  const store = new AppStore();
+  let finishOld!: (rows: StoredEvent[]) => void; let finishNew!: (rows: StoredEvent[]) => void;
+  mocks.getEvents.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+    .mockImplementationOnce(() => new Promise(resolve => { finishNew = resolve; }));
+  mocks.events.mockResolvedValue({ events: [event(6), event(7)], hasMore: true });
+  store.setCurrentSession('s'); const old = store.ensureSession('s');
+  store.setCurrentSession(null); store.setCurrentSession('s'); const current = store.ensureSession('s');
+  expect(old).not.toBe(current);
+  finishOld([event(1)]); await old;
+  expect(store.ensureSession('s')).toBe(current);
+  finishNew([]); await current;
+  expect(store.getEvents('s')).toEqual([event(6), event(7)]);
+  expect(mocks.subscribe).toHaveBeenCalledTimes(1); expect(mocks.subscribe).toHaveBeenCalledWith('s', 7);
+});

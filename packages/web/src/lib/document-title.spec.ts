@@ -1,14 +1,18 @@
 import { expect, it } from 'vitest';
 import { formatSessionDocumentTitle } from './document-title.js';
 
-it('prioritizes pending approvals and questions', () => {
-  expect(formatSessionDocumentTitle({ title: 'Review', state: 'running', pendingApprovals: 1, pendingQuestions: 0 })).toBe('[待确认] Review · WebDCC');
-  expect(formatSessionDocumentTitle({ title: 'Question', state: 'completed', pendingApprovals: 0, pendingQuestions: 2 })).toBe('[待确认] Question · WebDCC');
+it('prioritizes pending approvals, questions, and waiting state', () => {
+  expect(formatSessionDocumentTitle({ title: 'Review', state: 'running', pendingApprovals: 1, pendingQuestions: 0 })).toBe('🟡 Review · WebDCC');
+  expect(formatSessionDocumentTitle({ title: 'Question', state: 'completed', pendingApprovals: 0, pendingQuestions: 2 })).toBe('🟡 Question · WebDCC');
+  expect(formatSessionDocumentTitle({ title: 'Waiting', state: 'waiting', pendingApprovals: 0, pendingQuestions: 0 })).toBe('🟡 Waiting · WebDCC');
 });
 
-it('marks running, starting, and waiting sessions', () => {
-  for (const state of ['running', 'starting', 'waiting']) {
-    expect(formatSessionDocumentTitle({ title: 'Build', state, pendingApprovals: 0, pendingQuestions: 0 })).toBe('[运行中] Build · WebDCC');
+it('marks running and error sessions with compact symbols', () => {
+  for (const state of ['running', 'starting']) {
+    expect(formatSessionDocumentTitle({ title: 'Build', state, pendingApprovals: 0, pendingQuestions: 0 })).toBe('🟢 Build · WebDCC');
+  }
+  for (const state of ['error', 'failed']) {
+    expect(formatSessionDocumentTitle({ title: 'Crash', state, pendingApprovals: 0, pendingQuestions: 0 })).toBe('🔴 Crash · WebDCC');
   }
 });
 

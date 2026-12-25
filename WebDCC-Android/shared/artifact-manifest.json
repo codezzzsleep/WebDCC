@@ -1,0 +1,105 @@
+{
+  "clientDate": "2026-12-12",
+  "clientTimeZone": "Asia/Shanghai",
+  "artifacts": [
+    {
+      "filename": "WebDCC-3.10.0.apk",
+      "sizeBytes": 2020604,
+      "sha256": "ac8295cd87058c4e5d0f1bcb1afd7a20386cf40186aa3eb63552ff7d40118ece",
+      "signed": true,
+      "changedThisTurn": false,
+      "note": "Byte-identical to the signed Android APK from the attached project; not rebuilt or device-retested this turn."
+    },
+    {
+      "filename": "WebDCC-Harmony-3.10.0-debug-unsigned.hap",
+      "sizeBytes": 1372536,
+      "sha256": "d0b1ea87d4cd81fe2921d22b91769eb482c7d9b065b144aa4407373304eb2bbd",
+      "signed": false,
+      "directlyInstallableOnUserDevice": false,
+      "nativeBytecodeBytes": 1028100,
+      "buildMode": "debug",
+      "minimumSystem": "HarmonyOS 5.0 / API12",
+      "compileSdkVersion": "6.0.1.112",
+      "changedThisTurn": false
+    },
+    {
+      "filename": "WebDCC-Harmony-3.10.0-release-unsigned.hap",
+      "sizeBytes": 642594,
+      "sha256": "ba8414bf20eb9f31c93366f363c0f34286975228083314a8918f1a783f183768",
+      "signed": false,
+      "directlyInstallableOnUserDevice": false,
+      "nativeBytecodeBytes": 637848,
+      "buildMode": "release",
+      "minimumSystem": "HarmonyOS 5.0 / API12",
+      "compileSdkVersion": "6.0.1.112",
+      "changedThisTurn": false
+    },
+    {
+      "filename": "WebDCC-Harmony-3.10.0-release-unsigned.app",
+      "sizeBytes": 251960,
+      "sha256": "5658c100c5578726fbfdc8af72a1cc8754eda8640db813043e524d4689993331",
+      "signed": false,
+      "directlyInstallableOnUserDevice": false,
+      "purpose": "APP distribution archive; not an installer",
+      "changedThisTurn": false
+    },
+    {
+      "filename": "WebDCC-3.12.0.apk",
+      "sizeBytes": 4467153,
+      "sha256": "d2f75be1748364a4ec146c3d6ddeafa1c40baf2337f7168edc5a7e3db37bc86b",
+      "signed": true,
+      "changedThisTurn": false,
+      "package": "com.webdcc.android",
+      "versionCode": 16,
+      "signerMatches310": true,
+      "signerMatches311": true,
+      "physicalDeviceTests": 0
+    },
+    {
+      "filename": "WebDCC-3.13.0.apk",
+      "sizeBytes": 4467149,
+      "sha256": "51074caa5e82d463a5f411a984efaae1f1e29b7f3cc943fc08f1407f7b58712a",
+      "signed": true,
+      "changedThisTurn": true,
+      "package": "com.webdcc.android",
+      "versionCode": 17,
+      "signerMatches310": true,
+      "signerMatches311": true,
+      "signerMatches312": true,
+      "physicalDeviceTests": 0,
+      "newEmulatorTests": 0
+    }
+  ],
+  "android311": {
+    "version": "3.11.0",
+    "versionCode": 15,
+    "package": "com.webdcc.android",
+    "minSdk": 26,
+    "sha256": "811c7d40b584244beef1ea6e45b013d21719997524378333e78bca72ce9e1179",
+    "bytes": 4450765,
+    "signerSha256": "6ac6e6a53c075a716d73f0d8bd3e46204defbeb6dcc6981f422c5e5ab39d27e2",
+    "matchesOriginal310Signer": true,
+    "optimizedReleaseClassesAndFontAssetsVerified": true,
+    "fontFiles": 46,
+    "diagramAssetsMatchSource": true,
+    "unitTests": {
+      "app/testDebugUnitTest": {
+        "passed": 111,
+        "failed": 0
+      },
+      "app/testReleaseUnitTest": {
+        "passed": 111,
+        "failed": 0
+      },
+      "todo-core/test": {
+        "passed": 53,
+        "failed": 0
+      }
+    },
+    "nativeFormulaGraphics": "Robolectric native graphics: nonempty integral/fraction/matrix bitmaps and invalid-then-valid recovery",
+    "physicalDeviceTests": 0,
+    "emulatorAcceptance": false,
+    "productionServerAccessed": false,
+    "paidModelsCalled": false
+  }
+}

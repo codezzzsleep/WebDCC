@@ -185,6 +185,7 @@ export const api = {
   eventEvidence: (sessionId: string, seq: number) => request<{ event: StoredEvent; envelope: NativeEnvelopeDetail | null }>(`/api/sessions/${encodeURIComponent(sessionId)}/events/${seq}/evidence`),
   runtime: (sessionId: string) => request<{ owner: NativeOwnerDto | null }>(`/api/sessions/${encodeURIComponent(sessionId)}/runtime`),
   reconciliation: (sessionId: string) => request<{ reconciliation: ReconciliationView | null; capabilities?: NativeRecoveryCapabilities }>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation`),
+  continueAfterLoss: (sessionId: string, revision: string) => request<{ sessionId: string; turnId: string; continued: true }>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation/continue`, { method: 'POST', body: JSON.stringify({ revision }) }),
   reconcile: (sessionId: string) => request<ReconciliationView>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation`, { method: 'POST', body: '{}' }),
   applyReconciliation: (sessionId: string, revision: string) => request<ReconciliationView>(`/api/sessions/${encodeURIComponent(sessionId)}/reconciliation/apply`, { method: 'POST', body: JSON.stringify({ revision }) }),
   dshPresets: () => request<{ presets: { id: string; name?: string; description?: string; isDefault: boolean; broken?: string }[] }>('/api/dsh/presets'),
@@ -281,12 +282,21 @@ export const api = {
     name: string;
     baseUrl: string;
     protocols: string[];
+    endpoints?: Record<string, string>;
     models: string[];
     modelDetails?: ProviderDto['modelDetails'];
     apiKey?: string;
     codexCatalogPath?: string;
     claudeSonnetModel?: string;
   }) => request<ProviderDto>('/api/providers', { method: 'POST', body: JSON.stringify(input) }),
+  configGuide: () => request<{
+    skillName: string;
+    dataDir: string;
+    configFiles: { role: string; path: string; writableVia: string }[];
+    agentAdaptations: { agent: string; protocol: string; nativeConfig: string; extraFields: string[]; skillDelivery?: string }[];
+    apiEndpoints: { method: string; path: string; description: string }[];
+    skillMarkdown: string;
+  }>('/api/config/guide'),
   updateProvider: (id: string, patch: Record<string, unknown>) =>
     request<ProviderDto>(`/api/providers/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   providerLocalChange: (id: string, action: 'update' | 'ignore') => request<ProviderDto>(`/api/providers/${id}/local-change`, { method: 'POST', body: JSON.stringify({ action }) }),

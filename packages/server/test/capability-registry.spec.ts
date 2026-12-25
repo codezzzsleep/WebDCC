@@ -1,11 +1,28 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CodexAdapter } from '../../adapters/codex/src/adapter.js';
 import type { CapabilitySnapshot, ProbeResult } from '@webdcc/protocol';
 import { CapabilityRegistry, frozenNativeInventory } from '../src/capability-registry.js';
 import manifest from '../src/native-inventory.json' with { type: 'json' };
+import * as processIdentity from '../src/process-identity.js';
+import { ProviderRegistry } from '../src/providers.js';
 import { createTestApp } from './helpers.js';
+
+// The fake runtime needs no provider writes or Linux procfs identity.
+if (process.platform === 'win32') {
+  vi.spyOn(processIdentity, 'captureProcess').mockImplementation(pid => pid === process.pid
+    ? { pid, bootId: 'test-boot', machineId: 'test-machine', startTicks: '1', profilePath: null } : undefined);
+  vi.spyOn(ProviderRegistry.prototype, 'init').mockResolvedValue(undefined);
+}
+
+function inventoryBytes(bytes: Buffer, platform = process.platform): Buffer {
+  // Git can expand LF to CRLF on Windows. Only undo a lossless, whole-file
+  // conversion. Mixed endings and every non-Windows checkout stay byte-exact.
+  if (platform !== 'win32' || !bytes.includes('\r\n')) return bytes;
+  const lf = bytes.toString('utf8').replaceAll('\r\n', '\n');
+  return Buffer.from(lf.replaceAll('\n', '\r\n')).equals(bytes) ? Buffer.from(lf) : bytes;
+}
 
 describe('NP-01 frozen capabilities', () => {
   it.each([
@@ -30,7 +47,8 @@ describe('NP-01 frozen capabilities', () => {
       expect(capabilities.every(capability => !capability.structuredVerified && !capability.fallbackVerified)).toBe(true);
       // Source wiring is reported per method; it never claims acceptance evidence.
       expect(capabilities.every(capability => capability.structuredImplemented === (capability.implementationStatus === 'complete'))).toBe(true);
-      expect(capabilities.every(capability => capability.methodImplementations.every(method => method.structuredImplemented === (method.sourceRefs.length > 0)))).toBe(true);
+      expect(capabilities.every(capability => capability.methodImplementations !== undefined
+        && capability.methodImplementations.every(method => method.structuredImplemented === (method.sourceRefs.length > 0)))).toBe(true);
       if (expected === 'compatible') expect(capabilities.every(capability => !capability.reason.includes('不兼容'))).toBe(true);
       else expect(capabilities.every(capability => capability.nativeAvailability !== 'available')).toBe(true);
     } finally { await ctx.close(); }
@@ -77,6 +95,14 @@ describe('NP-01 frozen capabilities', () => {
     } finally { await ctx.close(); }
   });
 
+  it('only reverses uniform CRLF checkout conversion on Windows', () => {
+    const crlf = Buffer.from('one\r\ntwo\r\n');
+    const mixed = Buffer.from('one\ntwo\r\n');
+    expect(inventoryBytes(crlf, 'linux')).toEqual(crlf);
+    expect(inventoryBytes(crlf, 'win32')).toEqual(Buffer.from('one\ntwo\n'));
+    expect(inventoryBytes(mixed, 'win32')).toEqual(mixed);
+  });
+
   it('classifies every pinned native method and keeps native surfaces in scope', () => {
     const schema = JSON.parse(readFileSync(manifest.sources.codex.path, 'utf8')) as { definitions: Record<string, { oneOf: { properties: { method: { enum: string[] } } }[] }> };
     const codex = frozenNativeInventory.filter(entry => entry.agent === 'codex').map(entry => entry.method);
@@ -86,7 +112,12 @@ describe('NP-01 frozen capabilities', () => {
     const catalog = JSON.parse(readFileSync(manifest.sources.dsh.path, 'utf8')) as { endpoints: Record<string, unknown> };
     expect(frozenNativeInventory.filter(entry => entry.agent === 'dsh' && entry.method !== 'native-web-surface').map(entry => entry.method).sort()).toEqual(Object.keys(catalog.endpoints).sort());
     expect(frozenNativeInventory.every(entry => entry.capabilityId && (entry.role !== 'internal' || entry.reason))).toBe(true);
-    for (const source of [manifest.sources.codex, manifest.sources.dsh]) expect(createHash('sha256').update(readFileSync(source.path)).digest('hex')).toBe(source.sha256);
+    for (const source of [manifest.sources.codex, manifest.sources.dsh, manifest.sources.antigravity]) {
+      const bytes = inventoryBytes(readFileSync(source.path));
+      expect(createHash('sha256').update(bytes).digest('hex'), source.path).toBe(source.sha256);
+    }
+    const acp = JSON.parse(readFileSync(manifest.sources.antigravity.path, 'utf8')) as { methods: Record<string, unknown> };
+    expect(frozenNativeInventory.filter(entry => entry.agent === 'antigravity').map(entry => entry.method).sort()).toEqual(Object.keys(acp.methods).sort());
     expect(frozenNativeInventory.filter(entry => entry.method.startsWith('native-'))).toHaveLength(3);
     expect(frozenNativeInventory).toContainEqual({ agent: 'claude-code', method: 'Options.permissionMode', role: 'action', capabilityId: 'claude-code.configuration' });
   });

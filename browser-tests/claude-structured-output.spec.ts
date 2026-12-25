@@ -60,7 +60,10 @@ it('source schema/result/clear/plain flow restores exact outputs across refresh,
     await page.goto(`${base}/s/${session.id}`);
     await page.getByRole('button', { name: '原生控制', exact: true }).click();
     const panel = page.getByRole('region', { name: '原生控制', exact: true });
-    await panel.getByRole('button', { name: '连接原生控制' }).click();
+    // A live SDK query can already expose its catalog on the initial read.
+    const connect = panel.getByRole('button', { name: '连接原生控制' });
+    await expect.poll(async () => await panel.getByLabel('原生操作').isVisible() || await connect.isEnabled({ timeout: 500 }).catch(() => false)).toBe(true);
+    if (await connect.isVisible()) await connect.click();
     await panel.getByLabel('原生操作').selectOption('output');
     await panel.getByLabel('schema', { exact: true }).fill(JSON.stringify(schema));
     await panel.getByRole('button', { name: '提交结构化输出 schema' }).click();

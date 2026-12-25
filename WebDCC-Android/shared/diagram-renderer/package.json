@@ -1,0 +1,1 @@
+{"name":"webdcc-offline-diagram-renderer","private":true,"version":"3.11.0","type":"module","dependencies":{"mermaid":"12.4.0"},"devDependencies":{"esbuild":"0.25.12"},"scripts":{"build":"node build.mjs"}}

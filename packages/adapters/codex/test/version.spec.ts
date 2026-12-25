@@ -11,7 +11,7 @@ it('NP-01/46 incompatible native versions cannot create or resume a process', as
   expect(adapter.debugProcesses()).toEqual([]);
 });
 
-it('accepts reviewed releases while rejecting unknown, prerelease and older versions', () => {
-  for (const version of ['0.167.0', '0.168.0', '0.169.0', '0.172.0', '0.173.0']) expect(isSupportedCodexVersion(version)).toBe(true);
-  for (const version of [undefined, 'unknown', '0.166.0', '0.170.0', '0.171.0', '0.174.0', '0.173.1', '0.172.1', '0.169.1', '0.172.0-beta.1']) expect(isSupportedCodexVersion(version)).toBe(false);
+it('accepts stable releases >= 0.167.0 while rejecting unknown, prerelease and older versions', () => {
+  for (const version of ['0.167.0', '0.168.0', '0.169.0', '0.170.0', '0.172.0', '0.173.0', '0.177.0', '0.178.0', '1.0.0']) expect(isSupportedCodexVersion(version)).toBe(true);
+  for (const version of [undefined, 'unknown', '0.166.0', '0.166.9', '0.172.0-beta.1', '0.177.0-rc.1', 'v0.177.0']) expect(isSupportedCodexVersion(version)).toBe(false);
 });

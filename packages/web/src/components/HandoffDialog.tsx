@@ -24,7 +24,7 @@ export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId,
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, onClose);
   useStoreVersion();
-  const { meta } = useAppData();
+  const { meta, providers } = useAppData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const busyRef = useRef(false);
@@ -75,7 +75,7 @@ export function HandoffDialog({ text, fromSessionId, includeSource, workspaceId,
               key={id}
               type="button"
               className="menu-item"
-              disabled={busy || !agentAvailable(id, meta)}
+              disabled={busy || !agentAvailable(id, meta, providers)}
               onClick={() => continueIn(id)}
             >
               <AgentMark agent={id} size="md" />

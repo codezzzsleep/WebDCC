@@ -12,6 +12,7 @@ import { SvgDiagram } from './SvgDiagram.js';
 import { remarkSvg } from '../lib/remark-svg.js';
 import { Icon } from './Icon.js';
 import { copyText } from '../lib/copy-text.js';
+import { highlightCode } from '../lib/code-highlight.js';
 import { extractCodeBlockInfo, extractTextFromChildren } from '../lib/code-block-utils.js';
 export const MarkdownWorkspace = createContext<string | undefined>(undefined);
 export const MarkdownSession = createContext<string | undefined>(undefined);
@@ -119,7 +120,7 @@ const HighlightedCode = memo(function HighlightedCode({ code, language }: { code
     const timer = setTimeout(() => {
       void getHighlighter().then(instance => {
         if (cancelled) return;
-        const html = highlights.getOrCreate(theme, key, () => instance.codeToHtml(code, { lang: language, theme }));
+        const html = highlights.getOrCreate(theme, key, () => highlightCode(instance, code, language, theme));
         setResult({ code, language, theme, html });
       }).catch(() => { if (!cancelled) setResult({ code, language, theme }); });
     }, 50);

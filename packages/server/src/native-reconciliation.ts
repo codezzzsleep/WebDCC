@@ -38,6 +38,47 @@ export class NativeReconciliationStore {
       process: this.store.nativeOwners.managedProcess(sessionId), queue: this.store.journal.queue(sessionId),
       interactions: this.db.prepare('SELECT * FROM interactions WHERE session_id = ? ORDER BY kind, id').all(sessionId) });
   }
+  /** ACP cannot recover the result of a disconnected prompt. Only offer a
+   * separate follow-up after verifying the original local writer and request.
+   * This is independent of native outcome reconciliation. */
+  continuation(sessionId: string, profile: string) {
+    const session = this.store.getSession(sessionId);
+    if (session?.agent !== 'antigravity' || session.archived || !session.nativeId || session.status !== 'error') return;
+    const owner = this.store.nativeOwners.get(sessionId);
+    if (!owner || !['released', 'uncertain'].includes(owner.state) || owner.agent !== session.agent
+      || owner.hostId !== this.store.nativeOwners.hostId || owner.nativeId !== session.nativeId || !owner.activeNativeTurnId) return;
+    const writer = this.store.nativeOwners.managedProcess(sessionId);
+    if (!writer?.nativeVersion || !writer.profilePath || resolve(writer.profilePath) !== resolve(profile) || processState(writer) !== 'exited') return;
+    if (this.store.nativeActions.unsettledProviderSwitch(sessionId) || this.store.nativeActions.unsettledHistoryReplacement(sessionId)
+      || this.db.prepare("SELECT 1 FROM interactions WHERE session_id = ? AND state NOT IN ('resolved','cancelled') LIMIT 1").get(sessionId)) return;
+    const queue = this.store.journal.queue(sessionId);
+    const row = queue[0];
+    if (queue.length !== 1 || row?.state !== 'uncertain' || row.input.delivery === 'steer') return;
+    const native = this.store.journal.nativeInputRecord(sessionId, owner.activeNativeTurnId);
+    const command = this.store.journal.get(row.commandId);
+    if (!native || native.steered || native.turnId !== row.turnId || native.commandId !== row.commandId
+      || command?.op !== 'send' || command.sessionId !== sessionId || command.state !== 'uncertain' || command.turnId !== row.turnId
+      || this.store.nativeHistory.turn(sessionId, owner.activeNativeTurnId) !== row.turnId
+      || this.store.legacyRecoveryBoundary(sessionId)?.started.turnId !== row.turnId) return;
+    return { revision: this.fingerprint(sessionId), turnId: row.turnId };
+  }
+
+  continueAfterLoss(sessionId: string, profile: string, revision: string) {
+    return this.db.transaction(() => {
+      const preview = this.continuation(sessionId, profile);
+      if (!preview || preview.revision !== revision) throw conflict('执行状态或队列已变化，请重新核对后继续。');
+      const { turnId } = preview;
+      const owner = this.store.nativeOwners.get(sessionId)!;
+      this.db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?)').run('continued-turn:' + turnId, sessionId);
+      if (this.store.legacyRecoveryBoundary(sessionId)) throw conflict('还有其他未核对的轮次，暂时无法继续。');
+      this.store.nativeOwners.reconcileRelease(sessionId, owner.ownerId, owner.generation);
+      const event = this.store.appendEvent({ sessionId, turnId, itemKey: 'continued-turn-' + turnId, kind: 'notice',
+        data: { level: 'info', nativeType: 'continued-after-loss', text: '已允许继续此会话。上轮结果仍未知，原输入未重发。' } });
+      const patch = { status: 'idle' as const, queueRevision: Date.now() };
+      const { feedSeq } = this.store.updateSessionAndFeed(sessionId, patch, patch);
+      return { event, feedSeq, patch };
+    }).immediate();
+  }
   get(sessionId: string, revision?: string): ReconciliationView | null {
     const row = revision === undefined
       ? this.db.prepare('SELECT data, applied FROM native_reconciliations WHERE session_id = ? ORDER BY rowid DESC LIMIT 1').get(sessionId) as Row | undefined

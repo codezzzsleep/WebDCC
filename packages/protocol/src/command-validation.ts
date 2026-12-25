@@ -36,7 +36,7 @@ export function isCommand(value: unknown): value is Command {
     case 'set-model': return id(value['model']);
     case 'set-reasoning-effort': return id(value['reasoningEffort']);
     case 'create-session': return (value['agentPreset'] === undefined || value['agent'] === 'dsh' && id(value['agentPreset'])) && id(value['workspaceId'])
-      && (value['agent'] === 'codex' || value['agent'] === 'claude-code' || value['agent'] === 'dsh')
+      && (value['agent'] === 'codex' || value['agent'] === 'claude-code' || value['agent'] === 'dsh' || value['agent'] === 'antigravity')
       && ['model', 'reasoningEffort', 'accessMode', 'parentId'].every(key => value[key] === undefined || id(value[key]))
       && (value['providerId'] === undefined || value['providerId'] === null || id(value['providerId']))
       && (value['draftText'] === undefined || typeof value['draftText'] === 'string');

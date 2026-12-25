@@ -26,9 +26,10 @@ export function recoverCompletedSnapshot(native: NativeEventStore, contexts: Nat
   let witnesses = 0;
   const byId = new Map<string, RecoveredCompletion>(); const scopes = new Map<string, Set<string>>();
   const boundary = session.conversation?.resetSeq ?? 0;
+  const pageAfter = (after: number, limit: number) => native.list(session.id, after, limit, { scope: 'completed', identity: options.identity });
   let after = source.boundaryEnvelope(boundary); let count = 0; let bytes = 0; let relevant = false;
   while (count < maxRecords) {
-    const size = Math.min(500, maxRecords - count); const page = native.list(session.id, after, size + 1);
+    const size = Math.min(500, maxRecords - count); const page = pageAfter(after, size + 1);
     if (page.length === 0) break;
     for (const row of page.slice(0, size)) {
       after = row.id; recovery.throughEnvelopeId = row.id; count++;
@@ -43,6 +44,7 @@ export function recoverCompletedSnapshot(native: NativeEventStore, contexts: Nat
       if (raw === undefined) { issue(row.id, 'completed-source-payload-missing'); continue; }
       bytes += Buffer.byteLength(JSON.stringify(raw));
       if (bytes > maxBytes) { issue(row.id, 'completed-scan-size-limit'); recovery.hasMore = true; break; }
+      if (source.handledInput?.(raw, options.identity)) continue;
       const decoded = rebuildNativeProjection({ schemaHash: native.schemaHash, list: () => [row], get: () => raw,
         restricted: id => native.restricted(id), diagnosticValue: value => native.diagnosticValue(value) }, { sessionId: session.id, limit: 1, maxBytes });
       const candidate = decoded.items[0];
@@ -102,7 +104,7 @@ export function recoverCompletedSnapshot(native: NativeEventStore, contexts: Nat
     }
     if (recovery.hasMore || page.length <= size) break;
   }
-  if (count === maxRecords && native.list(session.id, after, 1).length > 0) { recovery.hasMore = true; issue(null, 'completed-record-limit'); }
+  if (count === maxRecords && pageAfter(after, 1).length > 0) { recovery.hasMore = true; issue(null, 'completed-record-limit'); }
   for (const [scopeId, values] of scopes) if (values.size > 1) {
     recovery.conflicts.push({ scopeId, projectionIds: [...values] }); issue(null, 'multiple-completed-content-versions');
     for (const id of values) { const item = byId.get(id); if (item !== undefined) item.conflict = true; }

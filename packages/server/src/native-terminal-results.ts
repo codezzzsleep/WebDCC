@@ -1,9 +1,10 @@
-import type { NativeTerminalResult, NativeTerminalResultsResponse, SessionDto } from '@webdcc/protocol';
+import type { NativeEnvelopeDetail, NativeEnvelopeSummary, NativeTerminalResult, NativeTerminalResultsResponse, RuntimeIdentity, SessionDto } from '@webdcc/protocol';
 import { rebuildNativeTurnOutcomes, type NativeTurnOutcomeSource } from './native-turn-outcomes.js';
 import { stableJsonDigest } from './stable-json-digest.js';
 
 export interface NativeTerminalResultsOptions { maxRecords?: number; maxBytes?: number }
 export interface NativeTerminalEventSource {
+  assignedTurn?(row: NativeEnvelopeSummary, raw: NativeEnvelopeDetail, identity: RuntimeIdentity): string | undefined;
   latestTurnSequence(turnId: string): number | undefined;
   publishedTerminal(turnId: string, envelopeId: number): { status: unknown } | undefined;
 }
@@ -19,8 +20,9 @@ export function recoverNativeTerminalResults(source: NativeTurnOutcomeSource, se
   const signature = (outcomeId: string, payload: unknown) => stableJsonDigest({ scheme: 'native-terminal-publication-1', outcomeId,
     output: payload !== null && typeof payload === 'object' ? Object.fromEntries(Object.entries(payload).filter(([key]) => !['runtime', 'nativeTurnId', 'nativeSeq'].includes(key))) : payload });
   let after = 0; let count = 0; let bytes = 0;
+  const read = (limit: number) => source.terminalPage?.(session.id, after, limit) ?? source.list(session.id, after, limit);
   while (count < maxRecords) {
-    const size = Math.min(500, maxRecords - count); const page = source.list(session.id, after, size + 1);
+    const size = Math.min(500, maxRecords - count); const page = read(size + 1);
     if (page.length === 0) break;
     for (const row of page.slice(0, size)) {
       after = row.id; recovery.throughEnvelopeId = row.id; count++;
@@ -28,10 +30,18 @@ export function recoverNativeTerminalResults(source: NativeTurnOutcomeSource, se
       let raw;
       try { raw = source.get(row.id); } catch { issue(row.id, 'native-terminal-payload-invalid'); continue; }
       if (raw === undefined) { issue(row.id, 'native-terminal-payload-missing'); continue; }
-      const payload = raw.payload as { type?: unknown; kind?: unknown } | null;
+      const payload = raw.payload as { type?: unknown; kind?: unknown; status?: unknown; runtime?: RuntimeIdentity } | null;
       if (row.channel === 'item.complete' && payload !== null && typeof payload === 'object' && payload.kind !== 'turn.completed') continue;
       bytes += Buffer.byteLength(JSON.stringify(raw));
       if (bytes > maxBytes) { recovery.hasMore = true; issue(row.id, 'native-terminal-scan-size-limit'); break; }
+      // A changed inventory does not invalidate an already published outcome.
+      // Require the original assignment, both digests and the exact publication.
+      if (row.schemaHash !== source.schemaHash && row.channel === 'turn.end' && row.disposition === 'accepted'
+        && row.agent === session.agent && row.nativeId === session.nativeId && row.sessionId === session.id
+        && payload?.type === 'turn.end' && payload.runtime && ['completed', 'failed', 'interrupted'].includes(String(payload.status))) {
+        const turn = events.assignedTurn?.(row, raw, payload.runtime);
+        if (turn !== undefined && events.publishedTerminal(turn, row.id)?.status === payload.status) continue;
+      }
       const decoded = rebuildNativeTurnOutcomes({ ...source, list: () => [row], get: () => raw }, { sessionId: session.id, limit: 1, maxBytes });
       const candidate = decoded.outcomes[0];
       if (candidate === undefined) { issue(row.id, decoded.records[0]?.reason ?? 'native-terminal-not-supported'); continue; }
@@ -53,7 +63,7 @@ export function recoverNativeTerminalResults(source: NativeTurnOutcomeSource, se
     }
     if (recovery.hasMore || page.length <= size) break;
   }
-  if (count === maxRecords && source.list(session.id, after, 1).length > 0) { recovery.hasMore = true; issue(null, 'native-terminal-record-limit'); }
+  if (count === maxRecords && read(1).length > 0) { recovery.hasMore = true; issue(null, 'native-terminal-record-limit'); }
   for (const [scopeId, values] of scopes) if (values.size > 1) { recovery.conflicts.push({ scopeId, outcomeIds: [...values] }); issue(null, 'contradictory-native-outcomes'); }
   // An unread suffix could contradict any retained result. Expose the limit
   // instead of presenting that prefix as the full native terminal history.

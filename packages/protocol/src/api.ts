@@ -260,6 +260,7 @@ export interface DraftDto {
 }
 
 export interface ProviderEndpointMap {
+  'gemini-api'?: string;
   'openai-responses'?: string;
   'anthropic-messages'?: string;
 }

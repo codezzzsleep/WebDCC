@@ -11,7 +11,7 @@ import { authorityOf, authState, cookieHeaderValue, cookieNameFor, isAuthenticat
 import type { Config } from './config.js';
 import { CommandDispatcher } from './dispatcher.js';
 import type { FileStore } from './files.js';
-import { LiveHub } from './hub.js';
+import { LiveHub, type HubTiming } from './hub.js';
 import type { SessionManager } from './manager.js';
 import type { ProviderRegistry } from './providers.js';
 import type { DshConnectionStore } from './dsh-connection.js';
@@ -28,7 +28,7 @@ import { registerWorkspacePreview } from './workspace-preview.js';
 // A 1M-character draft can appear in both text and contentParts, with up to
 // six JSON bytes per character. File transfers use HTTP, not socket frames.
 const MAX_WS_PAYLOAD = 16 * 1024 * 1024;
-const SHELL_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/registerSW.js', '/favicon.ico']);
+const SHELL_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/registerSW.js', '/favicon.ico', '/theme-init.js']);
 
 function hasUnsafePathCharacter(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -122,6 +122,7 @@ export interface BuildAppOptions {
   commit?: string;
   builtAt?: string;
   recorder?: InteractionRecorder;
+  hubTiming?: HubTiming;
 }
 
 export interface BuiltApp {
@@ -147,7 +148,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   store.nativeEvents.addSecret(config.token);
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024, trustProxy: config.trustProxy ?? false });
   const dispatcher = new CommandDispatcher(store, manager, files, options.recorder);
-  const hub = new LiveHub(store, manager, dispatcher, config.token, `${config.host}:${config.port}`);
+  const hub = new LiveHub(store, manager, dispatcher, config.token, `${config.host}:${config.port}`, options.hubTiming);
 
   app.setErrorHandler(applicationError);
   await app.register(websocket, { options: { maxPayload: MAX_WS_PAYLOAD } });

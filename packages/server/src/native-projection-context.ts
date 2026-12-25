@@ -23,6 +23,21 @@ const object = (value: unknown): Record<string, unknown> | undefined => value !=
 const summary = ({ payload: _payload, ...source }: NativeEnvelopeDetail): NativeEnvelopeSummary => { void _payload; return source; };
 const digest = (context: Omit<NativeProjectionContext, 'contextDigest'>) => stableJsonDigest({ scheme: 'native-projection-context-1', context });
 
+/** Only identify the public turn of an already closed observation. The v1
+ * assignment is independent of the adapter inventory. It never authorizes
+ * decoding a legacy payload or rebuilding an unpublished result. */
+export function assignedTurn(db: Db, source: NativeEnvelopeSummary, owner?: RuntimeIdentity, raw?: NativeEnvelopeDetail): string | undefined {
+  const saved = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key(source.id)) as { value: string } | undefined;
+  if (saved === undefined) return undefined;
+  let value: NativeProjectionContext;
+  try { value = JSON.parse(saved.value) as NativeProjectionContext; } catch { return undefined; }
+  if (value?.formatVersion !== 1 || typeof value.turnId !== 'string' || !value.turnId || value.ignoredReason !== undefined
+    || !value.identity?.hostId || value.identity.ownerId !== source.ownerId || value.identity.generation !== source.generation
+    || owner !== undefined && !jsonValueEqual(owner, value.identity) || !jsonValueEqual(value.source, source)) return undefined;
+  const { contextDigest, ...body } = value;
+  return digest(body) === contextDigest && (raw === undefined || value.rawDigest === stableJsonDigest(raw)) ? value.turnId : undefined;
+}
+
 /** Saves actual Web assignment; original native bodies stay in their envelope. */
 export class NativeProjectionContexts {
   constructor(private readonly db: Db, private readonly native: NativeEventStore, private readonly owners: NativeOwnerStore) {}

@@ -48,7 +48,7 @@ it.each([390, 1024, 1440])('uses the approved layout, artifacts and form record 
     await panel.getByRole('tab', { name: '表单', exact: true }).click(); await browserExpect(panel.getByLabel('反馈', { exact: true })).toBeVisible();
     if (width >= 1024) {
       const sidebar = page.getByTestId('sidebar'); await browserExpect(sidebar.getByRole('region', { name: '服务器资源使用情况' })).toBeVisible();
-      const top = await sidebar.getByTestId('nav-watchdog').evaluate(el => el.getBoundingClientRect().top);
+      const top = await sidebar.getByTestId('nav-providers').evaluate(el => el.getBoundingClientRect().top);
       const workspaceTop = await sidebar.locator('.sidebar-section-title').evaluate(el => el.getBoundingClientRect().top); expect(top).toBeLessThan(workspaceTop);
     }
     expect(ctx.store.allEvents(sessionId)).toEqual(events); expect(errors).toEqual([]);

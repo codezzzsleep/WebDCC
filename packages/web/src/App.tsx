@@ -157,7 +157,7 @@ function RootLayout(): React.ReactElement {
         onToggle={() => mobile ? store.setDrawer(false) : setCollapsed((value) => !value)}
         onAddWorkspace={() => setAddOpen(true)}
         onNavigate={() => store.setDrawer(false)}
-        settingsActive={pathname.startsWith('/settings/') && pathname !== '/settings/watchdog'}
+        settingsActive={pathname.startsWith('/settings/')}
       />
       {!collapsed && !mobile ? <PanelResizeHandle panel="sidebar" label="调整会话栏宽度" /> : null}
       {store.drawerOpen ? <div className="drawer-backdrop" data-testid="drawer-backdrop" onClick={() => store.setDrawer(false)} /> : null}
@@ -314,10 +314,23 @@ function AddWorkspaceDialog({ onClose }: { onClose: () => void }): React.ReactEl
 function ConnectionBar(): React.ReactElement | null {
   useStoreVersion();
   const total = store.unreadTotal();
+  const [showConnecting, setShowConnecting] = useState(false);
   useEffect(() => {
+    // Session pages own document.title via SessionHeader; do not clobber it
+    // when unreadTotal changes from activity in another window/session.
+    if (window.location.pathname.startsWith('/s/')) return;
     document.title = total > 0 ? `(${total}) WebDCC` : 'WebDCC';
   }, [total]);
+  useEffect(() => {
+    if (store.connectionState !== 'connecting') {
+      setShowConnecting(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowConnecting(true), 900);
+    return () => clearTimeout(timer);
+  }, [store.connectionState]);
   if (store.connectionState === 'online') return null;
+  if (store.connectionState === 'connecting' && !showConnecting) return null;
   const label = store.connectionState === 'reconnecting' ? `网络断开，正在重连（第 ${store.connectionAttempt} 次）` : '正在连接…';
   return (
     <div className="connection-bar" role="status">
@@ -332,7 +345,7 @@ function IndexPage(): React.ReactElement {
 }
 
 function NewSessionPage(): React.ReactElement {
-  const search = useSearch({ from: '/new' }) as { w?: string; agent?: string };
+  const search = useSearch({ from: '/new' }) as { w?: string; agent?: string; prompt?: string };
   return <NewSession initial={search} />;
 }
 
@@ -625,9 +638,10 @@ const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', com
 const newRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/new',
-  validateSearch: (search: Record<string, unknown>): { w?: string; agent?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { w?: string; agent?: string; prompt?: string } => ({
     ...(typeof search['w'] === 'string' ? { w: search['w'] } : {}),
     ...(typeof search['agent'] === 'string' ? { agent: search['agent'] } : {}),
+    ...(typeof search['prompt'] === 'string' ? { prompt: search['prompt'] } : {}),
   }),
   component: NewSessionPage,
 });
@@ -649,8 +663,14 @@ const extensionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s
 const diagnosticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/diagnostics', component: () => <SettingsPageBoundary route="/settings/diagnostics"><DiagnosticsPage /></SettingsPageBoundary> });
 const capabilitiesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/capabilities', component: () => <SettingsPageBoundary route="/settings/capabilities"><CapabilitiesPage /></SettingsPageBoundary> });
 const nativeEventsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/native-events',
-  validateSearch: (search: Record<string, unknown>) => ({ sessionId: typeof search['sessionId'] === 'string' ? search['sessionId'] : undefined }),
-  component: () => { const search = useSearch({ from: '/settings/native-events' }); return <SettingsPageBoundary route="/settings/native-events"><NativeEventsPage initialSessionId={search.sessionId} /></SettingsPageBoundary>; } });
+  validateSearch: (search: Record<string, unknown>): { sessionId?: string; envelopeId?: number } => ({
+    sessionId: typeof search['sessionId'] === 'string' ? search['sessionId'] : undefined,
+    envelopeId: typeof search['envelopeId'] === 'number' && Number.isSafeInteger(search['envelopeId']) && search['envelopeId'] > 0 ? search['envelopeId'] : undefined,
+  }),
+  component: () => {
+    const search = useSearch({ from: '/settings/native-events' });
+    return <SettingsPageBoundary route="/settings/native-events"><NativeEventsPage initialSessionId={search.sessionId} initialEnvelopeId={search.envelopeId} /></SettingsPageBoundary>;
+  } });
 
 const sessionRoute = createRoute({
   getParentRoute: () => rootRoute,

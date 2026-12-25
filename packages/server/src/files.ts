@@ -103,6 +103,14 @@ export class FileStore {
     return directory;
   }
 
+  /**
+   * Verify the complete pinned CAS object before returning any bytes. A Range
+   * request cannot safely hash only its interval because the object may be
+   * overwritten in place with different bytes of the same size, as the
+   * attachment admission contract explicitly tests. The single pass below
+   * therefore reads and hashes the whole object while retaining only the
+   * requested interval and a bounded prefix for response classification.
+   */
   private async verifiedObject(file: FileDto, collect: boolean, limit = MAX_FILE_SIZE, range?: { start: number; end: number }, signal?: AbortSignal): Promise<{ path: string; buffer?: Buffer; imageMime?: string; head: Buffer }> {
     if (!/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_FILE_SIZE
       || typeof file.mime !== 'string' || !/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(file.mime)) throw invalidUpload('存储附件元数据无效', 409);
@@ -118,20 +126,28 @@ export class FileStore {
       const requested = range === undefined ? undefined : Buffer.alloc(range.end - range.start + 1);
       const retained = range === undefined && collect ? Buffer.alloc(Math.min(limit, file.size)) : requested;
       let bytes = 0;
-      for await (const value of createReadStream(path, { fd: handle.fd, autoClose: false, ...(signal === undefined ? {} : { signal }) })) {
-        if (signal?.aborted) throw Object.assign(new Error('文件读取已取消'), { name: 'AbortError', code: 'ABORT_ERR' });
-        const chunk = value as Buffer; bytes += chunk.length;
-        if (bytes > file.size) throw corruptObject('附件在校验时改变大小');
-        hash.update(chunk);
-        const prefixStart = bytes - chunk.length;
-        if (prefixStart < prefix.length) chunk.copy(prefix, prefixStart, 0, Math.min(chunk.length, prefix.length - prefixStart));
-        if (retained !== undefined) {
-          const targetStart = range?.start ?? 0;
-          const targetEnd = range?.end ?? retained.length - 1;
-          const overlapStart = Math.max(prefixStart, targetStart);
-          const overlapEnd = Math.min(bytes - 1, targetEnd);
-          if (overlapStart <= overlapEnd) chunk.copy(retained, overlapStart - targetStart, overlapStart - prefixStart, overlapEnd - prefixStart + 1);
+      const input = createReadStream(path, { fd: handle.fd, autoClose: false, ...(signal === undefined ? {} : { signal }) });
+      try {
+        for await (const value of input) {
+          if (signal?.aborted) throw Object.assign(new Error('文件读取已取消'), { name: 'AbortError', code: 'ABORT_ERR' });
+          const chunk = value as Buffer; bytes += chunk.length;
+          if (bytes > file.size) throw corruptObject('附件在校验时改变大小');
+          hash.update(chunk);
+          const prefixStart = bytes - chunk.length;
+          if (prefixStart < prefix.length) chunk.copy(prefix, prefixStart, 0, Math.min(chunk.length, prefix.length - prefixStart));
+          if (retained !== undefined) {
+            const targetStart = range?.start ?? 0;
+            const targetEnd = range?.end ?? retained.length - 1;
+            const overlapStart = Math.max(prefixStart, targetStart);
+            const overlapEnd = Math.min(bytes - 1, targetEnd);
+            if (overlapStart <= overlapEnd) chunk.copy(retained, overlapStart - targetStart, overlapStart - prefixStart, overlapEnd - prefixStart + 1);
+          }
         }
+      } finally {
+        // The pinned FileHandle is closed by source.close/source.finish below.
+        // Destroy the stream as well so abort/error cannot leave a reader
+        // retaining the descriptor after the verifier has returned.
+        input.destroy();
       }
       if (bytes !== file.size || hash.digest('hex') !== file.sha256) throw corruptObject('附件内容 hash 与已存记录不一致');
       await source.check();

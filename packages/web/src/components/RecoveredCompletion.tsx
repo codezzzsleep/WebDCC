@@ -1,14 +1,4 @@
 import type { RecoveredCompletion } from '@webdcc/protocol';
-import { useStoreVersion } from '../lib/hooks.js';
-import { store } from '../lib/store.js';
-
-export function CompletedRecoveryNotice({ sessionId }: { sessionId: string }): React.ReactElement | null {
-  useStoreVersion(); const recovery = store.getCompletedRecovery(sessionId);
-  if (recovery === undefined || recovery.coverage === 'complete') return null;
-  return <div className="timeline-inner" role="status" data-testid="completed-recovery-incomplete">
-    部分原生输出的恢复信息不完整，请核对原记录。{recovery.hasMore ? '已达到恢复读取上限。' : ''}
-  </div>;
-}
 
 export function RecoveredCompletionCard({ item }: { item: RecoveredCompletion }): React.ReactElement {
   const data = item.data as { text?: string; command?: string; outputTail?: string; output?: unknown };

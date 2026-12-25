@@ -42,7 +42,47 @@ it('keeps process file links out of the delivered-artifact flow while preserving
     await browserExpect(legacy).toBeVisible();
     await browserExpect(legacy).not.toHaveClass(/artifact-delivery/);
     await legacy.click();
-    await browserExpect(page.getByTestId('file-preview').getByRole('heading', { name: 'Process file' })).toBeVisible();
+    const file = page.getByTestId('file-preview');
+    await browserExpect(file.getByRole('heading', { name: 'Process file' })).toBeVisible();
+    await browserExpect(file.getByRole('button', { name: '复制内容', exact: true })).toBeVisible();
+    await browserExpect(file.locator('.file-editor-footer')).toBeVisible();
+  } finally { await browser?.close(); await ctx.close(); }
+}, 30_000);
+
+it('omits text-only controls for delivered binary images while keeping file actions', async () => {
+  const ctx = await createSourceTestApp(); let browser: Browser | undefined;
+  try {
+    const { sessionId, workspaceId } = await seedWorkspaceAndSession(ctx, 'codex');
+    const workspace = ctx.store.getWorkspace(workspaceId)!;
+    await mkdir(join(workspace.path, 'deliverables'));
+    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6n1sAAAAASUVORK5CYII=', 'base64');
+    await writeFile(join(workspace.path, 'deliverables/result.png'), image);
+    ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'answer', kind: 'assistant.message', data: { phase: 'final', text: '[Result image](deliverables/result.png)' } });
+    ctx.store.appendEvent({ sessionId, turnId: 'turn', itemKey: 'end', kind: 'turn.completed', data: { status: 'completed', answerItemKeys: ['answer'] } });
+    const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 }); browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    await page.context().addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
+    await page.goto(`${base}/s/${sessionId}`);
+    await revealSessionInfo(page);
+    await page.getByTestId('session-resources-outputs').getByRole('link', { name: 'result.png', exact: true }).click();
+    const file = page.getByTestId('file-preview');
+    await browserExpect(file.locator('img')).toBeVisible();
+    await browserExpect(file.getByRole('button', { name: '复制内容', exact: true })).toHaveCount(0);
+    await browserExpect(file.locator('.file-editor-footer')).toHaveCount(0);
+    const downloadLink = file.getByRole('link', { name: '下载', exact: true });
+    await browserExpect(downloadLink).toBeVisible();
+    await browserExpect(downloadLink).toHaveAttribute('download', 'result.png');
+    const downloadPromise = page.waitForEvent('download');
+    await downloadLink.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('result.png');
+    const stream = await download.createReadStream(); const chunks: Buffer[] = [];
+    for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(chunks).equals(image)).toBe(true);
+    const original = file.getByRole('link', { name: '打开原图', exact: true });
+    await browserExpect(original).toBeVisible();
+    await browserExpect(original).toHaveAttribute('target', '_blank');
+    await browserExpect(original).toHaveAttribute('href', /result\.png/);
   } finally { await browser?.close(); await ctx.close(); }
 }, 30_000);
 

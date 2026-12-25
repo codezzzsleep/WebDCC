@@ -16,6 +16,8 @@ import { InteractionRecorder } from './interaction-recorder.js';
 import { ModelRecording } from './model-recording.js';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { syncHostConfigSkills } from './platform-extensions.js';
+import { TitleGenerator } from './title-generator.js';
 
 export interface ServerOptions {
   /** 注册到服务端的 adapter；测试注入 fake-adapter，生产由 adapters.ts 组装 */
@@ -45,11 +47,18 @@ export async function start(config: Config = loadConfig(), options: ServerOption
   await providers.init();
   const dshStore = new DshConnectionStore(config.dataDir);
   await dshStore.init();
+  if (config.dataDir !== ':memory:' && process.env['WDCC_TEST_HOOKS'] !== '1' && process.env['VITEST'] === undefined) {
+    try { await syncHostConfigSkills(); }
+    catch { process.stderr.write('webdcc: webdcc-config Skill 同步失败，继续使用现有原生配置\n'); }
+  }
   let candidateRecorder = config.recordInteractions !== true || config.dataDir === ':memory:' || process.env['WDCC_TEST_HOOKS'] === '1' ? undefined : new InteractionRecorder(config.dataDir, config.diagnosticLimits);
   try { await candidateRecorder?.init(); } catch { candidateRecorder = undefined; process.stderr.write('webdcc: 诊断目录不可用，继续使用原生运行配置\n'); }
   const recorder = candidateRecorder;
   recorder?.addSecret(config.token);
   const modelRecording = recorder === undefined ? undefined : new ModelRecording(recorder);
+  const titleGenerator = config.dataDir === ':memory:' || process.env['WDCC_TEST_HOOKS'] === '1' || process.env['VITEST'] !== undefined || process.env['WDCC_AUTO_TITLE'] === '0'
+    ? undefined
+    : new TitleGenerator(providers);
   const manager = new SessionManager(store, {
     idleDisposeMin: config.idleDisposeMin,
     watchdogDataDir: config.dataDir,
@@ -57,6 +66,7 @@ export async function start(config: Config = loadConfig(), options: ServerOption
     saveDiff: (name, diff) => files.putBufferSync(Buffer.from(diff, 'utf8'), name, 'text/x-diff').id,
     recorder,
     modelRecording,
+    ...(titleGenerator === undefined ? {} : { generateTitle: (input) => titleGenerator.generate(input) }),
   });
 
   let adapters = options.adapters;
