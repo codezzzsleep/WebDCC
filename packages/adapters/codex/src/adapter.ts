@@ -130,6 +130,24 @@ function completeReasoning(runtime: SessionRuntime, key: string): void {
   if (completed.size > 1024) completed.delete(completed.values().next().value!);
 }
 
+async function waitForReady(runtime: SessionRuntime): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      runtime.ready,
+      new Promise<void>(resolve => { timer = setTimeout(resolve, 2_000); }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function terminalStatus(turn: { status?: unknown; error?: unknown }): 'completed' | 'failed' | 'interrupted' | undefined {
+  if (turn.status === 'failed' || turn.status === 'interrupted') return turn.status;
+  if (turn.status === 'completed' && turn.error == null) return turn.status;
+  return undefined;
+}
+
 function beginGeneration(runtime: SessionRuntime, turnId: string | undefined, at: number): void {
   const identity = turnId ?? runtime.turnId;
   if (identity !== null) {
@@ -193,6 +211,7 @@ interface SessionRuntime {
   subagentStateFrames?: Map<string, number>;
   subagentSnapshotStarts?: Map<string, number>;
   reasoningSummaries?: Map<string, ReasoningSummary>;
+  retiring?: boolean;
   plans?: CodexPlanStreams;
   completedReasoning?: Set<string>;
   goalId?: string;
@@ -825,7 +844,7 @@ export class CodexAdapter implements AgentAdapter {
     } catch {
       return unavailable('原生权限目录读取失败，请刷新后重试');
     } finally {
-      await rpc.kill().catch(() => undefined);
+      await rpc.kill();
     }
   }
 
@@ -905,7 +924,14 @@ export class CodexAdapter implements AgentAdapter {
     return { command: this.options.command ?? 'codex', args, env };
   }
 
-  private startProcess(sessionId: string, opts: CreateOpts, nativeVersion: string): SessionRuntime {
+  private async startProcess(sessionId: string, opts: CreateOpts, nativeVersion: string): Promise<SessionRuntime> {
+    const nativeId = 'nativeId' in opts && typeof opts.nativeId === 'string' ? opts.nativeId : '';
+    const existing = this.sessions.get(sessionId) ?? (nativeId ? [...this.sessions.values()].find(owner => owner.nativeId === nativeId) : undefined);
+    if (existing !== undefined) {
+      throw Object.assign(new Error(existing.retiring
+        ? 'Codex 原生进程正在退出，尚未确认所有权释放'
+        : 'Codex 会话已有原生进程，拒绝重叠写入者'), { code: 'native-ownership-retained', statusCode: 409 });
+    }
     const spec = this.buildLaunchSpec(opts);
     const nativeHelp = process.platform !== 'win32' && ['0.168.0', '0.169.0', '0.172.0'].includes(nativeVersion)
       ? spawnSync(spec.command ?? 'codex', ['app-server', '--help'], { env: { ...(this.options.env ?? process.env), ...spec.env }, encoding: 'utf8', timeout: 1500 }) : undefined;
@@ -914,6 +940,12 @@ export class CodexAdapter implements AgentAdapter {
     let traceIndex = 0;
     const traceStarted = this.now();
     const runtimeRef: { current?: SessionRuntime } = {};
+    const reportFailure = (reason: string): void => {
+      const runtime = runtimeRef.current;
+      if (!runtime || runtime.retiring || this.sessions.get(sessionId) !== runtime) return;
+      runtime.retiring = true;
+      this.emit(sessionId, { type: 'transport.closed', activeWork: true, reason });
+    };
     const rpc = JsonRpcStdio.start({
       command: spec.command ?? 'codex',
       nativeVersion,
@@ -928,20 +960,20 @@ export class CodexAdapter implements AgentAdapter {
         traceFrame(this.options.traceSink ?? opts.traceSink, observation);
         return receipt?.accepted !== false;
       },
-      onCallbackFailure: () => {
-        const runtime = this.sessions.get(sessionId); if (runtime === undefined || runtime !== runtimeRef.current) return;
-        this.emit(sessionId, { type: 'transport.closed', activeWork: true, reason: 'Codex 原生回调处理失败，连接已停止，执行结果待核对' });
-      },
+      onCallbackFailure: () => reportFailure('Codex 原生回调处理失败，连接已停止，执行结果待核对'),
+      onTransportFailure: () => reportFailure('Codex 原生传输失败，连接已停止，执行结果待核对'),
       onExit: () => {
-        if (directory !== undefined) rmSync(directory, { recursive: true, force: true });
-        if (this.sessions.get(sessionId) !== runtimeRef.current) return;
-        this.emit(sessionId, { type: 'transport.closed', reason: 'process-exited', activeWork: runtimeRef.current?.turnId != null });
+        const runtime = runtimeRef.current;
+        if (!runtime || this.sessions.get(sessionId) !== runtime) return;
+        try {
+          if (!runtime.retiring) this.emit(sessionId, { type: 'transport.closed', reason: 'process-exited', activeWork: runtime.turnId != null });
+        } finally {
+          this.releaseRuntime(sessionId, runtime);
+        }
       },
     });
     const launchEnv = { ...(this.options.env ?? process.env), ...spec.env };
     const profilePath = resolve(opts.cwd, launchEnv['CODEX_HOME'] ?? resolve(launchEnv['HOME'] ?? homedir(), '.codex'));
-    try { if (rpc.child.pid !== undefined) opts.onManagedProcess?.(rpc.child.pid, profilePath, nativeVersion); }
-    catch (error) { rpc.child.kill('SIGKILL'); void rpc.kill(); throw error; }
     let markReady: () => void = () => undefined;
     const ready = new Promise<void>((resolve) => {
       markReady = resolve;
@@ -953,7 +985,7 @@ export class CodexAdapter implements AgentAdapter {
         const receipt = opts.nativeEvents?.record(observation); traceFrame(this.options.traceSink ?? opts.traceSink, observation);
         return receipt?.accepted !== false;
       } } }),
-      nativeId: 'nativeId' in opts && typeof opts.nativeId === 'string' ? opts.nativeId : '',
+      nativeId,
       identity: opts.runtime,
       pid: rpc.child.pid ?? 0,
       processToken: randomUUID(),
@@ -973,19 +1005,25 @@ export class CodexAdapter implements AgentAdapter {
       lastAssistantText: '',
       started: new Set(),
     };
-    restoreSubagentState(runtime, opts.restoreCodexSubagents ?? []);
     runtimeRef.current = runtime;
-    rpc.onNotification((frame) => {
-      if (this.sessions.get(sessionId) !== runtime) return;
-      if (frame['method'] === 'thread/started') markReady();
-      this.onNotification(sessionId, frame);
-    });
-    rpc.onServerRequest((frame) => {
-      if (this.sessions.get(sessionId) !== runtime) throw new Error('Stale native process');
-      return this.onServerRequest(sessionId, frame);
-    });
     this.sessions.set(sessionId, runtime);
-    return runtime;
+    try {
+      if (rpc.child.pid !== undefined) opts.onManagedProcess?.(rpc.child.pid, profilePath, nativeVersion);
+      restoreSubagentState(runtime, opts.restoreCodexSubagents ?? []);
+      rpc.onNotification((frame) => {
+        if (this.sessions.get(sessionId) !== runtime) return;
+        if (frame['method'] === 'thread/started') markReady();
+        this.onNotification(sessionId, frame);
+      });
+      rpc.onServerRequest((frame) => {
+        if (this.sessions.get(sessionId) !== runtime) throw new Error('Stale native process');
+        return this.onServerRequest(sessionId, frame);
+      });
+      return runtime;
+    } catch (error) {
+      await this.retireRuntime(sessionId, runtime);
+      throw error;
+    }
   }
 
   private async handshake(rpc: JsonRpcStdio, questionModes = false): Promise<InitializeResponse> {
@@ -1046,13 +1084,14 @@ export class CodexAdapter implements AgentAdapter {
 
   async create(opts: CreateOpts): Promise<{ nativeId: string }> {
     const nativeVersion = await this.requireCompatibleVersion();
-    const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
+    const runtime = await this.startProcess(opts.sessionId, opts, nativeVersion);
     runtime.contextCatalogPath = opts.provider?.codexCatalogPath;
     try {
     runtime.codexHome = (await this.handshake(runtime.rpc, true)).codexHome;
     const skillRoots = [opts.codexSubagents?.skillRoot, opts.artifactExtension === undefined ? undefined : resolve(opts.artifactExtension.root, 'skills')].filter((root): root is string => root !== undefined);
     if (skillRoots.length) await nativeRequest(runtime.rpc, 'skills/extraRoots/set', { extraRoots: skillRoots });
     const response = await nativeRequest(runtime.rpc, 'thread/start', buildThreadStartParams(opts));
+    this.checkStartupOwner(opts.sessionId, runtime);
     runtime.nativeId = response.thread.id;
     runtime.cwd = response.thread.cwd;
     runtime.markReady?.();
@@ -1061,12 +1100,12 @@ export class CodexAdapter implements AgentAdapter {
     runtime.permissions = codexPermissionObservation(response, 'thread/start');
     this.emit(opts.sessionId, { type: 'permissions', observation: runtime.permissions });
     return { nativeId: runtime.nativeId };
-    } catch (error) { await this.dispose(opts.sessionId); throw error; }
+    } catch (error) { await this.retireRuntime(opts.sessionId, runtime); throw error; }
   }
 
   async resume(opts: CreateOpts & { nativeId: string }): Promise<void> {
     const nativeVersion = await this.requireCompatibleVersion();
-    const runtime = this.startProcess(opts.sessionId, opts, nativeVersion);
+    const runtime = await this.startProcess(opts.sessionId, opts, nativeVersion);
     runtime.contextCatalogPath = opts.provider?.codexCatalogPath;
     try {
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] resume process started');
@@ -1082,6 +1121,7 @@ export class CodexAdapter implements AgentAdapter {
       ...accessParams(opts.accessMode),
     });
     if (response.thread.id !== opts.nativeId) throw Object.assign(new Error('原生恢复返回了不同会话身份'), { code: 'uncertain' });
+    this.checkStartupOwner(opts.sessionId, runtime);
     runtime.nativeId = response.thread.id;
     runtime.cwd = response.thread.cwd;
     // A validated resume response acknowledges a loaded thread. The pinned
@@ -1092,11 +1132,17 @@ export class CodexAdapter implements AgentAdapter {
     runtime.permissions = codexPermissionObservation(response, 'thread/resume');
     this.emit(opts.sessionId, { type: 'permissions', observation: runtime.permissions });
     // thread/resume 返回后线程可能还没挂上；等 thread/started 或最多 2 秒
-    await Promise.race([runtime.ready, new Promise((resolve) => setTimeout(resolve, 2000))]);
+    await waitForReady(runtime);
     if (opts.restoreNativeHistory) await this.restoreHistory(opts.sessionId, runtime);
     else await this.restoreAsyncQuestions(opts.sessionId, runtime);
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] resumed', runtime.nativeId);
-    } catch (error) { await this.dispose(opts.sessionId); throw error; }
+    } catch (error) { await this.retireRuntime(opts.sessionId, runtime); throw error; }
+  }
+
+  private checkStartupOwner(sessionId: string, runtime: SessionRuntime): void {
+    if (this.sessions.get(sessionId) !== runtime || runtime.retiring || runtime.rpc.isClosed) {
+      throw Object.assign(new Error('Codex 原生进程在启动期间已退出或正在退出，结果待核对'), { code: 'uncertain' });
+    }
   }
 
   private async requireCompatibleVersion(): Promise<string> {
@@ -1113,7 +1159,7 @@ export class CodexAdapter implements AgentAdapter {
     runtime.started.clear();
     runtime.generationStartedAt = null;
     const startedAt = this.now();
-    await Promise.race([runtime.ready, new Promise((resolve) => setTimeout(resolve, 2000))]);
+    await waitForReady(runtime);
     if (process.env['WDCC_DEBUG_CODEX'] === '1') console.error('[codex] turn/start →', runtime.nativeId, 'model=', runtime.model);
     const mode = runtime.accessMode;
     const params: NativeParams<'turn/start'> = buildTurnStartParams(runtime.nativeId, input.text, mode, runtime.model, runtime.reasoningEffort, input.images, runtime.cwd);
@@ -1249,17 +1295,20 @@ export class CodexAdapter implements AgentAdapter {
     if (matches.length !== 1) throw unsupportedCodexInput('技能引用不在当前原生目录中');
     return { path: matches[0]!.path };
   }
-  private interruptReasoning(sessionId: string, runtime: SessionRuntime, nativeTurnId: string | undefined, native: unknown, nextItemKey?: string): void {
+  private interruptReasoning(sessionId: string, runtime: SessionRuntime, nativeTurnId: string | null | undefined, native: unknown,
+    boundary: 'turn.end' | 'steer' | { nextItemKey: string }): void {
     if (nativeTurnId === undefined) return;
     for (const [key, summary] of runtime.reasoningSummaries ?? []) {
       if (summary.nativeTurnId !== nativeTurnId) continue;
       const itemKey = (JSON.parse(key) as [unknown, string])[1];
-      if (nextItemKey !== undefined) {
-        if (itemKey === nextItemKey) { summary.retryPending = false; continue; }
+      if (typeof boundary === 'object') {
+        if (itemKey === boundary.nextItemKey) { summary.retryPending = false; continue; }
         if (!summary.retryPending) continue;
       }
-      this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'reasoning',
-        nativeTurnId, data: { ...reasoningData(summary), incomplete: true }, native });
+      if (summary.started && (boundary !== 'turn.end' || summary.parts.size || summary.content?.size)) {
+        this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'reasoning',
+        nativeTurnId: nativeTurnId ?? undefined, data: { ...reasoningData(summary), incomplete: true }, native });
+      }
       completeReasoning(runtime, key);
     }
   }
@@ -1380,10 +1429,26 @@ export class CodexAdapter implements AgentAdapter {
 
   async dispose(sessionId: string): Promise<void> {
     const runtime = this.sessions.get(sessionId);
-    if (runtime === undefined) return;
+    if (runtime) await this.retireRuntime(sessionId, runtime);
+  }
+
+  private async retireRuntime(sessionId: string, runtime: SessionRuntime): Promise<void> {
+    if (this.sessions.get(sessionId) !== runtime) return;
+    runtime.retiring = true;
+    await runtime.rpc.kill();
+    // A spawn failure has no exit event. For a live process, kill() waits
+    // for both exit and drain, and a failed attempt leaves this record owned.
+    if (this.sessions.get(sessionId) === runtime && runtime.pid > 0 &&
+        runtime.rpc.child.exitCode === null && runtime.rpc.child.signalCode === null) {
+      throw new Error('Codex 原生进程退出未确认，不能释放运行所有权');
+    }
+    this.releaseRuntime(sessionId, runtime);
+  }
+
+  private releaseRuntime(sessionId: string, runtime: SessionRuntime): void {
+    if (this.sessions.get(sessionId) !== runtime) return;
     this.sessions.delete(sessionId);
-    await runtime.rpc.kill().catch(() => undefined);
-    if (runtime.peer && (runtime.rpc.child.exitCode !== null || runtime.rpc.child.signalCode !== null)) rmSync(runtime.peer.directory, { recursive: true, force: true });
+    if (runtime.peer) rmSync(runtime.peer.directory, { recursive: true, force: true });
   }
 
   nativePeerConnection(sessionId: string) {
@@ -1543,16 +1608,20 @@ export class CodexAdapter implements AgentAdapter {
       if (cursor !== undefined && cursors.has(cursor)) throw Object.assign(new Error('原生历史分页游标重复'), { code: 'uncertain' });
       if (cursor !== undefined) cursors.add(cursor);
       if (new Set(turns.map(turn => turn.id)).size !== turns.length) throw Object.assign(new Error('原生历史轮次重复'), { code: 'uncertain' });
-      if (turns.length > 500 || turns.some(turn => turn.itemsView !== 'full' || turn.status === 'inProgress')) throw Object.assign(new Error('原生历史未完整结束，返回状态需核对'), { code: 'uncertain' });
+      if (turns.length > 500 || page.data.some(turn => turn.itemsView !== 'full')) throw Object.assign(new Error('原生历史未完整结束，返回状态需核对'), { code: 'uncertain' });
     } while (cursor);
-    const records: NativeHistoryRecord[] = turns.map((turn, index) => ({ nativeSeq: index, nativeTurnId: turn.id,
+    const records: NativeHistoryRecord[] = turns.map((turn, index) => {
+      const status = terminalStatus(turn);
+      if (!status) throw Object.assign(new Error('原生历史轮次结束状态未确认，返回状态需核对'), { code: 'uncertain' });
+      return { nativeSeq: index, nativeTurnId: turn.id,
       at: new Date((turn.completedAt ?? turn.startedAt ?? 0) * 1000).toISOString(), native: turn,
       admittedInputs: turn.items.flatMap(item => item.type === 'userMessage' && item.clientId ? [{ nativeRequestId: item.clientId, text: item.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n') }] : []),
       events: [{ type: 'turn.start' as const, nativeTurnId: turn.id }, ...turn.items.flatMap(item => {
         const kind = item.type === 'userMessage' ? 'user.message' : mapItemKind(item.type);
         const data = item.type === 'userMessage' ? { text: item.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'), ...(item.clientId ? { clientCommandId: item.clientId } : {}) } : mapItemData(item as unknown as Record<string, unknown>);
         return [...codexAsyncQuestionEvents(item as unknown as Record<string, unknown>, runtime.nativeId), { type: 'item.complete' as const, itemKey: item.id, kind, data, native: item }];
-      }), { type: 'turn.end' as const, nativeTurnId: turn.id, status: turn.status === 'failed' ? 'failed' as const : turn.status === 'interrupted' ? 'interrupted' as const : 'completed' as const }] }));
+      }), { type: 'turn.end' as const, nativeTurnId: turn.id, status }] };
+    });
     if (this.sessions.get(sessionId) !== runtime) throw Object.assign(new Error('原生返回实例已变化'), { code: 'uncertain' });
     return records;
   }
@@ -1623,6 +1692,7 @@ export class CodexAdapter implements AgentAdapter {
   private require(sessionId: string): SessionRuntime {
     const runtime = this.sessions.get(sessionId);
     if (runtime === undefined) throw new Error('codex: 会话未创建');
+    if (runtime.retiring || runtime.rpc.isClosed) throw Object.assign(new Error('codex: 会话正在退出，尚未确认原生进程已结束'), { code: 'native-ownership-retained', statusCode: 409 });
     return runtime;
   }
 
@@ -1932,7 +2002,7 @@ export class CodexAdapter implements AgentAdapter {
         return;
       }
       case 'turn/completed': {
-        const turn = (params['turn'] ?? {}) as { id?: string; status?: string };
+        const turn = (params['turn'] ?? {}) as { id?: string; status?: unknown; error?: unknown };
         const nativeTurnId = turn.id ?? this.nativeTurnId(params) ?? runtime.turnId;
         const root = this.nativeTurnId(params, runtime);
         if (root !== undefined && nativeTurnId !== root && runtime.reviewRoots?.has(root)) {
@@ -1940,6 +2010,15 @@ export class CodexAdapter implements AgentAdapter {
           // operation separately. Keep any execution terminal as evidence.
           this.emit(sessionId, { type: 'item.complete', itemKey: 'review-execution-end-' + frameKey, kind: 'internal',
             data: { nativeType: method }, native: params, scope: 'session' });
+          return;
+        }
+        const status = terminalStatus(turn);
+        if (status === undefined || params['willRetry'] === true) {
+          // The public terminal event has no unknown state. Leave the turn
+          // open for a later authoritative end, including a resumed retry.
+          this.emit(sessionId, { type: 'item.complete', itemKey: 'uncertain-' + frameKey, kind: 'notice',
+            nativeTurnId: nativeTurnId ?? undefined, native: params, data: { level: 'warning', nativeType: 'runtime-unobserved',
+              text: 'Codex 返回的轮次结束状态缺失或矛盾，执行结果待核对。' } });
           return;
         }
         if (nativeTurnId != null) {
@@ -1953,20 +2032,14 @@ export class CodexAdapter implements AgentAdapter {
         }
         const usage = (params['usage'] ?? undefined) as { inputTokens?: number; outputTokens?: number } | undefined;
         const generationMs = endGeneration(runtime, nativeTurnId ?? undefined, this.now());
-        for (const [key, summary] of runtime.reasoningSummaries ?? []) {
-          if (summary.nativeTurnId === nativeTurnId && summary.content?.size) {
-            this.emit(sessionId, { type: 'item.complete', itemKey: (JSON.parse(key) as [unknown, string])[1], kind: 'reasoning',
-              nativeTurnId: nativeTurnId ?? undefined, data: { ...reasoningData(summary), incomplete: true }, native: params });
-            completeReasoning(runtime, key);
-          }
-        }
+        this.interruptReasoning(sessionId, runtime, nativeTurnId, params, 'turn.end');
         if (nativeTurnId != null) for (const event of (runtime.plans ??= new CodexPlanStreams()).endTurn(nativeTurnId)) {
           this.emit(sessionId, { ...event, native: params });
         }
         this.emit(sessionId, {
           type: 'turn.end',
           nativeTurnId: nativeTurnId ?? undefined,
-          status: turn.status === 'interrupted' ? 'interrupted' : turn.status === 'failed' ? 'failed' : 'completed',
+          status,
           ...(usage === undefined ? {} : { usage: { ...usage, scope: 'turn' as const, ...(generationMs === undefined ? {} : { generationMs }) } }),
           native: params,
         });
@@ -1974,15 +2047,12 @@ export class CodexAdapter implements AgentAdapter {
         for (const key of runtime.started) {
           if ((JSON.parse(key) as [string | null, string])[0] === nativeTurnId) runtime.started.delete(key);
         }
-        for (const [key, summary] of runtime.reasoningSummaries ?? []) {
-          if (summary.nativeTurnId === nativeTurnId) completeReasoning(runtime, key);
-        }
         return;
       }
       case 'item/started': {
         const item = (params['item'] ?? {}) as Record<string, unknown>;
         const itemId = String(item['id'] ?? `item-${frameKey}`);
-        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
+        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, { nextItemKey: itemId });
         const type = String(item['type'] ?? '');
         if (type === 'enteredReviewMode') this.beginReview(sessionId, runtime, params);
         if (type === 'plan' && typeof item['text'] === 'string') {
@@ -2030,7 +2100,7 @@ export class CodexAdapter implements AgentAdapter {
         const item = (params['item'] ?? {}) as Record<string, unknown>;
         const itemId = String(item['id'] ?? `item-${frameKey}`);
         const type = String(item['type'] ?? '');
-        if (type === 'agentMessage') this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
+        if (type === 'agentMessage') this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, { nextItemKey: itemId });
         if (type === 'enteredReviewMode') this.beginReview(sessionId, runtime, params);
         if (type === 'plan' && typeof item['text'] === 'string') {
           for (const event of (runtime.plans ??= new CodexPlanStreams()).complete(itemId, this.nativeTurnId(params, runtime) ?? runtime.turnId ?? undefined, item['text'])) {
@@ -2041,7 +2111,7 @@ export class CodexAdapter implements AgentAdapter {
         if (type === 'userMessage') {
           // Native steering can abandon reasoning without an item/completed.
           // Finalize its projection as incomplete only after input is accepted.
-          this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params);
+          this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, 'steer');
           const { text, replies } = nativeAsyncReplies(item);
           for (const reply of replies) (runtime.asyncAnswered ??= new Set()).add(reply.questionItemId);
           this.emit(sessionId, { type: 'item.complete', itemKey: itemId, kind: 'user.message', nativeTurnId: this.nativeTurnId(params, runtime), native: item,
@@ -2097,7 +2167,7 @@ export class CodexAdapter implements AgentAdapter {
       case 'agentMessage/delta': {
         beginGeneration(runtime, this.nativeTurnId(params, runtime), this.now());
         const itemId = String(params['itemId'] ?? '');
-        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
+        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, { nextItemKey: itemId });
         const nativeTurnId = this.nativeTurnId(params, runtime) ?? runtime.turnId ?? undefined;
         const key = JSON.stringify([nativeTurnId ?? null, itemId]);
         if (!runtime.started.has(key)) {
@@ -2110,7 +2180,7 @@ export class CodexAdapter implements AgentAdapter {
       case 'reasoning/summaryTextDelta':
       case 'reasoning/textDelta': {
         const itemId = String(params['itemId'] ?? '');
-        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, itemId);
+        this.interruptReasoning(sessionId, runtime, this.nativeTurnId(params, runtime), params, { nextItemKey: itemId });
         const nativeTurnId = this.nativeTurnId(params, runtime) ?? runtime.turnId;
         const key = JSON.stringify([nativeTurnId, itemId]);
         if (runtime.completedReasoning?.has(key)) return;

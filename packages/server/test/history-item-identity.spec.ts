@@ -64,6 +64,43 @@ it('same turn/kind completion still suppresses its start, including an explicitl
   } finally { db.close(); }
 });
 
+it('duplicate source identities retain the first raw bytes and reject a changed payload even for a suppressed item', () => {
+  const db = openDb(':memory:');
+  try {
+    const store = new Store(db);
+    const workspace = store.createWorkspace('collision', '/tmp');
+    const { id } = store.createSession({ workspaceId: workspace.id, agent: 'dsh' });
+    store.updateSession(id, { nativeId: 'native' });
+    const item = record(1, 'A', { type: 'item.complete', itemKey: 'same', kind: 'assistant.message', data: { text: 'answer' } });
+    const first = { ...item, native: { type: 'message', parts: ['a', 'b'] } };
+    const equal = { ...item, native: { parts: ['a', 'b'], type: 'message' } };
+    const changed = { ...item, native: { type: 'message', parts: ['b', 'a'] } };
+    const emitted = store.nativeHistory.import(id, 'native', [first, equal, { ...equal, nativeSeq: 2 }]);
+    expect(emitted).toHaveLength(1);
+    expect(() => store.nativeHistory.import(id, 'native', [{ ...item, nativeSeq: 3, nativeTurnId: 'B' }, changed])).toThrow('同一原生历史身份内容发生冲突');
+    expect(store.nativeHistory.turn(id, 'B')).toBeUndefined();
+    expect(store.allEvents(id)).toEqual(emitted);
+    expect(db.prepare('SELECT native FROM native_history_records ORDER BY native_seq').all()).toEqual([
+      { native: JSON.stringify(first.native) }, { native: JSON.stringify(equal.native) },
+    ]);
+  } finally { db.close(); }
+});
+
+it('echo matching keeps the first prewrite and rejects conflicting text on a repeated command', () => {
+  const db = openDb(':memory:');
+  try {
+    const store = new Store(db);
+    const workspace = store.createWorkspace('echo', '/tmp');
+    const { id } = store.createSession({ workspaceId: workspace.id, agent: 'dsh' });
+    store.updateSession(id, { nativeId: 'native' });
+    for (const text of ['first', 'second']) store.appendEvent({ sessionId: id, turnId: text, itemKey: 'local', kind: 'user.message', data: { text, clientCommandId: 'shared' } });
+    const echo = (text: string) => record(1, 'A', { type: 'item.complete', kind: 'user.message', itemKey: 'echo', data: { text, clientCommandId: 'shared' } });
+    expect(() => store.nativeHistory.import(id, 'native', [echo('second')])).toThrow('原生消息身份相同但正文不同');
+    expect(store.nativeHistory.import(id, 'native', [echo('first')])).toEqual([]);
+    expect(store.nativeHistory.turn(id, 'A')).toBe('first');
+  } finally { db.close(); }
+});
+
 it('item identities survive SQLite reopen and an event write error rolls back both raw records and turn bindings', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wdcc-history-identity-')); const path = join(directory, 'state.db');
   let db = openDb(path); const other = openDb(path);

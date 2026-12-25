@@ -3,7 +3,9 @@ import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as processIdentity from '../src/process-identity.js';
+import * as journal from '../src/command-journal.js';
 import type { NativeObservation, AgentAdapter } from '@webdcc/protocol';
 import { openDb } from '../src/db.js';
 import { Store } from '../src/store.js';
@@ -22,8 +24,9 @@ async function setup() {
   const identity = store.nativeOwners.acquire('abandoned', session.id, 'codex', 'thread');
   store.nativeOwners.activate(session.id, identity, 'thread');
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
-  store.nativeOwners.bindProcess(session.id, identity, child.pid!, '/tmp/native-profile', '0.167.0');
-  const exited = once(child, 'exit'); child.kill('SIGKILL'); await exited;
+  const exited = once(child, 'exit');
+  try { store.nativeOwners.bindProcess(session.id, identity, child.pid!, '/tmp/native-profile', '0.167.0'); }
+  finally { child.kill('SIGKILL'); await exited; }
   store.nativeOwners.release(session.id, identity, false);
   store.journal.claim({ op: 'send', sessionId: session.id, clientCommandId: 'accepted', text: 'accepted text' });
   store.journal.enqueue('accepted', session.id, 'web-turn', { text: 'accepted text' });
@@ -39,6 +42,95 @@ async function setup() {
       items: [{ itemKey: 'answer', kind: 'assistant.message', data: { text: 'native final', phase: 'final' }, native: { type: 'agentMessage', id: 'answer', text: 'native final' } }] }] };
   return { db, store, session, identity, observation, image, files, async close() { db.close(); await rm(dataDir, { recursive: true, force: true }); } };
 }
+
+// Controlled writer evidence isolates matching and projection from Linux /proc.
+// The real process and ownership tests below still exercise their original gates.
+function indexedFixture() {
+  const db = openDb(':memory:');
+  const store = new Store(db);
+  const workspace = store.createWorkspace('indexed', '/tmp');
+  const { id } = store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+  store.updateSession(id, { nativeId: 'thread' });
+  const owner = store.nativeOwners.acquire('prior', id, 'codex', 'thread');
+  store.nativeOwners.activate(id, owner, 'thread');
+  store.nativeOwners.release(id, owner, false);
+  const observation: NativeObservation = { nativeId: 'thread', agent: 'codex', cwd: '/tmp', profilePath: '/tmp/profile', version: '1',
+    capturedAt: new Date().toISOString(), state: 'idle', authority: 'history-only', releasePolicy: 'managed-process', notes: [], turns: [] };
+  db.prepare('UPDATE native_owners SET managed_process = ? WHERE session_id = ?').run(JSON.stringify({
+    pid: 42, bootId: 'prior', machineId: 'fixture', startTicks: '1', profilePath: observation.profilePath, nativeVersion: observation.version,
+  }), id);
+  const writer = vi.spyOn(processIdentity, 'processState').mockReturnValue('exited');
+  return { store, id, observation, close() { writer.mockRestore(); db.close(); } };
+}
+
+it('B04 counts a binding and repeated command evidence once per observation row but rejects duplicate rows', () => {
+  const { store, id, observation, close } = indexedFixture();
+  try {
+    store.appendEvent({ sessionId: id, turnId: 'web', kind: 'turn.started', itemKey: 'start', data: {} });
+    store.nativeHistory.bind(id, 'native', 'web');
+    store.journal.claim({ op: 'send', sessionId: id, clientCommandId: 'cmd', text: 'input' });
+    store.journal.enqueue('cmd', id, 'web', { text: 'input' });
+    observation.turns.push({ nativeTurnId: 'native', status: 'completed', itemsComplete: true, startedAt: null, completedAt: observation.capturedAt,
+      clientCommandIds: ['cmd', 'cmd'], items: [] });
+    expect(store.reconciliations.capture(id, observation)).toMatchObject({ canApply: true, outcomes: [{ turnId: 'web' }] });
+    observation.turns.push(structuredClone(observation.turns[0]!));
+    const ambiguous = store.reconciliations.capture(id, observation);
+    expect(ambiguous).toMatchObject({ canApply: false, outcomes: [] });
+    expect(ambiguous.reasons.join(' ')).toContain('没有唯一');
+    observation.turns.pop();
+    store.appendEvent({ sessionId: id, turnId: 'other', kind: 'turn.started', itemKey: 'start', data: {} });
+    store.nativeHistory.bind(id, 'other-native', 'other');
+    observation.turns[0]!.nativeTurnId = 'other-native';
+    const conflict = store.reconciliations.capture(id, observation);
+    expect(conflict.canApply).toBe(false);
+    expect(conflict.reasons.join(' ')).toContain('映射存在冲突');
+    expect(store.nativeOwners.get(id)?.state).toBe('uncertain');
+  } finally { close(); }
+});
+
+it('B04 bounds event visits, binding lookups and candidate hashes across many reconciliation outcomes', () => {
+  const { store, id, observation, close } = indexedFixture();
+  const hash = vi.spyOn(journal, 'payloadHash');
+  try {
+    const size = 160;
+    for (let i = 0; i < size; i++) {
+      const turnId = `web-${i}`, nativeTurnId = `native-${i}`;
+      store.nativeHistory.bind(id, nativeTurnId, turnId);
+      const base = { sessionId: id, turnId };
+      store.appendEvent({ ...base, kind: 'turn.started', itemKey: 'start', data: {} });
+      store.appendEvent({ ...base, kind: 'notice', itemKey: 'unrelated', data: { text: 'unrelated', level: 'info' } });
+      for (const text of ['first', 'second']) store.appendEvent({ ...base, kind: 'notice', itemKey: 'shared', data: { text, level: 'info' } });
+      observation.turns.push({ nativeTurnId, status: 'completed', itemsComplete: true, startedAt: null, completedAt: observation.capturedAt,
+        clientCommandIds: [`unknown-${i}`], items: [
+          ...['first', 'second', 'changed'].map(text => ({ kind: 'notice' as const, itemKey: 'shared', data: { level: 'info' as const, text }, native: {} })),
+          { kind: 'assistant.message', itemKey: 'answer', data: { text: 'final', phase: 'final' }, native: {} },
+        ] });
+    }
+    let visits = 0;
+    const read = store.allEvents.bind(store);
+    const scans = vi.spyOn(store, 'allEvents').mockImplementation(sessionId => new Proxy(read(sessionId), {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+        return Reflect.get(target, key, receiver);
+      },
+    }));
+    const bindings = vi.spyOn(store.nativeHistory, 'turn');
+    const commands = vi.spyOn(store.journal, 'nativeInput');
+    const preview = store.reconciliations.capture(id, observation);
+    expect(preview.outcomes).toHaveLength(size);
+    const { events } = store.reconciliations.apply(id, preview.revision, observation);
+    expect(events).toHaveLength(3 * size);
+    expect(events[0]).toMatchObject({ kind: 'notice', data: { text: 'changed' } });
+    expect(events.at(-1)).toMatchObject({ kind: 'turn.completed', data: { answerItemKeys: ['answer'] } });
+    expect(scans).toHaveBeenCalledTimes(2);
+    expect(visits).toBeLessThanOrEqual(12 * size);
+    expect(bindings.mock.calls.length).toBeLessThanOrEqual(3 * size);
+    expect(commands.mock.calls.length).toBeLessThanOrEqual(2 * size);
+    const hashedTexts = hash.mock.calls.map(([value]) => (value as { text?: string }).text).filter(Boolean);
+    expect(hashedTexts).not.toContain('unrelated');
+    expect(hashedTexts.length).toBeLessThanOrEqual(5 * size);
+  } finally { hash.mockRestore(); close(); }
+});
 
 it('NP-04 tracks a real child by boot and start time; PID reuse and invalid identity cannot authorize a live writer', async () => {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });

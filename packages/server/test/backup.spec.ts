@@ -139,6 +139,27 @@ describe('encrypted WebDCC stored-state backup', () => {
     } finally { await ctx.close(); }
   });
 
+  it('restores an empty upload directory so the first chunk can be accepted after recovery', async () => {
+    const ctx = await fixture();
+    try {
+      const { uploadId } = await ctx.files.initUpload({ name: 'pending', mime: 'text/plain', size: 3 });
+      await ctx.create();
+      const restored = join(ctx.root, 'restored');
+      await restoreEncryptedBackup({ backupDir: ctx.destination, destination: restored, key: ctx.key });
+      const directory = join(restored, 'uploads', uploadId);
+      expect(await readdir(directory)).toEqual([]);
+      expect((await stat(directory)).mode & 0o777).toBe(0o700);
+      const db = openDb(join(restored, 'webdcc.db'));
+      try {
+        const files = new FileStore(restored, new Store(db));
+        expect(files.uploadStatus(uploadId).received).toEqual([]);
+        await files.writeChunk(uploadId, 0, Buffer.from('one'));
+        const complete = await files.completeUpload(uploadId);
+        expect((await files.readAll(complete.fileId))?.buffer).toEqual(Buffer.from('one'));
+      } finally { db.close(); }
+    } finally { await ctx.close(); }
+  });
+
   it('preserves accepted pending upload chunks instead of inventing resumable metadata without bytes', async () => {
     const ctx = await fixture();
     try {

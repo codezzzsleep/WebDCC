@@ -1,5 +1,5 @@
-import { Children, createContext, isValidElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
+import { Children, createContext, isValidElement, memo, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import ReactMarkdown, { defaultUrlTransform, type Components, type Options, type UrlTransform } from 'react-markdown';
 import { Link } from '@tanstack/react-router';
 import { parseArtifactForm } from '@webdcc/protocol';
 import remarkGfm from 'remark-gfm';
@@ -7,7 +7,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { workspaceFileUrl, isImageUrl, isPreviewFile, workspacePathFromUrl, imagePreviewUrl } from '../lib/workspace-url.js';
 import { ImagePreview } from './ImagePreview.js';
-import { MermaidDiagram } from './MermaidDiagram.js';
+import { MermaidDiagram, useMarkdownTheme } from './MermaidDiagram.js';
 import { SvgDiagram } from './SvgDiagram.js';
 import { remarkSvg } from '../lib/remark-svg.js';
 import { Icon } from './Icon.js';
@@ -24,6 +24,11 @@ type Highlighter = {
 
 let highlighterPromise: Promise<Highlighter> | null = null;
 const remarkPlugins = [remarkGfm, remarkMath, remarkSvg];
+const rehypePlugins: Options['rehypePlugins'] = [[rehypeKatex, { trust: false, maxExpand: 500, maxSize: 20 }]];
+function workspaceUrlTransform(workspaceId: string | undefined): UrlTransform {
+  return url => defaultUrlTransform(workspaceFileUrl(url, workspaceId, window.location.origin) ?? '');
+}
+
 const labelText = (children: ReactNode): string => Children.toArray(children).map(child => isValidElement<{ children?: ReactNode }>(child) ? labelText(child.props.children) : String(child)).join('');
 
 function getHighlighter(): Promise<Highlighter> {
@@ -31,6 +36,11 @@ function getHighlighter(): Promise<Highlighter> {
     highlighterPromise = import('shiki/bundle/web')
       .then((shiki) =>
         shiki.createHighlighter({
+          // Shiki's bundled WASM loader calls Response.bytes(). Older browsers
+          // can still use the packaged JavaScript engine without a global polyfill.
+          ...(typeof Response.prototype.bytes === 'function' ? {} : {
+            engine: import('shiki/engine/javascript').then(({ createJavaScriptRegexEngine }) => createJavaScriptRegexEngine()),
+          }),
           themes: ['github-light', 'github-dark'],
           langs: ['ts', 'tsx', 'js', 'json', 'bash', 'shell', 'markdown', 'python', 'css', 'html', 'yaml'],
         }),
@@ -49,13 +59,87 @@ function getHighlighter(): Promise<Highlighter> {
   return highlighterPromise;
 }
 
-function CodeBlock({ code, language, lineCount }: { code: string; language: string; lineCount: number }): React.ReactElement {
+// Count both the original source key and Shiki's much larger HTML as UTF-16.
+// Only the currently used theme needs to survive timeline virtualization.
+export class HighlightCache {
+  private readonly entries = new Map<string, string>();
+  private bytes = 0;
+  private theme?: string;
+
+  constructor(private readonly maxEntries: number, private readonly maxBytes: number) {}
+
+  get(theme: string, key: string): string | undefined {
+    if (theme !== this.theme) {
+      this.entries.clear();
+      this.bytes = 0;
+      this.theme = theme;
+    }
+    return this.entries.get(key);
+  }
+
+  getOrCreate(theme: string, key: string, render: () => string): string {
+    const cached = this.get(theme, key);
+    if (cached !== undefined) return cached;
+    const html = render();
+    const bytes = 2 * (key.length + html.length);
+    if (bytes > this.maxBytes) return html;
+    this.entries.set(key, html);
+    this.bytes += bytes;
+    for (const [oldKey, oldHtml] of this.entries) {
+      if (this.entries.size <= this.maxEntries && this.bytes <= this.maxBytes) break;
+      this.entries.delete(oldKey);
+      this.bytes -= 2 * (oldKey.length + oldHtml.length);
+    }
+    return html;
+  }
+}
+
+const highlights = new HighlightCache(128, 4 * 1024 * 1024);
+
+function PlainCode({ code }: { code: string }): React.ReactElement {
+  return <pre className="code-block" tabIndex={0} aria-label="代码块" style={{ maxWidth: '100%', overflowX: 'auto', border: 0, borderRadius: 0, margin: 0 }}>
+    <code>{code}</code>
+  </pre>;
+}
+
+const HighlightedCode = memo(function HighlightedCode({ code, language }: { code: string; language: string }): React.ReactElement {
+  const theme = `github-${useMarkdownTheme()}`;
   const [result, setResult] = useState<{ code: string; language: string; theme: string; html?: string }>();
+  useLayoutEffect(() => {
+    // The language identifier contains no whitespace, so this is unambiguous.
+    const key = language + '\n' + code;
+    const html = highlights.get(theme, key);
+    if (html !== undefined) {
+      setResult({ code, language, theme, html });
+      return;
+    }
+    let cancelled = false;
+    // Coalesce streaming edits and recheck the cache after the shared import:
+    // another mounted block may already have highlighted the same source.
+    const timer = setTimeout(() => {
+      void getHighlighter().then(instance => {
+        if (cancelled) return;
+        const html = highlights.getOrCreate(theme, key, () => instance.codeToHtml(code, { lang: language, theme }));
+        setResult({ code, language, theme, html });
+      }).catch(() => { if (!cancelled) setResult({ code, language, theme }); });
+    }, 50);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [code, language, theme]);
+  const current = result?.code === code && result.language === language && result.theme === theme ? result : undefined;
+  if (current?.html !== undefined) return <div style={{ minWidth: 0, maxWidth: '100%' }} dangerouslySetInnerHTML={{ __html: current.html }} />;
+  return <>
+    {current ? <small className="muted">无法高亮此代码，已显示原文。</small> : null}
+    <PlainCode code={code} />
+  </>;
+});
+
+const CodeBlock = memo(function CodeBlock({ code, language, lineCount }: { code: string; language: string; lineCount: number }): React.ReactElement {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const copyRequest = useRef(0);
-  const [theme, setTheme] = useState<'github-light' | 'github-dark'>(() => currentCodeTheme());
-  useEffect(() => {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const manual = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
     setCopyStatus('idle');
     return () => {
       copyRequest.current += 1;
@@ -66,61 +150,38 @@ function CodeBlock({ code, language, lineCount }: { code: string; language: stri
     const request = ++copyRequest.current;
     clearTimeout(copyTimer.current);
     setCopyStatus('copying');
-    const copied = await copyText(code);
+    const copied = await copyText(code).catch(() => false);
     if (request !== copyRequest.current) return;
     setCopyStatus(copied ? 'copied' : 'failed');
-    copyTimer.current = setTimeout(() => setCopyStatus('idle'), 2500);
+    if (copied) copyTimer.current = setTimeout(() => setCopyStatus('idle'), 2500);
   };
-  useEffect(() => {
-    const update = (): void => setTheme(currentCodeTheme());
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
-    if (media?.addEventListener) media.addEventListener('change', update);
-    else media?.addListener(update);
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    window.addEventListener('wdcc-theme-change', update);
-    return () => {
-      if (media?.removeEventListener) media.removeEventListener('change', update);
-      else media?.removeListener(update);
-      observer.disconnect();
-      window.removeEventListener('wdcc-theme-change', update);
-    };
-  }, []);
-  useEffect(() => {
-    let cancelled = false;
-    if (language === 'code') return undefined;
-    void getHighlighter().then(instance => {
-      if (!cancelled) setResult({ code, language, theme, html: instance.codeToHtml(code, { lang: language, theme }) });
-    }).catch(() => { if (!cancelled) setResult({ code, language, theme }); });
-    return () => {
-      cancelled = true;
-    };
-  }, [code, language, theme]);
-  const current = result?.code === code && result.language === language && result.theme === theme ? result : undefined;
-  const html = current?.html;
+  const selectCode = (): void => { manual.current?.focus(); manual.current?.select(); };
+  const closeManual = (): void => { setCopyStatus('idle'); trigger.current?.focus({ preventScroll: true }); };
+  useLayoutEffect(() => {
+    if (copyStatus === 'failed') selectCode();
+  }, [copyStatus]);
   const copied = copyStatus === 'copied';
-  const copyLabel = copied ? '已复制' : copyStatus === 'failed' ? '复制失败' : '复制';
+  const copyLabel = copied ? '已复制' : copyStatus === 'failed' ? '重试复制' : '复制';
 
   return <div className="code-block-shell" style={{ minWidth: 0, maxWidth: '100%' }}>
     <div className="code-block-header" style={{ flexWrap: 'wrap' }}>
       <span className="code-block-lang">{language}</span>
       {lineCount > 1 ? <span className="code-block-meta">{lineCount} 行</span> : null}
-      <button type="button" className="code-block-copy btn ghost small" style={{ marginLeft: lineCount > 1 ? undefined : 'auto' }} aria-label={copyStatus === 'idle' || copyStatus === 'copying' ? '复制代码' : copyLabel} disabled={copyStatus === 'copying'} onClick={() => void copy()}>
+      <button ref={trigger} type="button" className="code-block-copy btn ghost small" style={{ marginLeft: lineCount > 1 ? undefined : 'auto' }} aria-label={copyStatus === 'idle' || copyStatus === 'copying' ? '复制代码' : copyLabel} disabled={copyStatus === 'copying'} onClick={() => void copy()}>
         <Icon name={copied ? 'check' : 'copy'} size={13} /><span role="status" aria-live="polite">{copyLabel}</span>
       </button>
     </div>
-    {current && html === undefined ? <small className="muted">无法高亮此代码，已显示原文。</small> : null}
-    {html !== undefined ? <div style={{ minWidth: 0, maxWidth: '100%' }} dangerouslySetInnerHTML={{ __html: html }} /> : <pre className="code-block" tabIndex={0} aria-label="代码块" style={{ maxWidth: '100%', overflowX: 'auto', border: 0, borderRadius: 0, margin: 0 }}>
-      <code>{code}</code>
-    </pre>}
+    {copyStatus === 'failed' ? <div role="group" aria-label="手动复制代码" onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeManual(); }
+    }}>
+      <p role="alert">复制失败，请手动复制下方已选中的代码原文。</p>
+      <textarea ref={manual} className="text-input" aria-label="代码原文" readOnly value={code} rows={Math.min(10, Math.max(2, lineCount))} style={{ width: '100%', boxSizing: 'border-box' }} />
+      <button type="button" className="btn small" onClick={selectCode}>全选</button>
+      <button type="button" className="btn small" onClick={closeManual}>关闭</button>
+    </div> : null}
+    {language === 'code' ? <PlainCode code={code} /> : <HighlightedCode code={code} language={language} />}
   </div>;
-}
-
-function currentCodeTheme(): 'github-light' | 'github-dark' {
-  const manual = document.documentElement.dataset.theme;
-  const dark = manual === 'dark' || (manual !== 'light' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
-  return dark ? 'github-dark' : 'github-light';
-}
+});
 
 // Keep these component identities stable. Recreating the code renderer on
 // every Markdown render remounts CodeBlock, resets its async Shiki state to
@@ -168,13 +229,14 @@ const markdownComponents: Components = {
   },
 };
 
-export function Markdown({ text, eventSeq, deliveryEligible = false }: { text: string; eventSeq?: number; deliveryEligible?: boolean }): React.ReactElement {
+export const Markdown = memo(function Markdown({ text, eventSeq, deliveryEligible = false }: { text: string; eventSeq?: number; deliveryEligible?: boolean }): React.ReactElement {
   const workspaceId = useContext(MarkdownWorkspace);
+  const urlTransform = useMemo(() => workspaceUrlTransform(workspaceId), [workspaceId]);
   return (
     <ArtifactEvent.Provider value={eventSeq}><ArtifactDeliveryEligible.Provider value={deliveryEligible}><div className="markdown" style={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={[[rehypeKatex, { trust: false, maxExpand: 500, maxSize: 20 }]]} components={markdownComponents} urlTransform={url => defaultUrlTransform(workspaceFileUrl(url, workspaceId, window.location.origin) ?? '')}>
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents} urlTransform={urlTransform}>
         {text}
       </ReactMarkdown>
     </div></ArtifactDeliveryEligible.Provider></ArtifactEvent.Provider>
   );
-}
+});

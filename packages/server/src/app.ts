@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import type { SlashControlResult } from '@webdcc/protocol';
 import fastifyStatic from '@fastify/static';
@@ -15,7 +15,8 @@ import { LiveHub } from './hub.js';
 import type { SessionManager } from './manager.js';
 import type { ProviderRegistry } from './providers.js';
 import type { DshConnectionStore } from './dsh-connection.js';
-import { registerRoutes, sendJsonError } from './rest.js';
+import { registerRoutes } from './rest.js';
+import { startSystemMetrics } from './system-metrics.js';
 import type { Store } from './store.js';
 import type { InteractionRecorder } from './interaction-recorder.js';
 import { isImagePath, workspaceAsset, sendWorkspaceAsset } from './workspace-assets.js';
@@ -23,6 +24,73 @@ import { registerNativeSurfaces } from './native-surfaces-integration.js';
 import { createDshNativeSurface, type DshSurfaceConnection } from './dsh-native-surface.js';
 import { payloadHash } from './command-journal.js';
 import { registerWorkspacePreview } from './workspace-preview.js';
+
+// A 1M-character draft can appear in both text and contentParts, with up to
+// six JSON bytes per character. File transfers use HTTP, not socket frames.
+const MAX_WS_PAYLOAD = 16 * 1024 * 1024;
+const SHELL_FILES = new Set(['/index.html', '/manifest.webmanifest', '/sw.js', '/registerSW.js', '/favicon.ico']);
+
+function hasUnsafePathCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || value[i] === '\\') return true;
+  }
+  return false;
+}
+
+function decodedPath(url: string): string | undefined {
+  const raw = url.split('?', 1)[0];
+  if (!raw?.startsWith('/') || /%2f/i.test(raw)) return undefined;
+  let path: string;
+  try { path = decodeURIComponent(raw); }
+  catch (error) {
+    if (error instanceof URIError) return undefined;
+    throw error;
+  }
+  if (hasUnsafePathCharacter(path) || /%[\da-f]{2}|\/\/|(?:^|\/)\.{1,2}(?:\/|$)/i.test(path)) return undefined;
+  return path;
+}
+
+function validRecoveryTarget(target: unknown): boolean {
+  if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//') || hasUnsafePathCharacter(target)) return false;
+  const url = new URL(target, 'http://webdcc.invalid');
+  const path = decodedPath(url.pathname);
+  return url.origin === 'http://webdcc.invalid' && path !== undefined && !/^\/api(?:\/|$)/.test(path);
+}
+
+function publicHttpRoute(method: string, route: FastifyRequest['routeOptions']): boolean {
+  if (route.url === '/workspace-preview/:ticket/*') return ['GET', 'HEAD', 'OPTIONS'].includes(method);
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  if (route.url === '/') return true;
+  // With wildcard:false @fastify/static records the exact file on each route.
+  // An API or a fallback that merely looks like an asset is never public.
+  if (!route.url || (route.config as { file?: string }).file !== route.url) return false;
+  return SHELL_FILES.has(route.url) || /^\/(?:assets|fonts)\//.test(route.url) || /^\/workbox-[\w-]+\.js$/.test(route.url);
+}
+
+async function viteAssets(root: string): Promise<Set<string>> {
+  const manifest = join(root, '.vite', 'manifest.json');
+  const files = new Set<string>();
+  if (!existsSync(manifest)) return files;
+  const entries = JSON.parse(await readFile(manifest, 'utf8')) as Record<string, { file: string; css?: string[]; assets?: string[] }>;
+  for (const entry of Object.values(entries)) {
+    for (const file of [entry.file, ...(entry.css ?? []), ...(entry.assets ?? [])]) {
+      if (/^assets\/[^/\\]+-[\w-]{8}\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|avif|gif|wasm)$/.test(file)) files.add(file);
+    }
+  }
+  return files;
+}
+
+function applicationError(error: unknown, _request: FastifyRequest, reply: FastifyReply): FastifyReply {
+  const { statusCode, message, code } = (error ?? {}) as { statusCode?: number; message?: string; code?: unknown };
+  const status = statusCode !== undefined && Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599 ? statusCode : 500;
+  reply.status(status).type('application/json').header('cache-control', 'no-store');
+  if (status >= 500) return reply.send({ error: 'Internal Server Error' });
+  return reply.send({
+    error: typeof message === 'string' ? message : 'Bad Request',
+    ...(typeof code === 'string' || typeof code === 'number' ? { code } : {}),
+  });
+}
 
 const APP_SHELL_POLICY = [
   "default-src 'self'",
@@ -81,7 +149,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const dispatcher = new CommandDispatcher(store, manager, files, options.recorder);
   const hub = new LiveHub(store, manager, dispatcher, config.token, `${config.host}:${config.port}`);
 
-  await app.register(websocket);
+  app.setErrorHandler(applicationError);
+  await app.register(websocket, { options: { maxPayload: MAX_WS_PAYLOAD } });
   const mainHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host.includes(':') ? `[${config.host}]` : config.host;
   const dshSurface = await createDshNativeSurface({ publicOrigin: config.nativeDshPublicOrigin,
     applicationOrigins: config.publicOrigins?.length ? config.publicOrigins : [`http://${mainHost}:${config.port}`],
@@ -98,11 +167,13 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   app.addHook('onClose', () => dshSurface.close());
 
   app.addHook('onRequest', async (request, reply) => {
-    const path = (request.url.split('?')[0] ?? '/').replace(/\/+$/, '') || '/';
-    const boundaryError = requestBoundaryError(request.headers, request.protocol, request.method, path === '/api/ws' || request.headers.upgrade?.toLowerCase() === 'websocket', config);
+    reply.header('cache-control', 'no-store');
+    const route = request.routeOptions;
+    const upgrade = request.ws || request.headers.upgrade?.toLowerCase() === 'websocket';
+    const boundaryError = requestBoundaryError(request.headers, request.protocol, request.method, upgrade || route.url === '/api/ws', config);
     if (boundaryError !== undefined) return reply.status(403).send({ error: boundaryError });
-    const protectedPath = path.startsWith('/api/') || path === '/api' || path.startsWith('/files/');
-    if (!protectedPath) return;
+    if (decodedPath(request.url) === undefined) return reply.status(400).send({ error: 'invalid path' });
+    if (!upgrade && publicHttpRoute(request.method, route)) return;
     const authority = authorityOf(request.headers, config.host, config.port);
     if (!isAuthenticated(config.token, request.headers.cookie, authority)) {
       return reply.status(401).send({ error: 'unauthorized' });
@@ -137,10 +208,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   app.get('/api/app', async (request, reply) => {
     if (options.webDist === undefined || !existsSync(join(options.webDist, 'index.html'))) return reply.status(404).send({ error: '前端尚未构建' });
     const to = (request.query as { to?: unknown }).to;
-    if (to !== undefined && (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//') || to.includes('\\')
-      || [...to].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
-      || new URL(to, 'http://webdcc.invalid').origin !== 'http://webdcc.invalid'
-      || /^\/api(?:\/|$)/.test(new URL(to, 'http://webdcc.invalid').pathname))) return reply.status(400).send({ error: '页面地址无效' });
+    if (to !== undefined && !validRecoveryTarget(to)) return reply.status(400).send({ error: '页面地址无效' });
     const target = JSON.stringify(to ?? '/').replaceAll('<', '\\u003c');
     const nonce = randomBytes(18).toString('base64');
     const bootstrap = `<script nonce="${nonce}">window.__wdccAppRecovery=(async()=>{history.replaceState(null,'',${target});try{if('serviceWorker' in navigator){const rows=await navigator.serviceWorker.getRegistrations();await Promise.all(rows.filter(r=>{const worker=r.active||r.waiting||r.installing;return r.scope===location.origin+'/'&&worker&&new URL(worker.scriptURL).pathname==='/sw.js'}).map(r=>r.unregister()));}}catch{/* Storage restrictions must not prevent the current page from opening. */}})();</script>`;
@@ -149,18 +217,23 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   });
 
   if (options.webDist !== undefined && existsSync(options.webDist)) {
+    const root = options.webDist;
+    const immutable = await viteAssets(root);
     await app.register(fastifyStatic, {
-      root: options.webDist,
+      root,
       prefix: '/',
       wildcard: false,
       index: false,
+      cacheControl: false,
       setHeaders: (response, path) => {
         if (/[/\\]index\.html$/.test(path)) {
           appShellHeaders(response);
           return;
         }
         response.header('x-content-type-options', 'nosniff');
-        if (/[/\\](?:sw\.js|registerSW\.js)$/.test(path)) response.header('cache-control', 'no-store');
+        if (immutable.has(relative(root, path).split(sep).join('/'))) {
+          response.header('cache-control', 'public, max-age=31536000, immutable');
+        }
       },
     });
   }
@@ -201,6 +274,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     if (session.agent !== 'dsh' || receipt.receipt.state !== 'completed' || result?.failed || result?.download?.kind !== 'dsh-session-log' || !nativeId || nativeId !== session.nativeId) throw Object.assign(new Error('原生导出未确认或会话身份已变化'), { statusCode: 409 });
     const response = await dshSurface.sessionExport(nativeId);
     if (manager.requireSession(id).nativeId !== nativeId) { await response.body?.cancel(); throw Object.assign(new Error('下载期间原生会话身份已变化'), { statusCode: 409 }); }
+    if (response.status >= 500) { await response.body?.cancel(); throw Object.assign(new Error('原生导出失败'), { statusCode: response.status }); }
     if (response.ok && response.headers.get('content-type')?.split(';')[0] !== 'application/zip') { await response.body?.cancel(); throw Object.assign(new Error('原生导出没有返回 ZIP 文件'), { statusCode: 502 }); }
     reply.status(response.status).type(response.ok ? 'application/zip' : 'text/plain; charset=utf-8');
     if (response.ok && response.headers.has('content-disposition')) reply.header('content-disposition', response.headers.get('content-disposition')!);
@@ -208,17 +282,14 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   });
   hub.attach(app);
 
-  app.setErrorHandler((error, _request, reply) => sendJsonError(reply, error));
-
   app.setNotFoundHandler(async (request, reply) => {
-    const path = request.url.split('?')[0] ?? '/';
-    if (path.startsWith('/api/') || path.startsWith('/files/') || path.startsWith('/workspace-preview/')) return reply.status(404).send({ error: 'not found' });
+    const path = decodedPath(request.url);
+    if (path === undefined) return reply.status(400).send({ error: 'invalid path' });
+    if (/^\/(?:api|files|workspace-preview)(?:\/|$)/.test(path)) return reply.status(404).send({ error: 'not found' });
     if (isImagePath(path)) {
       if (!isAuthenticated(config.token, request.headers.cookie, authorityOf(request.headers, config.host, config.port))) return reply.status(401).send({ error: 'unauthorized' });
-      let decoded: string;
-      try { decoded = decodeURIComponent(path); } catch { return reply.status(400).send({ error: 'invalid path' }); }
       for (const workspace of store.listWorkspaces()) {
-        const target = await workspaceAsset(workspace.path, decoded).catch(() => undefined);
+        const target = await workspaceAsset(workspace.path, path).catch(() => undefined);
         if (target !== undefined) return sendWorkspaceAsset(reply, target, workspace.path);
       }
       return reply.status(404).send({ error: '工作区内没有这张图片' });
@@ -232,5 +303,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     return reply.status(404).send({ error: 'not found' });
   });
 
+  const stopMetrics = startSystemMetrics();
+  app.addHook('onClose', async () => stopMetrics());
   return { app, hub, dispatcher };
 }

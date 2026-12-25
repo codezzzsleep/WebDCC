@@ -2,8 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { openDb } from '../src/db.js';
+import { openDb, type Db } from '../src/db.js';
 import { Store } from '../src/store.js';
+
+function queryStore(db: Db): Store {
+  const store = Object.create(Store.prototype) as Store;
+  Object.defineProperty(store, 'db', { value: db });
+  return store;
+}
 
 describe('原生思考强度回填', () => {
   it('从 Codex、Claude 和 DSH 原生帧回填空记录', async () => {
@@ -73,5 +79,50 @@ describe('历史转交类型迁移', () => {
       if (second.open) second.close();
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('SQLite session and recovery invariants', () => {
+  it('keeps recency queries correct when the optional user-at index is absent', () => {
+    const db = openDb(':memory:');
+    try {
+      const store = queryStore(db);
+      db.exec('DROP INDEX events_user_at');
+      const workspace = store.createWorkspace('recency', '/tmp/recency');
+      const session = store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+      const insert = db.prepare('INSERT INTO events (session_id, seq, turn_id, item_key, kind, data, at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      insert.run(session.id, 1, '', 'newer', 'user.message', JSON.stringify({ text: 'newer' }), '2026-01-02T00:00:00.000Z');
+      insert.run(session.id, 2, '', 'late', 'user.message', JSON.stringify({ text: 'late' }), '2026-01-01T00:00:00.000Z');
+      expect(store.getSession(session.id)?.lastUsedAt).toBe('2026-01-02T00:00:00.000Z');
+      expect(store.listSessions()[0]?.lastUsedAt).toBe('2026-01-02T00:00:00.000Z');
+    } finally { db.close(); }
+  });
+
+  it('rolls back complete session deletion when a dependent upload rejects the parent delete', () => {
+    const db = openDb(':memory:');
+    try {
+      const store = queryStore(db);
+      const workspace = store.createWorkspace('delete', '/tmp/delete');
+      const session = store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+      db.prepare('INSERT INTO events (session_id, seq, turn_id, item_key, kind, data, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(session.id, 1, '', 'history', 'user.message', JSON.stringify({ text: 'retain me' }), '2026-01-01T00:00:00.000Z');
+      store.createUpload({ id: 'upload', sha256: 'sha', name: 'a.txt', mime: 'text/plain', size: 1, sessionId: session.id });
+      expect(() => store.deleteSession(session.id)).toThrow(/FOREIGN KEY/);
+      expect(store.getSession(session.id)).toBeDefined();
+      expect(store.allEvents(session.id)).toHaveLength(1);
+    } finally { db.close(); }
+  });
+
+  it('keeps ordinary turn boundaries available to unfinished-turn recovery', () => {
+    const db = openDb(':memory:');
+    try {
+      const store = queryStore(db);
+      const workspace = store.createWorkspace('recovery', '/tmp/recovery');
+      const session = store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+      const insert = db.prepare('INSERT INTO events (session_id, seq, turn_id, item_key, kind, data, at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      insert.run(session.id, 1, 'turn-1', 'start', 'turn.started', JSON.stringify({}), '2026-01-01T00:00:00.000Z');
+      insert.run(session.id, 2, 'turn-1', 'end', 'turn.completed', JSON.stringify({ status: 'completed', durationMs: 1 }), '2026-01-01T00:00:01.000Z');
+      expect(store.sessionControlEvents(session.id).map(event => event.kind)).toEqual(['turn.started', 'turn.completed']);
+    } finally { db.close(); }
   });
 });

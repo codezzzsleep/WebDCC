@@ -1,11 +1,75 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import type { SessionDto } from '@webdcc/protocol';
+import { ArtifactIndex } from '../src/artifact-index.js';
 import { openDb } from '../src/db.js';
+import * as deliveries from '../src/delivered-files.js';
+import { sessionArtifacts } from '../src/session-browser.js';
 import { Store } from '../src/store.js';
 
 const form = '```artifact\n' + JSON.stringify({ type: 'form', title: '反馈 100% _ 中文', fields: [{ id: 'notes', label: '反馈', type: 'textarea' }] }) + '\n```';
+
+it('commits complete backfill batches under a pinned reader and resumes literal search without replaying committed events', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wdcc-legacy-index-'));
+  const file = join(root, 'store.db'), db = openDb(file), writer = openDb(file);
+  const session: SessionDto = { id: 's', workspaceId: 'w', agent: 'codex', status: 'idle', pinned: false, archived: false,
+    lastSeq: 206, createdAt: 'now', updatedAt: 'now' };
+  const index = new ArtifactIndex(db);
+  try {
+    db.prepare("INSERT INTO workspaces(id,name,path,created_at) VALUES ('w','test',?,'now')").run(root);
+    db.prepare("INSERT INTO sessions(id,workspace_id,agent,last_seq,created_at,updated_at) VALUES ('s','w','codex',?,'now','now')").run(session.lastSeq);
+    const insert = db.prepare("INSERT INTO events(session_id,seq,turn_id,item_key,kind,data,at) VALUES ('s',?,?,'answer',?,?,'now')");
+    db.transaction(() => {
+      for (let seq = 1; seq <= 205; seq++) {
+        const text = `[File](deliverables/100%25_中文-${seq === 205 ? 1 : seq}.md)`;
+        insert.run(seq, String(seq), 'assistant.message', JSON.stringify({ text, phase: 'final' }));
+      }
+      insert.run(206, 'other', 'user.message', '{}');
+      db.exec(`CREATE TRIGGER reject_batch BEFORE INSERT ON artifact_entries WHEN NEW.seq=151
+        BEGIN SELECT RAISE(ABORT, 'interrupted backfill'); END`);
+    })();
+
+    // Mirror Store's enclosing transaction. Another writer must be able to
+    // publish during parsing, even after the first batch was committed.
+    writer.pragma('busy_timeout = 0');
+    const parse = deliveries.deliveredFileReferences;
+    const spy = vi.spyOn(deliveries, 'deliveredFileReferences').mockImplementation((text, path) => {
+      if (text.endsWith('-101.md)')) writer.prepare("UPDATE sessions SET title='concurrent' WHERE id='s'").run();
+      return parse(text, path);
+    });
+    const sync = db.transaction(() => index.sync(session, root));
+    try { expect(sync).toThrow('interrupted backfill'); } finally { spy.mockRestore(); }
+    expect(db.prepare("SELECT title FROM sessions WHERE id='s'").pluck().get()).toBe('concurrent');
+    expect(db.prepare('SELECT through_seq FROM artifact_index_state').pluck().get()).toBe(100);
+    expect(db.prepare('SELECT count(*) FROM artifact_entries').pluck().get()).toBe(100);
+    expect(() => index.page(session, session.lastSeq, '', 0, 10)).toThrow('成果索引已变化');
+    db.exec(`DROP TRIGGER reject_batch;
+      CREATE TRIGGER reject_watermark BEFORE UPDATE ON artifact_index_state BEGIN SELECT RAISE(IGNORE); END;
+      CREATE TRIGGER reject_repeat BEFORE INSERT ON artifact_entries WHEN NEW.seq<=100
+      BEGIN SELECT RAISE(ABORT, 'replayed committed batch'); END`);
+    expect(sync).toThrow('成果索引已变化');
+    expect(db.prepare('SELECT count(*) FROM artifact_entries').pluck().get()).toBe(100);
+    db.exec('DROP TRIGGER reject_watermark');
+    const q = '100%_中文-';
+    const first = db.transaction(() => {
+      index.sync(session, root);
+      expect(index.fileSource(session, 205, join(root, 'deliverables', '100%_中文-1.md'))?.seq).toBe(205);
+      return sessionArtifacts(index, session, { q, limit: '99' });
+    })();
+    expect(db.prepare('SELECT through_seq FROM artifact_index_state').pluck().get()).toBe(session.lastSeq);
+    expect(first.total).toBe(204);
+    const second = sessionArtifacts(index, session, { q, cursor: first.next, limit: '100' });
+    const last = sessionArtifacts(index, session, { q, cursor: second.next, limit: '100' });
+    expect([second.total, last.total, last.next]).toEqual([204, 204, undefined]);
+    expect([...first.entries, ...second.entries, ...last.entries].map(item => item.seq)).toEqual(Array.from({ length: 204 }, (_, i) => 205 - i));
+    expect(index.page(session, session.lastSeq, q, 204, 5)).toEqual({ total: 204, entries: [] });
+    expect(index.page(session, session.lastSeq, '100%_中文-x', 0, 5)).toEqual({ total: 0, entries: [] });
+    expect(index.page(session, 100, q, 99, 1).entries[0]?.seq).toBe(1);
+  } finally { writer.close(); db.close(); await rm(root, { recursive: true, force: true }); }
+});
+
 function fixture(file = ':memory:', path = '/tmp/artifact-index-workspace') {
   const db = openDb(file), store = new Store(db), workspace = store.createWorkspace('index', path);
   const session = store.createSession({ workspaceId: workspace.id, agent: 'codex' });

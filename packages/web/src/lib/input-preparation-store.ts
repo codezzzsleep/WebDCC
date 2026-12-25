@@ -1,4 +1,5 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { DBSchema, IDBPDatabase } from 'idb';
+import { openRecoverableDatabase } from './db.js';
 import { DraftConflictError, type InputDraft, type InputDraftStore } from './draft-controller.js';
 import { UploadTaskConflictError, type UploadTask, type UploadTaskStore } from './upload-controller.js';
 import type { InputContent } from '@webdcc/protocol';
@@ -25,13 +26,15 @@ export class InputPreparationStore<Part = unknown> implements InputDraftStore<Pa
   constructor(private readonly name = 'webdcc-input-preparation-v1') {}
   syncScope(): string { return this.name; }
   private db(): Promise<IDBPDatabase<PreparationSchema>> {
-    return this.database ??= openDB<PreparationSchema>(this.name, 2, { upgrade(database, oldVersion) {
+    return this.database ??= openRecoverableDatabase<PreparationSchema>(this.name, 2, (database, oldVersion) => {
       if (oldVersion < 1) {
         database.createObjectStore('drafts', { keyPath: 'sessionId' });
         database.createObjectStore('uploads', { keyPath: 'id' }).createIndex('bySession', 'sessionId');
       }
       database.createObjectStore('remoteDrafts', { keyPath: 'sessionId' });
-    } });
+    }, attempt => {
+      if (this.database === attempt) this.database = undefined;
+    });
   }
   async getDraft(sessionId: string): Promise<InputDraft<Part> | undefined> { return (await (await this.db()).get('drafts', sessionId)) as InputDraft<Part> | undefined; }
   async putDraft(draft: InputDraft<Part>, expectedRevision: number): Promise<void> {
@@ -74,5 +77,9 @@ export class InputPreparationStore<Part = unknown> implements InputDraftStore<Pa
       text: baseline.text, contentParts: (baseline.contentParts ?? { version: 1, parts: [] }) as InputDraft<Part>['contentParts'], updatedAt: Date.now() };
     await drafts.put(selected); await remote.put(baseline); await tx.done; return selected;
   }
-  async close(): Promise<void> { (await this.database)?.close(); this.database = undefined; }
+  async close(): Promise<void> {
+    const attempt = this.database;
+    this.database = undefined;
+    (await attempt)?.close();
+  }
 }

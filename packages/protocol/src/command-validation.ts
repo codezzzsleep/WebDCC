@@ -7,6 +7,7 @@ const id = (value: unknown): value is string => typeof value === 'string' && val
 const opaqueId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 65536;
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 32 && value.every(id);
 const sequence = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const optionalIntent = (value: unknown): boolean => value === undefined || value === 'send' || value === 'queue' || value === 'steer';
 const retry = (value: unknown): boolean => record(value) && Object.keys(value).every(key => ['commandId', 'revision'].includes(key))
   && id(value['commandId']) && typeof value['revision'] === 'string' && /^[a-f0-9]{64}$/.test(value['revision']);
 
@@ -18,14 +19,14 @@ export function isCommand(value: unknown): value is Command {
     case 'send': return typeof value['text'] === 'string' && (value['images'] === undefined || strings(value['images']))
       && (value['contentParts'] === undefined || isInputContent(value['contentParts'], value['text']))
       && !(value['contentParts'] !== undefined && Array.isArray(value['images']) && value['images'].length > 0)
-      && (value['intent'] === undefined || ['send', 'queue', 'steer'].includes(String(value['intent'])))
+      && optionalIntent(value['intent'])
       && (value['expectedTurnId'] === undefined || id(value['expectedTurnId']));
     case 'approve': return opaqueId(value['approvalId']) && opaqueId(value['optionId'])
       && (value['retryOf'] === undefined || retry(value['retryOf']));
     case 'answer': return opaqueId(value['questionId']) && value['answer'] !== undefined
       && (value['retryOf'] === undefined || retry(value['retryOf']) && value['intent'] === undefined && value['expectedTurnId'] === undefined
         && record(value['answer']) && Object.keys(value['answer']).length === 1 && isDshQuestionAnswers(value['answer']['answers']))
-      && (value['intent'] === undefined || ['send', 'queue', 'steer'].includes(String(value['intent'])))
+      && optionalIntent(value['intent'])
       && (value['expectedTurnId'] === undefined || id(value['expectedTurnId']));
     case 'interrupt': return sequence(value['createdAt']) && (value['expectedTurnId'] === undefined || id(value['expectedTurnId']));
     case 'rename': return typeof value['title'] === 'string';
@@ -34,7 +35,8 @@ export function isCommand(value: unknown): value is Command {
     case 'set-access-mode': return id(value['accessMode']);
     case 'set-model': return id(value['model']);
     case 'set-reasoning-effort': return id(value['reasoningEffort']);
-    case 'create-session': return (value['agentPreset'] === undefined || value['agent'] === 'dsh' && id(value['agentPreset'])) && id(value['workspaceId']) && ['codex', 'claude-code', 'dsh'].includes(String(value['agent']))
+    case 'create-session': return (value['agentPreset'] === undefined || value['agent'] === 'dsh' && id(value['agentPreset'])) && id(value['workspaceId'])
+      && (value['agent'] === 'codex' || value['agent'] === 'claude-code' || value['agent'] === 'dsh')
       && ['model', 'reasoningEffort', 'accessMode', 'parentId'].every(key => value[key] === undefined || id(value[key]))
       && (value['providerId'] === undefined || value['providerId'] === null || id(value['providerId']))
       && (value['draftText'] === undefined || typeof value['draftText'] === 'string');
@@ -53,7 +55,7 @@ export function isClientMessage(value: unknown): value is ClientMessage {
     case 'pong': return true;
     case 'dsh-question-wait': return id(value['requestId']) && id(value['sessionId']) && opaqueId(value['questionId'])
       && (value['action'] === 'claim' && Object.keys(value).every(key => ['op', 'requestId', 'sessionId', 'questionId', 'action'].includes(key))
-        || ['timeout', 'release'].includes(String(value['action'])) && id(value['claimId'])
+        || (value['action'] === 'timeout' || value['action'] === 'release') && id(value['claimId'])
           && Object.keys(value).every(key => ['op', 'requestId', 'sessionId', 'questionId', 'action', 'claimId'].includes(key)));
     default: return false;
   }

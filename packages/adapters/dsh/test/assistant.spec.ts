@@ -1,10 +1,39 @@
 import { expect, it } from 'vitest';
-import { DshAssistantBridge, expandDshAssistantStream } from '../src/assistant.js';
+import { DshAssistantBridge, expandDshAssistantStream, failedDshAttemptDetails } from '../src/assistant.js';
 import { DshAdapter } from '../src/adapter.js';
 const stream = [
   { type: 'chunk', time: 10, chunk: { type: 'block-start', index: 0, blockType: 'text' } },
   { type: 'text-chunks', time0: 11, index: 0, dt: [1], texts: ['prefix ', 'rest'] },
 ];
+
+it('preserves partial tool arguments from compact runs without claiming execution', () => {
+  const fragments = [{ type: 'tool-call-chunks', time0: 0, index: 0, dt: [1], id: 'edit', name: 'write', args: ['{"file_', 'path":"part'] }];
+  expect(failedDshAttemptDetails(fragments)).toContain('{"file_path":"part');
+  const replay = DshAdapter.replay('local');
+  const feed = (value: unknown) => replay.feed({ i: 1, t: 0, dir: 'in', ch: 'mux:session/follow', frame: { value } });
+  const baseline = feed({ type: 'snapshot', header: { id: 'native' }, cursor: -1, records: [], hasMore: false,
+    assistantStream: { revision: 10, activeAttempt: { attemptId: 'a', startedAfterSeq: -1, turn: 1, step: 1, nextIndex: 2, stream: fragments } } });
+  expect(baseline.some(e => e.type === 'item.start')).toBe(false);
+  const end = feed({ type: 'event', event: { type: 'turn/end', seq: 0, time: 1, data: { reason: { kind: 'max-tokens' } } } });
+  expect(end).toContainEqual(expect.objectContaining({ kind: 'tool.call', itemKey: 'tool-edit',
+    data: { name: 'write', input: '{"file_path":"part', status: 'unknown', incomplete: true } }));
+  expect(end.some(e => e.type === 'item.complete' && e.kind === 'file.change')).toBe(false);
+});
+
+it('keys usage by attempt and dense frame index across live delivery and repeated openings', () => {
+  const replay = DshAdapter.replay('local');
+  const usage = { type: 'usage', usage: { inputTokens: 7, outputTokens: 9 } };
+  const keys = (value: unknown) => replay.feed({ i: 1, t: 0, dir: 'in', ch: 'mux:session/follow', frame: { value } })
+    .flatMap(event => event.type === 'item.complete' && event.kind === 'usage' ? [event.itemKey] : []);
+  keys({ type: 'assistant-stream', frame: { type: 'start', attemptId: 'a', revision: 1, startedAfterSeq: -1, turn: 1, step: 1 } });
+  const live = keys({ type: 'assistant-stream', frame: { type: 'chunk', attemptId: 'a', revision: 2, index: 0, chunk: usage } });
+  const opening = { type: 'snapshot', header: { id: 'native' }, cursor: -1, records: [], hasMore: false,
+    assistantStream: { revision: 3, activeAttempt: { attemptId: 'a', startedAfterSeq: -1, turn: 1, step: 1, nextIndex: 2,
+      stream: [1, 2].map(time => ({ type: 'chunk', time, chunk: usage })) } } };
+  expect(live).toEqual(['usage-attempt-a-0']);
+  expect(keys(opening)).toEqual([...live, 'usage-attempt-a-1']);
+  expect(keys(opening)).toEqual([...live, 'usage-attempt-a-1']);
+});
 it('compact baselines preserve exact chunk boundaries and reject incomplete native cuts', () => {
   expect(expandDshAssistantStream(stream)).toEqual([{ type: 'block-start', index: 0, blockType: 'text' }, { type: 'text-delta', index: 0, text: 'prefix ' }, { type: 'text-delta', index: 0, text: 'rest' }]);
   const bridge = new DshAssistantBridge();

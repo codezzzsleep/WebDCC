@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { AdapterEvent, NativeHistoryRecord, TraceFrame } from '@webdcc/protocol';
 import { FakeAdapter, ReplayAdapter } from '@webdcc/fake-adapter';
 import { DshAdapter } from '@webdcc/adapter-dsh';
@@ -77,6 +77,70 @@ it('NP-05 rejects source collisions and rolls back the whole projection batch', 
     expect(store.allEvents(session.id)).toEqual(before);
     expect(db.prepare('SELECT COUNT(*) AS count FROM native_history_records').get()).toEqual({ count: 4 });
     expect(() => store.nativeHistory.import(session.id, 'different-host-session', turn('first'))).toThrow('不属于');
+  } finally { db.close(); }
+});
+
+it('S06 allows consecutive rollbacks past the session notice but still rejects unmapped Web turns', () => {
+  const db = openDb(':memory:');
+  try {
+    const store = new Store(db);
+    const workspace = store.createWorkspace('rollback', '/tmp/rollback');
+    const { id } = store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+    store.updateSession(id, { nativeId: 'native' });
+    const records = ['A', 'B', 'C'].flatMap((nativeId, i) => [
+      record(2 * i, { type: 'turn.start' }, nativeId),
+      record(2 * i + 1, { type: 'turn.end', status: 'completed' }, nativeId),
+    ]);
+    const original = store.nativeHistory.import(id, 'native', records);
+    const rollback = (beforeTurnId: string, keep: number) => store.nativeHistory.replace(id, `remove-${beforeTurnId}`, {
+      nativeId: 'native', beforeTurnId, removedNativeTurnIds: [beforeTurnId], records: records.slice(0, keep),
+    });
+    expect(rollback('C', 4).patch.historyProjection).toEqual({ revision: 1, excludedTurnIds: [original[4]!.turnId] });
+    expect(db.prepare("SELECT turn_id FROM events WHERE session_id = ? AND kind = 'notice'").get(id)).toEqual({ turn_id: '' });
+    store.nativeHistory.assertReplaceable(id);
+    expect(rollback('B', 2).patch.historyProjection).toEqual({ revision: 2, excludedTurnIds: [original[4]!.turnId, original[2]!.turnId] });
+    expect(store.allEvents(id).map(event => event.turnId)).toEqual([...original.map(event => event.turnId), null, null]);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM native_history_archives WHERE session_id = ?').get(id)).toEqual({ count: 10 });
+    store.appendEvent({ sessionId: id, turnId: 'unmapped', itemKey: 'local', kind: 'turn.started', data: {} });
+    expect(() => store.nativeHistory.assertReplaceable(id)).toThrow(expect.objectContaining({ code: 'native-control-rejected', statusCode: 409 }));
+    expect(() => rollback('A', 0)).toThrow(expect.objectContaining({ code: 'uncertain' }));
+    expect(store.getSession(id)?.historyProjection?.revision).toBe(2);
+  } finally { db.close(); }
+});
+
+it('B04 visits history linearly while joining admitted inputs, echoes and newly projected items', () => {
+  const db = openDb(':memory:');
+  try {
+    const store = new Store(db);
+    const workspace = store.createWorkspace('history scale', '/tmp/history-scale');
+    const { id } = store.createSession({ workspaceId: workspace.id, agent: 'codex' });
+    store.updateSession(id, { nativeId: 'native' });
+    const size = 192;
+    const records: NativeHistoryRecord[] = [];
+    for (let i = 0; i < size; i++) {
+      const nativeId = `native-${i}`, clientCommandId = `cmd-${i}`, text = `input-${i}`;
+      store.appendEvent({ sessionId: id, turnId: `web-${i}`, itemKey: 'local', kind: 'user.message', data: { clientCommandId, text } });
+      records.push(
+        { ...record(4 * i, { type: 'turn.start' }, nativeId), admittedInputs: [{ nativeRequestId: clientCommandId, text }] },
+        record(4 * i + 1, { type: 'item.complete', kind: 'user.message', itemKey: 'echo', data: { clientCommandId, text } }, nativeId),
+        record(4 * i + 2, { type: 'item.complete', kind: 'assistant.message', itemKey: 'answer', data: { text: 'done' } }, nativeId),
+        record(4 * i + 3, { type: 'turn.end', status: 'completed' }, nativeId),
+      );
+    }
+    // Count element reads, including searches inside protocol helpers, independently of machine speed.
+    let visits = 0;
+    const read = store.allEvents.bind(store);
+    const scans = vi.spyOn(store, 'allEvents').mockImplementation(sessionId => new Proxy(read(sessionId), {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+        return Reflect.get(target, key, receiver);
+      },
+    }));
+    const emitted = store.nativeHistory.import(id, 'native', records);
+    expect(emitted).toHaveLength(3 * size);
+    expect(emitted.at(-1)).toMatchObject({ turnId: `web-${size - 1}`, data: { answerItemKeys: ['answer'], durationMs: 3000 } });
+    expect(scans).toHaveBeenCalledTimes(1);
+    expect(visits).toBeLessThanOrEqual(4 * size);
   } finally { db.close(); }
 });
 

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { AgentAdapter } from '@webdcc/protocol';
 import { buildApp } from './app.js';
+import { closeNativeSurfaces, shutdownStep } from './native-surfaces-integration.js';
 import { loadConfig, tokenUrl, type Config } from './config.js';
 import { openDb } from './db.js';
 import { FileStore } from './files.js';
@@ -142,19 +143,42 @@ export async function start(config: Config = loadConfig(), options: ServerOption
   // belong to embedded/test servers and do not take over the host process.
   const unbindProcessFaults = options.adapters === undefined ? bindProcessFaults(manager) : undefined;
 
+  let closing: Promise<void> | undefined;
+  const shutdown = async (): Promise<void> => {
+    const errors: unknown[] = [];
+    const attempt = async (name: string, run: () => void | Promise<void>): Promise<void> => {
+      try { await shutdownStep(name, run); }
+      catch (error) { errors.push(error); }
+    };
+    // Fastify drains requests and disposes the native supervisors. A stuck
+    // connection can prevent onClose from running, so join the same disposal
+    // explicitly on failure before invalidating any runtime identities.
+    try { await shutdownStep('HTTP', () => app.close()); }
+    catch (error) {
+      errors.push(error);
+      await attempt('HTTP connections', () => {
+        app.server.closeAllConnections();
+        for (const socket of app.websocketServer.clients) socket.terminate();
+      });
+      try { await closeNativeSurfaces(app); }
+      catch (failure) {
+        if (!(error instanceof Error && error.cause === failure)) errors.push(failure);
+      }
+    }
+    await attempt('session manager', () => manager.disposeAll());
+    await attempt('recordings', () => recorder?.flush());
+    await attempt('database', () => { db.close(); });
+    await attempt('process listeners', () => unbindProcessFaults?.());
+    if (errors.length) throw new AggregateError(errors, 'WebDCC shutdown failed');
+  };
+
   return {
     url: tokenUrl(config),
     config,
     store,
     manager,
     recorder,
-    async close() {
-      unbindProcessFaults?.();
-      await manager.disposeAll();
-      await app.close();
-      await recorder?.flush();
-      db.close();
-    },
+    close: () => closing ??= shutdown(),
   };
 }
 
@@ -208,7 +232,16 @@ if (isEntrypoint) {
     process.stderr.write(`webdcc: 正在所有网卡上监听 ${config.host}（端口 ${config.port}）。其他设备可使用本机 IP 和端口访问，需要 token。仅需本机访问时，设置 WDCC_HOST=127.0.0.1。\n`);
   }
   process.stdout.write(`webdcc: ${server.url}\n`);
-  const stop = (): void => { void server.close().then(() => process.exit(0)); };
+  let stopping = false;
+  const stop = (): void => {
+    if (stopping) return;
+    stopping = true;
+    void server.close().then(() => process.exit(0), (error: unknown) => {
+      const count = error instanceof AggregateError ? error.errors.length : 1;
+      process.stderr.write(`webdcc: shutdown failed in ${count} cleanup step(s)\n`);
+      process.exit(1);
+    });
+  };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }

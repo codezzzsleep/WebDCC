@@ -78,6 +78,17 @@ export class CommandJournal {
     })();
   }
 
+  /** A steer has no independently runnable queued phase. Commit its target,
+   * request identity and user-visible admission together, before native I/O. */
+  admitSteer<T>(commandId: string, sessionId: string, turnId: string, value: UserInput, targetTurnId: string, persist: () => T): T {
+    return this.db.transaction(() => {
+      const accepted = this.enqueue(commandId, sessionId, turnId, value);
+      if (value.delivery !== 'steer' || value.expectedTurnId !== targetTurnId || accepted.turnId !== turnId
+        || !this.beginInput(turnId, targetTurnId)) throw Object.assign(new Error('介入输入已被占有或取消'), { statusCode: 409 });
+      return persist();
+    }).immediate();
+  }
+
   queue(sessionId: string): QueuedInput[] {
     return (this.db.prepare("SELECT * FROM input_queue WHERE session_id = ? AND state NOT IN ('completed', 'failed', 'cancelled') ORDER BY ordinal").all(sessionId) as InputRow[]).map(input);
   }
@@ -139,7 +150,8 @@ export class CommandJournal {
   next(sessionId: string): QueuedInput | undefined {
     const rows = this.queue(sessionId);
     if (rows.some(row => ['dispatching', 'native-accepted', 'uncertain'].includes(row.state))) return undefined;
-    const next = rows.find(row => row.state === 'queued'); return next?.preparationError === undefined ? next : undefined;
+    const next = rows.find(isQueueInputReorderable);
+    return next?.preparationError === undefined ? next : undefined;
   }
 
   preparationError(turnId: string, error: string | null): void {
@@ -193,7 +205,10 @@ export class CommandJournal {
 
   beginInput(turnId: string, targetTurnId?: string): boolean {
     return this.db.transaction(() => {
-      const changed = this.db.prepare("UPDATE input_queue SET state = 'dispatching' WHERE turn_id = ? AND state = 'queued'").run(turnId).changes === 1;
+      const changed = this.db.prepare(`UPDATE input_queue SET state = 'dispatching' WHERE turn_id = ? AND state = 'queued'
+        AND (json_extract(input, '$.delivery') IS NOT 'steer' OR
+          (? IS NOT NULL AND COALESCE(json_extract(input, '$.expectedTurnId'), ?) = ?))`)
+        .run(turnId, targetTurnId ?? null, targetTurnId ?? null, targetTurnId ?? null).changes === 1;
       if (changed) {
         this.db.prepare("UPDATE command_journal SET state = 'dispatching' WHERE turn_id = ?").run(turnId);
         this.db.prepare('INSERT OR IGNORE INTO native_input_ids (command_id, session_id, turn_id, native_request_id, target_turn_id) SELECT command_id, session_id, turn_id, ?, ? FROM input_queue WHERE turn_id = ?')
@@ -266,15 +281,47 @@ export class CommandJournal {
   recover(sessionIds?: string[]): void {
     this.db.transaction(() => {
       recoverSessionlessExecutions(this.db);
-      if (sessionIds !== undefined) {
-        for (const id of sessionIds) {
-          this.db.prepare("UPDATE input_queue SET state = 'uncertain' WHERE session_id = ? AND state IN ('dispatching', 'native-accepted')").run(id);
-          this.db.prepare("UPDATE command_journal SET state = 'uncertain' WHERE session_id = ? AND state IN ('dispatching', 'native-accepted')").run(id);
-        }
-        return;
+      // Older versions could stop after enqueue and before binding a steer.
+      // Keep the original target and receipt for explicit reconciliation.
+      const scope = sessionIds === undefined ? '' : 'session_id = ? AND ';
+      const inputs = this.db.prepare(`UPDATE input_queue SET state = 'uncertain' WHERE ${scope}
+        (state IN ('dispatching', 'native-accepted') OR (state = 'queued' AND json_extract(input, '$.delivery') = 'steer'))`);
+      const commands = this.db.prepare(`UPDATE command_journal SET state = 'uncertain' WHERE ${scope}
+        ((state IN ('dispatching', 'native-accepted') AND NOT (op = 'create-session' AND session_id IS NULL AND state = 'dispatching'))
+          OR (state = 'queued' AND EXISTS (SELECT 1 FROM input_queue q WHERE q.command_id = command_journal.command_id
+            AND q.session_id = command_journal.session_id AND q.turn_id = command_journal.turn_id AND q.state = 'uncertain'
+            AND json_extract(q.input, '$.delivery') = 'steer')))`);
+      if (sessionIds === undefined) {
+        inputs.run(); commands.run();
+      } else {
+        for (const id of sessionIds) { inputs.run(id); commands.run(id); }
       }
-      this.db.exec("UPDATE input_queue SET state = 'uncertain' WHERE state IN ('dispatching', 'native-accepted')");
-      this.db.exec("UPDATE command_journal SET state = 'uncertain' WHERE state IN ('dispatching', 'native-accepted') AND NOT (op = 'create-session' AND session_id IS NULL AND state = 'dispatching')");
+    }).immediate();
+  }
+
+  /** Opt-in receipt retention. Keep native request mappings and input history
+   * intact, including parent commands still needed by an unsettled steer. */
+  pruneTerminal(olderThanDays = 7): number {
+    if (!Number.isSafeInteger(olderThanDays) || olderThanDays < 1) throw new RangeError('命令保留天数必须为正整数');
+    const now = Date.now();
+    const cutoff = new Date(now - olderThanDays * 86_400_000).toISOString();
+    return this.db.transaction(() => {
+      const expired = this.db.prepare(`DELETE FROM command_journal AS c
+        WHERE c.state IN ('completed','failed','cancelled') AND julianday(c.updated_at) < julianday(?) AND c.payload_hash IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM input_queue q WHERE (q.command_id = c.command_id OR q.turn_id = c.turn_id)
+            AND q.state NOT IN ('completed','failed','cancelled'))
+          AND NOT EXISTS (SELECT 1 FROM input_queue q LEFT JOIN native_input_ids n ON n.command_id = q.command_id
+            WHERE q.session_id = c.session_id AND q.state NOT IN ('completed','failed','cancelled')
+              AND (n.target_turn_id = c.turn_id OR json_extract(q.input, '$.expectedTurnId') = c.turn_id))
+          AND NOT EXISTS (SELECT 1 FROM interactions i WHERE i.session_id = c.session_id AND i.command_id = c.command_id
+            AND i.state NOT IN ('resolved','cancelled'))
+          AND NOT EXISTS (SELECT 1 FROM native_actions a WHERE a.command_id = c.command_id AND a.state IN ('dispatching','submitted','uncertain'))
+          AND NOT EXISTS (SELECT 1 FROM native_owners o WHERE o.session_id = c.session_id AND o.state IN ('closing','uncertain'))
+          AND NOT EXISTS (SELECT 1 FROM native_reconciliations r WHERE r.session_id = c.session_id AND r.applied = 0 AND r.observed_at >= ?)
+        RETURNING command_id`).all(cutoff, new Date(now - 60_000).toISOString()) as { command_id: string }[];
+      const removeExecutor = this.db.prepare('DELETE FROM app_settings WHERE key = ?');
+      for (const row of expired) removeExecutor.run(`command-execution:${row.command_id}`);
+      return expired.length;
     }).immediate();
   }
 }

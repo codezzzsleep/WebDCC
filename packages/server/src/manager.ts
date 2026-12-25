@@ -123,6 +123,9 @@ export class SessionManager {
   readonly watchdog: CodexWatchdog;
   private readonly adapters = new Map<string, AgentAdapter>();
   private readonly runtimes = new Map<string, Runtime>();
+  private readonly disposals = new WeakMap<Runtime, Promise<void>>();
+  /** Retain a failed transport only for explicit cleanup, never for sending. */
+  private readonly failedDisposals = new Map<string, Runtime>();
   private readonly turns: TurnTracker;
   private readonly activations = new Map<string, Promise<Runtime>>();
   private readonly activationStops = new Set<string>();
@@ -694,7 +697,7 @@ export class SessionManager {
       this.store.nativeEvents.addSecret(provider.apiKey);
       this.store.nativeActions.bind(request.commandId, runtime.identity, source.nativeId);
       const release = this.holdNativeActivity(sessionId);
-      let publication: ReturnType<Store['updateSessionAndFeed']> | undefined;
+      let publication: QueueChange | undefined;
       let notice: StoredEvent | undefined;
       let mutated = false;
       let committed = false;
@@ -713,7 +716,7 @@ export class SessionManager {
           if (this.store.listSessions(true).some(session => session.id !== sessionId && session.agent === source.agent && session.nativeId === result.nativeId)) throw new Error('目标原生会话已关联其他对话');
           const patch = { providerId: provider.id, model: result.model, nativeId: result.nativeId,
             ...(result.accessMode === undefined ? {} : { accessMode: result.accessMode }) };
-          publication = this.store.updateSessionAndFeed(sessionId, patch, patch);
+          publication = { patch, feedSeq: this.store.updateSessionAndFeed(sessionId, patch, patch).feedSeq };
           const provenance = { commandId: request.commandId, sourceNativeId: source.nativeId, nativeId: result.nativeId,
             sourceProviderId: source.providerId ?? null, providerId: provider.id, model: result.model };
           this.store.appendEvent({ sessionId, turnId: null, itemKey: `provider-switch:${request.commandId}`, kind: 'internal', data: { nativeType: 'provider-switch', ...provenance } });
@@ -721,11 +724,11 @@ export class SessionManager {
             level: 'info', nativeType: 'provider-switch', text: `已切换至 ${provider.name} · ${result.model}。${source.agent === 'codex' ? '已保留历史并建立原生接续分支，来源记录保留。' : '继续使用原生会话历史。'}下一条消息使用新连接；上游兼容性以实际回复为准。` } });
         });
         committed = true;
+        if (publication) this.hooks.onFeed(sessionId, publication.patch, publication.feedSeq);
+        if (notice) this.hooks.onEvent(notice);
         this.options.recorder?.bind({ sessionId, agent: source.agent as AgentId, workspaceId: source.workspaceId,
           cwd: workspace.path, nativeId: result.nativeId, providerId: provider.id, model: result.model });
         if (source.agent === 'codex') await this.dispose(sessionId);
-        if (publication) this.hooks.onFeed(sessionId, { providerId: provider.id, model: result.model, nativeId: result.nativeId, ...(result.accessMode === undefined ? {} : { accessMode: result.accessMode }) }, publication.feedSeq);
-        if (notice) this.hooks.onEvent(notice);
         return { id: result.nativeId };
       } catch (error) {
         if (mutated && !committed && this.runtimes.get(sessionId) === runtime && !runtime.disposing && this.store.nativeOwners.current(sessionId, runtime.identity)) {
@@ -882,6 +885,7 @@ export class SessionManager {
       const fresh = await this.observeNative(sessionId);
       const result = this.store.reconciliations.apply(sessionId, revision, fresh);
       this.uncertainSessions.delete(sessionId);
+      this.failedDisposals.delete(sessionId);
       for (const event of result.events) this.hooks.onEvent(event);
       this.hooks.onFeed(sessionId, { status: 'idle', queueRevision: Date.now() }, result.feedSeq);
       return result.view;
@@ -1249,23 +1253,27 @@ export class SessionManager {
     if (runtime.turnId !== target || runtime.disposing) throw Object.assign(new Error('介入目标轮次已结束，输入未发送'), { statusCode: 409 });
     const nativeTarget = this.turns.nativeTurn(target);
     if (nativeTarget === undefined) throw Object.assign(new Error('当前轮次尚无已验证的原生身份，输入未发送'), { statusCode: 409 });
-    const admissionId = ulid(); const accepted = this.store.journal.enqueue(commandId ?? `internal-${admissionId}`, runtime.sessionId, admissionId, input);
-    if (!this.store.journal.beginInput(accepted.turnId, target)) throw Object.assign(new Error('介入输入已被占有或取消'), { statusCode: 409 });
-    const user = this.store.appendEvent({ sessionId: runtime.sessionId, turnId: target, itemKey: `user-${admissionId}`, kind: 'user.message', data: { text: input.text, intent: 'steer', clientCommandId: accepted.commandId, ...(input.images === undefined ? {} : { images: input.images.map(image => image.fileId) }), ...(input.contentParts === undefined ? {} : { contentParts: publicInputContent(input.contentParts) }) } });
-    this.hooks.onEvent(user);
-    const patch = { lastInputAt: user.at };
-    this.hooks.onFeed(runtime.sessionId, patch, this.store.appendFeed(runtime.sessionId, patch));
-    try {
-      await runtime.adapter.steer(runtime.sessionId, { ...input, expectedTurnId: nativeTarget, nativeRequestId: this.store.journal.nativeRequestId(accepted.turnId) });
+    const admissionId = ulid();
+    const clientCommandId = commandId ?? `internal-${admissionId}`;
+    const { user, patch, feedSeq } = this.store.journal.admitSteer(clientCommandId, runtime.sessionId, admissionId, input, target, () => {
       this.assertOwner(runtime);
-      this.store.journal.acceptInput(accepted.turnId);
+      const user = this.store.appendEvent({ sessionId: runtime.sessionId, turnId: target, itemKey: `user-${admissionId}`, kind: 'user.message', data: { text: input.text, intent: 'steer', clientCommandId, ...(input.images === undefined ? {} : { images: input.images.map(image => image.fileId) }), ...(input.contentParts === undefined ? {} : { contentParts: publicInputContent(input.contentParts) }) } });
+      const patch = { lastInputAt: user.at };
+      return { user, patch, feedSeq: this.store.appendFeed(runtime.sessionId, patch) };
+    });
+    this.hooks.onFeed(runtime.sessionId, patch, feedSeq);
+    this.hooks.onEvent(user);
+    try {
+      await runtime.adapter.steer(runtime.sessionId, { ...input, expectedTurnId: nativeTarget, nativeRequestId: this.store.journal.nativeRequestId(admissionId) });
+      this.assertOwner(runtime);
+      this.store.journal.acceptInput(admissionId);
     } catch (error) {
       // A real persisted echo can precede a lost RPC response. Its positive
       // admission proof must not be downgraded into blind-replay uncertainty.
-      if (this.store.journal.get(accepted.commandId)?.state === 'completed') { this.queueChanged(runtime.sessionId); return { turnId: target, queued: false, confirmed: true }; }
-      this.store.journal.settleInputFailure(accepted.turnId, knownUnsubmittedInput(error) ? 'failed' : 'uncertain'); this.queueChanged(runtime.sessionId); throw error;
+      if (this.store.journal.get(clientCommandId)?.state === 'completed') { this.queueChanged(runtime.sessionId); return { turnId: target, queued: false, confirmed: true }; }
+      this.store.journal.settleInputFailure(admissionId, knownUnsubmittedInput(error) ? 'failed' : 'uncertain'); this.queueChanged(runtime.sessionId); throw error;
     }
-    this.queueChanged(runtime.sessionId); return { turnId: target, queued: false, confirmed: this.store.journal.get(accepted.commandId)?.state === 'completed' };
+    this.queueChanged(runtime.sessionId); return { turnId: target, queued: false, confirmed: this.store.journal.get(clientCommandId)?.state === 'completed' };
   }
 
   async retryQueuedInput(sessionId: string, commandId: string): Promise<void> {
@@ -2044,21 +2052,50 @@ export class SessionManager {
     this.updateSessionAndFeed(sessionId, { archived }, { archived });
   }
 
-  async dispose(sessionId: string): Promise<void> {
-    const runtime = this.runtimes.get(sessionId);
-    if (runtime === undefined) return;
+  dispose(sessionId: string): Promise<void> {
+    const runtime = this.runtimes.get(sessionId) ?? this.failedDisposals.get(sessionId);
+    return runtime === undefined ? Promise.resolve() : this.startDisposal(runtime, false);
+  }
+
+  private startDisposal(runtime: Runtime, fenced: boolean): Promise<void> {
+    const pending = this.disposals.get(runtime);
+    if (pending !== undefined) return pending;
+    // Publish the promise before any synchronous hooks can re-enter dispose.
+    let start!: (work: Promise<void>) => void;
+    const closing = new Promise<void>(resolve => { start = resolve; });
+    this.disposals.set(runtime, closing);
     runtime.disposing = true;
     if (runtime.ownershipTimer !== null) clearInterval(runtime.ownershipTimer);
     if (runtime.idleTimer !== null) clearTimeout(runtime.idleTimer);
     if (runtime.finishTimer !== null) clearTimeout(runtime.finishTimer);
-    runtime.finishTimer = null;
+    runtime.ownershipTimer = runtime.idleTimer = runtime.finishTimer = null;
+    const forget = (): void => {
+      if (this.runtimes.get(runtime.sessionId) === runtime) this.runtimes.delete(runtime.sessionId);
+    };
+    // A fault fence can outlive its transport. A timeout permits inspection,
+    // never a verified release or a second dispose of the same generation.
+    const timeout = fenced ? setTimeout(forget, 5_000) : undefined;
+    timeout?.unref?.();
+    start(this.disposeRuntime(runtime, fenced).finally(() => {
+      clearTimeout(timeout);
+      forget();
+      this.disposals.delete(runtime);
+    }));
+    return closing;
+  }
+
+  private settleBeforeClose(runtime: Runtime): boolean {
+    const { sessionId } = runtime;
+    if (!this.store.nativeOwners.current(sessionId, runtime.identity)) return false;
+    // The transport is fenced, but a terminal already received by this
+    // generation still belongs to it until ownership enters 'closing'.
     const confirmedFinish = runtime.finishAction;
     runtime.finishAction = null;
     confirmedFinish?.();
     this.store.nativeOwners.close(sessionId, runtime.identity);
     if (runtime.turnId !== null) {
       const turnId = runtime.turnId;
-      this.store.journal.inputState(turnId, 'uncertain');
+      this.store.journal.settleInputFailure(turnId, 'uncertain');
       this.uncertainSessions.add(sessionId);
       this.turns.forceClose(sessionId, 'failed');
       runtime.turnId = null;
@@ -2067,23 +2104,71 @@ export class SessionManager {
         data: { level: 'warning', text: '运行通道已关闭，原生轮次的结果待核对；已接受输入保留。', nativeType: 'runtime-unobserved' } });
       this.hooks.onEvent(event);
     }
-    let taskObservationFailure: { error: unknown } | undefined;
+    return true;
+  }
+
+  private async disposeRuntime(runtime: Runtime, fenced: boolean): Promise<void> {
+    const { sessionId, identity } = runtime;
+    const retry = this.failedDisposals.get(sessionId) === runtime;
+    const failures: unknown[] = [];
+    let closing = false;
+    if (retry) {
+      // Some adapters drop their handle even on failure. A later no-op close
+      // cannot prove exit, and must never touch a replacement generation.
+      const owner = this.store.nativeOwners.get(sessionId);
+      if (owner?.state !== 'uncertain' || owner.ownerId !== identity.ownerId || owner.generation !== identity.generation || owner.hostId !== identity.hostId) {
+        this.failedDisposals.delete(sessionId);
+        return;
+      }
+    } else if (fenced) {
+      this.uncertainSessions.add(sessionId);
+      runtime.status = 'error';
+      try { this.store.nativeOwners.release(sessionId, identity, false); } catch (error) { failures.push(error); }
+      try { this.store.nativeActions.disconnect(sessionId, identity); } catch (error) { failures.push(error); }
+    } else {
+      try { closing = this.settleBeforeClose(runtime); } catch (error) { failures.push(error); }
+    }
     try { this.closeClaudeTaskRuntime(runtime); }
-    catch (error) { taskObservationFailure = { error }; }
+    catch (error) { failures.push(error); }
+    // Start recording cleanup before a fenced transport can time out and
+    // leave its session ID available to a newly reconciled generation.
+    const recording = !retry && fenced ? this.options.modelRecording?.close(sessionId).catch(error => { failures.push(error); }) : undefined;
+    let exited = false;
     try {
       await runtime.adapter.dispose(sessionId);
-      await this.options.modelRecording?.close(sessionId);
-      this.store.nativeOwners.release(sessionId, runtime.identity, true);
+      exited = true;
+      if (retry) this.failedDisposals.delete(sessionId);
     } catch (error) {
-      this.store.nativeOwners.release(sessionId, runtime.identity, false);
-      this.setStatus(runtime, 'error');
-      if (taskObservationFailure !== undefined) throw new AggregateError([taskObservationFailure.error, error], 'Claude 任务运行状态保存与原生关闭失败', { cause: error });
-      throw error;
+      failures.push(error);
+      if (!fenced) this.failedDisposals.set(sessionId, runtime);
     }
-    if (this.runtimes.get(sessionId) === runtime) this.runtimes.delete(sessionId);
-    // 回收之后状态回到空闲，否则界面上会一直显示"停止"（AG-*-11）
-    this.setStatus(runtime, taskObservationFailure !== undefined || this.uncertainSessions.has(sessionId) || this.store.journal.queue(sessionId).some(row => row.state === 'uncertain') ? 'error' : 'idle');
-    if (taskObservationFailure !== undefined) throw taskObservationFailure.error;
+    if (fenced) await recording;
+    else if (!retry) {
+      try { await this.options.modelRecording?.close(sessionId); } catch (error) { failures.push(error); }
+    }
+    if (!fenced && !retry) {
+      try {
+        const owner = this.store.nativeOwners.get(sessionId);
+        if (owner?.ownerId === identity.ownerId && owner.generation === identity.generation && owner.hostId === identity.hostId) {
+          const verified = closing && exited && owner.state === 'closing';
+          if (!verified) this.uncertainSessions.add(sessionId);
+          this.store.nativeOwners.release(sessionId, identity, verified);
+        }
+      } catch (error) { failures.push(error); }
+      try {
+        this.setStatus(runtime, failures.length || this.uncertainSessions.has(sessionId) || this.store.journal.queue(sessionId).some(row => row.state === 'uncertain') ? 'error' : 'idle');
+      } catch (error) { failures.push(error); }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, '运行状态保存与原生关闭失败', { cause: failures.at(-1) });
+  }
+
+  private disposeInBackground(runtime: Runtime, fenced = false): void {
+    void this.startDisposal(runtime, fenced).catch(() => {
+      // Disposal has already fenced this owner. Do not propagate an idle
+      // timer or transport callback failure to the process fault handler.
+      console.error('[session] native disposal failed', runtime.sessionId, runtime.identity.generation);
+    });
   }
 
   private closeClaudeTaskRuntime(runtime: Runtime): void {
@@ -2217,7 +2302,9 @@ export class SessionManager {
     this.options.recorder?.observeFiles(sessionId, event);
     if (event.type === 'native-id') this.options.recorder?.nativeId(sessionId, event.nativeId);
     if (event.type === 'transport.closed') {
-      if (!event.activeWork && (runtime.turnId === null || runtime.finishAction !== null)) { void this.dispose(sessionId).catch(() => undefined); return; }
+      if (!event.activeWork && (runtime.turnId === null || runtime.finishAction !== null)) { this.disposeInBackground(runtime); return; }
+      // Other work can still be unverified after a confirmed turn ended.
+      runtime.finishAction?.(true);
       const turnId = runtime.turnId;
       if (turnId !== null) this.store.journal.inputState(turnId, 'uncertain');
       this.uncertainSessions.add(sessionId);
@@ -2489,8 +2576,9 @@ export class SessionManager {
     if (status === 'completed' && reason === undefined && existing === undefined) {
       const turnId = runtime.turnId;
       runtime.finishAction = followedByNativeTurn => {
-        if (runtime.disposing || this.runtimes.get(runtime.sessionId) !== runtime || runtime.turnId !== turnId) return;
-        this.nativePublication(runtime, () => this.finishTurnNow(runtime, status, reason, existing, usage, native, nativeEnvelopeId, followedByNativeTurn));
+        if (this.runtimes.get(runtime.sessionId) !== runtime || runtime.turnId !== turnId
+          || !this.store.nativeOwners.current(runtime.sessionId, runtime.identity)) return;
+        this.finishTurnNow(runtime, status, reason, existing, usage, native, nativeEnvelopeId, followedByNativeTurn);
       };
       this.armFinishTimer(runtime);
       return;
@@ -2517,8 +2605,9 @@ export class SessionManager {
     runtime.finishAction = null;
     const events = this.store.eventsForTurn(runtime.sessionId, turnId);
     const answerItemKeys = resolveAnswer(events).map((item) => item.itemKey);
+    let terminal: StoredEvent | undefined;
     if (existing === undefined) {
-      const event = this.store.appendEvent({
+      terminal = this.store.appendEvent({
         sessionId: runtime.sessionId,
         nativeEnvelopeId,
         turnId,
@@ -2533,7 +2622,6 @@ export class SessionManager {
         },
         ...(native === undefined ? {} : { native }),
       });
-      this.hooks.onEvent(event);
     }
     for (const [key, item] of runtime.hot) if (item.turnId === turnId) runtime.hot.delete(key);
     for (const key of runtime.completedItems ?? []) if ((JSON.parse(key) as [string | null, string])[0] === turnId) runtime.completedItems?.delete(key);
@@ -2542,11 +2630,12 @@ export class SessionManager {
     runtime.turnId = null;
     if (this.store.nativeOwners.current(runtime.sessionId, runtime.identity)) this.store.nativeOwners.observe(runtime.sessionId, runtime.identity, null);
     this.store.journal.inputState(turnId, reason === 'session-disposed' || reason?.startsWith('native-outcome-uncertain:') ? 'uncertain' : status === 'failed' ? 'failed' : 'completed');
+    if (terminal !== undefined) this.hooks.onEvent(terminal);
     this.queueChanged(runtime.sessionId);
     runtime.turnStartedAt = null;
-    if (followedByNativeTurn) return;
+    if (followedByNativeTurn || runtime.disposing) return;
     this.setStatus(runtime, 'idle');
-    const next = runtime.disposing ? undefined : this.store.journal.next(runtime.sessionId);
+    const next = this.store.journal.next(runtime.sessionId);
     if (next !== undefined) {
       // A queued user message takes precedence over automatic recovery.
       this.watchdog.userInput(runtime.sessionId);
@@ -2586,9 +2675,7 @@ export class SessionManager {
     if (runtime.finishTimer !== null) clearTimeout(runtime.finishTimer);
     runtime.finishTimer = setTimeout(() => {
       runtime.finishTimer = null;
-      const action = runtime.finishAction;
-      runtime.finishAction = null;
-      action?.();
+      if (!runtime.disposing) this.nativePublication(runtime, () => runtime.finishAction?.());
     }, TURN_SETTLE_MS);
     runtime.finishTimer.unref?.();
   }
@@ -2598,9 +2685,8 @@ export class SessionManager {
     if (owner?.ownerId !== runtime.identity.ownerId || owner.generation !== runtime.identity.generation) return;
     if (runtime.status === status) return;
     runtime.status = status;
-    const result = this.updateSessionAndFeed(runtime.sessionId, { status }, { status });
+    this.updateSessionAndFeed(runtime.sessionId, { status }, { status });
     this.hooks.onStatus(runtime.sessionId, status);
-    if (result.feedSeq > 0) this.hooks.onFeed(runtime.sessionId, { status }, result.feedSeq);
     this.touchIdle(runtime);
   }
 
@@ -2610,8 +2696,8 @@ export class SessionManager {
     if (runtime.disposing || this.runtimes.get(runtime.sessionId) !== runtime) return;
     if (this.options.idleDisposeMin <= 0) return;
     runtime.idleTimer = setTimeout(() => {
-      if (runtime.status !== 'idle') return;
-      void this.dispose(runtime.sessionId);
+      if (runtime.status !== 'idle' || runtime.disposing || this.runtimes.get(runtime.sessionId) !== runtime) return;
+      this.disposeInBackground(runtime);
     }, this.options.idleDisposeMin * 60_000);
     runtime.idleTimer.unref?.();
   }
@@ -2650,33 +2736,7 @@ export class SessionManager {
 
   private fenceRuntime(runtime: Runtime): void {
     if (runtime.disposing) return;
-    this.uncertainSessions.add(runtime.sessionId);
-    if (runtime.ownershipTimer !== null) clearInterval(runtime.ownershipTimer);
-    if (runtime.idleTimer !== null) clearTimeout(runtime.idleTimer);
-    if (runtime.finishTimer !== null) clearTimeout(runtime.finishTimer);
-    try { this.store.nativeOwners.release(runtime.sessionId, runtime.identity, false); } catch { /* storage unavailable */ }
-    try { this.store.nativeActions.disconnect(runtime.sessionId, runtime.identity); } catch { /* storage unavailable */ }
-    runtime.disposing = true;
-    runtime.status = 'error';
-    // Closing the transport does not establish the outcome of accepted input.
-    // Retain the uncertain owner, but let verified reconciliation proceed once
-    // disposal settles (or times out). Reconciliation still verifies native
-    // ownership; a timeout alone never grants a new writer.
-    const forget = (): void => {
-      if (this.runtimes.get(runtime.sessionId) === runtime) this.runtimes.delete(runtime.sessionId);
-    };
-    const timeout = setTimeout(forget, 5_000);
-    timeout.unref?.();
-    void (async () => {
-      const recording = Promise.resolve().then(() => this.options.modelRecording?.close(runtime.sessionId)).catch(() => undefined);
-      try {
-        this.closeClaudeTaskRuntime(runtime);
-      } catch { /* The uncertain owner still requires native reconciliation. */ }
-      try { await runtime.adapter.dispose(runtime.sessionId); } catch { /* The transport may already be closed. */ }
-      await recording;
-      clearTimeout(timeout);
-      forget();
-    })();
+    this.disposeInBackground(runtime, true);
   }
 
   /**

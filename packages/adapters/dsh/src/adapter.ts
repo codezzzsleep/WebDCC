@@ -53,7 +53,7 @@ import { buildFileChanges, liveTextTail, isValidEventData, traceFrame, ulid, nor
 import { dshBaseUrl, DshHostClient, DshRpcError, startSidecar, type Sidecar, type StreamFrame, type DshRpcObservation, type DshBinaryUploadObservation } from './host.js';
 import { validateDshResult, validateDshArgs, type DshHistoryRecord, type DshPage, type DshSubagentPrompt, type DshSubagentInterrupt } from './contracts.js';
 import { DshHistoryBridge, type DshOpening } from './history.js';
-import { DshAssistantBridge, failedDshAttemptDetails, type DshAssistantBaseline } from './assistant.js';
+import { DshAssistantBridge, collectDshToolFragment, failedDshAttemptDetails, parseDshToolArguments, type DshAssistantBaseline, type DshToolFragments } from './assistant.js';
 import { DshRetryDisplay } from './retry.js';
 import { readDshHostIdentity, requireDshBaseline, type DshHostIdentity } from './identity.js';
 import { DSH_BASELINE_VERSION, dshRuntimeContract, dshRuntimeSummary, isSupportedDshVersion, SUPPORTED_DSH_VERSIONS } from './runtime.js';
@@ -275,6 +275,7 @@ interface PendingInteraction {
   questionDeliveryId?: string;
   questionSignature?: string;
   transportClosed?: boolean;
+  approvalUncertain?: boolean;
   settlement?: DshQuestionResult;
   waitClosers?: Set<() => void>;
 }
@@ -302,6 +303,7 @@ interface SessionRuntime {
   systemMessages?: DshSystemMessages;
   nativeTurnId?: string;
   toolCalls: Map<string, { itemKey: string; kind: EventKind; data: EventData[EventKind]; name: string; input: Record<string, unknown> }>;
+  toolFragments?: DshToolFragments;
   /** callId → 工具入参：审批请求里只有 toolName 和 callId，标题需要从工具调用取命令（F11） */
   toolInputs: Map<string, Record<string, unknown>>;
   assistantKey: string;
@@ -316,7 +318,8 @@ interface SessionRuntime {
   frameSeq: number;
   retries?: DshRetryDisplay;
   assistantBridge?: DshAssistantBridge;
-  assistantBuffered?: Record<string, unknown>[];
+  recoveryRebaselineAttempts?: number;
+  recoveryRebaselinePending?: object;
   assistantKeys?: Set<string>;
   assistantSettlements?: Map<number, { type: string; data: Record<string, unknown>; native: unknown; envelopeId?: number }>;
   projections?: { asOfSeq: number; values: Record<string, unknown> };
@@ -1392,10 +1395,9 @@ export class DshAdapter implements AgentAdapter {
   private newHost(endpoint: string | number): DshHostClient {
     const host = new DshHostClient(endpoint, { onStreamFailure: streamId => {
       if (this.client !== host) return;
-      for (const [id, runtime] of this.sessions) if (runtime.followStream === streamId) {
-        runtime.history?.invalidate();
-        this.emit(id, { type: 'transport.closed', reason: 'DSH 原生订阅处理失败，此会话的观察已停止，执行结果待核对',
-          activeWork: true });
+      for (const [id, runtime] of this.sessions) {
+        if (runtime.followStream === streamId || runtime.permissionStream === streamId)
+          this.handleObservationTermination(id, runtime, streamId);
       }
     }, onState: state => {
       if (this.client !== host) return;
@@ -1404,6 +1406,7 @@ export class DshAdapter implements AgentAdapter {
         this.clientId = ''; this.muxGeneration++; this.observedHost = undefined; this.workspaceState.invalidate();
         for (const [id, runtime] of this.sessions) {
           for (const pending of runtime.pending.values()) this.releaseQuestionWaits(pending);
+          runtime.recoveryRebaselinePending = undefined; runtime.recoveryRebaselineAttempts = 0;
           runtime.history?.invalidate(); runtime.projections = undefined; runtime.goalObservation = undefined; runtime.children.clear(); runtime.modelObservation = undefined;
           this.emit(id, { type: 'permissions', observation: { effective: null, source: 'dsh.connection', scope: 'session' } });
         }
@@ -1414,6 +1417,14 @@ export class DshAdapter implements AgentAdapter {
       });
     } });
     return host;
+  }
+
+  private handleObservationTermination(sessionId: string, runtime: SessionRuntime, streamId: string): void {
+    if (runtime.followStream !== streamId && runtime.permissionStream !== streamId) return;
+    if (runtime.followStream === streamId) runtime.followStream = null;
+    if (runtime.permissionStream === streamId) runtime.permissionStream = undefined;
+    this.emit(sessionId, { type: 'transport.closed', reason: 'DSH 原生订阅已终止，会话观察丢失，执行结果需要核对', activeWork: true });
+    this.requestHistoryRebaseline(sessionId, runtime);
   }
 
   /** 斜杠命令目录（F8 / SL-02）：来自 DSH 的 commands/list */
@@ -1437,6 +1448,7 @@ export class DshAdapter implements AgentAdapter {
   async executeSlashControl(sessionId: string, line: string, options: { contentParts?: ResolvedInputContent } = {}): Promise<SlashControlResult> {
     const runtime = this.require(sessionId); const client = await this.ensureSidecar();
     const generation = this.muxGeneration;
+    const epoch = this.hostEpoch;
     const input = { text: line, ...(options.contentParts === undefined ? {} : { contentParts: options.contentParts }) } as UserInput & DshResolvableInput;
     const encoded = await encodeDshInput(input, { inputModalities: ['text', 'image'], uploadFile: (part, bytes) => this.uploadNativeFile(sessionId, runtime, client, part, bytes) });
     const command = slashCommandFor(await this.slashCommands(sessionId), line);
@@ -1445,9 +1457,9 @@ export class DshAdapter implements AgentAdapter {
     // bytes and the original Web request; capture the actual canonical RPC.
     const parsed = parseSlashInput(line);
     const nativeLine = command && parsed ? `${command.name}${parsed.rawArguments}` : line;
-    if (this.sessions.get(sessionId) !== runtime || this.client !== client || generation !== this.muxGeneration) throw Object.assign(new Error('DSH 指令运行实例已变化'), { code: 'native-control-rejected', statusCode: 409 });
+    if (this.sessions.get(sessionId) !== runtime || this.client !== client || generation !== this.muxGeneration || epoch !== this.hostEpoch) throw Object.assign(new Error('DSH 指令运行实例已变化'), { code: 'native-control-rejected', statusCode: 409 });
     const result = await this.call<{ commandId: string; result: { kind: 'success' | 'error'; text?: string } } | undefined>(client, 'commands/execute', { agentId: runtime.nativeId, line: nativeLine, submittedAttachments: encoded.submittedAttachments }, sessionId);
-    if (this.sessions.get(sessionId) !== runtime || this.client !== client || generation !== this.muxGeneration) throw Object.assign(new Error('DSH 指令结果需要核对'), { code: 'uncertain' });
+    if (this.sessions.get(sessionId) !== runtime || this.client !== client || generation !== this.muxGeneration || epoch !== this.hostEpoch) throw Object.assign(new Error('DSH 指令结果需要核对'), { code: 'uncertain' });
     if (!result || typeof result.commandId !== 'string' || !result.commandId || !['success', 'error'].includes(result.result?.kind)) {
       return { failed: true, text: 'DSH 未返回可确认的原生指令执行结果，请读取原生状态。', result };
     }
@@ -1714,13 +1726,22 @@ export class DshAdapter implements AgentAdapter {
     const client = this.client;
     if (client === null) return;
     this.setupHistory(sessionId, runtime);
+    runtime.history?.invalidate();
     if (!this.trace(sessionId, 'out', 'openStream:session/follow', { request: { address: { kind: 'session', sessionId: runtime.nativeId }, activate: true, assistantStream: true } })) throw Object.assign(new Error('原生订阅未持久化'), { code: 'uncertain' });
     runtime.followStream = client.openStream(
       'session/follow',
       { request: { address: { kind: 'session', sessionId: runtime.nativeId }, activate: true, assistantStream: true } },
-      (frame) => { if (this.client === client && this.sessions.get(sessionId) === runtime) this.onEventFrame(sessionId, frame); },
+      frame => { if (this.client === client && this.sessions.get(sessionId) === runtime && frame.streamId === runtime.followStream) this.onEventFrame(sessionId, frame); },
     );
-    runtime.permissionStream = client.openStream('session/observeProjections', { request: { sessionId: runtime.nativeId } }, frame => { if (this.client === client && this.sessions.get(sessionId) === runtime) this.onEventFrame(sessionId, frame); });
+    try {
+      runtime.permissionStream = client.openStream('session/observeProjections', { request: { sessionId: runtime.nativeId } }, frame => {
+        if (this.client === client && this.sessions.get(sessionId) === runtime && frame.streamId === runtime.permissionStream) this.onEventFrame(sessionId, frame);
+      });
+    } catch (error) {
+      client.closeStream(runtime.followStream);
+      runtime.followStream = null;
+      throw error;
+    }
   }
 
   private setupHistory(sessionId: string, runtime: SessionRuntime): void {
@@ -1738,17 +1759,19 @@ export class DshAdapter implements AgentAdapter {
         if (runtime.historyRecord !== undefined) { runtime.historyRecords ??= []; runtime.historyRecords.push(runtime.historyRecord); runtime.historyRecord = undefined; }
       },
       opening => {
+        const bridge = new DshAssistantBridge();
+        const chunks = bridge.baseline(opening.assistantStream);
         const records = runtime.historyRecords ?? [];
         runtime.historyRecords = [];
         this.emit(sessionId, { type: 'history', nativeId: runtime.nativeId, records });
         if (opening.projections !== undefined) this.applyProjections(sessionId, runtime, opening.projections);
-        runtime.assistantBridge ??= new DshAssistantBridge();
-        const previousAttempt = runtime.assistantBridge.attemptId;
-        const chunks = runtime.assistantBridge.baseline(opening.assistantStream);
+        const previousAttempt = runtime.assistantBridge?.attemptId;
+        runtime.assistantBridge = bridge;
+        runtime.toolFragments?.clear();
         if (previousAttempt !== runtime.assistantBridge.attemptId) this.cancelAssistantAttempt(sessionId, runtime);
         runtime.assistantKey = ''; runtime.assistantText = ''; runtime.assistantTruncated = false; runtime.reasoningKey = ''; runtime.reasoningText = ''; runtime.reasoningTruncated = false;
         runtime.streamedAssistant = false; runtime.streamedReasoning = false;
-        for (const chunk of chunks) this.onAssistantChunk(sessionId, { frame: { type: 'chunk', chunk } });
+        for (const [index, chunk] of chunks.entries()) this.onAssistantChunk(sessionId, { frame: { type: 'chunk', index, chunk } });
         // A stream gap may have advanced the durable cursor while holding its
         // settlement. A new Host baseline that no longer owns that attempt
         // releases the held durable event instead of losing it to cursor dedupe.
@@ -1759,12 +1782,56 @@ export class DshAdapter implements AgentAdapter {
           this.onDshEvent(sessionId, runtime, pending.type, pending.data, seq, pending.native);
           runtime.envelopeId = currentEnvelope;
         }
-        const buffered = runtime.assistantBuffered ?? []; runtime.assistantBuffered = [];
-        for (const frame of buffered) this.acceptAssistantFrame(sessionId, runtime, frame);
       },
-      error => { runtime.historyRecords = []; runtime.historyRecord = undefined; this.emit(sessionId, { type: 'item.complete', itemKey: `dsh-history-error-${++runtime.frameSeq}`, kind: 'error', data: { message: error.message } }); },
+      error => {
+        runtime.historyRecords = []; runtime.historyRecord = undefined;
+        this.emit(sessionId, { type: 'item.complete', itemKey: `dsh-history-error-${++runtime.frameSeq}`, kind: 'error', data: { message: error.message } });
+        this.requestHistoryRebaseline(sessionId, runtime);
+      },
       () => this.client?.nativeVersion ?? DSH_BASELINE_VERSION,
     );
+  }
+
+  private requestHistoryRebaseline(sessionId: string, runtime: SessionRuntime): void {
+    runtime.history?.invalidate();
+    const client = this.client;
+    if (this.sessions.get(sessionId) !== runtime || runtime.recoveryRebaselinePending || !client?.isConnected) return;
+    const pending = {};
+    runtime.recoveryRebaselinePending = pending;
+    const generation = this.muxGeneration;
+    queueMicrotask(() => {
+      if (runtime.recoveryRebaselinePending !== pending) return;
+      runtime.recoveryRebaselinePending = undefined;
+      if (this.sessions.get(sessionId) !== runtime || this.client !== client || this.muxGeneration !== generation || !client.isConnected) return;
+      const attempts = runtime.recoveryRebaselineAttempts ?? 0;
+      runtime.recoveryRebaselineAttempts = attempts + 1;
+      try {
+        if (runtime.followStream !== null) client.closeStream(runtime.followStream);
+        if (runtime.permissionStream !== undefined) client.closeStream(runtime.permissionStream);
+        runtime.followStream = null; runtime.permissionStream = undefined;
+        if (attempts >= 3) {
+          this.emit(sessionId, { type: 'transport.closed', reason: 'DSH 历史同步连续失败，已停止自动重连，请核对原生状态', activeWork: true });
+          return;
+        }
+        this.openFollow(sessionId, runtime);
+      } catch (error) {
+        this.emit(sessionId, { type: 'item.complete', itemKey: `dsh-observation-error-${++runtime.frameSeq}`, kind: 'error',
+          data: { message: error instanceof Error ? error.message : String(error) } });
+        if (attempts < 3) this.requestHistoryRebaseline(sessionId, runtime);
+      }
+    });
+  }
+
+  /** Keep each deferred frame attached to its original native envelope. */
+  private dispatchLive(runtime: SessionRuntime, value: object, dispatch: () => void): void {
+    if (!runtime.history) { dispatch(); return; }
+    const envelope = runtime.envelopeId;
+    runtime.history.live(value, () => {
+      const current = runtime.envelopeId;
+      runtime.envelopeId = envelope;
+      try { dispatch(); } finally { runtime.envelopeId = current; }
+      if (runtime.history?.isReady) runtime.recoveryRebaselineAttempts = 0;
+    });
   }
 
   async send(sessionId: string, input: UserInput): Promise<void> {
@@ -1797,6 +1864,9 @@ export class DshAdapter implements AgentAdapter {
     // 第一行是命令时走 commands/execute，不走 session/prompt（F8 / SL-02）
     if (command) {
       const execution = await this.call<{ result?: { kind?: string; text?: string } }>(client, 'commands/execute', { agentId: runtime.nativeId, line: input.text, submittedAttachments }, sessionId, inputReference);
+      if (this.sessions.get(sessionId) !== runtime || this.client !== client || this.hostEpoch !== epoch || this.muxGeneration !== generation) {
+        throw Object.assign(dshNativeError('DSH command outcome belongs to a replaced runtime', 503), { code: 'uncertain' });
+      }
       if (execution.result?.kind !== 'success') throw dshNativeError(execution.result?.text ?? 'DSH command did not succeed', 409);
       if (typeof execution.result.text === 'string' && execution.result.text !== '') this.emit(sessionId, { type: 'item.complete', itemKey: `command-result-${++runtime.frameSeq}`,
         kind: 'assistant.message', data: { text: execution.result.text }, native: execution });
@@ -1935,12 +2005,12 @@ export class DshAdapter implements AgentAdapter {
   async dshApprovalDelivery(sessionId: string, approvalId: string): Promise<DshApprovalDelivery | undefined> {
     const client = await this.ensureSidecar(); const runtime = this.require(sessionId); const pending = runtime.pending.get(approvalId);
     if (pending?.kind !== 'approval' || !pending.approvalAgentId || pending.approvalDeliveryId === undefined
-      || pending.generation !== this.muxGeneration || this.clientId === '' || pending.sent || pending.transportClosed) return undefined;
+      || pending.generation !== this.muxGeneration || this.clientId === '' || pending.sent || pending.sending || pending.transportClosed) return undefined;
     const clientId = this.clientId; const generation = this.muxGeneration; const epoch = this.hostEpoch;
     const host = await this.hostIdentity().catch(() => undefined);
     if (host?.status !== 'verified' || host.fingerprint === undefined || this.client !== client || this.clientId !== clientId
       || this.muxGeneration !== generation || this.hostEpoch !== epoch || this.sessions.get(sessionId) !== runtime
-      || runtime.pending.get(approvalId) !== pending || pending.sent || pending.transportClosed) return undefined;
+      || runtime.pending.get(approvalId) !== pending || pending.sent || pending.sending || pending.transportClosed) return undefined;
     const hostId = dshRevision({ endpoint: host.url });
     return { nativeId: runtime.nativeId, agentId: pending.approvalAgentId, eventId: pending.eventId,
       ...(pending.callId ? { callId: pending.callId } : {}), ...(pending.durableId === undefined ? {} : { durableId: pending.durableId }),
@@ -1959,29 +2029,40 @@ export class DshAdapter implements AgentAdapter {
   }
 
   private async replyApproval(sessionId: string, decision: ApprovalDecision, recovery?: DshApprovalDelivery): Promise<NativeInteractionSubmission> {
-    const client = await this.ensureSidecar();
     const runtime = this.require(sessionId);
     const pending = runtime.pending.get(decision.approvalId);
     if (pending?.kind !== 'approval' || pending.generation !== this.muxGeneration || this.clientId === '') throw Object.assign(new Error('DSH 审批已结束或需要重新同步'), { statusCode: 409 });
-    if (pending.transportClosed) throw Object.assign(dshNativeError('审批转发已结束，原生决定待核对', 503), { code: 'uncertain' });
-    if (pending.sent) throw dshNativeError('DSH approval was submitted; wait for its durable decision', 409);
     if (!['allowed-once', 'rejected'].includes(decision.optionId)) throw Object.assign(new Error('DSH 审批选项无效'), { statusCode: 400 });
-    const clientId = this.clientId; const generation = this.muxGeneration; const epoch = this.hostEpoch;
+    const client = await this.ensureSidecar();
+    await this.submitApproval(sessionId, runtime, client, pending, decision.optionId, recovery);
+    return { confirmed: false };
+  }
+
+  private async submitApproval(sessionId: string, runtime: SessionRuntime, client: DshHostClient, pending: PendingInteraction,
+    optionId: string, recovery?: DshApprovalDelivery): Promise<void> {
+    if (pending.sent || pending.sending) throw dshNativeError('DSH approval was submitted; wait for its durable decision', 409);
+    if (pending.transportClosed || (pending.approvalUncertain && !recovery))
+      throw Object.assign(dshNativeError('原生审批结果待核对', 503), { code: 'uncertain' });
+    const clientId = this.clientId, generation = this.muxGeneration, epoch = this.hostEpoch;
     const current = (): boolean => this.sessions.get(sessionId) === runtime && this.client === client && this.clientId === clientId
-      && this.muxGeneration === generation && this.hostEpoch === epoch && runtime.pending.get(decision.approvalId) === pending
-      && !pending.sent && !pending.transportClosed && (recovery === undefined
+      && clientId !== '' && pending.generation === generation && this.muxGeneration === generation && this.hostEpoch === epoch
+      && runtime.pending.get(pending.eventId) === pending && !pending.sent && !pending.transportClosed && (recovery === undefined
         || this.approvalRevision(runtime, pending, recovery.hostId, recovery.hostFingerprint) === recovery.revision);
     if (!current()) throw Object.assign(dshNativeError('原审批投递已变化，请重新核对', 409), { nativeAdmission: 'not-submitted' });
-    await this.call(client, '$events/result', {
-      clientId,
-      eventId: decision.approvalId,
-      outcome: { kind: 'result', value: decision.optionId },
-    }, sessionId, undefined, recovery === undefined ? undefined : { current, retry: true });
-    if (this.sessions.get(sessionId) !== runtime || this.client !== client || this.clientId !== clientId
-      || this.muxGeneration !== generation || this.hostEpoch !== epoch || pending.transportClosed || runtime.pending.get(decision.approvalId) !== pending)
-      throw Object.assign(dshNativeError('审批回执属于已结束的原生交互或旧连接，本次回应结果待核对', 503), { code: 'uncertain' });
-    pending.sent = true;
-    return { confirmed: false };
+    pending.sending = true;
+    try {
+      await this.call(client, '$events/result', {
+        clientId, eventId: pending.eventId, outcome: { kind: 'result', value: optionId },
+      }, sessionId, undefined, { current, retry: recovery !== undefined });
+      if (!current()) throw Object.assign(dshNativeError('审批回执属于已结束的原生交互或旧连接，本次回应结果待核对', 503), { code: 'uncertain' });
+      pending.sent = true;
+    } catch (error) {
+      // A lost HTTP acknowledgement cannot authorize a second answer or cancellation.
+      const failure = error as { nativeAdmission?: string; statusCode?: number };
+      if (!(error instanceof DshRpcError) && failure?.nativeAdmission !== 'not-submitted' && failure?.statusCode !== 401)
+        pending.approvalUncertain = true;
+      throw error;
+    } finally { pending.sending = false; }
   }
 
   /** 打断时把自己挂起的审批标成 cancelled（只处理本会话的） */
@@ -1989,18 +2070,12 @@ export class DshAdapter implements AgentAdapter {
     const runtime = this.sessions.get(sessionId);
     if (runtime === undefined) return;
     const client = await this.ensureSidecar().catch(() => null);
-    for (const [eventId, pending] of runtime.pending) {
-      if (stillRelevant?.() === false) return;
+    for (const pending of runtime.pending.values()) {
+      if (stillRelevant?.() === false || this.sessions.get(sessionId) !== runtime) return;
       this.releaseQuestionWaits(pending);
       if (client === null || pending.generation !== this.muxGeneration || this.clientId === '') continue;
-      if (pending.kind === 'approval') {
-        await this.call(client, '$events/result', {
-          clientId: this.clientId,
-          eventId,
-          outcome: { kind: 'result', value: 'cancelled' },
-        });
-        runtime.pending.delete(eventId);
-      }
+      if (pending.kind === 'approval' && !pending.sent && !pending.sending && !pending.transportClosed && !pending.approvalUncertain)
+        await this.submitApproval(sessionId, runtime, client, pending, 'cancelled');
     }
   }
 
@@ -2153,11 +2228,17 @@ export class DshAdapter implements AgentAdapter {
     this.sidecar = null;
     this.spawnedConnectionAt = '';
     this.booting = null;
-    for (const runtime of this.sessions.values()) { runtime.history?.invalidate(); runtime.projections = undefined; runtime.children.clear(); runtime.modelObservation = undefined; runtime.controlState = undefined; }
-    await client?.close().catch(() => undefined);
-    await sidecar?.stop().catch(() => undefined);
-    await boot?.catch(() => undefined);
-    for (const runtime of this.sessions.values()) runtime.followStream = null;
+    for (const runtime of this.sessions.values()) {
+      for (const pending of runtime.pending.values()) this.releaseQuestionWaits(pending);
+      runtime.recoveryRebaselinePending = undefined; runtime.recoveryRebaselineAttempts = 0;
+      runtime.followStream = null; runtime.permissionStream = undefined;
+      runtime.history?.invalidate(); runtime.projections = undefined; runtime.children.clear(); runtime.modelObservation = undefined; runtime.controlState = undefined;
+    }
+    try { await client?.close(); }
+    finally {
+      try { await sidecar?.stop(); }
+      finally { await boot?.catch(() => undefined); }
+    }
   }
 
   debugProcesses(): { sessionId: string; pid: number; dirs: Record<string, string> }[] {
@@ -2175,6 +2256,7 @@ export class DshAdapter implements AgentAdapter {
 
   async dispose(sessionId: string): Promise<void> {
     this.nativeSinks.delete(sessionId);
+    this.traceSinks.delete(sessionId);
     const runtime = this.sessions.get(sessionId);
     if (runtime === undefined) return;
     this.sessions.delete(sessionId);
@@ -2198,6 +2280,13 @@ export class DshAdapter implements AgentAdapter {
   }
 
   private onEventFrame(sessionId: string, frame: StreamFrame): void {
+    if (frame.type === 'end' || frame.type === 'error') {
+      const owner = sessionId || [...this.sessions].find(([, runtime]) => runtime.followStream === frame.streamId || runtime.permissionStream === frame.streamId)?.[0] || '';
+      if (!this.trace(owner, 'in', 'mux:$events', frame)) return;
+      const runtime = this.sessions.get(owner);
+      if (runtime !== undefined && typeof frame.streamId === 'string') this.handleObservationTermination(owner, runtime, frame.streamId);
+      return;
+    }
     const value = this.frameValue(frame);
     const owner = sessionId || [...this.sessions].find(([, runtime]) => runtime.nativeId === value?.['agentId'])?.[0] || '';
     if (!this.trace(owner, 'in', 'mux:$events', frame)) return;
@@ -2254,7 +2343,8 @@ export class DshAdapter implements AgentAdapter {
       if (runtime !== undefined) {
         if (runtime.nativeId === '' && this.replayTime !== undefined) runtime.nativeId = String((value['header'] as { id?: unknown })?.id ?? '');
         this.setupHistory(sessionId, runtime);
-        runtime.assistantBuffered = [];
+        // The surviving sibling can still send a snapshot before the pair is replaced.
+        if (runtime.recoveryRebaselinePending) return;
         runtime.history?.opening(value as unknown as DshOpening);
       }
       return;
@@ -2268,8 +2358,8 @@ export class DshAdapter implements AgentAdapter {
     const runtime = this.sessions.get(sessionId);
     if (runtime === undefined) return;
     if (runtime.history !== undefined) {
-      try { runtime.history.event({ type: 'event', event: event as unknown as DshHistoryRecord['event'] }); }
-      catch (error) { this.emit(sessionId, { type: 'item.complete', itemKey: `dsh-history-error-${++runtime.frameSeq}`, kind: 'error', data: { message: error instanceof Error ? error.message : String(error) } }); }
+      const history = runtime.history;
+      this.dispatchLive(runtime, event, () => history.event({ type: 'event', event: event as unknown as DshHistoryRecord['event'] }));
       return;
     }
     if (seq > 0 && seq <= runtime.lastSeq) return; // nativeSeq 去重
@@ -2280,6 +2370,20 @@ export class DshAdapter implements AgentAdapter {
   private nativeTurnId(data: Record<string, unknown>): string | undefined {
     const value = data['turnId'] ?? data['turn_id'];
     return typeof value === 'string' ? value : undefined;
+  }
+
+  private retireUnresolvedTools(sessionId: string, runtime: SessionRuntime, native: unknown, nativeTurnId?: string): void {
+    const retire = (itemKey: string, name: string, input: unknown): void => {
+      this.emit(sessionId, { type: 'item.complete', itemKey, kind: 'tool.call',
+        data: { name, input, status: 'unknown', incomplete: true }, native, nativeTurnId });
+    };
+    for (const item of runtime.toolCalls.values()) retire(item.itemKey, item.name, item.input);
+    for (const [id, fragment] of runtime.toolFragments ?? []) {
+      if (!runtime.toolCalls.has(id)) retire(`tool-${id}`, fragment.name, fragment.input);
+    }
+    runtime.toolFragments?.clear();
+    runtime.toolCalls.clear();
+    runtime.toolInputs.clear();
   }
 
   private onDshEvent(
@@ -2366,6 +2470,7 @@ export class DshAdapter implements AgentAdapter {
         if (process.env['WDCC_DEBUG_DSH'] === '1') console.error('[dsh] turn/end', JSON.stringify(data).slice(0, 200));
         this.finishLiveAssistant(sessionId, runtime);
         this.finishLiveReasoning(sessionId, runtime);
+        this.retireUnresolvedTools(sessionId, runtime, native, this.nativeTurnId(data));
         const reason = (data['reason'] ?? {}) as { kind?: string };
         const outputLimited = reason.kind === 'max-tokens';
         const interrupted = reason.kind === 'interrupted' || reason.kind === 'cancelled' || reason.kind === 'aborted';
@@ -2397,6 +2502,8 @@ export class DshAdapter implements AgentAdapter {
         if (data['interrupted'] !== true) for (const view of runtime.retries?.succeeded(data) ?? []) complete(view.itemKey, 'notice', view.data);
         const message = (data['message'] ?? {}) as { content?: Record<string, unknown>[] };
         const content = message.content ?? [];
+        for (const block of content) if (block['type'] === 'tool-call')
+          collectDshToolFragment(runtime.toolFragments ??= new Map(), block);
         const text = content.filter((block) => block['type'] === 'text').map((block) => String(block['text'] ?? '')).join('\n');
         const reasoning = content.filter((block) => block['type'] === 'reasoning').map((block) => String(block['text'] ?? '')).join('');
         if (runtime.reasoningKey !== '') {
@@ -2415,14 +2522,15 @@ export class DshAdapter implements AgentAdapter {
         if (process.env['WDCC_DEBUG_DSH'] === '1') console.error('[dsh] call', JSON.stringify(data).slice(0, 200));
         const name = String(data['name'] ?? '');
         const callId = String(data['callId'] ?? nativeSeq);
+        runtime.toolFragments?.delete(callId);
+        const input = parseDshToolArguments(data['arguments']);
+        if (input === undefined) {
+          runtime.toolCalls.delete(callId);
+          runtime.toolInputs.delete(callId);
+          complete(`tool-${callId}`, 'tool.call', { name, input: data['arguments'], status: 'unknown', incomplete: true });
+          return;
+        }
         const kind = toolKind(name);
-        const input = (() => {
-          try {
-            return JSON.parse(String(data['arguments'] ?? '{}')) as Record<string, unknown>;
-          } catch {
-            return {};
-          }
-        })();
         const eventData: EventData[EventKind] =
           kind === 'command'
             ? { command: String(input['command'] ?? ''), status: 'running' }
@@ -2447,6 +2555,8 @@ export class DshAdapter implements AgentAdapter {
           for (const pending of questions) this.settleQuestion(sessionId, runtime, pending, result, native, nativeSeq);
         }
         runtime.toolCalls.delete(callId);
+        runtime.toolFragments?.delete(callId);
+        runtime.toolInputs.delete(callId);
         if (process.env['WDCC_DEBUG_DSH'] === '1') console.error('[dsh] result lookup', callId, item === undefined ? 'MISS' : item.kind);
         if (item === undefined) return;
         const payload = (data['message'] ?? {}) as { content?: { text?: string }[]; isError?: boolean };
@@ -2540,7 +2650,7 @@ export class DshAdapter implements AgentAdapter {
       case 'user-questions/answered': {
         const questionId = String(data['eventId'] ?? data['questionId'] ?? '');
         const pending = runtime.pending.get(questionId);
-        if (pending !== undefined) runtime.pending.delete(questionId);
+        if (pending !== undefined) { this.releaseQuestionWaits(pending); runtime.pending.delete(questionId); }
         complete(`internal-answered-${nativeSeq}`, 'internal', { nativeType: type });
         return;
       }
@@ -2586,25 +2696,20 @@ export class DshAdapter implements AgentAdapter {
     if (runtime === undefined) return;
     const frame = value['frame'];
     if (frame === null || typeof frame !== 'object' || Array.isArray(frame)) return;
-    if (runtime.history !== undefined && !runtime.history.isReady) {
-      runtime.assistantBuffered ??= [];
-      if (runtime.assistantBuffered.length >= 10_000) { this.rebaselineAssistant(sessionId, runtime); return; }
-      runtime.assistantBuffered.push(frame as Record<string, unknown>); return;
-    }
-    this.acceptAssistantFrame(sessionId, runtime, frame as Record<string, unknown>);
+    this.dispatchLive(runtime, frame, () => this.acceptAssistantFrame(sessionId, runtime, frame as Record<string, unknown>));
   }
   private acceptAssistantFrame(sessionId: string, runtime: SessionRuntime, frame: Record<string, unknown>): void {
     runtime.assistantBridge ??= new DshAssistantBridge();
     const outcome = runtime.assistantBridge.accept(frame);
-    if (outcome === 'rebaseline') { this.rebaselineAssistant(sessionId, runtime); return; }
+    if (outcome === 'rebaseline') { this.requestHistoryRebaseline(sessionId, runtime); return; }
     if (outcome === 'end') {
       const settlement = frame['outcome'] as { kind?: string; seq?: number; eventType?: string };
       if (settlement.kind === 'abandoned') {
-        if ((runtime.assistantSettlements?.size ?? 0) !== 0) { this.rebaselineAssistant(sessionId, runtime); return; }
+        if ((runtime.assistantSettlements?.size ?? 0) !== 0) { this.requestHistoryRebaseline(sessionId, runtime); return; }
         this.cancelAssistantAttempt(sessionId, runtime);
       } else {
         const pending = runtime.assistantSettlements?.get(settlement.seq ?? -1);
-        if (pending === undefined || pending.type !== settlement.eventType) { this.rebaselineAssistant(sessionId, runtime); return; }
+        if (pending === undefined || pending.type !== settlement.eventType) { this.requestHistoryRebaseline(sessionId, runtime); return; }
         runtime.assistantSettlements?.delete(settlement.seq!);
         const retire = pending.type === 'assistant/attempt' || pending.data['interrupted'] === true;
         if (retire) this.cancelAssistantAttempt(sessionId, runtime);
@@ -2619,14 +2724,8 @@ export class DshAdapter implements AgentAdapter {
     }
     if (outcome === 'chunk') this.onAssistantChunk(sessionId, { frame });
   }
-  private rebaselineAssistant(sessionId: string, runtime: SessionRuntime): void {
-    runtime.history?.invalidate(); runtime.assistantBuffered = [];
-    if (this.client === null || !this.client.isConnected) return;
-    if (runtime.followStream !== null) this.client.closeStream(runtime.followStream);
-    if (runtime.permissionStream !== undefined) this.client.closeStream(runtime.permissionStream);
-    this.openFollow(sessionId, runtime);
-  }
   private cancelAssistantAttempt(sessionId: string, runtime: SessionRuntime): void {
+    runtime.toolFragments?.clear();
     for (const itemKey of runtime.assistantKeys ?? []) this.emit(sessionId, { type: 'item.cancel', itemKey });
     runtime.assistantKeys = new Set();
     runtime.assistantKey = ''; runtime.assistantText = ''; runtime.assistantTruncated = false; runtime.reasoningKey = ''; runtime.reasoningText = ''; runtime.reasoningTruncated = false;
@@ -2645,6 +2744,7 @@ export class DshAdapter implements AgentAdapter {
     const chunk = (frame['chunk'] ?? {}) as Record<string, unknown>;
     const kind = String(chunk['type'] ?? '');
     if (runtime.generationStartedAt === null) runtime.generationStartedAt = this.now();
+    if (kind === 'tool-call-delta' || kind === 'block-end') collectDshToolFragment(runtime.toolFragments ??= new Map(), chunk);
     if (kind === 'block-start') {
       const blockType = String(chunk['blockType'] ?? '');
       if (!['text', 'reasoning'].includes(blockType)) return;
@@ -2699,7 +2799,9 @@ export class DshAdapter implements AgentAdapter {
       runtime.generationStartedAt = null;
       this.emit(sessionId, {
         type: 'item.complete',
-        itemKey: `usage-${++runtime.frameSeq}`,
+        itemKey: runtime.assistantBridge?.attemptId === undefined
+          ? `usage-live-${++runtime.frameSeq}`
+          : `usage-attempt-${runtime.assistantBridge.attemptId}-${String((frame['index'] ?? chunk['denseIndex'] ?? chunk['index'] ?? 0))}`,
         kind: 'usage',
         data: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cacheReadInputTokens: usage.cacheReadTokens, cacheCreationInputTokens: usage.cacheWriteTokens, scope: 'attempt', ...(generationMs === undefined ? {} : { generationMs }) },
         native: chunk,

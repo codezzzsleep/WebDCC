@@ -7,6 +7,13 @@ function notifyThemeChange(): void {
   window.dispatchEvent(new Event('wdcc-theme-change'));
 }
 
+/** Subscribe to every theme source normalized by this module. */
+export function subscribeTheme(listener: () => void): () => void {
+  const onThemeChange = (): void => listener();
+  window.addEventListener('wdcc-theme-change', onThemeChange);
+  return () => window.removeEventListener('wdcc-theme-change', onThemeChange);
+}
+
 window.addEventListener('storage', (event) => {
   if (event.key !== THEME_KEY && event.key !== null) return;
   if (event.newValue === 'light' || event.newValue === 'dark') {

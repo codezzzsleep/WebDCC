@@ -19,7 +19,12 @@ export class DraftController<Part = unknown> {
   private readonly saved = new Map<string, InputDraft<Part>>();
   private readonly openSequences = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
-  private failures = new Map<string, Error>();
+  /** Save failures include ordinary write errors and CAS conflicts. They
+   * protect the local revision until the user explicitly retries or resolves
+   * the conflict. Restore failures are independent and may be cleared by a
+   * later successful read of the same latest generation. */
+  private readonly saveFailures = new Map<string, Error>();
+  private readonly restoreFailures = new Map<string, Error>();
   constructor(private readonly backend: InputDraftStore<Part>) {}
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
   private notify(): void { for (const listener of this.listeners) { try { listener(); } catch { /* view only */ } } }
@@ -28,7 +33,10 @@ export class DraftController<Part = unknown> {
     return this.current === undefined ? undefined : { sessionId: this.current.sessionId, generation: this.generation, revision: this.current.revision };
   }
   accepts(token: { sessionId: string; generation: number }): boolean { return token.sessionId === this.current?.sessionId && token.generation === this.generation; }
-  error(sessionId = this.current?.sessionId): Error | undefined { return sessionId === undefined ? undefined : this.failures.get(sessionId); }
+  error(sessionId = this.current?.sessionId): Error | undefined {
+    if (sessionId === undefined) return undefined;
+    return this.saveFailures.get(sessionId) ?? this.restoreFailures.get(sessionId);
+  }
   loading(): boolean { return this.restoring; }
   async open(sessionId: string, initial?: { text: string; contentParts?: DraftContent<Part> }): Promise<InputDraft<Part>> {
     const generation = ++this.generation; const edits = this.editSequence;
@@ -39,15 +47,20 @@ export class DraftController<Part = unknown> {
       await this.writes.get(sessionId)?.catch(() => undefined);
       const stored = await this.backend.getDraft(sessionId);
       const latestOpen = this.openSequences.get(sessionId) === openSequence;
-      const failedLocal = this.failures.has(sessionId) && this.saved.has(sessionId);
-      if (latestOpen && !failedLocal) {
+      const currentGeneration = this.generation === generation;
+      const local = this.saved.get(sessionId);
+      const durableRevision = this.durableRevisions.get(sessionId);
+      const hasUnsavedLocal = local !== undefined && (durableRevision === undefined || local.revision > durableRevision);
+      const preserveLocal = this.saveFailures.has(sessionId) || hasUnsavedLocal;
+      if (latestOpen && currentGeneration) this.restoreFailures.delete(sessionId);
+      if (latestOpen && !preserveLocal) {
         this.durableRevisions.set(sessionId, stored?.revision ?? 0);
         if (stored !== undefined) this.saved.set(sessionId, structuredClone(stored));
       }
-      if (latestOpen && !failedLocal && this.generation === generation && this.current.sessionId === sessionId && this.editSequence === edits && stored !== undefined) this.current = structuredClone(stored);
+      if (latestOpen && !preserveLocal && currentGeneration && this.current.sessionId === sessionId && this.editSequence === edits && stored !== undefined) this.current = structuredClone(stored);
       return structuredClone(this.saved.get(sessionId) ?? (latestOpen ? stored : undefined) ?? empty);
     } catch (error) {
-      if (this.openSequences.get(sessionId) === openSequence) this.failures.set(sessionId, error instanceof Error ? error : new Error('草稿恢复失败'));
+      if (this.openSequences.get(sessionId) === openSequence && this.generation === generation) this.restoreFailures.set(sessionId, error instanceof Error ? error : new Error('草稿恢复失败'));
       throw error;
     } finally { if (this.generation === generation) { this.restoring = false; this.notify(); } }
   }
@@ -61,13 +74,13 @@ export class DraftController<Part = unknown> {
     const pending = this.writes.get(next.sessionId) ?? Promise.resolve();
     const write = pending.then(async () => { await this.backend.putDraft(structuredClone(next), previous.revision); this.durableRevisions.set(next.sessionId, next.revision); });
     this.writes.set(next.sessionId, write);
-    void write.catch(error => { this.failures.set(next.sessionId, error instanceof Error ? error : new Error('草稿未保存')); this.notify(); });
+    void write.catch(error => { this.saveFailures.set(next.sessionId, error instanceof Error ? error : new Error('草稿未保存')); this.notify(); });
     this.notify(); return structuredClone(next);
   }
   async flush(sessionId = this.current?.sessionId): Promise<void> {
     if (sessionId === undefined) throw new Error('草稿尚未选择会话');
     await this.writes.get(sessionId);
-    const error = this.failures.get(sessionId); if (error !== undefined) throw error;
+    const error = this.saveFailures.get(sessionId) ?? this.restoreFailures.get(sessionId); if (error !== undefined) throw error;
   }
   clearIfUnchanged(token: { sessionId: string; generation: number; revision: number }): boolean {
     if (!this.accepts(token) || this.current?.revision !== token.revision) return false;
@@ -92,10 +105,10 @@ export class DraftController<Part = unknown> {
         await this.backend.putDraft(structuredClone(draft), expected);
         this.durableRevisions.set(draft.sessionId, draft.revision);
       }
-      this.failures.delete(draft.sessionId); this.notify();
+      this.saveFailures.delete(draft.sessionId); this.notify();
     });
     this.writes.set(draft.sessionId, write);
-    void write.catch(error => { this.failures.set(draft.sessionId, error instanceof Error ? error : new Error('草稿未保存')); this.notify(); });
+    void write.catch(error => { this.saveFailures.set(draft.sessionId, error instanceof Error ? error : new Error('草稿未保存')); this.notify(); });
     return write;
   }
   /** An explicit conflict choice still uses a fresh CAS. Switching Session
@@ -113,8 +126,8 @@ export class DraftController<Part = unknown> {
       if (choice === 'local') await this.backend.putDraft(structuredClone(selected), expected);
       this.saved.set(draft.sessionId, structuredClone(selected)); this.durableRevisions.set(draft.sessionId, selected.revision);
       if (this.accepts(token)) { this.current = structuredClone(selected); this.editSequence++; }
-      this.failures.delete(draft.sessionId);
-    }).catch(error => { this.failures.set(draft.sessionId, error instanceof Error ? error : new Error('草稿冲突未解决')); throw error; })
+      this.saveFailures.delete(draft.sessionId);
+    }).catch(error => { this.saveFailures.set(draft.sessionId, error instanceof Error ? error : new Error('草稿冲突未解决')); throw error; })
       .finally(() => { if (this.accepts(token)) this.restoring = false; this.notify(); });
     this.writes.set(draft.sessionId, write); void write.catch(() => undefined); return write;
   }
@@ -128,7 +141,7 @@ export class DraftController<Part = unknown> {
       const selected = await persist(token.sessionId, token.revision);
       this.saved.set(token.sessionId, structuredClone(selected)); this.durableRevisions.set(token.sessionId, selected.revision);
       if (this.accepts(token)) { this.current = structuredClone(selected); this.editSequence++; }
-      this.failures.delete(token.sessionId);
+      this.saveFailures.delete(token.sessionId);
     }).finally(() => { if (this.accepts(token)) this.restoring = false; this.notify(); });
     // A rejected cloud choice has not replaced the local bytes. Keep the
     // prior durability chain usable instead of poisoning later local saves.

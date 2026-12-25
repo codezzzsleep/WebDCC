@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { DshHistoryBridge, type DshOpening } from '../src/history.js';
+import { DshAdapter } from '../src/adapter.js';
 import type { DshHistoryRecord, DshPage } from '../src/contracts.js';
 
 const record = (seq: number): DshHistoryRecord => ({ type: 'event', event: { type: 'user/message', seq, time: 1000 + seq, data: { content: [{ type: 'text', text: `message ${seq}` }], source: { kind: 'user' } } } });
@@ -30,7 +31,11 @@ it('NP-10 retains the old waterline after a failed page and retries the missing 
   let failed = true;
   const errors: Error[] = [];
   const seen: number[] = [];
-  const bridge = new DshHistoryBridge('native', async () => { if (failed) throw new Error('offline'); return { cursor: 3, records: [record(0), record(1), record(2)], hasMore: false }; }, record => seen.push(record.event.seq), () => undefined, error => errors.push(error));
+  const bridge = new DshHistoryBridge('native', async request => {
+    if (failed) throw new Error('offline');
+    if (request.throughSeq === undefined) throw new Error('missing recovery cut');
+    return { cursor: request.throughSeq, records: [record(0), record(1), record(2)], hasMore: false };
+  }, record => seen.push(record.event.seq), () => undefined, error => errors.push(error));
   bridge.opening(opening([record(0)]));
   bridge.opening(opening([record(3)], true));
   await vi.waitFor(() => expect(errors).toHaveLength(1));
@@ -74,4 +79,85 @@ it('NP-10 rolls back the covered cursor if the durable consumer rejects the batc
   bridge.opening(opening([record(0)]));
   expect(errors[0]?.message).toBe('disk full');
   expect(bridge.lastSeq).toBe(-1);
+});
+
+it('installs the opening before draining a mixed suffix and stops at the first live gap', async () => {
+  const seen: (number | string)[] = [], fail = vi.fn();
+  const bridge = new DshHistoryBridge('native', async () => ({ cursor: 1, records: [record(0)], hasMore: false }),
+    entry => seen.push(entry.event.seq), () => seen.push('baseline'), fail);
+  bridge.opening(opening([record(1)], true));
+  bridge.live({ type: 'start' }, () => seen.push('start'));
+  bridge.event(record(2));
+  bridge.live({ type: 'end' }, () => seen.push('end'));
+  bridge.event(record(4));
+  bridge.live({}, () => seen.push('stale'));
+  await vi.waitFor(() => expect(fail).toHaveBeenCalledOnce());
+  expect(seen).toEqual([0, 1, 'baseline', 'start', 2, 'end']);
+  expect(bridge.lastSeq).toBe(2);
+  expect(bridge.isReady).toBe(false);
+  bridge.opening(opening([record(3), record(4)]));
+  expect(seen.slice(-3)).toEqual([3, 4, 'baseline']);
+});
+
+it.each(['count', 'bytes'])('invalidates an overflowing %s backlog before its outstanding page returns', async limit => {
+  const fail = vi.fn(), publish = vi.fn();
+  const bridge = new DshHistoryBridge('native', async () => ({ cursor: 1, records: [record(0)], hasMore: false }), publish, vi.fn(), fail);
+  bridge.opening(opening([record(1)], true));
+  if (limit === 'bytes') bridge.live({ text: '字'.repeat(3_000_000) }, publish);
+  else for (let i = 0; i <= 10_000; i++) bridge.event(record(i + 2));
+  await Promise.resolve();
+  expect(fail).toHaveBeenCalledOnce();
+  expect(publish).not.toHaveBeenCalled();
+  expect(bridge.lastSeq).toBe(-1);
+  expect(bridge.isReady).toBe(false);
+});
+
+it('rejects a page from another cut even if its record sequence fits', async () => {
+  const fail = vi.fn(), publish = vi.fn();
+  const bridge = new DshHistoryBridge('native', async () => ({ cursor: 2, records: [record(0)], hasMore: false }), publish, vi.fn(), fail);
+  bridge.opening(opening([record(1)], true));
+  await vi.waitFor(() => expect(fail).toHaveBeenCalledOnce());
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it('reopens only the observation pair on a gap or terminal frame and fences disposed owners', async () => {
+  const replay = DshAdapter.replay('local', 'native');
+  let id = 0;
+  const openStream = vi.fn((endpoint: string) => endpoint + ++id);
+  const closeStream = vi.fn(), rpc = vi.fn();
+  Object.assign(replay.adapter, { client: { isConnected: true, openStream, closeStream, rpc } });
+  const feed = (frame: unknown) => replay.feed({ i: 1, t: 0, dir: 'in', ch: 'mux:session/follow', frame });
+  feed({ value: opening([record(0)]) });
+  feed({ value: record(2) });
+  await Promise.resolve();
+  expect(openStream.mock.calls.map(([endpoint]) => endpoint)).toEqual(['session/follow', 'session/observeProjections']);
+  const ended = { type: 'end', streamId: 'session/follow1' };
+  expect(feed(ended)).toContainEqual(expect.objectContaining({ type: 'transport.closed', activeWork: true }));
+  expect(feed(ended).some(event => event.type === 'transport.closed')).toBe(false);
+  await Promise.resolve();
+  expect(closeStream).toHaveBeenCalledWith('session/observeProjections2');
+  expect(openStream).toHaveBeenCalledTimes(4);
+  expect(feed({ type: 'error', streamId: 'session/observeProjections4' })).toContainEqual(expect.objectContaining({ type: 'transport.closed' }));
+  await replay.adapter.dispose('local');
+  expect(openStream).toHaveBeenCalledTimes(4);
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it('bounds repeated observation failures without a successful live suffix', async () => {
+  const replay = DshAdapter.replay('local', 'native');
+  let id = 0;
+  const openStream = vi.fn(() => String(++id));
+  Object.assign(replay.adapter, { client: { isConnected: true, openStream, closeStream: vi.fn() } });
+  const events = vi.fn();
+  replay.adapter.onEvent(events);
+  const feed = (frame: unknown) => replay.feed({ i: 1, t: 0, dir: 'in', ch: 'mux:session/follow', frame });
+  feed({ value: opening([record(0)]) });
+  feed({ value: record(2) });
+  for (const streamId of ['1', '3', '5']) {
+    await Promise.resolve();
+    feed({ type: 'error', streamId });
+  }
+  await Promise.resolve();
+  expect(openStream).toHaveBeenCalledTimes(6);
+  expect(events).toHaveBeenLastCalledWith('local', expect.objectContaining({ type: 'transport.closed', reason: expect.stringContaining('停止自动重连') }));
 });

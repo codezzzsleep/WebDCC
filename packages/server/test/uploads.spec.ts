@@ -90,6 +90,36 @@ describe('A6-6f 可续传上传', () => {
     });
     expect(ranged.statusCode).toBe(206);
     expect(ranged.rawPayload.equals(payload.subarray(0, 16))).toBe(true);
+    const suffix = await ctx.app.inject({ method: 'GET', url, headers: { cookie: ctx.cookie, range: 'bytes=-3' } });
+    expect(suffix.statusCode).toBe(206);
+    expect(suffix.headers['content-range']).toBe(`bytes ${payload.length - 3}-${payload.length - 1}/${payload.length}`);
+    expect(suffix.rawPayload).toEqual(payload.subarray(-3));
+    const openEnded = await ctx.app.inject({ method: 'GET', url, headers: { cookie: ctx.cookie, range: `bytes=${chunkSize}-` } });
+    expect(openEnded.statusCode).toBe(206);
+    expect(openEnded.rawPayload).toEqual(payload.subarray(chunkSize));
+    const clamped = await ctx.app.inject({ method: 'GET', url, headers: { cookie: ctx.cookie, range: 'bytes=0-999999999' } });
+    expect(clamped.statusCode).toBe(206);
+    expect(clamped.rawPayload).toEqual(payload);
+    const unsatisfiable = await ctx.app.inject({ method: 'GET', url, headers: { cookie: ctx.cookie, range: `bytes=${payload.length}-` } });
+    expect(unsatisfiable.statusCode).toBe(416);
+    expect(unsatisfiable.headers['content-range']).toBe(`bytes */${payload.length}`);
+  });
+
+  it('并发写入不同分片时合并全部 received 元数据', async () => {
+    const payload = randomBytes(CHUNK_SIZE * 2);
+    const init = await ctx.app.inject({ method: 'POST', url: '/api/uploads', headers: { cookie: ctx.cookie }, payload: {
+      name: 'parallel.bin', size: payload.length, mime: 'application/octet-stream', sha256: sha256(payload),
+    } });
+    const { uploadId } = init.json() as { uploadId: string };
+    const [first, second] = await Promise.all([0, 1].map(index => ctx.app.inject({
+      method: 'PUT', url: `/api/uploads/${uploadId}/chunks/${index}`,
+      headers: { cookie: ctx.cookie, 'content-type': 'application/octet-stream' },
+      payload: payload.subarray(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE),
+    })));
+    expect(first.statusCode).toBe(200);
+    expect(second.statusCode).toBe(200);
+    const status = await ctx.app.inject({ method: 'GET', url: `/api/uploads/${uploadId}`, headers: { cookie: ctx.cookie } });
+    expect(status.json()).toMatchObject({ received: [0, 1], size: payload.length });
   });
 
   it('sha256 不匹配时拒绝', async () => {

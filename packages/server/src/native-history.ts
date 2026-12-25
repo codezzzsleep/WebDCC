@@ -5,7 +5,7 @@ import type { Db } from './db.js';
 import type { Store } from './store.js';
 import { NativeHistoryStages } from './native-history-stages.js';
 
-const itemIdentity = (nativeTurnId: string | undefined, itemKey: string, kind: string): string => JSON.stringify([nativeTurnId ?? null, itemKey, kind]);
+const itemIdentity = (turnId: string | null | undefined, itemKey: string, kind: string): string => JSON.stringify([turnId ?? null, itemKey, kind]);
 
 /** Durable identity and projection for recovered native records. Historical
  * turn ends never enter the live manager's turn-assignment heuristic. */
@@ -27,7 +27,8 @@ export class NativeHistoryStore {
     const session = this.store.getSession(sessionId);
     const excluded = new Set(session?.historyProjection?.excludedTurnIds ?? []);
     const mapped = new Set((this.db.prepare('SELECT turn_id FROM native_turns WHERE session_id = ?').all(sessionId) as { turn_id: string }[]).map(row => row.turn_id));
-    const local = this.db.prepare('SELECT DISTINCT turn_id FROM events WHERE session_id = ? AND turn_id IS NOT NULL').all(sessionId) as { turn_id: string }[];
+    // Store.appendEvent persists session-level events (including revert notices) with an empty turn_id.
+    const local = this.db.prepare("SELECT DISTINCT turn_id FROM events WHERE session_id = ? AND turn_id IS NOT NULL AND turn_id <> ''").all(sessionId) as { turn_id: string }[];
     if (local.some(row => !excluded.has(row.turn_id) && !mapped.has(row.turn_id))) throw Object.assign(new Error('已有 Web 轮次缺少原生身份映射，暂不能安全替换历史'), { code: 'native-control-rejected', statusCode: 409 });
   }
 
@@ -62,43 +63,76 @@ export class NativeHistoryStore {
     return this.db.transaction(() => {
       const session = this.store.getSession(sessionId);
       if (session === undefined || session.nativeId !== undefined && session.nativeId !== nativeId) throw new Error('原生历史不属于当前会话');
-      const existing = this.store.allEvents(sessionId);
+      const eventsByTurn = new Map<string | null, StoredEvent[]>();
+      const startedTurns = new Map<string | null, StoredEvent>();
+      const completedTurns = new Set<string | null>();
+      const itemsByIdentity = new Map<string, StoredEvent>();
+      const inputEchoesByCommand = new Map<string, StoredEvent>();
+      const indexEvent = (event: StoredEvent): void => {
+        const events = eventsByTurn.get(event.turnId);
+        if (events === undefined) eventsByTurn.set(event.turnId, [event]);
+        else events.push(event);
+        if (event.kind === 'turn.started' && !startedTurns.has(event.turnId)) startedTurns.set(event.turnId, event);
+        if (event.kind === 'turn.completed') completedTurns.add(event.turnId);
+        itemsByIdentity.set(itemIdentity(event.turnId, event.itemKey, event.kind), event);
+        if (event.kind === 'user.message') {
+          const commandId = (event.data as EventData['user.message']).clientCommandId;
+          if (commandId !== undefined && !inputEchoesByCommand.has(commandId)) inputEchoesByCommand.set(commandId, event);
+        }
+      };
+      for (const event of this.store.allEvents(sessionId)) indexEvent(event);
+      const nativeTurnBindings = new Map<string, string>();
+      for (const row of this.db.prepare('SELECT native_turn_id, turn_id FROM native_turns WHERE session_id = ?')
+        .all(sessionId) as { native_turn_id: string; turn_id: string }[]) nativeTurnBindings.set(row.native_turn_id, row.turn_id);
+      const bind = (nativeTurnId: string, turnId: string): void => {
+        if (nativeTurnBindings.get(nativeTurnId) === turnId) return;
+        this.bind(sessionId, nativeTurnId, turnId);
+        nativeTurnBindings.set(nativeTurnId, turnId);
+      };
+      const findIndexedUserEcho = (commandId: string, text: string, admittedText?: string): StoredEvent | undefined => {
+        // Keep the first local prewrite and validate admitted text even when no prewrite exists.
+        const local = inputEchoesByCommand.get(commandId);
+        return findUserEcho(local === undefined ? [] : [local], { text, clientCommandId: commandId }, admittedText);
+      };
       const echoes = new Set<string>();
       let admittedTurn: string | undefined;
       for (const record of records) {
         for (const input of record.admittedInputs ?? []) {
           const identity = this.store.journal.nativeInputRecord(sessionId, input.nativeRequestId);
           const commandId = identity?.commandId ?? input.nativeRequestId;
-          const local = findUserEcho(existing, { text: input.text, clientCommandId: commandId }, identity?.input.text);
+          const local = findIndexedUserEcho(commandId, input.text, identity?.input.text);
           // A server-pinned steer input belongs to an already active turn. It
           // must never seed the next native turn-start in an imported page.
           if (identity?.steered) {
             admittedTurn = undefined;
-            if (record.nativeTurnId !== undefined && this.turn(sessionId, record.nativeTurnId) !== identity.turnId) throw new Error('原生介入身份不属于已绑定的目标轮次');
+            if (record.nativeTurnId !== undefined && nativeTurnBindings.get(record.nativeTurnId) !== identity.turnId) throw new Error('原生介入身份不属于已绑定的目标轮次');
           } else if (identity !== undefined || local?.turnId != null) admittedTurn = identity?.turnId ?? local!.turnId!;
         }
         if (record.nativeTurnId !== undefined && record.events.some(event => event.type === 'turn.start') && admittedTurn !== undefined) {
-          this.bind(sessionId, record.nativeTurnId, admittedTurn);
+          bind(record.nativeTurnId, admittedTurn);
           admittedTurn = undefined;
         }
       }
       // Native user-message request identities join local prewrites before
       // any recovered turn starts are assigned a public identity.
+      const completed = new Set<string>();
       for (const record of records) for (const event of record.events) {
-        if (event.type !== 'item.complete' || event.kind !== 'user.message') continue;
+        if (event.type !== 'item.complete') continue;
+        const key = itemIdentity(record.nativeTurnId, event.itemKey, event.kind);
+        completed.add(key);
+        if (event.kind !== 'user.message') continue;
         const data = event.data as EventData['user.message'];
         if (data.clientCommandId === undefined) continue;
         const identity = this.store.journal.nativeInputRecord(sessionId, data.clientCommandId);
         const commandId = identity?.commandId ?? data.clientCommandId;
-        const local = findUserEcho(existing, { ...data, clientCommandId: commandId }, identity?.input.text);
+        const local = findIndexedUserEcho(commandId, data.text, identity?.input.text);
         if (local === undefined || local.turnId === null) continue;
         this.store.journal.confirmNativeInput(sessionId, data.clientCommandId, data.text, record.nativeTurnId);
-        if (record.nativeTurnId !== undefined) this.bind(sessionId, record.nativeTurnId, identity?.turnId ?? local.turnId);
-        echoes.add(itemIdentity(record.nativeTurnId, event.itemKey, event.kind));
+        if (record.nativeTurnId !== undefined) bind(record.nativeTurnId, identity?.turnId ?? local.turnId);
+        echoes.add(key);
       }
       const emitted: StoredEvent[] = [];
-      const completed = new Set(records.flatMap(record => record.events.flatMap(event => event.type === 'item.complete' ? [itemIdentity(record.nativeTurnId, event.itemKey, event.kind)] : [])));
-      const append = (input: Parameters<Store['appendEvent']>[0]): StoredEvent => { const stored = this.store.appendEvent(input); emitted.push(stored); existing.push(stored); return stored; };
+      const append = (input: Parameters<Store['appendEvent']>[0]): StoredEvent => { const stored = this.store.appendEvent(input); emitted.push(stored); indexEvent(stored); return stored; };
       for (const record of records) {
         if (!Number.isSafeInteger(record.nativeSeq) || record.nativeSeq < 0 || !Number.isFinite(Date.parse(record.at))) throw new Error('原生历史记录水位或时间无效');
         const native = JSON.stringify(record.native);
@@ -117,17 +151,17 @@ export class NativeHistoryStore {
         this.db.prepare('INSERT INTO native_history_records (session_id, native_id, native_seq, at, native) VALUES (?, ?, ?, ?, ?)').run(sessionId, nativeId, record.nativeSeq, record.at, native);
         let turnId: string | null = null;
         if (record.nativeTurnId !== undefined) {
-          turnId = this.turn(sessionId, record.nativeTurnId) ?? ulid();
-          this.bind(sessionId, record.nativeTurnId, turnId);
+          turnId = nativeTurnBindings.get(record.nativeTurnId) ?? ulid();
+          bind(record.nativeTurnId, turnId);
         }
         const base = { sessionId, turnId, at: record.at, native: record.native, nativeSeq: record.nativeSeq };
         for (const event of record.events) {
           if (event.type === 'turn.start') {
-            if (!existing.some(candidate => candidate.turnId === turnId && candidate.kind === 'turn.started')) append({ ...base, itemKey: `native-turn-start-${record.nativeSeq}`, kind: 'turn.started', data: {} });
+            if (!startedTurns.has(turnId)) append({ ...base, itemKey: `native-turn-start-${record.nativeSeq}`, kind: 'turn.started', data: {} });
           } else if (event.type === 'turn.end') {
-            if (existing.some(candidate => candidate.turnId === turnId && candidate.kind === 'turn.completed')) continue;
-            const turnEvents = existing.filter(candidate => candidate.turnId === turnId);
-            const start = turnEvents.find(candidate => candidate.kind === 'turn.started');
+            if (completedTurns.has(turnId)) continue;
+            const turnEvents = eventsByTurn.get(turnId) ?? [];
+            const start = startedTurns.get(turnId);
             append({ ...base, itemKey: `native-turn-end-${record.nativeSeq}`, kind: 'turn.completed', data: { status: event.status, durationMs: start === undefined ? 0 : Math.max(0, Date.parse(record.at) - Date.parse(start.at)), answerItemKeys: resolveAnswer(turnEvents).map(item => item.itemKey), ...(event.usage === undefined ? {} : { usage: event.usage }) } });
           } else if (event.type === 'item.complete' || event.type === 'item.start') {
             const identity = itemIdentity(record.nativeTurnId, event.itemKey, event.kind);
@@ -141,7 +175,7 @@ export class NativeHistoryStore {
             // identity is the native turn + item, independent of history seq.
             // The full recovered source remains in native_history_records.
             const scope = { sessionId, nativeId, nativeTurnId: record.nativeTurnId, itemKey: event.itemKey, kind: event.kind };
-            const current = existing.findLast(candidate => candidate.turnId === turnId && candidate.itemKey === event.itemKey && candidate.kind === event.kind);
+            const current = itemsByIdentity.get(itemIdentity(turnId, event.itemKey, event.kind));
             if (current !== undefined && (event.type !== 'item.complete' || !this.stages.canComplete(scope, record.nativeSeq, current))) continue;
             const stored = append({ ...base, itemKey: event.itemKey, kind: event.kind, data: event.data as EventData[typeof event.kind] });
             if (event.type === 'item.start') this.stages.start(scope, record.nativeSeq, stored.seq);

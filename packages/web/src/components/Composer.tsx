@@ -22,7 +22,7 @@ import { Icon } from './Icon.js';
 import { InputPreparationStore } from '../lib/input-preparation-store.js';
 import { DraftConflictError, DraftController } from '../lib/draft-controller.js';
 import { UploadController, type UploadKind } from '../lib/upload-controller.js';
-import { ComposerInputController, shouldSubmitComposerEnter, stepPromptHistory, type ComposerInputCapabilities, type ComposerIntent, type PreparedPart, type PromptHistoryState } from '../lib/composer-input-controller.js';
+import { ComposerInputController, shouldSubmitComposerEnter, shouldStepPromptHistory, stepPromptHistory, type ComposerInputCapabilities, type ComposerIntent, type PreparedPart, type PromptHistoryState } from '../lib/composer-input-controller.js';
 import { SyncedInputDraftStore } from '../lib/synced-input-draft-store.js';
 import { AttachmentPreview } from './InputAttachments.js';
 import { SlashControl } from './SlashControl.js';
@@ -71,6 +71,11 @@ function matchesDshRoute(id: string, provider: string, model: string): boolean {
   } catch { return false; }
 }
 
+function isIntentionalAbort(cause: unknown): boolean {
+  return typeof cause === 'object' && cause !== null && 'name' in cause
+    && (cause as { name?: unknown }).name === 'AbortError';
+}
+
 export function Composer({ mode, workspaceId }: ComposerProps): React.ReactElement {
   useStoreVersion();
   const { meta, providers } = useAppData();
@@ -110,6 +115,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   const [mention, setMention] = useState<MentionState>({ open: false, query: '', start: 0 });
   const replyRequest = useRef(0);
   const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
+  const mentionRequestGeneration = useRef(0);
   const [menu, setMenu] = useState<MenuName>(null);
   const [workspaceModes, setWorkspaceModes] = useState<{ key: string; modes: AccessModeOption[] }>();
   const modeScope = `${workspaceId}:${agent}`;
@@ -165,9 +171,10 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     return () => { for (const input of inputs) input.removeEventListener('cancel', restoreFocus); };
   }, []);
   const closeMenu = useMenuNavigation(barRef, menu, setMenu);
+  const popupVisible = menu !== null || slashOpen || mention.open;
   useLayoutEffect(() => {
     const bar = barRef.current;
-    if (bar === null || menu === null && !slashOpen && !mention.open) return;
+    if (bar === null || !popupVisible) return;
     const position = (): void => {
       const top = bar.getBoundingClientRect().top;
       bar.style.setProperty('--composer-menu-bottom', `${Math.max(12, Math.min(innerHeight - 96, innerHeight - top + 8))}px`);
@@ -175,11 +182,14 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     position(); window.addEventListener('resize', position); window.addEventListener('scroll', position, true);
     const observer = new ResizeObserver(position); observer.observe(bar);
     return () => { observer.disconnect(); window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
-  }, [menu, slashOpen, mention.open]);
+  }, [popupVisible]);
 
   // 草稿：会话里的输入框跟着会话走（换设备也在）
   useEffect(() => {
-    const changed = (): void => { setText(controls.drafts.snapshot()?.text ?? ''); setPreparationVersion(value => value + 1); };
+    const changed = (): void => {
+      if (promptHistory.current.index < 0) setText(controls.drafts.snapshot()?.text ?? '');
+      setPreparationVersion(value => value + 1);
+    };
     const offDrafts = controls.drafts.subscribe(changed);
     const offUploads = controls.uploads.subscribe(task => { changed(); void controls.synced.sync(task.sessionId); });
     const offSync = controls.synced.subscribe(changed);
@@ -285,14 +295,23 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }, [sessionId, controls]);
 
   useEffect(() => {
-    if (!mention.open || workspaceId === '') return;
+    const generation = ++mentionRequestGeneration.current;
+    const controller = new AbortController();
+    setFiles([]);
+    if (!mention.open || workspaceId === '') return () => controller.abort();
     void api
-      .fs(workspaceId, '')
+      .fs(workspaceId, '', controller.signal)
       .then((result) => {
+        if (controller.signal.aborted || generation !== mentionRequestGeneration.current || !mention.open) return;
         if ('entries' in result) setFiles(result.entries.filter((entry) => entry.type === 'file').map((entry) => ({ name: entry.name, path: entry.path })));
       })
-      .catch(() => setFiles([]));
-  }, [mention.open, workspaceId]);
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted || generation !== mentionRequestGeneration.current || isIntentionalAbort(cause)) return;
+        setFiles([]);
+        setError(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => controller.abort();
+  }, [mention.open, workspaceId, sessionId]);
 
   // 会话里：同一 Provider 下可以换模型
   useEffect(() => {
@@ -427,15 +446,17 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
   }, [agent, agentMeta, providers, mode.kind, session?.providerId, sessionModels, providerLabel]);
 
   const conversations = useMemo(() => {
+    if (!mention.open) return [];
     const list = store.getSessions().filter((item) => item.workspaceId === workspaceId && item.id !== sessionId);
     if (mention.query === '') return list.slice(0, 8);
     return list.filter((item) => (item.title ?? '').toLowerCase().includes(mention.query.toLowerCase())).slice(0, 8);
-  }, [mention.query, sessionId, workspaceId, store.getVersion()]);
+  }, [mention.open, mention.query, sessionId, workspaceId, store.getVersion()]);
 
   const filteredFiles = useMemo(() => {
+    if (!mention.open) return [];
     if (mention.query === '') return files.slice(0, 8);
     return files.filter((file) => file.path.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 8);
-  }, [files, mention.query]);
+  }, [files, mention.open, mention.query]);
 
   const persist = (value: string): void => {
     if (controls.drafts.snapshot()?.sessionId !== draftSessionId || controls.drafts.loading()) return;
@@ -467,9 +488,23 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     }
   };
 
+  const updateTransientHistoryText = (value: string): void => {
+    setMenu(null);
+    setSlashOpen(false);
+    setMention({ open: false, query: '', start: 0 });
+    setText(value);
+  };
+
+  const commitPromptHistory = (): void => {
+    if (promptHistory.current.index < 0) return;
+    promptHistory.current = { index: -1, draftBeforeHistory: '' };
+    persist(text);
+  };
+
   const insertAtMention = (insert: string): void => {
     const cursor = textareaRef.current?.selectionStart ?? text.length;
     const next = `${text.slice(0, mention.start)}${insert}${text.slice(cursor)}`;
+    promptHistory.current = { index: -1, draftBeforeHistory: '' };
     setText(next);
     persist(next);
     setMention({ open: false, query: '', start: 0 });
@@ -495,6 +530,7 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     setError(null); setBusy(true);
     const expectedTurnId = intent === 'steer' ? store.getTurns(sessionId ?? '').findLast(turn => ['starting', 'running', 'waiting'].includes(turn.state) && turn.pending === undefined)?.turnId : undefined;
     try {
+      commitPromptHistory();
       const parsed = parseSlashInput(text);
       if (parsed) {
         const reason = controls.input.commandReason();
@@ -633,7 +669,10 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
     !(currentModel === '' ? currentProvider.models : [currentModel]).some((model) => model.startsWith('gpt-'));
   const stats = sessionId === null ? null : statsFor(sessionId);
   const sendIntent: ComposerIntent = running ? 'queue' : 'send';
-  const blockedReason = parseSlashInput(text) ? controls.input.commandReason() : controls.input.reason(sendIntent);
+  const historyActive = promptHistory.current.index >= 0;
+  const blockedReason = parseSlashInput(text)
+    ? controls.input.commandReason(historyActive ? text : undefined)
+    : controls.input.reason(sendIntent, historyActive ? text : undefined);
   const viewingHistory = sessionId !== null && store.isViewingConversationHistory(sessionId);
   const sendDisabled = busy || providerSwitch.blocked || setting.busy || blockedReason !== undefined || viewingHistory;
   const blockingQuestions = sessionId === null || viewingHistory ? [] : latestQuestions(store.getConversationEvents(sessionId, false))
@@ -753,12 +792,8 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
           onKeyDown={(event) => {
             const field = event.currentTarget;
             const nativeEvent = event.nativeEvent;
-            if (!slashOpen && !imeComposing.current && !nativeEvent.isComposing && nativeEvent.keyCode !== 229
-              && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && sessionId !== null) {
-              const atBoundary = event.key === 'ArrowUp'
-                ? (field.selectionStart === 0 && field.selectionEnd === 0) || text === '' || promptHistory.current.index >= 0
-                : (field.selectionStart === text.length && field.selectionEnd === text.length) || text === '' || promptHistory.current.index >= 0;
-              if (atBoundary) {
+            if (!imeComposing.current && sessionId !== null && shouldStepPromptHistory(nativeEvent, field.selectionStart, field.selectionEnd, text.length,
+              promptHistory.current.index >= 0, slashOpen || mention.open)) {
                 const prompts: string[] = [];
                 for (const item of store.getConversationEvents(sessionId)) {
                   if (item.kind !== 'user.message') continue;
@@ -771,14 +806,13 @@ export function Composer({ mode, workspaceId }: ComposerProps): React.ReactEleme
                   const direction = event.key === 'ArrowUp' ? 'up' : 'down';
                   const result = stepPromptHistory(promptHistory.current, direction, text, prompts);
                   promptHistory.current = result.state;
-                  updateText(result.text, false);
+                  updateTransientHistoryText(result.text);
                   requestAnimationFrame(() => {
                     const position = direction === 'up' ? 0 : result.text.length;
                     field.setSelectionRange(position, position);
                   });
                   return;
                 }
-              }
             }
             // Some IMEs clear isComposing on their confirmation Enter but
             // still identify that event with the IME key code 229.

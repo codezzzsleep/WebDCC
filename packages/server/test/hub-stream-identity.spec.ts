@@ -1,9 +1,18 @@
 import { once } from 'node:events';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { FakeAdapter } from '@webdcc/fake-adapter';
 import type { AdapterEvent, ServerMessage } from '@webdcc/protocol';
 import { createTestApp, seedWorkspaceAndSession } from './helpers.js';
+import * as processIdentity from '../src/process-identity.js';
+import { ProviderRegistry } from '../src/providers.js';
+
+// These fake-adapter tests need neither Linux procfs nor provider directory fsync.
+if (process.platform === 'win32') {
+  vi.spyOn(processIdentity, 'captureProcess').mockImplementation(pid => pid === process.pid
+    ? { pid, bootId: 'test-boot', machineId: 'test-machine', startTicks: '1', profilePath: null } : undefined);
+  vi.spyOn(ProviderRegistry.prototype, 'init').mockResolvedValue(undefined);
+}
 
 async function wireFixture() {
   const ctx = await createTestApp();
@@ -20,9 +29,35 @@ async function wireFixture() {
   socket.send(JSON.stringify({ op: 'hello', clientId: 'stream-identity', feedAfter: 0, subscribe: [{ sessionId, afterSeq: 0 }] }));
   await expect.poll(() => received.some(message => message.op === 'snapshot'), { timeout: 2000 }).toBe(true);
   received.length = 0;
-  return { ...ctx, sessionId, received, emit: (event: AdapterEvent) => receive(sessionId, event),
+  const [peer] = ctx.app.websocketServer.clients;
+  if (!peer) throw new Error('Missing server WebSocket');
+  return { ...ctx, sessionId, received, peer, emit: (event: AdapterEvent) => receive(sessionId, event),
     async close() { const closed = once(socket, 'close'); socket.close(); await closed; await ctx.close(); } };
 }
+
+it('unsubscribe cancels queued and unflushed deltas before a new generation starts', async () => {
+  const ctx = await wireFixture();
+  try {
+    const { sessionId, peer } = ctx;
+    const hooks = ctx.manager['hooks'];
+    let buffered = 5 * 1024 * 1024;
+    Object.defineProperty(peer, 'bufferedAmount', { get: () => buffered });
+    hooks.onDelta(sessionId, 'same', 'text', 'queued', 'turn');
+    hooks.onUpdate(sessionId, 'same', { text: 'obsolete' }, 'turn');
+    hooks.onDelta(sessionId, 'same', 'text', 'unflushed', 'turn');
+    // Deliver both requests in one turn, before the real 50 ms flush can run.
+    peer.emit('message', Buffer.from(JSON.stringify({ op: 'unsubscribe', sessionIds: [sessionId] })));
+    hooks.onDelta(sessionId, 'same', 'text', 'unsubscribed', 'turn');
+    peer.emit('message', Buffer.from(JSON.stringify({ op: 'subscribe', subscribe: [{ sessionId, afterSeq: 0 }] })));
+    hooks.onDelta(sessionId, 'same', 'text', 'fresh', 'turn');
+    buffered = 0;
+    await expect.poll(() => ctx.received.some(frame => frame.op === 'delta')).toBe(true);
+    expect(ctx.received.filter(frame => ['snapshot', 'update', 'delta'].includes(frame.op))).toMatchObject([
+      { op: 'snapshot', sessionId },
+      { op: 'delta', sessionId, append: 'fresh', turnId: 'turn' },
+    ]);
+  } finally { await ctx.close(); }
+});
 
 it('real WS sends distinct turn identity for equal item keys queued within one delta flush', async () => {
   const ctx = await wireFixture();

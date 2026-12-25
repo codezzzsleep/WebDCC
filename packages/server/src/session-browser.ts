@@ -28,20 +28,32 @@ export function conversationInputs(db: Db, session: SessionDto, query: BrowserQu
   const { cursor, limit } = position(session, 'inputs', query);
   // Rank every saved input before filtering. No tool output or native transcript
   // is read, and streaming does not move an already-open page boundary.
-  const cte = `WITH observations AS (SELECT seq, at, data,
+  // Share only matching keys between count and page. A LEFT JOIN keeps the
+  // total even when the cursor is past the last match.
+  type InputRow = Omit<ConversationInput, 'intent' | 'truncated'> & { intent: string | null; truncated: number };
+  const rows = db.prepare(`WITH observations AS (SELECT seq,
       ROW_NUMBER() OVER (PARTITION BY turn_id, item_key ORDER BY seq DESC) AS latest FROM events
       WHERE session_id = ? AND kind = 'user.message' AND seq > ? AND seq <= ?),
-    inputs AS (SELECT seq, at, data, ROW_NUMBER() OVER (ORDER BY seq) AS ordinal FROM observations WHERE latest = 1),
-    matches AS (SELECT * FROM inputs WHERE instr(lower(COALESCE(json_extract(data, '$.text'), '')), lower(?)) > 0)`;
-  const args = [session.id, cursor.resetSeq, cursor.throughSeq, cursor.q] as const;
-  const total = (db.prepare(`${cte} SELECT COUNT(*) AS total FROM matches`).get(...args) as { total: number }).total;
-  const rows = db.prepare(`${cte} SELECT seq, ordinal, at, substr(COALESCE(json_extract(data, '$.text'), ''), 1, 2000) AS text,
-    length(COALESCE(json_extract(data, '$.text'), '')) > 2000 AS truncated,
-    json_extract(data, '$.intent') AS intent,
-    MAX(COALESCE(json_array_length(data, '$.images'), 0),
-      (SELECT COUNT(*) FROM json_each(data, '$.contentParts.parts') WHERE json_extract(value, '$.type') IN ('file','image','audio'))) AS attachments
-    FROM matches WHERE ordinal > ? ORDER BY ordinal LIMIT ?`).all(...args, cursor.after, limit + 1) as (ConversationInput & { intent: string | null })[];
-  const entries = rows.slice(0, limit).map(({ intent, ...row }) => ({ ...row, truncated: !!row.truncated, ...(intent === null ? {} : { intent }) }));
+    inputs AS (SELECT seq, ROW_NUMBER() OVER (ORDER BY seq) AS ordinal FROM observations WHERE latest = 1),
+    matches AS MATERIALIZED (
+      SELECT i.seq, i.ordinal FROM inputs i JOIN events e ON e.session_id = ? AND e.seq = i.seq
+      WHERE instr(lower(COALESCE(json_extract(e.data, '$.text'), '')), lower(?)) > 0),
+    page AS (SELECT * FROM matches WHERE ordinal > ? ORDER BY ordinal LIMIT ?)
+    SELECT total, p.seq, p.ordinal, e.at, substr(COALESCE(json_extract(e.data, '$.text'), ''), 1, 2000) AS text,
+      length(COALESCE(json_extract(e.data, '$.text'), '')) > 2000 AS truncated,
+      json_extract(e.data, '$.intent') AS intent,
+      MAX(COALESCE(json_array_length(e.data, '$.images'), 0),
+        (SELECT COUNT(*) FROM json_each(e.data, '$.contentParts.parts') WHERE json_extract(value, '$.type') IN ('file','image','audio'))) AS attachments
+    FROM (SELECT COUNT(*) AS total FROM matches) LEFT JOIN page p ON 1
+    LEFT JOIN events e ON e.session_id = ? AND e.seq = p.seq ORDER BY p.ordinal`)
+    .all(session.id, cursor.resetSeq, cursor.throughSeq, session.id, cursor.q, cursor.after, limit + 1, session.id) as
+      ({ total: number } & (InputRow | { seq: null }))[];
+  const total = rows[0]!.total;
+  const entries = rows.slice(0, limit).flatMap(row => {
+    if (row.seq === null) return [];
+    const { total: _total, intent, ...input } = row;
+    return [{ ...input, truncated: !!input.truncated, ...(intent === null ? {} : { intent }) }];
+  });
   return { sessionId: session.id, resetSeq: cursor.resetSeq, throughSeq: cursor.throughSeq, total, entries,
     ...(rows.length <= limit ? {} : { next: Buffer.from(JSON.stringify({ ...cursor, after: entries.at(-1)!.ordinal })).toString('base64url') }) };
 }

@@ -1,6 +1,43 @@
 import { expect, it } from 'vitest';
-import type { ConversationInput, SessionArtifact, SessionBrowserPage } from '@webdcc/protocol';
+import type { ConversationInput, SessionArtifact, SessionBrowserPage, SessionDto } from '@webdcc/protocol';
+import { openDb } from '../src/db.js';
+import { conversationInputs } from '../src/session-browser.js';
 import { createTestApp, seedWorkspaceAndSession } from './helpers.js';
+
+it('preserves sparse input ordinals, literal totals and empty pages after deduplication within the saved snapshot', () => {
+  const db = openDb(':memory:');
+  const session: SessionDto = { id: 's', workspaceId: 'w', agent: 'codex', status: 'idle', pinned: false, archived: false,
+    lastSeq: 7, createdAt: 'now', updatedAt: 'now', conversation: { id: 'new', uuid: 'new', resetSeq: 1 } };
+  try {
+    db.exec(`INSERT INTO workspaces(id,name,path,created_at) VALUES ('w','test','workspace','now');
+      INSERT INTO sessions(id,workspace_id,agent,last_seq,created_at,updated_at) VALUES ('s','w','codex',7,'now','now')`);
+    const add = db.prepare("INSERT INTO events(session_id,seq,turn_id,item_key,kind,data,at) VALUES ('s',?,?,'input','user.message',?,'now')");
+    const q = 'A%_中';
+    add.run(1, 'reset', JSON.stringify({ text: q }));
+    add.run(2, 'edited', JSON.stringify({ text: q }));
+    add.run(3, 'edited', JSON.stringify({ text: 'changed' }));
+    add.run(4, 'one', JSON.stringify({ text: 'a%_中', intent: 'steer', images: ['x'] }));
+    add.run(5, 'other', JSON.stringify({ text: 'aXX中' }));
+    add.run(6, 'two', JSON.stringify({ text: q + 'x'.repeat(2000), contentParts: { parts: [{ type: 'file' }, { type: 'image' }] } }));
+    add.run(7, 'three', JSON.stringify({ text: q }));
+    const first = conversationInputs(db, session, { q, limit: '1' });
+    expect(first.total).toBe(3);
+    expect(first.entries).toEqual([{ seq: 4, ordinal: 2, at: 'now', intent: 'steer', text: 'a%_中', truncated: false, attachments: 1 }]);
+    add.run(8, 'two', JSON.stringify({ text: 'replacement' }));
+    db.exec('UPDATE sessions SET last_seq=8');
+    session.lastSeq = 8;
+    const next = conversationInputs(db, session, { q, cursor: first.next, limit: '2' });
+    expect(next).toMatchObject({ throughSeq: 7, total: 3, entries: [
+      { seq: 6, ordinal: 4, truncated: true, attachments: 2 }, { seq: 7, ordinal: 5, truncated: false },
+    ] });
+    expect(next.entries[0]?.text).toHaveLength(2000);
+    expect(next.next).toBeUndefined();
+    const cursor = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(first.next!, 'base64url').toString()), after: 5 })).toString('base64url');
+    expect(conversationInputs(db, session, { q, cursor })).toMatchObject({ total: 3, entries: [] });
+    expect(conversationInputs(db, session, { q })).toMatchObject({ total: 2 });
+    expect(conversationInputs(db, session, { q: 'none' })).toMatchObject({ total: 0, entries: [] });
+  } finally { db.close(); }
+});
 
 it.each(['codex', 'claude-code', 'dsh'])('searches all saved %s user inputs with literal matching, stable pagination and original identities', async agent => {
   const ctx = await createTestApp();

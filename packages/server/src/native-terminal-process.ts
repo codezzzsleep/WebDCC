@@ -51,6 +51,7 @@ interface ProcessRecord {
   output: NativeTerminalOutput;
   clients: Set<ProcessClient>;
   completed: Promise<void>;
+  stopping?: Promise<NativeProcessView>;
   inputBytes: number;
   actions: number;
 }
@@ -104,6 +105,7 @@ export class NativeProcessSupervisor {
       this.append(record, stdout.end()); this.append(record, stderr.end());
       this.append(record, result.stdout); this.append(record, result.stderr);
       record.view.state = 'exited'; record.view.exitCode = result.exitCode; record.view.confirmed = true;
+      delete record.view.error;
       record.output.seal(); this.state(record);
     }).catch(error => { this.uncertain(record, error instanceof Error ? error.message : '原生进程结果未知'); });
     return this.view(record);
@@ -115,7 +117,8 @@ export class NativeProcessSupervisor {
     if (record.view.generation !== generation) throw nativeSurfaceError('原生进程代际已变化');
     if (record.clients.size >= 4) throw nativeSurfaceError('原生进程连接数已达到上限', 429);
     record.clients.add(client);
-    client.send({ type: 'snapshot', process: this.view(record), ...record.output.snapshot(afterSeq) });
+    try { client.send({ type: 'snapshot', process: this.view(record), ...record.output.snapshot(afterSeq) }); }
+    catch (error) { record.clients.delete(client); throw error; }
     return () => record.clients.delete(client);
   }
   async write(id: string, generation: number, data: string, closeStdin = false): Promise<void> {
@@ -138,20 +141,39 @@ export class NativeProcessSupervisor {
     const record = this.require(id);
     if (generation !== record.view.generation) throw nativeSurfaceError('原生进程代际已变化');
     if (record.view.state === 'exited') return this.view(record);
-    this.bridge.assert(record.view.sessionId, record.context.identity);
-    record.view.state = 'closing'; this.state(record);
-    await this.bridge.terminate(record.view.sessionId, { processId: id });
+    if (!record.stopping) {
+      // Publish before notifying observers. Even a lost terminate ACK must never
+      // cause another stop/close/dispose to replay the mutating RPC.
+      record.stopping = Promise.resolve().then(() => this.terminate(record));
+      record.view.state = 'closing';
+      this.state(record);
+    }
+    return record.stopping;
+  }
+  private async terminate(record: ProcessRecord): Promise<NativeProcessView> {
+    if (record.view.state === 'exited') return this.view(record);
     let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([record.completed, new Promise<never>((_resolve, reject) => { deadline = setTimeout(() => reject(nativeSurfaceError('原生终止已请求，exit 尚未确认')), this.options.exitTimeoutMs ?? 10_000); })]);
+      this.bridge.assert(record.view.sessionId, record.context.identity);
+      const timeout = new Promise<never>((_resolve, reject) => {
+        deadline = setTimeout(() => reject(nativeSurfaceError('原生终止已请求，exit 尚未确认')), this.options.exitTimeoutMs ?? 10_000);
+      });
+      const ack = this.bridge.terminate(record.view.sessionId, { processId: record.view.id });
+      await Promise.race([Promise.all([ack, record.completed]), timeout]);
       if (this.view(record).state !== 'exited') throw nativeSurfaceError('原生进程终态尚未确认');
       return this.view(record);
-    } catch (error) { this.uncertain(record, error instanceof Error ? error.message : '原生进程退出未知'); throw error; }
+    } catch (error) {
+      // A genuine completion can race a late rejection or timeout.
+      if (this.view(record).state === 'exited') return this.view(record);
+      if (record.view.state !== 'uncertain') this.uncertain(record, '原生进程退出尚未确认');
+      throw error;
+    }
     finally { if (deadline !== undefined) clearTimeout(deadline); }
   }
   async close(id: string, generation: number): Promise<void> {
     const record = this.require(id);
     await this.stop(id, generation);
+    if (!this.records.has(id)) return;
     for (const client of record.clients) client.close(1000, 'native process closed');
     record.clients.clear(); record.output.dispose(); this.records.delete(id);
   }
@@ -163,8 +185,8 @@ export class NativeProcessSupervisor {
   async dispose(): Promise<void> {
     this.disposed = true;
     const results = await Promise.allSettled([...this.records.values()].map(record => this.close(record.view.id, record.view.generation)));
-    const failed = results.find(result => result.status === 'rejected');
-    if (failed?.status === 'rejected') throw failed.reason;
+    const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    if (errors.length) throw new AggregateError(errors, '原生进程关闭未完成');
   }
   metrics(): { processes: number; clients: number; replayBytes: number; logFiles: number } {
     const values = [...this.records.values()];

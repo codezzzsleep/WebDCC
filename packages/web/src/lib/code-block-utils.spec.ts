@@ -1,5 +1,7 @@
 import { Fragment, createElement, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
+import { diffForDisplay, oversizedDiffPreview } from '../components/DiffPreview.js';
+import { HighlightCache } from '../components/Markdown.js';
 import { extractCodeBlockInfo, extractTextFromChildren } from './code-block-utils.js';
 
 describe('extractTextFromChildren', () => {
@@ -115,5 +117,68 @@ describe('extractCodeBlockInfo', () => {
   it('handles missing nodes without inventing text', () => {
     expect(extractCodeBlockInfo(null)).toEqual({ language: 'code', lineCount: 0 });
     expect(extractCodeBlockInfo(undefined, 'language-SVG')).toEqual({ language: 'svg', lineCount: 0 });
+  });
+});
+
+describe('Shiki highlight cache', () => {
+  it('reuses a highlight and evicts the oldest insertion at the entry limit', () => {
+    const cache = new HighlightCache(2, 1024);
+    cache.getOrCreate('light', 'ts\nx', () => 'first');
+    cache.getOrCreate('light', 'js\nx', () => 'second');
+    expect(cache.getOrCreate('light', 'ts\nx', () => 'unexpected')).toBe('first');
+    cache.getOrCreate('light', 'ts\ny', () => 'third');
+    expect(cache.get('light', 'ts\nx')).toBeUndefined();
+    expect(cache.get('light', 'js\nx')).toBe('second');
+    expect(cache.get('light', 'ts\ny')).toBe('third');
+  });
+
+  it('counts source and HTML bytes, evicting as many entries as needed without caching oversized results', () => {
+    const cache = new HighlightCache(10, 12);
+    for (const key of ['a', 'b', 'c']) cache.getOrCreate('dark', key, () => '值');
+    expect(cache.get('dark', 'a')).toBe('值');
+    cache.getOrCreate('dark', 'xx', () => '😀');
+    expect(cache.get('dark', 'a')).toBeUndefined();
+    expect(cache.get('dark', 'b')).toBeUndefined();
+    expect(cache.get('dark', 'c')).toBe('值');
+    expect(cache.getOrCreate('dark', 'zz', () => '12345')).toBe('12345');
+    expect(cache.get('dark', 'zz')).toBeUndefined();
+    expect(cache.get('dark', 'xx')).toBe('😀');
+  });
+
+  it('discards obsolete themes and allows retry after highlighting fails', () => {
+    const cache = new HighlightCache(2, 1024);
+    cache.getOrCreate('dark', 'ts\nx', () => 'old');
+    expect(cache.get('light', 'ts\nx')).toBeUndefined();
+    expect(cache.get('dark', 'ts\nx')).toBeUndefined();
+    expect(() => cache.getOrCreate('dark', 'ts\nx', () => { throw new Error('failed'); })).toThrow('failed');
+    expect(cache.getOrCreate('dark', 'ts\nx', () => 'new')).toBe('new');
+  });
+});
+
+describe('diff preview budgets', () => {
+  it('keeps small native hunks eligible for automatic rendering without changing their source', () => {
+    const raw = '@@ -1 +1 @@\n-old\n+new\n';
+    expect(oversizedDiffPreview(raw)).toBeUndefined();
+    expect(diffForDisplay(raw, 'a.ts')).toBe(`--- a/a.ts\n+++ b/a.ts\n${raw}`);
+  });
+
+  it('checks UTF-8 bytes independently of character count, line count and line length', () => {
+    const raw = ('界'.repeat(1365) + '\n').repeat(64);
+    expect(oversizedDiffPreview(raw)).toBeUndefined();
+    expect(oversizedDiffPreview(raw + 'x')).toBe(raw.slice(0, 16 * 1024));
+  });
+
+  it.each(['\n', '\r\n', '\r'])('counts %j once and preserves line endings in the bounded prefix', eol => {
+    const raw = ('x' + eol).repeat(2000);
+    expect(oversizedDiffPreview(raw)).toBeUndefined();
+    expect(oversizedDiffPreview(raw + 'y')).toBe(('x' + eol).repeat(199) + 'x');
+  });
+
+  it('gates long lines and avoids splitting surrogate pairs in a large preview', () => {
+    const line = 'a'.repeat(4096);
+    expect(oversizedDiffPreview(line + '\n' + line)).toBeUndefined();
+    expect(oversizedDiffPreview(line + 'a')).toBe(line + 'a');
+    const prefix = 'x'.repeat(16 * 1024 - 1);
+    expect(oversizedDiffPreview(prefix + '😀' + 'y'.repeat(1024 * 1024))).toBe(prefix);
   });
 });

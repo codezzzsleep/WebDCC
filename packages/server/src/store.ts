@@ -47,10 +47,26 @@ import { readMessagePins, setMessagePin } from './message-pins.js';
 import { artifactForm, artifactSubmissions, saveArtifactSubmission } from './artifact-submissions.js';
 import { ArtifactIndex } from './artifact-index.js';
 import { resolve } from 'node:path';
+import { channel } from 'node:diagnostics_channel';
+import type Database from 'better-sqlite3';
 
 // Scope the lookup to user input even when the planner favors scanning all events in a session.
-const sessionsWithLastInput = `SELECT sessions.*, (SELECT MAX(at) FROM events INDEXED BY events_native_item
+const sessionsWithLastInput = `SELECT sessions.*, (SELECT MAX(at) FROM events
   WHERE session_id = sessions.id AND kind = 'user.message') AS last_used_at FROM sessions`;
+
+const sqlitePerformance = channel('webdcc.performance.v1');
+
+function measureSqlite<T>(operation: string, fn: () => T): T {
+  const started = performance.now();
+  try {
+    const result = fn();
+    sqlitePerformance.publish({ kind: 'sqlite', operation, durationMs: performance.now() - started, failed: false });
+    return result;
+  } catch (error) {
+    sqlitePerformance.publish({ kind: 'sqlite', operation, durationMs: performance.now() - started, failed: true });
+    throw error;
+  }
+}
 
 interface SessionRow {
   last_used_at?: string | null;
@@ -246,6 +262,11 @@ function toWatchdogJob(data: string): WatchdogJob {
 
 export class Store {
   private readonly feedMaintenance = new Map<string, number>();
+  private readonly selectSessionSeq;
+  private readonly insertEvent;
+  private readonly updateSessionSeq;
+  private readonly saveDraft;
+  private readonly appendEventTx: Database.Transaction<(event: AppendEventInput, at: string) => StoredEvent>;
   readonly journal: CommandJournal;
   readonly nativeHistory: NativeHistoryStore;
   readonly interactions: InteractionStore;
@@ -257,11 +278,18 @@ export class Store {
   readonly inputAdmissions: InputAdmissionStore;
   readonly artifacts: ArtifactIndex;
   constructor(private readonly db: Db) {
+    this.selectSessionSeq = db.prepare('SELECT last_seq FROM sessions WHERE id = ?');
+    this.insertEvent = db.prepare(`INSERT INTO events (session_id, seq, turn_id, item_key, kind, native_seq, data, native, at, late, native_envelope_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    this.updateSessionSeq = db.prepare('UPDATE sessions SET last_seq = ?, updated_at = ? WHERE id = ?');
+    this.saveDraft = db.prepare(`INSERT INTO drafts (session_id, text, file_ids, content_parts, revision, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(session_id) DO UPDATE SET text = excluded.text, file_ids = excluded.file_ids, content_parts = excluded.content_parts, revision = excluded.revision, updated_at = excluded.updated_at`);
     this.journal = new CommandJournal(db); this.nativeHistory = new NativeHistoryStore(db, this); this.interactions = new InteractionStore(db);
     this.nativeOwners = new NativeOwnerStore(db); this.nativeEvents = new NativeEventStore(db); this.reconciliations = new NativeReconciliationStore(db, this); this.nativeActions = new NativeActionStore(db);
     this.projectionContexts = new NativeProjectionContexts(db, this.nativeEvents, this.nativeOwners);
     this.inputAdmissions = new InputAdmissionStore(db, this);
     this.artifacts = new ArtifactIndex(db);
+    this.appendEventTx = db.transaction((event: AppendEventInput, at: string) => this.appendEventInTransaction(event, at));
     this.restoreLegacyConversations();
   }
 
@@ -493,13 +521,15 @@ export class Store {
   }
 
   deleteSession(id: string): void {
-    this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`message-pins:${id}`);
-    this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`codex-subagents:${id}`);
-    this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`conversation:${id}`);
-    this.db.prepare('DELETE FROM events WHERE session_id = ?').run(id);
-    this.db.prepare('DELETE FROM feed WHERE session_id = ?').run(id);
-    this.db.prepare('DELETE FROM drafts WHERE session_id = ?').run(id);
-    this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`message-pins:${id}`);
+      this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`codex-subagents:${id}`);
+      this.db.prepare('DELETE FROM app_settings WHERE key = ?').run(`conversation:${id}`);
+      this.db.prepare('DELETE FROM events WHERE session_id = ?').run(id);
+      this.db.prepare('DELETE FROM feed WHERE session_id = ?').run(id);
+      this.db.prepare('DELETE FROM drafts WHERE session_id = ?').run(id);
+      this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+    }).immediate();
   }
 
   updateSession(
@@ -696,52 +726,48 @@ export class Store {
     input = { ...input, data: sanitized as unknown as StoredEvent['data'],
       ...(input.native === undefined ? {} : { native: this.nativeEvents.policyValue(input.sessionId, input.native) }) };
     const at = input.at ?? new Date().toISOString();
-    const tx = this.db.transaction((event: AppendEventInput): StoredEvent => {
-      const current = this.db.prepare('SELECT last_seq FROM sessions WHERE id = ?').get(event.sessionId) as
-        | { last_seq: number }
-        | undefined;
-      if (current === undefined) throw new Error(`会话不存在：${event.sessionId}`);
-      const seq = current.last_seq + 1;
-      this.db
-        .prepare(
-          `INSERT INTO events (session_id, seq, turn_id, item_key, kind, native_seq, data, native, at, late, native_envelope_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          event.sessionId,
-          seq,
-          event.turnId ?? '',
-          event.itemKey,
-          event.kind,
-          event.nativeSeq ?? null,
-          JSON.stringify(event.data),
-          event.native === undefined ? null : JSON.stringify(event.native),
-          at,
-          event.late === true ? 1 : 0,
-          event.nativeEnvelopeId ?? null,
-        );
-      this.db.prepare('UPDATE sessions SET last_seq = ?, updated_at = ? WHERE id = ?').run(seq, at, event.sessionId);
-      const stored: StoredEvent = {
-        sessionId: event.sessionId,
-        seq,
-        turnId: event.turnId,
-        itemKey: event.itemKey,
-        at,
-        kind: event.kind,
-        data: event.data,
-        ...(event.native === undefined ? {} : { native: event.native }),
-        ...(event.nativeSeq === undefined ? {} : { nativeSeq: event.nativeSeq }),
-        ...(event.late === true ? { late: true } : {}),
-        ...(event.nativeEnvelopeId === undefined ? {} : { nativeEnvelopeId: event.nativeEnvelopeId }),
-      };
-      this.interactions.observe(stored);
-      if (event.nativeEnvelopeId !== undefined) this.nativeEvents.projected(event.nativeEnvelopeId, seq);
-      // A derived-cache failure must not discard a native event. The unchanged
-      // watermark causes the next catalog read to repair the missing range.
-      try { this.artifacts.observe(stored); } catch { /* Rebuild from durable events on the next read. */ }
-      return stored;
-    });
-    return tx(input);
+    return measureSqlite('appendEvent', () => this.appendEventTx.immediate(input, at));
+  }
+
+  private appendEventInTransaction(event: AppendEventInput, at: string): StoredEvent {
+    const current = this.selectSessionSeq.get(event.sessionId) as
+      | { last_seq: number }
+      | undefined;
+    if (current === undefined) throw new Error(`会话不存在：${event.sessionId}`);
+    const seq = current.last_seq + 1;
+    this.insertEvent.run(
+      event.sessionId,
+      seq,
+      event.turnId ?? '',
+      event.itemKey,
+      event.kind,
+      event.nativeSeq ?? null,
+      JSON.stringify(event.data),
+      event.native === undefined ? null : JSON.stringify(event.native),
+      at,
+      event.late === true ? 1 : 0,
+      event.nativeEnvelopeId ?? null,
+    );
+    this.updateSessionSeq.run(seq, at, event.sessionId);
+    const stored: StoredEvent = {
+      sessionId: event.sessionId,
+      seq,
+      turnId: event.turnId,
+      itemKey: event.itemKey,
+      at,
+      kind: event.kind,
+      data: event.data,
+      ...(event.native === undefined ? {} : { native: event.native }),
+      ...(event.nativeSeq === undefined ? {} : { nativeSeq: event.nativeSeq }),
+      ...(event.late === true ? { late: true } : {}),
+      ...(event.nativeEnvelopeId === undefined ? {} : { nativeEnvelopeId: event.nativeEnvelopeId }),
+    };
+    this.interactions.observe(stored);
+    if (event.nativeEnvelopeId !== undefined) this.nativeEvents.projected(event.nativeEnvelopeId, seq);
+    // A derived-cache failure must not discard a native event. The unchanged
+    // watermark causes the next catalog read to repair the missing range.
+    try { this.artifacts.observe(stored); } catch { /* Rebuild from durable events on the next read. */ }
+    return stored;
   }
 
   listEvents(sessionId: string, opts: { after?: number; before?: number; limit?: number } = {}): StoredEvent[] {
@@ -801,7 +827,7 @@ export class Store {
   /** Task reducers inspect native system frames as well as typed projections. */
   sessionControlEvents(sessionId: string): StoredEvent[] {
     return (this.db.prepare(`SELECT * FROM events WHERE session_id = ? AND
-      (kind IN ('internal', 'question', 'tool.call') OR json_extract(native, '$.type') = 'system') ORDER BY seq`)
+      (kind IN ('internal', 'question', 'tool.call', 'turn.started', 'turn.completed') OR json_extract(native, '$.type') = 'system') ORDER BY seq`)
       .all(sessionId) as EventRow[]).map(toEvent);
   }
 
@@ -951,20 +977,22 @@ export class Store {
 
   // ---------- feed ----------
   appendFeed(sessionId: string, patch: FeedPatch): number {
-    const at = new Date().toISOString();
-    // Persist the exact event boundary for model/provider changes; timestamps
-    // cannot order a native context sample received in the same millisecond.
-    const storedPatch = patch.model !== undefined || patch.providerId !== undefined
-      ? { ...patch, contextResetSeq: this.getSession(sessionId)?.lastSeq ?? 0 } : patch;
-    const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(storedPatch), at);
-    const updates = (this.feedMaintenance.get(sessionId) ?? 0) + 1;
-    if (updates >= 256) {
-      // Maintenance must not turn an already committed input/feed update into
-      // an apparent dispatch failure. Retry after another bounded interval.
-      try { this.compactFeedStatus(sessionId); } catch { /* Existing feed remains replayable. */ }
-      this.feedMaintenance.set(sessionId, 0);
-    } else this.feedMaintenance.set(sessionId, updates);
-    return Number(info.lastInsertRowid);
+    return measureSqlite('appendFeed', () => {
+      const at = new Date().toISOString();
+      // Persist the exact event boundary for model/provider changes; timestamps
+      // cannot order a native context sample received in the same millisecond.
+      const storedPatch = patch.model !== undefined || patch.providerId !== undefined
+        ? { ...patch, contextResetSeq: this.getSession(sessionId)?.lastSeq ?? 0 } : patch;
+      const info = this.db.prepare('INSERT INTO feed (session_id, patch, at) VALUES (?, ?, ?)').run(sessionId, JSON.stringify(storedPatch), at);
+      const updates = (this.feedMaintenance.get(sessionId) ?? 0) + 1;
+      if (updates >= 256) {
+        // Maintenance must not turn an already committed input/feed update into
+        // an apparent dispatch failure. Retry after another bounded interval.
+        try { this.compactFeedStatus(sessionId); } catch { /* Existing feed remains replayable. */ }
+        this.feedMaintenance.set(sessionId, 0);
+      } else this.feedMaintenance.set(sessionId, updates);
+      return Number(info.lastInsertRowid);
+    });
   }
 
   /** Keep status transitions for disconnected completion/unread consumers.
@@ -1003,11 +1031,16 @@ export class Store {
 
   feedSince(after: number, limit = 500): { feedSeq: number; sessionId: string; patch: FeedPatch }[] {
     const rows = this.db
-      .prepare('SELECT feed_seq, session_id, patch FROM feed WHERE feed_seq > ? ORDER BY feed_seq ASC LIMIT ?')
-      .all(after, Math.min(limit, 1000)) as { feed_seq: number; session_id: string; patch: string }[];
+      .prepare(`WITH latest_input AS (
+        SELECT session_id, MAX(at) AS last_input_at FROM events WHERE kind = 'user.message' GROUP BY session_id
+      )
+      SELECT feed.feed_seq, feed.session_id, feed.patch, latest_input.last_input_at
+        FROM feed LEFT JOIN latest_input ON latest_input.session_id = feed.session_id
+        WHERE feed.feed_seq > ? ORDER BY feed.feed_seq ASC LIMIT ?`)
+      .all(after, Math.min(limit, 1000)) as { feed_seq: number; session_id: string; patch: string; last_input_at: string | null }[];
     return rows.map(row => {
       const patch = JSON.parse(row.patch) as FeedPatch;
-      const lastInputAt = patch.created === true ? this.getSession(row.session_id)?.lastUsedAt : undefined;
+      const lastInputAt = patch.created === true ? row.last_input_at ?? undefined : undefined;
       return { feedSeq: row.feed_seq, sessionId: row.session_id, patch: lastInputAt === undefined ? patch : { ...patch, lastInputAt } };
     });
   }
@@ -1120,15 +1153,13 @@ export class Store {
   }
 
   setDraft(sessionId: string, text: string, fileIds: string[], options: { expectedRevision?: number; contentParts?: InputContent } = {}): DraftDto {
-    return this.db.transaction(() => {
+    return measureSqlite('setDraft', () => this.db.transaction(() => {
       const previous = this.getDraft(sessionId);
       if (options.expectedRevision !== undefined && previous.revision !== options.expectedRevision) throw Object.assign(new Error('草稿已被另一端修改，请重新读取后合并'), { statusCode: 409, code: 'draft-conflict', revision: previous.revision });
       const at = new Date().toISOString(); const revision = previous.revision + 1;
-      this.db.prepare(`INSERT INTO drafts (session_id, text, file_ids, content_parts, revision, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(session_id) DO UPDATE SET text = excluded.text, file_ids = excluded.file_ids, content_parts = excluded.content_parts, revision = excluded.revision, updated_at = excluded.updated_at`)
-        .run(sessionId, text, JSON.stringify(fileIds), options.contentParts === undefined ? null : JSON.stringify(options.contentParts), revision, at);
+      this.saveDraft.run(sessionId, text, JSON.stringify(fileIds), options.contentParts === undefined ? null : JSON.stringify(options.contentParts), revision, at);
       return { text, fileIds, updatedAt: at, revision, ...(options.contentParts === undefined ? {} : { contentParts: options.contentParts }) };
-    })();
+    }).immediate());
   }
 
   // ---------- files ----------

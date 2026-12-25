@@ -79,3 +79,47 @@ it('disconnect clears live hot items so an interrupted stream cannot remain acti
   mocks.options.at(-1)?.onState('reconnecting', 1);
   expect(store.getHot('s')).toEqual([]);
 });
+
+const terminal = (turnId: string, seq: number): StoredEvent => ({
+  ...completed(turnId, seq), itemKey: 'end', kind: 'turn.completed',
+  data: { status: 'completed', durationMs: 1, answerItemKeys: [] },
+});
+
+it('preserves completed TurnModel identities across hot deltas, ordered appends and sparse rebuilds', () => {
+  const { store, feed } = fixture();
+  for (let i = 1; i <= 100; i++) store.applyEvent(terminal(String(i), i * 2), true);
+  feed({ op: 'snapshot', sessionId: 's', items: [hot('live', 'start')] });
+  const initial = store.getTurns('s');
+  const events = store.getEvents('s');
+  const reused = () => store.getTurns('s').filter((turn, i) => i < 100 && turn === initial[i]).length;
+  feed({ op: 'delta', sessionId: 's', turnId: 'live', itemKey: 'shared', field: 'text', append: ' next' });
+  expect(reused()).toBe(100);
+  expect(store.getTurns('s')[100]).not.toBe(initial[100]);
+  store.applyEvent(completed('live', 201));
+  expect(reused()).toBe(100);
+  expect(events).toHaveLength(100);
+  store.applyEvent(completed('9', 202), true);
+  expect(reused()).toBe(99);
+  expect(initial[8]?.events).toHaveLength(1);
+  store.applyEvent(completed('10', 19), true);
+  expect(reused()).toBe(98);
+  expect(store.getTurns('s')[9]?.events.map(row => row.seq)).toEqual([19, 20]);
+  expect(store.getEvents('s').map(row => row.seq)).toEqual([...store.getEvents('s')].map(row => row.seq).sort((a, b) => a - b));
+});
+
+it('replaces completion identities on a sequence overwrite and shares unchanged session metadata', () => {
+  const { store, feed } = fixture();
+  const start = (turnId: string) => feed({ op: 'update', sessionId: 's', turnId, itemKey: 'shared',
+    data: { started: true, kind: 'reasoning', data: { text: 'new' } } });
+  const sessions = store.getSessions();
+  store.applyEvent(terminal('a', 1), true);
+  start('a');
+  expect(store.getHot('s')).toEqual([]);
+  store.applyEvent(completed('b', 1), true);
+  start('a'); start('b');
+  expect(store.getHot('s')).toEqual([hot('a', 'new')]);
+  expect(store.getSessions()).toBe(sessions);
+  feed({ op: 'feed', sessionId: 's', feedSeq: 1, patch: { status: 'running' } });
+  expect(store.getSessions()).not.toBe(sessions);
+  expect(store.getSessions()[0]?.status).toBe('running');
+});

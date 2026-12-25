@@ -1,6 +1,109 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { CodexAdapter } from './adapter.js';
+import { JsonRpcStdio } from './rpc.js';
 import type { EventData } from '@webdcc/protocol';
+
+it.each(['dispose', 'late exit'])('keeps a failed kill owned until confirmed by %s', async confirmation => {
+  const adapter = new CodexAdapter({ command: process.execPath, env: {} });
+  adapter.probe = async () => ({ installed: true, version: '0.167.0', pinnedVersion: '0.167.0', compatible: true, auth: 'unknown' });
+  const opts = { sessionId: 'owned', nativeId: 'thread', providerId: null, cwd: process.cwd() };
+  const spawn = JsonRpcStdio.start;
+  let rpc: JsonRpcStdio | undefined;
+  const start = vi.spyOn(JsonRpcStdio, 'start').mockImplementation(options => {
+    if (rpc) throw new Error('overlapping process');
+    rpc = spawn({ ...options, args: ['-e', 'setInterval(()=>{},1000)'] });
+    vi.spyOn(rpc.child, 'kill').mockReturnValueOnce(false);
+    return rpc;
+  });
+  try {
+    await expect(adapter.resume({ ...opts, onManagedProcess: () => { throw new Error('registration failed'); } }))
+      .rejects.toThrow('SIGKILL');
+    expect(adapter.debugProcesses().map(owner => owner.pid)).toEqual([rpc!.child.pid]);
+    await expect(adapter.send('owned', { text: 'blocked' })).rejects.toMatchObject({ code: 'native-ownership-retained' });
+    await expect(adapter.create(opts)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(adapter.resume({ ...opts, sessionId: 'another' })).rejects.toMatchObject({ statusCode: 409 });
+    expect(start).toHaveBeenCalledTimes(1);
+    if (confirmation === 'dispose') await adapter.dispose('owned');
+    else {
+      rpc!.child.kill('SIGKILL');
+      await vi.waitFor(() => expect(adapter.debugProcesses()).toHaveLength(0));
+    }
+    expect(rpc!.child.signalCode).toBe('SIGKILL');
+    expect(adapter.debugProcesses()).toHaveLength(0);
+  } finally {
+    start.mockRestore();
+    await rpc?.kill();
+  }
+});
+
+it('keeps a retiring owner during disposal, propagates failure and releases on retry', async () => {
+  const { adapter } = CodexAdapter.replay('s', 'thread');
+  const runtime = adapter['sessions'].get('s')!;
+  let rejectKill!: (error: Error) => void;
+  const kill = vi.fn(async () => {}).mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectKill = reject; }));
+  runtime.rpc.kill = kill;
+  const disposal = adapter.dispose('s');
+  await expect(adapter.send('s', { text: 'blocked' })).rejects.toMatchObject({ statusCode: 409 });
+  rejectKill(new Error('exit unconfirmed'));
+  await expect(disposal).rejects.toThrow('exit unconfirmed');
+  expect(adapter['sessions'].get('s')).toBe(runtime);
+  await adapter.dispose('s');
+  expect(kill).toHaveBeenCalledTimes(2);
+  expect(adapter['sessions'].has('s')).toBe(false);
+});
+
+it.each(['resolve', 'reject'])('clears the 2s readiness timer when readiness settles first (%s)', async outcome => {
+  vi.useFakeTimers();
+  try {
+    const { adapter } = CodexAdapter.replay('s', 'thread');
+    const runtime = adapter['sessions'].get('s')!;
+    runtime.rpc.request = vi.fn().mockRejectedValue(new Error('reached transport'));
+    if (outcome === 'reject') runtime.ready = Promise.reject(new Error('readiness failed'));
+    const before = vi.getTimerCount();
+    await expect(adapter.send('s', { text: 'test' })).rejects.toThrow(outcome === 'resolve' ? 'reached transport' : 'readiness failed');
+    expect(vi.getTimerCount()).toBe(before);
+  } finally { vi.useRealTimers(); }
+});
+
+function turnReplay() {
+  const replay = CodexAdapter.replay('s', 'thread');
+  let i = 0;
+  return (method: string, params: Record<string, unknown>) => replay.feed({ i: ++i, t: i, dir: 'in', ch: 'rpc',
+    frame: { method, params: { threadId: 'thread', ...params } } });
+}
+
+it('finalizes only the started summary before turn.end and preserves retry continuations', () => {
+  const feed = turnReplay();
+  const part = { turnId: 't', itemId: 'reason', summaryIndex: 0 };
+  feed('turn/started', { turn: { id: 't' } });
+  feed('item/reasoning/summaryPartAdded', { ...part, itemId: 'placeholder' });
+  feed('item/reasoning/summaryTextDelta', { ...part, delta: 'Before' });
+  const retry = feed('error', { turnId: 't', willRetry: true, error: { message: 'Reconnecting' } });
+  expect(retry).toMatchObject([{ type: 'item.complete', kind: 'error', native: { willRetry: true } }]);
+  feed('item/reasoning/summaryTextDelta', { ...part, delta: ' after' });
+  expect(feed('turn/completed', { turn: { id: 't', status: 'interrupted' } })).toMatchObject([
+    { type: 'item.complete', itemKey: 'reason', kind: 'reasoning', nativeTurnId: 't', data: { text: 'Before after', incomplete: true } },
+    { type: 'turn.end', nativeTurnId: 't', status: 'interrupted' },
+  ]);
+  expect(feed('item/reasoning/summaryTextDelta', { ...part, delta: 'late' }).some(e => e.type === 'item.update')).toBe(false);
+});
+
+it.each([{ status: 'inProgress' }, { status: 'future' }, {}, { status: 'completed', error: { message: 'conflict' } }])(
+  'diagnoses an unconfirmed terminal without closing the native turn (%j)', fields => {
+    const feed = turnReplay();
+    const turn = { id: 't', ...fields };
+    feed('turn/started', { turn: { id: 't' } });
+    feed('item/started', { turnId: 't', item: { type: 'reasoning', id: 'r', summary: ['partial'], content: [] } });
+    expect(feed('turn/completed', { turn })).toMatchObject([
+      { type: 'item.complete', kind: 'notice', native: { turn }, nativeTurnId: 't', data: { level: 'warning', nativeType: 'runtime-unobserved' } },
+    ]);
+    expect(feed('turn/completed', { turn: { id: 't', status: 'failed' } })).toMatchObject([
+      { type: 'item.complete', kind: 'reasoning', data: { text: 'partial', incomplete: true } },
+      { type: 'turn.end', status: 'failed' },
+    ]);
+  },
+);
+
 it.each([false, true, undefined])('preserves request_user_input isBlocking=%s and never derives it from autoResolutionMs', async isBlocking => {
   const replay = CodexAdapter.replay('s', 'thread');
   const events = replay.feed({ i: 1, t: 0, dir: 'in', ch: 'rpc', frame: { id: 'blocking', method: 'item/tool/requestUserInput', params: { threadId: 'thread', turnId: 'turn', itemId: 'tool', isBlocking, autoResolutionMs: 1, questions: [{ id: 'q', question: 'preserved' }] } } });

@@ -49,9 +49,17 @@ it('desktop columns resize with pointer and keyboard, persist, reset and keep th
     expect(await width(sidebar)).toBeCloseTo(initialSidebar + 86, 0);
     await right.focus(); await page.keyboard.press('End');
     expect(await width(main)).toBeGreaterThanOrEqual(320);
+    const preferredInfo = await width(info);
+    const storedInfo = () => page.evaluate(() => localStorage.getItem('wdcc:panel-width:v1:info'));
+    expect(await storedInfo()).toBe(String(preferredInfo));
     await page.setViewportSize({ width: 1100, height: 900 });
+    await expect.poll(() => width(info)).toBeLessThan(preferredInfo);
     await expect.poll(() => width(main)).toBeGreaterThanOrEqual(320);
+    expect(await storedInfo()).toBe(String(preferredInfo));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(() => width(info)).toBe(preferredInfo);
     await right.dblclick(); await left.dblclick();
+    expect(await storedInfo()).toBeNull();
     await expect.poll(() => width(sidebar)).toBeCloseTo(initialSidebar, 0);
     await page.getByRole('button', { name: '收起侧边栏', exact: true }).click();
     await browserExpect(left).toHaveCount(0);

@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { WebSocket } from 'ws';
 import { authorityOf, isAuthenticated, requestBoundaryError, type RequestBoundary } from './auth.js';
 import type { NativeProcessSupervisor } from './native-terminal-process.js';
-import { nativeControlCommandId } from './native-terminal-routes.js';
+import { nativeCloseReason, nativeControlCommandId } from './native-terminal-routes.js';
 import { nativeSurfaceError } from './native-surface.js';
 
 export type NativeProcessControlAction =
@@ -12,6 +12,7 @@ export type NativeProcessControlAction =
   | { kind: 'native-process.stop' | 'native-process.close'; commandId: string; sessionId: string; processId: string; generation: number };
 export interface NativeProcessRoutesDeps {
   supervisor: NativeProcessSupervisor;
+  disposeOnClose?: boolean;
   config: RequestBoundary & { token: string };
   executeControl<T>(action: NativeProcessControlAction, run: () => Promise<T>): Promise<T>;
 }
@@ -64,7 +65,8 @@ export function registerNativeProcessRoutes(app: FastifyInstance, deps: NativePr
     let detach: (() => void) | undefined;
     let messages = 0;
     let windowAt = Date.now();
-    const fail = (reason: string): void => { detach?.(); detach = undefined; socket.close(1008, reason.slice(0, 100)); };
+    const cleanup = (): void => { detach?.(); detach = undefined; socket.removeListener('message', onMessage); };
+    const close = (code: number, reason: string): void => { cleanup(); socket.close(code, nativeCloseReason(reason)); };
     const onMessage = (raw: Buffer): void => {
       try {
         if (raw.byteLength > 70 * 1024) throw nativeSurfaceError('原生进程输入消息超限', 400);
@@ -72,18 +74,18 @@ export function registerNativeProcessRoutes(app: FastifyInstance, deps: NativePr
         if (++messages > 200) throw nativeSurfaceError('原生进程输入频率超限', 429);
         const message = JSON.parse(raw.toString('utf8')) as { type?: string; generation?: number; data?: string; rows?: number; cols?: number; closeStdin?: boolean };
         if (message.generation !== generation) throw nativeSurfaceError('原生进程代际已变化');
-        if (message.type === 'input' && typeof message.data === 'string') void supervisor.write(id, generation, message.data, message.closeStdin === true).catch(error => fail(error instanceof Error ? error.message : 'native stdin failed'));
-        else if (message.type === 'resize') void supervisor.resize(id, generation, message.rows!, message.cols!).catch(error => fail(error instanceof Error ? error.message : 'native resize failed'));
+        if (message.type === 'input' && typeof message.data === 'string') void supervisor.write(id, generation, message.data, message.closeStdin === true).catch(() => close(1008, '原生进程输入失败'));
+        else if (message.type === 'resize') void supervisor.resize(id, generation, message.rows!, message.cols!).catch(() => close(1008, '原生进程尺寸调整失败'));
         else throw nativeSurfaceError('无效的原生进程消息', 400);
-      } catch (error) { fail(error instanceof Error ? error.message : 'native process message failed'); }
+      } catch { close(1008, '原生进程消息处理失败'); }
     };
-    socket.on('close', () => { detach?.(); detach = undefined; socket.removeListener('message', onMessage); });
-    socket.on('error', () => { detach?.(); detach = undefined; });
+    socket.on('close', cleanup);
+    socket.on('error', cleanup);
     try {
       if (!Number.isSafeInteger(generation) || !Number.isSafeInteger(afterSeq) || afterSeq < 0) throw nativeSurfaceError('原生进程代际或恢复水位无效', 400);
-      detach = supervisor.attach(id, generation, { send: frame => { if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 1024 * 1024) throw nativeSurfaceError('原生进程输出背压'); socket.send(JSON.stringify(frame)); }, close: (code, reason) => { detach?.(); detach = undefined; socket.close(code, reason); } }, afterSeq);
+      detach = supervisor.attach(id, generation, { send: frame => { if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 1024 * 1024) throw nativeSurfaceError('原生进程输出背压'); socket.send(JSON.stringify(frame)); }, close }, afterSeq);
       socket.on('message', onMessage);
-    } catch (error) { fail(error instanceof Error ? error.message : 'native process unavailable'); }
+    } catch { close(1008, '原生进程连接不可用'); }
   });
-  app.addHook('onClose', async () => supervisor.dispose());
+  if (deps.disposeOnClose !== false) app.addHook('onClose', async () => supervisor.dispose());
 }

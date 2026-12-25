@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FsListResponse, FsReadResponse } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
-import { copyText } from '../lib/copy-text.js';
 import { useStoreVersion } from '../lib/hooks.js';
 import { store } from '../lib/store.js';
 import { agentText } from '../lib/agents.js';
 import { AgentMark } from './AgentMark.js';
 import { Icon } from './Icon.js';
 import { Timeline } from './Timeline.js';
-import { confirmFileEditorLeave, hasUnsavedFileDrafts, FileEditor } from './FileEditor.js';
+import { confirmFileEditorLeave, hasUnsavedFileDrafts, FileCopyButton, FileEditor } from './FileEditor.js';
 import { DiffPreview } from './DiffPreview.js';
 import { ArtifactFormPanel } from './ArtifactFormPanel.js';
 import { ArtifactGuide } from './ArtifactGuide.js';
@@ -108,10 +107,7 @@ function FilesView({ workspaceId, initialFile }: { workspaceId: string; initialF
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
-  const [pathCopied, setPathCopied] = useState(false);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { setFilter(''); }, [workspaceId, path]);
-  useEffect(() => () => { if (copyTimer.current !== null) clearTimeout(copyTimer.current); }, []);
   const setPath = (next: string): void => {
     if (preview !== null && !confirmFileEditorLeave(workspaceId, preview.file.path)) return;
     generation.current += 1;
@@ -127,12 +123,6 @@ function FilesView({ workspaceId, initialFile }: { workspaceId: string; initialF
   const entries = listing !== null && 'entries' in listing ? listing.entries : [];
   const filteredEntries = filter.trim() === '' ? entries : entries.filter(entry => entry.name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
   const currentPath = preview?.file.path ?? linkedFile ?? path;
-  const copyPath = async (): Promise<void> => {
-    if (!await copyText(currentPath || '.')) return;
-    setPathCopied(true);
-    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => { setPathCopied(false); copyTimer.current = null; }, 1400);
-  };
   useEffect(() => {
     const epoch = ++generation.current;
     setLoading(true); setPreviewError(null);
@@ -170,7 +160,7 @@ function FilesView({ workspaceId, initialFile }: { workspaceId: string; initialF
             </span>
           ))}
         {preview !== null || linkedFile !== undefined ? <span> / {currentPath.split('/').at(-1)}</span> : null}
-        <button type="button" className="btn small files-breadcrumb-copy" aria-label="复制当前路径" onClick={() => void copyPath()}>{pathCopied ? '已复制路径' : '复制路径'}</button>
+        <FileCopyButton kind="path" text={currentPath || '.'} />
       </div>
       {linkedFile === undefined ? <div className="row-actions" style={{ marginBottom: 10 }}>
         <button type="button" className="btn small" onClick={() => { setCreating('file'); setNewName(''); setCreateError(null); }}>

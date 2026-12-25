@@ -18,6 +18,28 @@ import { captureNativeIdentitySnapshot, inspectNativeProcessIdentity, type Nativ
 import { payloadHash } from './command-journal.js';
 import { holdsCodexWriter, releasedCodexWriter } from './codex-writer-lock.js';
 import { claudeTerminalPermissionMode } from './claude-terminal-permissions.js';
+import { registerReferenceResponseHook } from './session-reference-jobs.js';
+
+const nativeClosers = new WeakMap<FastifyInstance, () => Promise<void>>();
+
+/** Also reachable if HTTP draining stalls before Fastify runs its onClose hooks. */
+export function closeNativeSurfaces(app: FastifyInstance): Promise<void> {
+  return nativeClosers.get(app)?.() ?? Promise.resolve();
+}
+
+export async function shutdownStep(name: string, run: () => void | Promise<void>, timeoutMs = 15_000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.resolve().then(run),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(name + ' shutdown timed out')), timeoutMs); }),
+    ]);
+  } catch (cause) {
+    throw new Error(name + ' shutdown failed', { cause });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const same = (a: RuntimeIdentity, b: RuntimeIdentity): boolean => a.generation === b.generation && a.ownerId === b.ownerId && a.hostId === b.hostId;
 async function executablePath(command: string): Promise<string> {
@@ -33,8 +55,12 @@ async function executablePath(command: string): Promise<string> {
 
 /** Fixed server-selected launches; the HTTP caller cannot supply argv/env/cwd. */
 export function registerNativeSurfaces(app: FastifyInstance, store: Store, manager: SessionManager, config: Config, onEvent: (event: StoredEvent) => void): void {
+  registerReferenceResponseHook(app);
   const baselines = new Map<string, NativeIdentitySnapshot>();
   const temporarySettings = new Map<string, string>();
+  const releases = new Set<Promise<void>>();
+  const releaseErrors: unknown[] = [];
+  let closing: Promise<void> | undefined;
   const terminals = new NativeTerminalSupervisor({
     owners: store.nativeOwners,
     logRoot: join(config.dataDir, 'temporary-native-logs'),
@@ -143,11 +169,21 @@ export function registerNativeSurfaces(app: FastifyInstance, store: Store, manag
         kind: 'internal', data: { nativeType: 'native-cli-identity' }, native: inspection });
       onEvent(event);
     },
-    onReleased: async (target, verified) => {
+    onReleased: (target, verified) => {
       baselines.delete(target.ownerSessionId);
       const settings = temporarySettings.get(target.ownerSessionId); temporarySettings.delete(target.ownerSessionId);
-      if (settings) await rm(settings, { recursive: true, force: true });
-      manager.updateSessionAndFeed(target.ownerSessionId, { status: verified ? 'idle' : 'error' }, { status: verified ? 'idle' : 'error' });
+      // The PTY exit callback schedules this work without awaiting it.
+      const release = (async () => {
+        try { manager.updateSessionAndFeed(target.ownerSessionId, { status: verified ? 'idle' : 'error' }, { status: verified ? 'idle' : 'error' }); }
+        finally { if (settings) await rm(settings, { recursive: true, force: true }); }
+      })();
+      releases.add(release);
+      void release.then(() => releases.delete(release), error => {
+        releases.delete(release);
+        if (closing) releaseErrors.push(error);
+        else process.stderr.write('webdcc: 原生终端释放清理失败\n');
+      });
+      return release;
     },
   });
   const runtime = (sessionId: string) => {
@@ -206,13 +242,13 @@ export function registerNativeSurfaces(app: FastifyInstance, store: Store, manag
     try { return (kind.startsWith('native-terminal.') ? terminals.get(reference.id) : processes.get(reference.id)) as T; }
     catch { throw nativeSurfaceError('此原生资源已不在当前服务中，不能重复启动', 410); }
   };
-  registerNativeTerminalRoutes(app, { supervisor: terminals, config, executeControl,
+  registerNativeTerminalRoutes(app, { supervisor: terminals, disposeOnClose: false, config, executeControl,
     takeoverStatus: sessionId => {
       const session = manager.requireSession(sessionId); const runtime = manager.getRuntime(sessionId);
       return { allowed: session.agent === 'codex' && runtime?.status === 'idle' && runtime.turnId === null && !store.journal.queue(sessionId).length,
         reason: session.agent !== 'codex' ? '此版本未验证本地会话跨进程仲裁，请使用独立原生会话' : '接管时将核对原生线程写锁、历史与设置；请先结束当前工作' };
     }, returnToStructured: sessionId => manager.returnFromNativeTerminal(sessionId) });
-  registerNativeProcessRoutes(app, { supervisor: processes, config, executeControl });
+  registerNativeProcessRoutes(app, { supervisor: processes, disposeOnClose: false, config, executeControl });
   const peers = new NativePeerSupervisor(async sessionId => {
     const session = manager.requireSession(sessionId); const value = manager.getRuntime(sessionId);
     const connection = value?.adapter.nativePeerConnection?.(sessionId);
@@ -226,7 +262,7 @@ export function registerNativeSurfaces(app: FastifyInstance, store: Store, manag
       hold: () => manager.holdNativeActivity(sessionId),
     };
   }, join(config.dataDir, 'temporary-native-peer-logs'));
-  registerNativeTerminalRoutes(app, { base: '/api/native-peer', supervisor: peers, config,
+  registerNativeTerminalRoutes(app, { base: '/api/native-peer', supervisor: peers, disposeOnClose: false, config,
     executeControl: async (action, run) => {
       const { kind, commandId, sessionId, ...payload } = action;
       const response = await store.nativeActions.execute(sessionId, { commandId, action: { type: `native-peer-${kind.split('.').at(-1)}`, ...payload } }, run);
@@ -238,4 +274,22 @@ export function registerNativeSurfaces(app: FastifyInstance, store: Store, manag
         reason: '此原生版本或当前运行实例未提供并行界面；现有任务保持运行' };
     },
   });
+
+  // All three still need live manager identities and the open store. Run them
+  // together so one failed supervisor cannot prevent the other exits.
+  const dispose = (): Promise<void> => closing ??= (async () => {
+    const results = await Promise.allSettled([
+      shutdownStep('native peers', () => peers.dispose(), 12_000),
+      shutdownStep('native processes', () => processes.dispose(), 12_000),
+      shutdownStep('native terminals', async () => {
+        try { await terminals.dispose(); }
+        finally { await Promise.allSettled(releases); }
+      }, 12_000),
+    ]);
+    const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    errors.push(...releaseErrors);
+    if (errors.length) throw new AggregateError(errors, 'Native surface shutdown failed');
+  })();
+  nativeClosers.set(app, dispose);
+  app.addHook('onClose', dispose);
 }

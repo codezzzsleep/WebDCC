@@ -3,6 +3,8 @@ import type { EventData, StoredEvent, UsageData } from './events.js';
 export type UsageEvent = Pick<StoredEvent, 'kind' | 'data' | 'native' | 'at' | 'itemKey'>;
 export type CodexUsageHistory = Map<string, { latest: number; seen: Set<number> }>;
 export interface UsageObservation {
+  /** Scoped to one turn. Absent on anonymous observations and terminal snapshots. */
+  identity?: string;
   usage: UsageData;
   at: string;
   terminal: boolean;
@@ -16,6 +18,18 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 function count(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function usageIdentity(itemKey: string, thread: string, sources: (Record<string, unknown> | undefined)[]): string | undefined {
+  // A provider can replay the same observation under another transport item.
+  // Prefer explicit usage/attempt IDs and keep their namespaces distinct.
+  for (const field of ['usageId', 'usageKey', 'attemptId', 'attemptKey']) {
+    for (const source of sources) {
+      const id = source?.[field];
+      if (typeof id === 'string' && id.length > 0) return JSON.stringify([thread, field, id]);
+    }
+  }
+  return typeof itemKey === 'string' && itemKey.length > 0 ? JSON.stringify([thread, 'itemKey', itemKey]) : undefined;
 }
 
 /** Read original usage where older projections lost fields or scope. Codex's
@@ -33,6 +47,8 @@ export function observeUsage(event: UsageEvent, codexTotals: CodexUsageHistory, 
   if (data === undefined && !claude && !dsh && codex === undefined) return undefined;
 
   const usage = { ...data };
+  const thread = typeof native?.['threadId'] === 'string' ? native['threadId'] : '';
+  const identity = terminal ? undefined : usageIdentity(event.itemKey, thread, [record(data), native, source, codex]);
   let nativeTotal: number | undefined;
   // Older Codex rows retain these projected counters without the original
   // last/total pair. Timing scope alone cannot prove complete accounting.
@@ -47,10 +63,10 @@ export function observeUsage(event: UsageEvent, codexTotals: CodexUsageHistory, 
     usage.reasoningOutputTokens = count(last?.['reasoningOutputTokens']);
     usage.scope = 'attempt';
     const total = count(record(codex['total'])?.['totalTokens']);
-    const thread = typeof native?.['threadId'] === 'string' ? native['threadId'] : '';
     if (total !== undefined) {
       const history = codexTotals.get(thread);
       if (history?.seen.has(total)) return undefined;
+      // Cumulative counters can expose a gap, but cannot identify a response.
       const responseTokens = nativeTotal ?? completeSum([usage.inputTokens, usage.outputTokens]);
       partial = responseTokens !== undefined && total - (history?.latest ?? 0) !== responseTokens;
       if (history === undefined) codexTotals.set(thread, { latest: total, seen: new Set([total]) });
@@ -84,7 +100,7 @@ export function observeUsage(event: UsageEvent, codexTotals: CodexUsageHistory, 
   const exactNativeTotal = nativeTotal !== undefined && nativeTotal >= (observed ?? 0) &&
     (!allBucketsKnown || nativeTotal === observed);
   const tokens = exactNativeTotal ? nativeTotal : observed;
-  return { usage, at: event.at, terminal, tokens,
+  return { usage, at: event.at, terminal, tokens, ...(identity === undefined ? {} : { identity }),
     partial: partial || tokens === undefined || (!exactNativeTotal && (!allBucketsKnown || nativeTotal !== undefined)) };
 }
 
@@ -97,7 +113,17 @@ function completeSum(counts: readonly (number | undefined)[]): number | undefine
 /** Attempt records cover responses; a terminal snapshot is an alternative
  * source for a turn with no attempt records. */
 export function selectTurnUsage(observations: readonly UsageObservation[]): UsageObservation[] {
-  const attempts = observations.filter(sample => !sample.terminal && sample.usage.scope === 'attempt');
+  const seen = new Set<string>();
+  const attempts: UsageObservation[] = [];
+  for (const sample of observations) {
+    if (sample.terminal || sample.usage.scope !== 'attempt') continue;
+    // Keep the first observation (including its original generation timer).
+    if (sample.identity !== undefined && sample.identity !== '') {
+      if (seen.has(sample.identity)) continue;
+      seen.add(sample.identity);
+    }
+    attempts.push(sample);
+  }
   if (attempts.length > 0) return attempts;
   const latest = observations.findLast(sample => !sample.terminal) ?? observations.at(-1);
   return latest === undefined ? [] : [latest];

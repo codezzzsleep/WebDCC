@@ -175,8 +175,8 @@ async function sidecarBuffers(dataDir: string): Promise<{ entries: SourceEntry[]
     return { entries, states };
   } catch (error) { clearBuffers(entries); throw error; }
 }
-function databaseReferences(db: Db, dataDir: string): SourceEntry[] {
-  const entries: SourceEntry[] = []; const hashes = new Map<string, number>();
+function databaseReferences(db: Db, dataDir: string): { entries: SourceEntry[]; emptyUploadIds: string[] } {
+  const entries: SourceEntry[] = []; const hashes = new Map<string, number>(); const emptyUploadIds: string[] = [];
   for (const row of db.prepare('SELECT sha256, size FROM files ORDER BY sha256').all() as { sha256: string; size: number }[]) {
     if (typeof row.sha256 !== 'string' || !SHA256.test(row.sha256) || !Number.isSafeInteger(row.size) || row.size < 0) fail('快照 CAS 引用无效');
     if (hashes.has(row.sha256)) { if (hashes.get(row.sha256) !== row.size) fail('同一 CAS hash 的文件别名大小不一致'); continue; }
@@ -189,12 +189,13 @@ function databaseReferences(db: Db, dataDir: string): SourceEntry[] {
     if (typeof row.id !== 'string' || !UUID.test(row.id) || !Number.isSafeInteger(row.size) || row.size < 0) fail('快照上传引用无效');
     let indices: unknown; try { indices = JSON.parse(row.received); } catch { fail('快照上传分片索引无效'); }
     if (!Array.isArray(indices) || new Set(indices).size !== indices.length || indices.some(index => !Number.isSafeInteger(index) || index < 0 || index >= Math.ceil(row.size / CHUNK_SIZE))) fail('快照上传分片索引无效');
+    if (indices.length === 0) emptyUploadIds.push(row.id);
     for (const index of indices as number[]) {
       const path = `uploads/${row.id}/${index}`;
       entries.push({ path, source: join(dataDir, path), bytes: Math.min(CHUNK_SIZE, row.size - index * CHUNK_SIZE) });
     }
   }
-  return entries;
+  return { entries, emptyUploadIds };
 }
 
 async function encryptEntry(header: PublicHeader, key: Buffer, entry: SourceEntry, destination: string, sourceRoot: string, signal?: AbortSignal): Promise<BackupEntry> {
@@ -269,12 +270,14 @@ async function loadManifest(backupRoot: string, key: Buffer, limits: BackupLimit
   return { header, manifest };
 }
 
-function validateReferences(db: Db, manifest: BackupManifest, root: string): void {
-  const expected = databaseReferences(db, root); const present = new Map(manifest.entries.filter(entry => entry.path.startsWith('files/') || entry.path.startsWith('uploads/')).map(entry => [entry.path, entry]));
+function validateReferences(db: Db, manifest: BackupManifest, root: string): string[] {
+  const { entries: expected, emptyUploadIds } = databaseReferences(db, root);
+  const present = new Map(manifest.entries.filter(entry => entry.path.startsWith('files/') || entry.path.startsWith('uploads/')).map(entry => [entry.path, entry]));
   if (expected.length !== present.size || expected.some(reference => {
     const entry = present.get(reference.path);
     return !entry || entry.bytes !== reference.bytes || reference.sha256 !== undefined && entry.sha256 !== reference.sha256;
   })) fail('数据库引用与备份对象 hash、大小或清单不一致');
+  return emptyUploadIds;
 }
 
 async function emptyDestination(destination: string): Promise<string> {
@@ -319,7 +322,7 @@ export async function createEncryptedBackup(options: CreateBackupOptions): Promi
     });
     const db = new Database(snapshot, { readonly: true, fileMustExist: true });
     let info: ReturnType<typeof inspectDatabase>; let entries: SourceEntry[];
-    try { info = inspectDatabase(db); entries = [{ path: 'webdcc.db', source: snapshot, bytes: (await lstat(snapshot)).size }, ...databaseReferences(db, dataDir), ...captured.entries]; }
+    try { info = inspectDatabase(db); entries = [{ path: 'webdcc.db', source: snapshot, bytes: (await lstat(snapshot)).size }, ...databaseReferences(db, dataDir).entries, ...captured.entries]; }
     finally { db.close(); }
     if (entries.length > limits.maxEntries || entries.reduce((total, entry) => total + entry.bytes, 0) > limits.maxBytes) fail('快照超过备份容量上限');
     const manifest: BackupManifest = { format: FORMAT, version: VERSION, createdAt: new Date().toISOString(), schemaVersion: info.schemaVersion, tableCounts: info.tableCounts, entries: [], consistency: options.consistency, sidecars: captured.states,
@@ -378,13 +381,19 @@ export async function restoreEncryptedBackup(options: RestoreBackupOptions): Pro
     staged = await mkdtemp(join(dirname(destination), '.restore-private-'));
     for (const entry of manifest.entries) await decryptEntry(header, key, entry, backupRoot, join(staged, entry.path), options.signal);
     const raw = new Database(join(staged, 'webdcc.db'), { readonly: true, fileMustExist: true });
+    let emptyUploadIds: string[];
     try {
       const inspected = inspectDatabase(raw);
       if (inspected.schemaVersion !== manifest.schemaVersion || JSON.stringify(inspected.tableCounts) !== JSON.stringify(manifest.tableCounts)) fail('恢复数据库与 manifest 不一致');
-      validateReferences(raw, manifest, staged);
+      emptyUploadIds = validateReferences(raw, manifest, staged);
     } finally { raw.close(); }
     if (options.upgradeSchema) { const db = openDb(join(staged, 'webdcc.db')); try { inspectDatabase(db); db.pragma('wal_checkpoint(TRUNCATE)'); } finally { db.close(); } }
     await mkdir(join(staged, 'files'), { recursive: true, mode: 0o700 }); await mkdir(join(staged, 'uploads'), { recursive: true, mode: 0o700 });
+    // Only uploads without acknowledged chunks have no object to create their directory.
+    for (const id of emptyUploadIds) {
+      cancelled(options.signal);
+      await mkdir(join(staged, 'uploads', id), { mode: 0o700 });
+    }
     clearBuffers((await sidecarBuffers(staged)).entries); await syncTree(staged); cancelled(options.signal);
     await emptyDestination(destination); await rename(staged, destination); staged = undefined; published = destination; await syncDirectory(dirname(destination));
     published = undefined;

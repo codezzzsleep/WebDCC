@@ -47,6 +47,23 @@ it.each([390, 1280])('reads the full end of plain, highlighted and unsupported-l
     expect(await page.getByTestId('timeline').evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollLeft === 0)).toBe(true);
     await page.reload(); await page.locator('.markdown pre').first().waitFor();
     expect(await page.locator('.markdown pre').first().textContent()).toBe(line + '\n第二行原文');
+    const code = page.locator('.markdown pre').first();
+    const search = page.getByRole('searchbox', { name: '在当前对话中搜索' });
+    if (width < 1024) {
+      const inspector = page.getByTestId('subagent-dock');
+      expect(await inspector.getAttribute('role')).toBeNull();
+      expect(await inspector.getAttribute('aria-modal')).toBeNull();
+    }
+    await code.focus();
+    await code.dispatchEvent('keydown', { key: 'f', ctrlKey: true, isComposing: true });
+    expect(await search.count()).toBe(0);
+    await page.keyboard.press('Control+f');
+    await search.fill('VISIBLE-END');
+    await expect.poll(() => page.locator('.timeline-search-count').textContent()).toBe('1 / 1 · 3 处');
+    await search.dispatchEvent('keydown', { key: 'Escape', keyCode: 229 });
+    expect(await search.isVisible()).toBe(true);
+    await search.press('Escape');
+    await expect.poll(() => code.evaluate(el => document.activeElement === el)).toBe(true);
     expect(ctx.store.allEvents(sessionId)).toEqual(before);
   } finally { await browser?.close(); await ctx.close(); }
 }, 40_000);

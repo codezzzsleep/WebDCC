@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, stat, symlink, writeFile, type FileHandle } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, symlink, writeFile, type FileHandle } from 'node:fs/promises';
 import type * as FsPromises from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -11,13 +11,15 @@ vi.mock('node:fs/promises', async importOriginal => {
   return { ...fs,
     open: async (...args: Parameters<typeof fs.open>) => {
       await timing.before?.('open', String(args[0])); const file = await fs.open(...args); timing.handles.push(file);
-      if (timing.failWrite && String(args[0]).endsWith('/new-entry')) vi.spyOn(file, 'writeFile').mockRejectedValue(new Error('Controlled write failure'));
+      if (timing.failWrite && String(args[0]).includes('/.webdcc-create-')) vi.spyOn(file, 'writeFile').mockImplementation(async () => {
+        await file.write('partial');
+        throw new Error('Controlled write failure');
+      });
       return file;
     },
-    writeFile: async (...args: Parameters<typeof fs.writeFile>) => {
-      await timing.before?.('writeFile', String(args[0]));
-      if (timing.failWrite && String(args[0]).endsWith('/new-entry')) throw new Error('Controlled write failure');
-      return fs.writeFile(...args);
+    link: async (...args: Parameters<typeof fs.link>) => {
+      await timing.before?.('link', String(args[1]));
+      return fs.link(...args);
     },
     mkdir: async (...args: Parameters<typeof fs.mkdir>) => { await timing.before?.('mkdir', String(args[0])); return fs.mkdir(...args); },
   };
@@ -74,13 +76,25 @@ it('invalid content is rejected before file creation', async () => {
   expect(await stat(join(root, 'folder', 'new-entry')).catch(() => undefined)).toBeUndefined();
 });
 
-it('write failures retain failure status and close the actual parent and file descriptors', async () => {
+it('write failures leave neither a partial destination nor a temporary file and close both descriptors', async () => {
   timing.failWrite = true;
   const response = await create('folder/new-entry'); expect(response.statusCode).toBe(500);
   expect(response.json().error).toBe('Controlled write failure');
-  expect(await readFile(join(root, 'folder', 'new-entry'), 'utf8')).toBe('');
+  await expect(stat(join(root, 'folder', 'new-entry'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readdir(join(root, 'folder'))).toEqual([]);
   expect(timing.handles.every(file => file.fd === -1)).toBe(true);
   expect(await stat(join(outside, 'new-entry')).catch(() => undefined)).toBeUndefined();
+});
+
+it('does not overwrite a concurrent creator at publication', async () => {
+  const destination = join(root, 'folder', 'new-entry');
+  timing.before = async (operation, path) => {
+    if (operation === 'link' && path.endsWith('/new-entry')) await writeFile(destination, 'winner', { flag: 'wx' });
+  };
+  expect((await create('folder/new-entry')).statusCode).toBe(400);
+  expect(await readFile(destination, 'utf8')).toBe('winner');
+  expect(await readdir(join(root, 'folder'))).toEqual(['new-entry']);
+  expect(timing.handles.every(file => file.fd === -1)).toBe(true);
 });
 
 it('unverifiable platforms reject creation before changing the filesystem', async () => {

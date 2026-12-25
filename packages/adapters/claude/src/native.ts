@@ -155,16 +155,18 @@ function validator(schema: Record<string, unknown>) {
   const validate = ajv.compile(schema);
   return { validate, ajv };
 }
-export function validateJsonSchema(value: unknown): asserts value is Record<string, unknown> {
+function compileJsonSchema(value: unknown) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw nativeValidationError('需要 JSON schema 对象');
   if (JSON.stringify(value).length > 128 * 1024) throw nativeValidationError('JSON schema 超过 128 KiB');
-  try { validator(value as Record<string, unknown>); } catch (error) { throw nativeValidationError(`JSON schema 无效: ${String(error)}`); }
+  try { return validator(value as Record<string, unknown>); } catch (error) { throw nativeValidationError(`JSON schema 无效: ${String(error)}`); }
+}
+export function validateJsonSchema(value: unknown): asserts value is Record<string, unknown> {
+  compileJsonSchema(value);
 }
 export function elicitationResult(schema: Record<string, unknown> | undefined, action: 'accept' | 'decline' | 'cancel', content?: unknown): ElicitationResult {
   if (action !== 'accept') return { action };
   if (schema === undefined) return { action };
-  validateJsonSchema(schema);
-  const { validate, ajv } = validator(schema);
+  const { validate, ajv } = compileJsonSchema(schema);
   if (!validate(content)) throw nativeValidationError(`表单不符合原生 schema: ${ajv.errorsText(validate.errors)}`);
   return { action, content: content as ElicitationResult['content'] };
 }

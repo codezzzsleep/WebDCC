@@ -3,8 +3,49 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type BrowserContext } from '@playwright/test';
+import { build } from 'esbuild';
 import { expect, it } from 'vitest';
-import { createSourceTestApp } from './helpers.js';
+import type * as db from '../packages/web/src/lib/db.js';
+
+const browserOptions = { headless: true, executablePath: process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'] };
+
+it('two tabs compare persisted metadata and reject stale checkpoint writers within the same transaction', async () => {
+  const bundle = await build({ entryPoints: ['packages/web/src/lib/db.ts'], bundle: true, write: false, format: 'iife', globalName: 'feedLib' });
+  const browser = await chromium.launch(browserOptions);
+  try {
+    const context = await browser.newContext();
+    await context.route('http://localhost/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    const [first, second] = await Promise.all([context.newPage(), context.newPage()]);
+    for (const page of [first, second]) {
+      await page.goto('http://localhost/');
+      await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+    }
+    const session = { id: 'shared', workspaceId: 'workspace', agent: 'codex', status: 'running', title: 'current', updatedAt: '2026-01-01',
+      permissions: { requested: null, effective: null, phase: 'inherit' as const, revision: 6 },
+      historyProjection: { revision: 4, excludedTurnIds: ['excluded'] } };
+    const stale = { ...session, title: 'old', status: 'idle', updatedAt: '2027-01-01',
+      permissions: { ...session.permissions, revision: 3 }, historyProjection: { revision: 2, excludedTurnIds: [] } };
+    await first.evaluate(row => feedLib.cache.putFeedCheckpoint([row], 10, 'epoch-a'), session);
+    await expect(second.evaluate(row => feedLib.cache.putFeedCheckpoint([row, { ...row, id: 'invalid', title: () => 0 } as unknown as typeof row],
+      12, 'epoch-a'), stale)).rejects.toThrow(/clone/i);
+    await second.evaluate(async row => {
+      await feedLib.cache.putSession({ ...row, lastSeq: 20 });
+      await feedLib.cache.putFeedCheckpoint([row], 8, 'epoch-a');
+      await feedLib.cache.resetFeed('epoch-a');
+    }, stale);
+    const read = () => first.evaluate(() => feedLib.cache.getFeedCheckpoint());
+    expect(await read()).toMatchObject({ feedSeq: 10, checkpoint: { formatVersion: 3, feedSeq: 10, epoch: 'epoch-a' },
+      sessions: [{ ...session, lastSeq: 20 }] });
+    await second.evaluate(row => feedLib.cache.putSession({ ...row, historyProjection: { revision: 7, excludedTurnIds: [] } }), stale);
+    await first.evaluate(row => feedLib.cache.putFeedCheckpoint([{ ...row, title: 'new' }], 11, 'epoch-a'), stale);
+    expect((await read()).sessions[0]).toMatchObject({ title: 'new', permissions: { revision: 6 }, historyProjection: { revision: 7 } });
+    await second.evaluate(() => feedLib.cache.resetFeed('epoch-b'));
+    await expect(first.evaluate(row => feedLib.cache.putFeedCheckpoint([row], 12, 'epoch-a'), stale)).rejects.toThrow('epoch changed');
+    expect(await read()).toEqual({ sessions: [], feedSeq: 0, checkpoint: { formatVersion: 3, feedSeq: 0, epoch: 'epoch-b' } });
+  } finally { await browser.close(); }
+});
+
+declare const feedLib: typeof db;
 
 const readCache = `(async () => {
   const database = await new Promise((resolve, reject) => {
@@ -18,12 +59,13 @@ const readCache = `(async () => {
 })()`;
 
 it('actual IndexedDB session abort and own Chromium SIGKILL cannot checkpoint feed metadata beyond its session state', async () => {
+  const { createSourceTestApp } = await import('./helpers.js');
   const directory = await mkdtemp(join(tmpdir(), 'wdcc-feed-checkpoint-')); const profile = join(directory, 'isolated-browser'); const ctx = await createSourceTestApp();
   let context: BrowserContext | undefined; const evidence = process.env['WDCC_FEED_CHECKPOINT_EVIDENCE_DIR'];
   try {
     const workspace = ctx.store.createWorkspace('Feed cache checkpoint', ctx.dataDir); await ctx.app.listen({ host: '127.0.0.1', port: 0 });
     const address = ctx.app.server.address(); if (!address || typeof address === 'string') throw new Error('Missing listener'); const base = `http://127.0.0.1:${address.port}`;
-    context = await chromium.launchPersistentContext(profile, { headless: true }); const version = context.browser()!.version();
+    context = await chromium.launchPersistentContext(profile, browserOptions); const version = context.browser()!.version();
     await context.addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     await context.addInitScript({ content: `(() => {
       localStorage.setItem('wdcc-test-abort-session-cache', '1'); window.__feedCacheAborts = [];
@@ -70,7 +112,7 @@ it('actual IndexedDB session abort and own Chromium SIGKILL cannot checkpoint fe
     await page.evaluate(`localStorage.setItem('wdcc-test-abort-session-cache', '0')`);
     if (evidence !== undefined) { await writeFile(join(evidence, 'before-sigkill.json'), JSON.stringify({ ...before, processInfo, killSignal: 'SIGKILL', nativeBusinessCalls: 0, providerCalls: 0 }, null, 2)); await page.screenshot({ path: join(evidence, 'before-sigkill.png'), fullPage: true }); }
     const closed = once(context as unknown as EventEmitter, 'close'); process.kill(processInfo.id, 'SIGKILL'); await closed; context = undefined;
-    context = await chromium.launchPersistentContext(profile, { headless: true });
+    context = await chromium.launchPersistentContext(profile, browserOptions);
     await context.addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]);
     const reopened = context.pages()[0]!; const restoredHello: { op?: string; feedAfter?: number }[] = [];
     reopened.on('websocket', socket => socket.on('framesent', frame => { const item = JSON.parse(String(frame.payload)) as { op?: string; feedAfter?: number }; if (item.op === 'hello') restoredHello.push(item); }));
