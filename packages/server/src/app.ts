@@ -85,9 +85,8 @@ function applicationError(error: unknown, _request: FastifyRequest, reply: Fasti
   const { statusCode, message, code } = (error ?? {}) as { statusCode?: number; message?: string; code?: unknown };
   const status = statusCode !== undefined && Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599 ? statusCode : 500;
   reply.status(status).type('application/json').header('cache-control', 'no-store');
-  if (status >= 500) return reply.send({ error: 'Internal Server Error' });
   return reply.send({
-    error: typeof message === 'string' ? message : 'Bad Request',
+    error: typeof message === 'string' && message.length > 0 ? message : (status >= 500 ? 'Internal Server Error' : 'Bad Request'),
     ...(typeof code === 'string' || typeof code === 'number' ? { code } : {}),
   });
 }
@@ -173,8 +172,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     const upgrade = request.ws || request.headers.upgrade?.toLowerCase() === 'websocket';
     const boundaryError = requestBoundaryError(request.headers, request.protocol, request.method, upgrade || route.url === '/api/ws', config);
     if (boundaryError !== undefined) return reply.status(403).send({ error: boundaryError });
-    if (decodedPath(request.url) === undefined) return reply.status(400).send({ error: 'invalid path' });
+    const path = decodedPath(request.url);
+    if (path === undefined) return reply.status(400).send({ error: 'invalid path' });
     if (!upgrade && publicHttpRoute(request.method, route)) return;
+    // Fastify leaves route.url undefined for an unmatched method. Let invalid
+    // preview methods reach the not-found handler instead of failing auth first.
+    if (!upgrade && route.url === undefined && /^\/workspace-preview(?:\/|$)/.test(path)) return;
     const authority = authorityOf(request.headers, config.host, config.port);
     if (!isAuthenticated(config.token, request.headers.cookie, authority)) {
       return reply.status(401).send({ error: 'unauthorized' });

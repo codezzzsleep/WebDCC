@@ -110,7 +110,9 @@ function oversizedDiffPreviewForBudget(raw: string, budget: DiffBudget): string 
 /** Older native edits contain only @@ hunks. Add the known filename for the
  * renderer only; the stored patch remains the original native evidence. */
 export function diffForDisplay(text: string, path: string): string {
-  if (!/^@@(?: -\d|@)/m.test(text) || /^(?:diff --git |--- |\+\+\+ )/m.test(text)) return text;
+  // Inside a hunk, removed or added text can itself start with "--- " or "+++ ".
+  const firstHunk = text.search(/^@@(?: -\d|@)/m);
+  if (firstHunk < 0 || /^(?:diff --git |--- |\+\+\+ )/m.test(text.slice(0, firstHunk))) return text;
   const name = path.replace(/[\r\n\t]/g, ' ');
   return `--- a/${name}\n+++ b/${name}\n${text}`;
 }

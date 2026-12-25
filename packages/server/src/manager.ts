@@ -103,7 +103,8 @@ export interface Runtime {
   nativeActivity?: number;
   /** Codex 等 adapter 可能在 turn/end 后补发 item/diff；在终止前给它们一个收敛窗口。 */
   finishTimer: NodeJS.Timeout | null;
-  finishAction: ((followedByNativeTurn?: boolean) => void) | null;
+  /** Synchronous callers must stop on failure, even when disposal is already in progress. */
+  finishAction: ((followedByNativeTurn?: boolean) => { error: unknown } | undefined) | null;
   queued: { turnId: string; input: UserInput; clientCommandId?: string }[];
   disposing: boolean;
   ownershipTimer: NodeJS.Timeout | null;
@@ -245,28 +246,9 @@ export class SessionManager {
       const runtime = this.runtimes.get(sessionId);
       const stale = runtime !== undefined && event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId
         || event.runtime.generation !== runtime.identity.generation || event.runtime.hostId !== runtime.identity.hostId);
-      try {
-        if (runtime === undefined || runtime.adapter !== adapter || stale) this.handleAdapterEvent(sessionId, event, adapter);
-        else this.nativePublication(runtime, () => this.handleAdapterEvent(sessionId, event, adapter));
-      } catch {
-        // Native transports invoke this synchronous callback outside HTTP error
-        // boundaries. Contain projection/hook failures at their known owner;
-        // a stale callback must never retire a replacement runtime.
-        if (runtime === undefined || runtime.adapter !== adapter || runtime.disposing || this.runtimes.get(sessionId) !== runtime
-          || event.runtime !== undefined && (event.runtime.ownerId !== runtime.identity.ownerId || event.runtime.generation !== runtime.identity.generation
-            || event.runtime.hostId !== runtime.identity.hostId)) return;
-        let current = false;
-        try { current = this.store.nativeOwners.current(sessionId, runtime.identity); } catch { /* unavailable storage keeps ownership uncertain */ }
-        this.fenceRuntime(runtime);
-        if (!current) return;
-        try { if (current && runtime.turnId !== null) this.store.journal.inputState(runtime.turnId, 'uncertain'); } catch { /* preserve existing input */ }
-        try { this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error' }); } catch { /* storage or publication may be the failed boundary */ }
-        try {
-          const notice = this.store.appendEvent({ sessionId, turnId: runtime.turnId, itemKey: `adapter-callback-failed-${randomUUID()}`, kind: 'notice',
-            data: { level: 'warning', nativeType: 'adapter-callback-failed', text: '此会话的原生事件处理失败，已隔离运行实例；原输入保留，执行结果待核对。' } });
-          this.hooks.onEvent(notice);
-        } catch { /* Never throw back into the native transport while reporting its failure. */ }
-      }
+      // Record stale frames, but never let their failures retire a replacement.
+      const owner = runtime?.adapter === adapter && !stale && !runtime.disposing ? runtime : undefined;
+      this.nativePublication(owner, () => this.handleAdapterEvent(sessionId, event, adapter));
     });
     if (adapter.id === 'codex') this.watchdog.start();
   }
@@ -2116,9 +2098,9 @@ export class SessionManager {
     if (!this.store.nativeOwners.current(sessionId, runtime.identity)) return false;
     // The transport is fenced, but a terminal already received by this
     // generation still belongs to it until ownership enters 'closing'.
-    const confirmedFinish = runtime.finishAction;
-    runtime.finishAction = null;
-    confirmedFinish?.();
+    const failure = runtime.finishAction?.();
+    // Let disposeRuntime collect the failure and leave the owner unverified.
+    if (failure !== undefined) throw failure.error;
     this.store.nativeOwners.close(sessionId, runtime.identity);
     if (runtime.turnId !== null) {
       const turnId = runtime.turnId;
@@ -2267,7 +2249,7 @@ export class SessionManager {
       // native writer, even when both frames share the public session ID.
       if (runtime !== undefined && !runtime.disposing && !mismatch && this.runtimes.get(sessionId) === runtime
         && (source === undefined || source === runtime.adapter)) {
-        if (isSqliteFailure(error)) this.nativePublication(runtime, () => { throw error; });
+        if (isSqliteFailure(error)) this.isolatePublicationFailure(runtime, runtime.turnId, error);
         else this.fenceRuntime(runtime);
       }
       return;
@@ -2331,7 +2313,7 @@ export class SessionManager {
     if (event.type === 'transport.closed') {
       if (!event.activeWork && (runtime.turnId === null || runtime.finishAction !== null)) { this.disposeInBackground(runtime); return; }
       // Other work can still be unverified after a confirmed turn ended.
-      runtime.finishAction?.(true);
+      if (runtime.finishAction?.(true) !== undefined || runtime.disposing) return;
       const turnId = runtime.turnId;
       if (turnId !== null) this.store.journal.inputState(turnId, 'uncertain');
       this.uncertainSessions.add(sessionId);
@@ -2388,8 +2370,9 @@ export class SessionManager {
       if (knownTurn !== undefined && knownTurn !== runtime.turnId) return;
       const currentNative = runtime.turnId === null ? undefined : this.turns.nativeTurn(runtime.turnId);
       if (currentNative !== undefined && currentNative !== event.nativeTurnId) {
-        if (runtime.finishAction !== null) runtime.finishAction(true);
-        else {
+        if (runtime.finishAction !== null) {
+          if (runtime.finishAction(true) !== undefined || runtime.disposing) return;
+        } else {
           // Native may start its next autonomous turn before the previous
           // terminal frame reaches us. Preserve the previous admission and
           // wait for its own identity instead of inventing a completion.
@@ -2602,11 +2585,13 @@ export class SessionManager {
     // refresh cannot observe a different summary from the live view.
     if (status === 'completed' && reason === undefined && existing === undefined) {
       const turnId = runtime.turnId;
-      runtime.finishAction = followedByNativeTurn => {
-        if (this.runtimes.get(runtime.sessionId) !== runtime || runtime.turnId !== turnId
+      // The action can also run synchronously before another turn or close.
+      const finish: NonNullable<Runtime['finishAction']> = followedByNativeTurn => this.nativePublication(runtime, () => {
+        if (runtime.finishAction !== finish || this.runtimes.get(runtime.sessionId) !== runtime || runtime.turnId !== turnId
           || !this.store.nativeOwners.current(runtime.sessionId, runtime.identity)) return;
         this.finishTurnNow(runtime, status, reason, existing, usage, native, nativeEnvelopeId, followedByNativeTurn);
-      };
+      });
+      runtime.finishAction = finish;
       this.armFinishTimer(runtime);
       return;
     }
@@ -2713,7 +2698,7 @@ export class SessionManager {
     if (runtime.finishTimer !== null) clearTimeout(runtime.finishTimer);
     runtime.finishTimer = setTimeout(() => {
       runtime.finishTimer = null;
-      if (!runtime.disposing) this.nativePublication(runtime, () => runtime.finishAction?.());
+      if (!runtime.disposing) runtime.finishAction?.();
     }, TURN_SETTLE_MS);
     runtime.finishTimer.unref?.();
   }
@@ -2809,33 +2794,48 @@ export class SessionManager {
     return fenced;
   }
 
-  /** A publication failure leaves the affected runtime uncertain until reconciliation. */
-  private nativePublication(runtime: Runtime, publish: () => void): void {
-    const turnId = runtime.turnId;
-    try { publish(); }
+  /** Neither adapter callbacks nor delayed completions may throw into the transport or timer. */
+  private nativePublication(runtime: Runtime | undefined, publish: () => void): { error: unknown } | undefined {
+    const turnId = runtime?.turnId ?? null;
+    try { publish(); return undefined; }
     catch (error) {
-      const echoMismatch = error instanceof UserEchoMismatchError;
-      if (!echoMismatch && !isSqliteFailure(error)) throw error;
-      if (this.runtimes.get(runtime.sessionId) !== runtime || runtime.disposing) return;
-      let owns: boolean | undefined;
-      try { owns = this.store.nativeOwners.current(runtime.sessionId, runtime.identity); } catch { /* ownership unavailable */ }
-      if (owns === false) return;
-      this.uncertainSessions.add(runtime.sessionId);
-      if (runtime.finishTimer !== null) clearTimeout(runtime.finishTimer);
-      runtime.finishTimer = null; runtime.finishAction = null;
-      try { if (owns === true && turnId !== null) this.store.journal.settleInputFailure(turnId, 'uncertain'); } catch { /* DB still unavailable; no durable claim. */ }
-      this.fenceRuntime(runtime);
-      if (owns !== true) return; // Do not update session state without a verified owner.
-      try {
-        const notice = this.store.appendEvent({ sessionId: runtime.sessionId, turnId,
-          itemKey: `native-publication-failed:${runtime.identity.ownerId}:${runtime.identity.generation}`, kind: 'notice',
-          data: { level: 'warning', ...(echoMismatch
-            ? { nativeType: 'input-echo-mismatch', text: '原生消息回显与已记录输入不一致，执行结果需要核对。' }
-            : { nativeType: 'runtime-unobserved', text: '原生输出已收到，但 Web 记录未能保存；运行观测已隔离，执行结果需要核对。' }) } });
-        this.hooks.onEvent(notice);
-        this.updateSessionAndFeed(runtime.sessionId, { status: 'error' }, { status: 'error', queueRevision: Date.now() });
-      } catch { /* Retain committed raw and the in-memory fence when writes fail. */ }
+      if (runtime !== undefined && this.runtimes.get(runtime.sessionId) === runtime) {
+        this.isolatePublicationFailure(runtime, turnId, error);
+      }
+      return { error };
     }
+  }
+
+  private isolatePublicationFailure(runtime: Runtime, turnId: string | null, error: unknown): void {
+    const { sessionId } = runtime;
+    let owns: boolean | undefined;
+    try { owns = this.store.nativeOwners.current(sessionId, runtime.identity); } catch { /* ownership unavailable */ }
+    if (owns === false) return;
+    this.uncertainSessions.add(sessionId);
+    if (runtime.finishTimer !== null) clearTimeout(runtime.finishTimer);
+    runtime.finishTimer = null; runtime.finishAction = null;
+    try { if (owns === true && turnId !== null) this.store.journal.settleInputFailure(turnId, 'uncertain'); } catch { /* DB still unavailable; no durable claim. */ }
+    this.fenceRuntime(runtime);
+    if (owns !== true) return; // Do not update session state without a verified owner.
+    const echoMismatch = error instanceof UserEchoMismatchError;
+    if (!echoMismatch && !isSqliteFailure(error)) {
+      try { this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error' }); } catch { /* storage or publication may be the failed boundary */ }
+      try {
+        const notice = this.store.appendEvent({ sessionId, turnId, itemKey: `adapter-callback-failed-${randomUUID()}`, kind: 'notice',
+          data: { level: 'warning', nativeType: 'adapter-callback-failed', text: '此会话的原生事件处理失败，已隔离运行实例；原输入保留，执行结果待核对。' } });
+        this.hooks.onEvent(notice);
+      } catch { /* Never throw back into the native transport while reporting its failure. */ }
+      return;
+    }
+    try {
+      const notice = this.store.appendEvent({ sessionId, turnId,
+        itemKey: `native-publication-failed:${runtime.identity.ownerId}:${runtime.identity.generation}`, kind: 'notice',
+        data: { level: 'warning', ...(echoMismatch
+          ? { nativeType: 'input-echo-mismatch', text: '原生消息回显与已记录输入不一致，执行结果需要核对。' }
+          : { nativeType: 'runtime-unobserved', text: '原生输出已收到，但 Web 记录未能保存；运行观测已隔离，执行结果需要核对。' }) } });
+      this.hooks.onEvent(notice);
+      this.updateSessionAndFeed(sessionId, { status: 'error' }, { status: 'error', queueRevision: Date.now() });
+    } catch { /* Retain committed raw and the in-memory fence when writes fail. */ }
   }
 
   queueChanged(sessionId: string, committed?: QueueChange): void {

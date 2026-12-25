@@ -220,6 +220,63 @@ it.each(['uncertain', 'success'] as const)('failed %s ACK writes leave a durable
   expect(mocks.send).toHaveBeenCalledOnce();
 });
 
+it('refreshes memoized completed turns when the agent identity returns after a feed reset', async () => {
+  const store = new AppStore(); const connection = mocks.options.at(-1)!;
+  mocks.getEvents.mockResolvedValue([event(1), { ...event(2), kind: 'turn.completed',
+    data: { status: 'completed', durationMs: 1, answerItemKeys: ['item-1'] } }]);
+  mocks.detail.mockResolvedValue({ id: 's', agent: 'antigravity', lastSeq: 2 });
+  store.setCurrentSession('s');
+  await store.ensureSession('s');
+  connection.onMessage({ op: 'feed-reset', epoch: 'new' });
+  expect(store.getSession('s')).toBeUndefined();
+  const unknown = store.getTurns('s')[0]!;
+  expect(unknown.completed).toBeDefined();
+  await vi.waitFor(() => expect(store.getSession('s')?.agent).toBe('antigravity'));
+  const hydrated = store.getTurns('s')[0]!;
+  expect(hydrated).not.toBe(unknown);
+  connection.onMessage({ op: 'feed', feedSeq: 1, sessionId: 's', patch: { status: 'idle' } });
+  expect(store.getTurns('s')[0]).toBe(hydrated);
+});
+
+it('replays a pending Stop after reload with its original command, turn and expiry, then keeps the rejection', async () => {
+  const store = new AppStore();
+  mocks.options.at(-1)!.onState('online', 0);
+  store.interrupt('s', 'first');
+  await Promise.resolve();
+  const stop = mocks.send.mock.calls[0]![0];
+  expect(stop).toMatchObject({ op: 'interrupt', expectedTurnId: 'first', createdAt: expect.any(Number) });
+  const row = structuredClone(mocks.putOutbox.mock.calls[0]![0]);
+  expect(row).toMatchObject({ command: stop, dispatchAttempted: true, status: 'pending' });
+
+  mocks.getOutbox.mockResolvedValue([row]);
+  mocks.send.mockClear();
+  const restored = new AppStore(); const connection = mocks.options.at(-1)!;
+  await restored.restoreOutbox();
+  expect(mocks.send).not.toHaveBeenCalled();
+  connection.onState('online', 0); connection.onOpen?.();
+  expect(mocks.send).toHaveBeenCalledExactlyOnceWith(stop);
+  const error = '要停止的轮次已结束或已切换';
+  connection.onMessage({ op: 'ack', clientCommandId: stop.clientCommandId, result: { ok: false, code: 'conflict', error } });
+  expect(restored.interruptError('s')).toBe(error);
+  expect(mocks.putOutbox).toHaveBeenLastCalledWith(expect.objectContaining({ command: stop, status: 'failed', error }));
+  connection.onOpen?.();
+  expect(mocks.send).toHaveBeenCalledOnce();
+});
+
+it('restores an attempted secret answer as a re-entry prompt and never sends the redacted receipt', async () => {
+  const command = { op: 'answer', sessionId: 's', questionId: 'q', clientCommandId: 'secret', answer: { omitted: 'sensitive-answer' } };
+  mocks.getOutbox.mockResolvedValue([{ command, clientCommandId: 'secret', createdAt: 1, status: 'pending', sensitive: true, dispatchAttempted: true }]);
+  mocks.getEvents.mockResolvedValue([{ ...event(1), kind: 'question', data: { questionId: 'q', prompt: 'Password', isSecret: true } }]);
+  mocks.detail.mockResolvedValue({ id: 's', lastSeq: 1 });
+  const store = new AppStore(); const connection = mocks.options.at(-1)!;
+  await store.restoreOutbox(); await store.ensureSession('s');
+  connection.onState('online', 0); connection.onOpen?.();
+  connection.onMessage({ op: 'snapshot', sessionId: 's', items: [], throughSeq: 1 });
+  expect(store.isInteractionSynced('s', 'answer', 'q')).toBe(true);
+  expect(store.getInteractionSubmission('s', 'answer', 'q')).toMatchObject({ status: 'failed', error: expect.stringContaining('请重新输入') });
+  expect(mocks.send).not.toHaveBeenCalled();
+});
+
 it.each(['rollback', 'feed reset'])('discards late queue and pending approval reads across %s', async reset => {
   vi.useFakeTimers();
   const store = new AppStore(); const connection = mocks.options.at(-1)!;

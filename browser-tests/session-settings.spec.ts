@@ -104,7 +104,7 @@ it('searches Provider catalogs and restores keyboard focus across selection and 
     const manageProviders = page.getByRole('menuitem', { name: '管理 Provider', exact: true });
     expect(await manageProviders.evaluate(element => document.activeElement === element)).toBe(true);
     await page.keyboard.press('Enter'); await page.waitForURL('**/settings/providers?agent=codex');
-    expect(await page.getByTestId('providers-page').isVisible()).toBe(true);
+    await page.getByTestId('providers-page').waitFor({ state: 'visible' });
     await page.goBack();
     await expect.poll(() => {
       const location = new URL(page.url());

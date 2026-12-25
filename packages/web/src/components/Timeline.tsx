@@ -129,9 +129,6 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
     if (event.kind === 'approval.resolved' && store.getSession(sessionId)?.agent !== 'dsh') standalone.delete(`approval:${(event.data as EventData['approval.resolved']).approvalId}`);
   }
   const scrollRef = useRef<HTMLDivElement>(null);
-  const scopeKey = JSON.stringify([sessionId, conversation?.uuid, history]);
-  const activeScope = useRef(scopeKey);
-  activeScope.current = scopeKey;
   const sizerRef = useRef<HTMLDivElement>(null);
   const prefixRef = useRef<HTMLDivElement>(null);
   const searchBarRef = useRef<HTMLDivElement>(null);
@@ -150,9 +147,9 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
   const touchStartY = useRef<number | undefined>(undefined);
   const userScrollIntent = useRef<'up' | 'down' | 'jump' | undefined>(undefined);
   const userScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const wheelRemainder = useRef(0);
-  const scrollAnchor = useRef<{ sessionId: string; turnId: string; offset: number; before: number } | undefined>(undefined);
-  const committedTurns = useRef(turns);
+  const wheelLimit = useRef(0);
+  const lastScrollTop = useRef(0);
+  const scrollAnchor = useRef<{ before: number; position: ReadingPosition; wheelLimit: number } | undefined>(undefined);
   const lastTurnId = turns.at(-1)?.turnId;
   const previousContent = useRef({ sessionId, count: turns.length, hotCount, lastTurnId });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -183,7 +180,8 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
     userScrollIntent.current = undefined;
     pointerScrollActive.current = false;
     touchStartY.current = undefined;
-    wheelRemainder.current = 0;
+    wheelLimit.current = 0;
+    lastScrollTop.current = 0;
     following.current = true;
     stickyScrollActive.current = false;
     const area = scrollRef.current;
@@ -297,6 +295,7 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
   const cancelNavigation = useCallback(() => {
     interruptScrollWork();
     scrollAnchor.current = undefined;
+    wheelLimit.current = 0;
     userScrollIntent.current = undefined;
     if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
   }, [interruptScrollWork]);
@@ -308,8 +307,6 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
   }, [cancelNavigation, stopFollowing]);
   const jumpToLatest = useCallback(() => {
     cancelNavigation();
-    wheelRemainder.current = 0;
-    scrollAnchor.current = undefined;
     pointerScrollActive.current = false;
     following.current = true;
     setStickToBottom(true);
@@ -358,33 +355,35 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
     latest: jumpToLatest,
   }), [readingPosition, beginJump, restorePosition, jumpToLatest]);
 
-  useLayoutEffect(() => {
-    committedTurns.current = turns;
-  }, [turns]);
+  const loadHistoryPage = useCallback((before: number, position: ReadingPosition, limit = 0) => {
+    const anchor = { before, position, wheelLimit: limit };
+    scrollAnchor.current = anchor;
+    void store.loadOlder(sessionId).then(loaded => {
+      if (!loaded && scrollAnchor.current === anchor) scrollAnchor.current = undefined;
+    });
+  }, [sessionId]);
 
   useLayoutEffect(() => {
     const anchor = scrollAnchor.current;
-    if (anchor === undefined || anchor.sessionId !== sessionId || store.historyBoundary(sessionId) === anchor.before) return;
-    const index = committedTurns.current.findIndex(turn => turn.turnId === anchor.turnId);
-    if (index < 0) { scrollAnchor.current = undefined; return; }
+    // loadOlder publishes before React commits the new keys. Wait for the
+    // adjacent event in this render, even when it completes a partial turn.
+    if (!anchor || !events.some(event => event.seq === anchor.before - 1)) return;
+    scrollAnchor.current = undefined;
     cancelRestore();
-    const generation = navigationGeneration.current;
-    let attempts = 0;
-    const restore = (): void => {
-      if (generation !== navigationGeneration.current || scrollAnchor.current !== anchor) { restoreFrame.current = undefined; return; }
-      const area = scrollRef.current;
-      const row = [...area?.querySelectorAll<HTMLElement>('[data-index]') ?? []]
-        .find(element => Number(element.dataset.index) === index);
-      if (row !== undefined && area !== null) {
-        area.scrollTop += row.getBoundingClientRect().top - area.getBoundingClientRect().top - anchor.offset;
-        scrollAnchor.current = undefined;
-        restoreFrame.current = undefined;
-      } else if (attempts++ < 8) restoreFrame.current = requestAnimationFrame(restore);
-      else { scrollAnchor.current = undefined; restoreFrame.current = undefined; }
-    };
-    if (!scrollRef.current?.querySelector(`[data-index="${index}"]`)) virtualizer.scrollToIndex(index, { align: 'start' });
-    restoreFrame.current = requestAnimationFrame(restore);
-  }, [cancelRestore, events, sessionId, turns, virtualizer]);
+    const area = scrollRef.current;
+    if (area?.scrollTop === 0 && anchor.wheelLimit > area.scrollHeight) {
+      // Carry a large fling across at most one more page. Re-anchor at the
+      // newly committed first turn, keeping the inset before the loading banner.
+      const next = store.historyBoundary(sessionId);
+      if (next !== undefined && next > 1 && next < anchor.before) {
+        loadHistoryPage(next, { ...anchor.position, turnId: turnKeys[0] });
+        return;
+      }
+      // A short final page still fits in the mounted range at scrollTop 0.
+      if (next === 1 && virtualizer.getVirtualItems().some(item => item.key === anchor.position.turnId)) return;
+    }
+    restorePosition(anchor.position);
+  }, [cancelRestore, events, loadHistoryPage, restorePosition, sessionId, turnKeys, virtualizer]);
 
   const searchMatches = useMemo(() => searchTimelineTurns(turns, searchQuery), [turns, searchQuery]);
   const selectedIndex = searchMatches.findIndex(match => match.turnId === selection?.turnId);
@@ -549,7 +548,7 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
   };
 
   useEffect(() => {
-    if (!stickToBottom || editingQuestion()) {
+    if (!following.current || !stickToBottom || editingQuestion()) {
       cancelStickyScroll();
       return;
     }
@@ -564,62 +563,43 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
     scheduleBottom();
   }, [conversation?.uuid, history, newestInput, scheduleBottom, sessionId, stickToBottom]);
 
-  const markUserScrollIntent = (direction: 'up' | 'down'): void => {
+  const markUserScrollIntent = (direction: 'up' | 'down', wheelDelta = 0): void => {
     cancelStickyScroll();
     interruptScrollWork();
     if (direction === 'up') stopFollowing();
     else scrollAnchor.current = undefined;
     userScrollIntent.current = direction;
+    const area = scrollRef.current;
+    const travel = -wheelDelta - (area?.scrollTop ?? 0);
+    wheelLimit.current = area && travel >= area.scrollHeight ? area.scrollHeight + travel : 0;
     if (userScrollTimer.current !== undefined) clearTimeout(userScrollTimer.current);
     userScrollTimer.current = setTimeout(() => { userScrollIntent.current = undefined; }, 180);
     // A jump can land exactly at the top. Another upward gesture there does
     // not produce a scroll event, but should still request the older page.
-    if (direction === 'up' && scrollRef.current?.scrollTop === 0) onScroll();
+    if (direction === 'up' && area?.scrollTop === 0) onScroll();
   };
 
   const requestOlder = (area: HTMLDivElement, retry = false): void => {
-    if (suppressResetLoad.current || locating.current || scrollAnchor.current || (!retry && area.scrollTop > 160)) return;
+    if (suppressResetLoad.current || locating.current || scrollAnchor.current || restoreFrame.current !== undefined
+      || (!retry && area.scrollTop > 160)) return;
     const phase = store.getOlderHistoryState(sessionId).phase;
     if (phase !== (retry ? 'error' : 'idle')) return;
     const before = store.historyBoundary(sessionId);
     if (before === undefined || before <= 1) return;
     stopFollowing();
-    // A wheel gesture can travel beyond the whole rendered window. Carry
-    // that intent across one extra page, never drain the entire history.
-    const travel = wheelRemainder.current;
-    wheelRemainder.current = 0;
-    if (!retry && travel >= area.scrollHeight && area.scrollHeight > 0) {
-      const scope = activeScope.current;
-      const height = area.scrollHeight;
-      const generation = navigationGeneration.current;
-      void store.loadOlder(sessionId).then(loaded => {
-        if (!loaded) return;
-        restoreFrame.current = requestAnimationFrame(() => {
-          restoreFrame.current = undefined;
-          if (generation !== navigationGeneration.current || activeScope.current !== scope || scrollRef.current !== area || area.scrollTop > 0) return;
-          const next = store.historyBoundary(sessionId);
-          if (next !== undefined && next > 1 && next < before && travel > area.scrollHeight - height) void store.loadOlder(sessionId);
-        });
-      });
-      return;
-    }
-    const top = area.getBoundingClientRect().top;
-    const first = [...area.querySelectorAll<HTMLElement>('[data-index]')].find(row => row.getBoundingClientRect().bottom > top);
-    const turn = first && committedTurns.current[Number(first.dataset.index)];
-    const anchor = first && turn ? { sessionId, turnId: turn.turnId, offset: first.getBoundingClientRect().top - top, before } : undefined;
-    scrollAnchor.current = anchor;
-    void store.loadOlder(sessionId).then(loaded => {
-      if (!loaded && scrollAnchor.current === anchor) scrollAnchor.current = undefined;
-    });
+    loadHistoryPage(before, readingPosition(), retry ? 0 : wheelLimit.current);
+    wheelLimit.current = 0;
   };
 
   const onScroll = (): void => {
     const element = scrollRef.current;
     if (element === null) return;
+    const reachedStart = element.scrollTop === 0 && lastScrollTop.current > 0;
+    lastScrollTop.current = element.scrollTop;
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
     const userScroll = pointerScrollActive.current || userScrollIntent.current === 'up' || userScrollIntent.current === 'down';
     if (userScroll && !locating.current) {
-      const atBottom = !editingQuestion() && distance < 80;
+      const atBottom = (pointerScrollActive.current || userScrollIntent.current === 'down') && !editingQuestion() && distance < 80;
       setStickToBottom(atBottom);
       if (atBottom) {
         following.current = true;
@@ -628,7 +608,7 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
         following.current = false;
       }
     }
-    if (userScroll) {
+    if (userScroll || (reachedStart && userScrollIntent.current !== 'jump')) {
       if (element.scrollTop > 160 && store.getOlderHistoryState(sessionId).phase === 'loading') scrollAnchor.current = undefined;
       if (distance > 80) requestOlder(element);
     }
@@ -681,18 +661,13 @@ function ScopedTimeline({ sessionId, highlightSeq, jumpRevision, onOpenDiff, onH
     <div className="timeline" ref={scrollRef} onScroll={onScroll} tabIndex={0} data-timeline-scope={compact ? 'compact' : 'main'}
       onWheel={event => {
         if (event.deltaY === 0) return;
-        markUserScrollIntent(event.deltaY < 0 ? 'up' : 'down');
-        wheelRemainder.current = Math.max(0, -event.deltaY - event.currentTarget.scrollTop);
-        if (event.deltaY < 0) requestOlder(event.currentTarget);
-        const area = scrollRef.current;
-        if (area !== null && area.scrollHeight - area.scrollTop - area.clientHeight > 80) setStickToBottom(false);
+        markUserScrollIntent(event.deltaY < 0 ? 'up' : 'down', event.deltaY);
       }}
       onTouchStart={event => { touchStartY.current = event.touches[0]?.clientY; }}
       onTouchMove={event => {
         const y = event.touches[0]?.clientY;
         if (y !== undefined && touchStartY.current !== undefined && y !== touchStartY.current) {
           markUserScrollIntent(y > touchStartY.current ? 'up' : 'down');
-          if (y > touchStartY.current) requestOlder(event.currentTarget);
           touchStartY.current = y;
         }
       }}
@@ -891,6 +866,8 @@ function TurnView({
   const showAll = running && !loading && !continued || expanded;
   const claude = store.getSession(sessionId)?.agent === 'claude-code';
   const displayedSteps = showAll ? visibleSteps : visibleSteps.filter(event => INTERACTIVE_KINDS.has(event.kind) || event.kind === 'error' || answerKeys.has(event.itemKey)
+    // Interrupted text is readable even when it isn't a confirmed answer.
+    || (claude && event.kind === 'assistant.message' && isIncompleteClaudeOutput(event))
     || (event.kind === 'notice' && (event.data as EventData['notice']).nativeType === 'system/informational')
     || failedFileOperation(event) || codexReviewItem(event)?.phase === 'finished');
   const displayedLive = turn.live.filter(item => item.kind !== 'assistant.message' || !reviewCopy(item.data as EventData['assistant.message']));

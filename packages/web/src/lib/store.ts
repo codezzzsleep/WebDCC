@@ -100,6 +100,30 @@ type OutboxEntry = {
 // Stored in the existing schemaless outbox value. A reload between dispatch
 // and terminal ACK persistence must not interpret the row as unsent.
 type OutboxRecord = CachedCommand & { dispatchAttempted?: true };
+
+function restoreOutboxEntry(record: OutboxRecord): OutboxEntry {
+  const command = record.command as Command;
+  const entry: OutboxEntry = { command, status: record.status, durable: true, createdAt: record.createdAt,
+    guarded: record.dispatchAttempted, error: record.error };
+  if (record.status !== 'pending') return entry;
+
+  if (record.sensitive) {
+    // Only a redacted receipt survives reload. The user must supply a fresh answer.
+    entry.status = 'failed';
+  } else if (command.op === 'interrupt') {
+    // The server deduplicates the original ID and checks both createdAt and
+    // expectedTurnId. A bound Stop can safely replay, never targeting a new turn.
+    if (!command.expectedTurnId) {
+      entry.status = 'failed';
+      entry.error = '之前的停止请求缺少轮次信息，请对当前轮次重新操作';
+    }
+  } else if (entry.guarded) {
+    entry.status = 'uncertain';
+    entry.error = '上次命令的执行结果尚未确认，请先核对';
+  }
+  return entry;
+}
+
 const MAX_RETRY_EVENTS = 512;
 const MAX_INACTIVE_SESSIONS = 8;
 const GAP_DELAY_MS = 1500;
@@ -1052,7 +1076,7 @@ export class AppStore {
     const t0 = performance.now();
     this.trace['ensureStart'] = t0;
     if (this.events.has(sessionId) === false) {
-      const cached = await cache.getEvents(sessionId, 200).catch(() => []);
+      const cached = await cache.getEvents(sessionId, 500).catch(() => []);
       if (cancelled()) return;
       this.coverage.record(cached);
       // 等缓存的这段时间里，实时通道可能已经送来了新事件（例如刚发出的 user.message）：
@@ -1463,10 +1487,14 @@ export class AppStore {
 
   /** 按 turnId 分组，供虚拟列表渲染 */
   getTurns(sessionId: string, history = this.isViewingConversationHistory(sessionId)): TurnModel[] {
-    const boundary = this.sessions.get(sessionId)?.conversation;
-    const cacheKey = `${sessionId}:${history ? 'history' : 'current'}:${boundary?.uuid ?? ''}`;
+    const session = this.sessions.get(sessionId);
+    const boundary = session?.conversation;
+    // Memoized rows render agent-specific content. History can arrive before
+    // the session identity is restored after a feed reset.
+    const scope = `${sessionId}:${history ? 'history' : 'current'}:`;
+    const cacheKey = `${scope}${session?.agent ?? ''}:${boundary?.uuid ?? ''}`;
     for (const key of this.groupedTurns.keys()) {
-      if (key.startsWith(`${sessionId}:${history ? 'history' : 'current'}:`) && key !== cacheKey) {
+      if (key.startsWith(scope) && key !== cacheKey) {
         this.groupedTurns.delete(key); this.completedTurnViews.delete(key); this.derived.delete(key);
       }
     }
@@ -1828,15 +1856,12 @@ export class AppStore {
     const entries: OutboxRecord[] = await cache.getOutbox();
     for (const entry of entries) {
       if (this.outbox.has(entry.clientCommandId) || this.ackWrites.has(entry.clientCommandId) || this.ackFailures.has(entry.clientCommandId)) continue;
-      const command = entry.command as Command;
-      const unboundStop = command.op === 'interrupt' && entry.status === 'pending' && command.expectedTurnId === undefined;
-      const attempted = entry.status === 'pending' && entry.dispatchAttempted;
-      const status = attempted ? 'uncertain' : unboundStop || entry.sensitive && entry.status !== 'uncertain' ? 'failed' : entry.status;
-      const error = attempted ? '上次命令的执行结果尚未确认，请先核对' : unboundStop ? '之前的停止请求缺少轮次信息，请对当前轮次重新操作' : entry.error;
-      this.outbox.set(entry.clientCommandId, { command, status, durable: true, createdAt: entry.createdAt, error });
+      const restored = restoreOutboxEntry(entry);
+      const { command, status, error } = restored;
+      this.outbox.set(entry.clientCommandId, restored);
       if (command.op === 'interrupt' && entry.status === 'pending') {
-        this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId, ...(unboundStop || attempted ? { error } : {}) });
-        if (unboundStop && !attempted) this.persistOutcome(this.outbox.get(entry.clientCommandId)!);
+        this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId, error });
+        if (status === 'failed') this.persistOutcome(restored);
       }
       if (command.op === 'approve' || command.op === 'answer') this.interactionSubmissions.set(JSON.stringify([command.sessionId, command.op, command.op === 'answer' ? command.questionId : command.approvalId]), { commandId: command.clientCommandId, status: status === 'uncertain' ? 'uncertain' : status === 'failed' ? 'failed' : 'pending', ...(entry.sensitive && status === 'failed' ? { error: '敏感回答未保留，请重新输入；已送达的回应以原生状态为准。' } : {}) });
       if (command.op === 'send') {

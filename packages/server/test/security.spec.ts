@@ -72,21 +72,28 @@ describe('matched-route authentication', () => {
     }
   });
 
-  it('redacts unexpected exceptions and upstream failures but keeps client validation codes', async () => {
+  it('preserves error messages and codes and falls back for empty server errors without caching', async () => {
     const list = vi.spyOn(ctx.store, 'listWorkspaces');
     const request = () => ctx.app.inject({ url: '/api/workspaces', headers: { cookie: ctx.cookie } });
     try {
       for (const statusCode of [undefined, 502]) {
-        list.mockImplementationOnce(() => { throw Object.assign(new Error('private details'), { code: 'PRIVATE', statusCode }); });
+        list.mockImplementationOnce(() => { throw Object.assign(new Error('Workspace lookup failed'), { code: 'lookup-failed', statusCode }); });
         const response = await request();
         expect(response.statusCode).toBe(statusCode ?? 500);
-        expect(response.json()).toEqual({ error: 'Internal Server Error' });
+        expect(response.json()).toEqual({ error: 'Workspace lookup failed', code: 'lookup-failed' });
         expect(response.headers['cache-control']).toBe('no-store');
+
+        list.mockImplementationOnce(() => { throw Object.assign(new Error(), { statusCode }); });
+        const fallback = await request();
+        expect(fallback.statusCode).toBe(statusCode ?? 500);
+        expect(fallback.json()).toEqual({ error: 'Internal Server Error' });
+        expect(fallback.headers['cache-control']).toBe('no-store');
       }
       list.mockImplementationOnce(() => { throw Object.assign(new Error('Invalid selection'), { code: 'invalid-selection', statusCode: 422 }); });
       const invalid = await request();
       expect(invalid.statusCode).toBe(422);
       expect(invalid.json()).toEqual({ error: 'Invalid selection', code: 'invalid-selection' });
+      expect(invalid.headers['cache-control']).toBe('no-store');
     } finally { list.mockRestore(); }
   });
 });

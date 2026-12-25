@@ -260,17 +260,28 @@ export function Composer({ mode, workspaceId, initialText }: ComposerProps): Rea
   useEffect(() => {
     if (sessionId === null) return;
     return store.bindDraftRecall(sessionId, async recall => {
-      if (controls.drafts.snapshot()?.sessionId !== sessionId || controls.drafts.loading() || controls.input.busy()) throw new Error('输入框正在恢复或处理消息，请稍后重试');
+      const token = controls.drafts.token();
+      if (token?.sessionId !== sessionId || controls.drafts.loading() || controls.input.busy()) throw new Error('输入框正在恢复或处理消息，请稍后重试');
       await controls.drafts.flush(sessionId);
+      if (!controls.drafts.accepts(token)) throw new Error('会话已切换，请重新选择排队消息');
       await controls.drafts.replaceFromRemote(async (id, revision) => {
         await controls.synced.sync(id);
         const sync = controls.synced.state(id);
         if (sync?.error !== undefined) throw new Error(sync.error);
         if (revision !== 0 && sync?.syncedRevision !== revision) throw new Error('草稿正在同步，请稍后再修改排队消息');
-        await recall();
-        return controls.synced.useRemote(id, revision);
+        // The server merges once per command ID. A lost response can be
+        // retried with the same ID before reading back the merged draft.
+        try { await recall(); }
+        catch (cause) {
+          if (!(cause instanceof TypeError)) throw cause;
+          await recall();
+        }
+        const restored = await controls.synced.useRemote(id, revision);
+        // Leave history preview before replaceFromRemote notifies the textarea.
+        if (controls.drafts.accepts(token)) promptHistory.current = { index: -1, draftBeforeHistory: '' };
+        return restored;
       });
-      if (controls.drafts.snapshot()?.sessionId === sessionId) setRecallFocus(sessionId);
+      if (controls.drafts.accepts(token)) setRecallFocus(sessionId);
     });
   }, [sessionId, controls]);
   const draftLoading = controls.drafts.loading();
