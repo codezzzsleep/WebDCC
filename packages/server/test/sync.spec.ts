@@ -269,9 +269,9 @@ it('serializes admitted commands and rejects too many outstanding commands', asy
     await expect.poll(() => frames.length).toBe(2);
     expect(frames).toMatchObject([{ op: 'ack', clientCommandId: '1' }, { op: 'ack', clientCommandId: '2' }]);
     const closed = once(client.socket, 'close');
-    for (let i = 0; i < 65; i++) submit(i + 3);
+    for (let i = 0; i < 257; i++) submit(i + 3);
     expect((await closed)[0]).toBe(1008);
-    expect(dispatch).toHaveBeenCalledTimes(66);
+    expect(dispatch).toHaveBeenCalledTimes(258);
   } finally { release(); dispatch.mockRestore(); await client.close(); }
 });
 
