@@ -13,9 +13,34 @@ export interface ComposerInputCapabilities {
   workspaceFileReferences?: boolean;
 }
 export interface PreparedComposerInput<Part = PreparedPart> { sessionId: string; text: string; contentParts: DraftContent<Part>; intent: ComposerIntent }
-export interface ComposerKeyEvent { key: string; shiftKey: boolean; isComposing: boolean; keyCode: number }
+export interface ComposerKeyEvent {
+  key: string;
+  shiftKey: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
+  isComposing: boolean;
+  keyCode: number;
+}
 export interface PromptHistoryState { index: number; draftBeforeHistory: string }
 export interface PromptHistoryStep { state: PromptHistoryState; text: string }
+
+/** Shift+Arrow history is deliberately narrower than normal textarea
+ * navigation. Extra modifiers and selections keep the browser's native
+ * behavior, and suggestion menus always retain their own keyboard handling. */
+export function shouldStepPromptHistory(
+  event: ComposerKeyEvent,
+  selectionStart: number,
+  selectionEnd: number,
+  textLength: number,
+  historyActive: boolean,
+  suggestionOpen: boolean,
+): boolean {
+  if (!event.shiftKey || event.ctrlKey === true || event.altKey === true || event.metaKey === true
+    || event.isComposing || event.keyCode === 229 || suggestionOpen || selectionStart !== selectionEnd) return false;
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false;
+  return historyActive || (event.key === 'ArrowUp' ? selectionStart === 0 : selectionEnd === textLength);
+}
 
 /** Move through newest-first sent prompts while preserving the current draft. */
 export function stepPromptHistory(
@@ -56,18 +81,19 @@ export class ComposerInputController<Part extends PreparedPart = PreparedPart> {
   private readonly preparing = new Map<string, number>();
   constructor(readonly drafts: DraftController<Part>, readonly uploads: UploadController, private readonly capabilities: () => ComposerInputCapabilities) {}
   busy(): boolean { return this.sending; }
-  commandReason(): string | undefined {
+  commandReason(textOverride?: string): string | undefined {
     const draft = this.drafts.snapshot();
     if (!draft || this.drafts.loading()) return '草稿正在恢复';
     if (this.sending || (this.preparing.get(draft.sessionId) ?? 0) > 0) return '正文或附件正在准备';
     if (this.drafts.error()) return this.drafts.error()!.message;
     if (this.capabilities().workspaceFileReferences && draft.contentParts.parts.some(part => part.type === 'file')) return '文件尚未准备完成';
     try { this.prepareContent(); } catch (error) { return error instanceof Error ? error.message : String(error); }
-    return draft.text.trim() === '' ? '请输入原生指令' : undefined;
+    return (textOverride ?? draft.text).trim() === '' ? '请输入原生指令' : undefined;
   }
-  reason(intent: ComposerIntent): string | undefined {
-    const draft = this.drafts.snapshot(); const capabilities = this.capabilities();
-    if (draft === undefined || this.drafts.loading()) return '草稿正在恢复';
+  reason(intent: ComposerIntent, textOverride?: string): string | undefined {
+    const storedDraft = this.drafts.snapshot(); const capabilities = this.capabilities();
+    if (storedDraft === undefined || this.drafts.loading()) return '草稿正在恢复';
+    const draft = textOverride === undefined ? storedDraft : { ...storedDraft, text: textOverride };
     if ((this.preparing.get(draft.sessionId) ?? 0) > 0) return '附件正在准备';
     if (this.sending) return '消息正在保存';
     if (this.drafts.error() !== undefined) return this.drafts.error()!.message;

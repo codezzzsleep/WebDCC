@@ -31,7 +31,7 @@ export function AgentSidePanel({ sessionId, open, mode, request, onClose, onMode
   const { codex: children, claude: claudeView } = getSubagentViews(sessionId);
   const running = children.filter(child => child.nativeStatus === 'running').length + claudeView.tasks.filter(task => !task.ambient && task.status === 'running').length;
   const title = '会话信息';
-  return <aside id="agent-inspector" ref={ref} tabIndex={-1} className={`agent-side-panel ${mode === 'tasks' ? 'subagent-reader' : ''}`} hidden={!open} data-testid="subagent-dock" data-mode={mode} aria-label={title} role={narrow ? 'dialog' : undefined} aria-modal={open && narrow ? true : undefined}>
+  return <aside id="agent-inspector" ref={ref} tabIndex={-1} className={`agent-side-panel ${mode === 'tasks' ? 'subagent-reader' : ''}`} hidden={!open} data-testid="subagent-dock" data-mode={mode} aria-label={title} role={open && narrow ? 'dialog' : undefined} aria-modal={open && narrow ? true : undefined}>
     <div className="dock-head"><strong className="title">{title}</strong><span className="spacer" />
       <button type="button" className="icon-btn" onClick={onClose} aria-label={`收起${title}`} title={`收起${title}`}><Icon name="x" size={16} /></button>
     </div>

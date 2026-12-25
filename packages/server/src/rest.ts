@@ -1,4 +1,5 @@
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -29,7 +30,7 @@ import type { FileStore } from './files.js';
 import type { LiveHub } from './hub.js';
 import type { SessionManager } from './manager.js';
 import type { Store } from './store.js';
-import { fileResponseHeaders } from './file-response.js';
+import { fileResponseHeaders, parseSingleRange } from './file-response.js';
 import { CapabilityRegistry } from './capability-registry.js';
 import { buildManifest } from './build-info.js';
 import { isCommand, isInputContent } from '@webdcc/protocol';
@@ -504,10 +505,24 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/sessions/:id/export', async (request, reply) => {
     const { id } = request.params as { id: string };
     if (store.getSession(id) === undefined) throw Object.assign(new Error('会话不存在'), { statusCode: 404 });
-    const events = store.allEvents(id);
+    const throughSeq = store.lastSeq(id);
     reply.header('content-type', 'application/x-ndjson; charset=utf-8');
     reply.header('content-disposition', `attachment; filename="${id}.jsonl"`);
-    return events.map((event) => JSON.stringify(event)).join('\n');
+    const disconnected = () => request.raw.aborted || reply.raw.destroyed || reply.raw.writableEnded;
+    const stream = (async function* () {
+      let after = 0;
+      while (!disconnected()) {
+        const page = store.listEvents(id, { after, before: throughSeq + 1, limit: 500 });
+        if (page.length === 0) return;
+        for (const event of page) {
+          if (event.seq > throughSeq || disconnected()) return;
+          yield `${JSON.stringify(event)}\n`;
+          after = event.seq;
+        }
+        if (page.at(-1)!.seq >= throughSeq) return;
+      }
+    })();
+    return Readable.from(stream);
   });
 
   app.get('/api/sessions/:id/reference', async (request, reply) => {
@@ -1068,40 +1083,72 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/files/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const { preview } = request.query as { preview?: string };
-    const found = await files.readAll(id);
-    if (found === undefined) throw Object.assign(new Error('文件不存在'), { statusCode: 404 });
-    const { file, buffer } = found;
+    const file = files.metadata(id);
+    if (file === undefined) throw Object.assign(new Error('文件不存在'), { statusCode: 404 });
     const etag = `"${file.sha256}"`;
-    fileResponseHeaders(reply, file.name, buffer, preview);
     reply.header('cache-control', 'private, max-age=31536000, immutable');
     reply.header('etag', etag);
     reply.header('accept-ranges', 'bytes');
-    if (request.headers['if-none-match'] === etag) return reply.status(304).send();
-
-    const range = request.headers.range;
-    if (typeof range === 'string') {
-      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-      if (match !== null) {
-        const start = match[1] === '' ? 0 : Number(match[1]);
-        const end = match[2] === '' ? buffer.byteLength - 1 : Number(match[2]);
-        if (start <= end && end < buffer.byteLength) {
-          const slice = buffer.subarray(start, end + 1);
-          reply.status(206);
-          reply.header('content-range', `bytes ${start}-${end}/${buffer.byteLength}`);
-          reply.header('content-length', slice.byteLength);
-          return reply.send(slice);
-        }
-      }
+    const ifNoneMatch = request.headers['if-none-match'];
+    if (typeof ifNoneMatch === 'string' && ifNoneMatch.split(',').some(value => {
+      const candidate = value.trim();
+      return candidate === '*' || candidate === etag || candidate.replace(/^W\//, '') === etag;
+    })) {
+      const verified = await files.readPrefix(id, 16);
+      if (verified === undefined) throw Object.assign(new Error('文件不存在'), { statusCode: 404 });
+      fileResponseHeaders(reply, verified.file.name, verified.buffer, preview);
+      return reply.status(304).send();
     }
-    reply.header('content-length', buffer.byteLength);
-    return reply.send(buffer);
+
+    const parsedRange = parseSingleRange(typeof request.headers.range === 'string' ? request.headers.range : undefined, file.size);
+    if (parsedRange !== undefined && 'unsatisfiable' in parsedRange) {
+      const verified = await files.readPrefix(id, 16);
+      if (verified === undefined) throw Object.assign(new Error('文件不存在'), { statusCode: 404 });
+      fileResponseHeaders(reply, verified.file.name, verified.buffer, preview);
+      reply.header('content-range', `bytes */${file.size}`);
+      reply.header('content-length', '0');
+      return reply.status(416).send();
+    }
+    const range = parsedRange !== undefined && !('unsatisfiable' in parsedRange) ? parsedRange : undefined;
+
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    request.raw.once('aborted', abort);
+    try {
+      if (range !== undefined) {
+        const found = await files.readRange(id, range.start, range.end, controller.signal);
+        if (found === undefined) throw Object.assign(new Error('文件不存在'), { statusCode: 404 });
+        fileResponseHeaders(reply, found.file.name, found.head, preview);
+        reply.status(206);
+        reply.header('content-range', `bytes ${range.start}-${range.end}/${file.size}`);
+        reply.header('content-length', found.buffer.byteLength);
+        return reply.send(found.buffer);
+      }
+      const found = await files.readAll(id, controller.signal);
+      if (found === undefined) throw Object.assign(new Error('文件不存在'), { statusCode: 404 });
+      fileResponseHeaders(reply, found.file.name, found.buffer, preview);
+      reply.header('content-length', found.buffer.byteLength);
+      return reply.send(found.buffer);
+    } finally {
+      request.raw.off('aborted', abort);
+    }
   });
 }
 
 export function sendJsonError(reply: FastifyReply, error: unknown): FastifyReply {
   const statusCode = (error as { statusCode?: number }).statusCode ?? 500;
-  const message = error instanceof Error ? error.message : String(error);
-  return reply.status(statusCode).send({ error: message });
+  const rawCode = (error as { code?: unknown }).code;
+  const code = typeof rawCode === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(rawCode) ? rawCode : undefined;
+  const nativeUncertainty = code === 'uncertain' || code === 'native-outcome-uncertain';
+  if (statusCode >= 500 && ![501, 503].includes(statusCode) && !nativeUncertainty) {
+    console.error('[webdcc] unexpected HTTP error', { statusCode, code, name: error instanceof Error ? error.name : typeof error });
+    return reply.status(statusCode).send({ error: 'Internal Server Error' });
+  }
+  if (nativeUncertainty) {
+    return reply.status(statusCode).send({ error: '原生执行结果待核对', code });
+  }
+  const message = error instanceof Error ? error.message : '请求无效';
+  return reply.status(statusCode).send({ error: message, ...(code === undefined ? {} : { code }) });
 }
 
 export function requireQuery(request: FastifyRequest): (key: string) => string | undefined {

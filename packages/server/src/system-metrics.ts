@@ -1,7 +1,22 @@
-import { readFile } from 'node:fs/promises';
-import { statfs } from 'node:fs/promises';
+import { channel } from 'node:diagnostics_channel';
+import { readFile, statfs } from 'node:fs/promises';
 import { loadavg } from 'node:os';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { memoryUsage } from 'node:process';
+import { isProxy } from 'node:util/types';
+
+const CACHE_MS = 1_000;
+const measurements = channel('webdcc.performance.v1');
+
+interface PerformanceTotals {
+  count: number;
+  totalDurationMs: number;
+  maxDurationMs: number;
+  totalBytes: number;
+  maxBufferedBytes: number;
+  maxQueueLength: number;
+  maxPressureMs: number;
+}
 
 export interface SystemMetrics {
   at: string;
@@ -9,6 +24,65 @@ export interface SystemMetrics {
   memory: { totalBytes: number; usedBytes: number; availableBytes: number; usedPercent: number; processRssBytes: number };
   network: { rxBytes: number; txBytes: number; rxBytesPerSec: number; txBytesPerSec: number };
   disk: { totalBytes: number; usedBytes: number; availableBytes: number; usedPercent: number };
+  eventLoopDelay: { meanMs: number; p99Ms: number; maxMs: number };
+  performance: PerformanceTotals;
+}
+
+// Only inspect fixed data properties. A subscriber runs synchronously in the
+// publisher, so never enumerate messages, invoke getters or coerce values.
+function measurement(message: object, key: 'durationMs' | 'bytes' | 'bufferedAmount' | 'queueLength' | 'pressureMs'): number | undefined {
+  const value: unknown = Object.getOwnPropertyDescriptor(message, key)?.value;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER ? value : undefined;
+}
+
+function emptyTotals(): PerformanceTotals {
+  return { count: 0, totalDurationMs: 0, maxDurationMs: 0, totalBytes: 0, maxBufferedBytes: 0, maxQueueLength: 0, maxPressureMs: 0 };
+}
+
+// Event-loop delay and the diagnostics channel are process-wide. Overlapping
+// Fastify instances share one subscription until the last instance closes.
+const delay = monitorEventLoopDelay({ resolution: 20 });
+let totals = emptyTotals();
+let owners = 0;
+
+function recordMeasurement(message: unknown): void {
+  if (typeof message !== 'object' || message === null || isProxy(message)) return;
+  const duration = measurement(message, 'durationMs');
+  const bytes = measurement(message, 'bytes');
+  const buffered = measurement(message, 'bufferedAmount');
+  const queued = measurement(message, 'queueLength');
+  const pressure = measurement(message, 'pressureMs');
+  if ((duration ?? bytes ?? buffered ?? queued ?? pressure) === undefined) return;
+  totals.count = Math.min(Number.MAX_SAFE_INTEGER, totals.count + 1);
+  totals.totalDurationMs = Math.min(Number.MAX_SAFE_INTEGER, totals.totalDurationMs + (duration ?? 0));
+  totals.maxDurationMs = Math.max(totals.maxDurationMs, duration ?? 0);
+  totals.totalBytes = Math.min(Number.MAX_SAFE_INTEGER, totals.totalBytes + (bytes ?? 0));
+  totals.maxBufferedBytes = Math.max(totals.maxBufferedBytes, buffered ?? 0);
+  totals.maxQueueLength = Math.max(totals.maxQueueLength, queued ?? 0);
+  totals.maxPressureMs = Math.max(totals.maxPressureMs, pressure ?? 0);
+}
+
+export function startSystemMetrics(): () => void {
+  if (owners++ === 0) {
+    delay.enable();
+    measurements.subscribe(recordMeasurement);
+  }
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    if (--owners === 0) {
+      measurements.unsubscribe(recordMeasurement);
+      delay.disable();
+      delay.reset();
+      totals = emptyTotals();
+    }
+  };
+}
+
+function eventLoopDelay(): SystemMetrics['eventLoopDelay'] {
+  if (delay.count === 0) return { meanMs: 0, p99Ms: 0, maxMs: 0 };
+  return { meanMs: round(delay.mean / 1e6), p99Ms: round(delay.percentile(99) / 1e6), maxMs: round(delay.max / 1e6) };
 }
 
 interface CpuSample { total: number; idle: number; at: number }
@@ -20,17 +94,29 @@ export class SystemMetricsReader {
   private cpu: CpuSample | undefined;
   private network: NetworkSample | undefined;
   private process: ProcessSample | undefined;
+  private pending?: Promise<SystemMetrics>;
+  private cached?: { expires: number; value: SystemMetrics };
 
   constructor(private readonly diskPath: string) {}
 
-  async read(): Promise<SystemMetrics> {
-    const now = Date.now();
+  read(): Promise<SystemMetrics> {
+    if (this.pending) return this.pending;
+    if (this.cached && performance.now() < this.cached.expires) return Promise.resolve(this.cached.value);
+    this.pending = this.sample().then(value => {
+      this.cached = { value, expires: performance.now() + CACHE_MS };
+      return value;
+    }).finally(() => { this.pending = undefined; });
+    return this.pending;
+  }
+
+  private async sample(): Promise<SystemMetrics> {
     const [procStat, memInfo, netDev, disk] = await Promise.all([
       readFile('/proc/stat', 'utf8'),
       readFile('/proc/meminfo', 'utf8'),
       readFile('/proc/net/dev', 'utf8'),
       statfs(this.diskPath),
     ]);
+    const now = performance.now();
     const cpu = parseCpu(procStat);
     const memory = parseMemory(memInfo);
     const network = parseNetwork(netDev);
@@ -47,7 +133,9 @@ export class SystemMetricsReader {
     const availableDisk = Number(disk.bavail) * Number(disk.bsize);
     const usedDisk = Math.max(0, totalDisk - Number(disk.bfree) * Number(disk.bsize));
     return {
-      at: new Date(now).toISOString(),
+      at: new Date().toISOString(),
+      eventLoopDelay: eventLoopDelay(),
+      performance: { ...totals },
       cpu: { usagePercent: round(cpuPercent), load1: loadavg()[0] ?? 0, processPercent: round(processPercent) },
       memory: { ...memory, processRssBytes: memoryUsage().rss },
       network: { rxBytes: network.rx, txBytes: network.tx, rxBytesPerSec: round(this.networkRate(network.rx, previousNetwork?.rx, networkSeconds)), txBytesPerSec: round(this.networkRate(network.tx, previousNetwork?.tx, networkSeconds)) },

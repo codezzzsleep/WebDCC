@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { WorkspaceDto } from '@webdcc/protocol';
-import { useStoreVersion } from '../lib/hooks.js';
 import { store, type SessionMeta } from '../lib/store.js';
 import { relativeTime } from '../lib/format.js';
 import { AGENT_IDS, agentText } from '../lib/agents.js';
@@ -16,6 +15,7 @@ import { SessionRowMenu } from './SessionActions.js';
 import { filterSidebarSessions, summarizeSidebarStates, type SidebarStatusFilter } from '../lib/sidebar-filter.js';
 
 const COLLAPSED_WORKSPACES_KEY = 'wdcc:collapsed-workspaces';
+const subscribe = (listener: () => void) => store.subscribe(listener);
 
 function readCollapsedWorkspaces(): string[] {
   try {
@@ -54,7 +54,9 @@ export function Sidebar({
   onNavigate,
   settingsActive,
 }: SidebarProps): React.ReactElement {
-  const storeVersion = useStoreVersion();
+  const sessions = useSyncExternalStore(subscribe, () => store.getSessions());
+  const unread = useSyncExternalStore(subscribe, () => store.unread);
+  const drawerOpen = useSyncExternalStore(subscribe, () => store.drawerOpen);
   const { meta, dsh } = useAppData();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -73,7 +75,7 @@ export function Sidebar({
     }
   }, [collapsedWorkspaces]);
   useEffect(() => {
-    if (!store.drawerOpen || !window.matchMedia('(max-width: 767px)').matches) return;
+    if (!drawerOpen || !window.matchMedia('(max-width: 767px)').matches) return;
     const sidebar = sidebarRef.current;
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
@@ -97,18 +99,17 @@ export function Sidebar({
       document.body.style.overflow = overflow;
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, [store.drawerOpen]);
-  const activeWorkspaces = workspaces.filter(workspace => !workspace.archived);
-  const archivedWorkspaces = workspaces.filter(workspace => workspace.archived);
-  const sessions = useMemo(() => store.getSessions(), [storeVersion]);
+  }, [drawerOpen]);
+  const activeWorkspaces = useMemo(() => workspaces.filter(workspace => !workspace.archived), [workspaces]);
+  const archivedWorkspaces = useMemo(() => workspaces.filter(workspace => workspace.archived), [workspaces]);
   const sidebarSessions = useMemo(() => {
     const archivedIds = new Set(workspaces.filter(workspace => workspace.archived).map(workspace => workspace.id));
     const activeIds = new Set(workspaces.filter(workspace => !workspace.archived).map(workspace => workspace.id));
     return sessions.filter(session => session.archived === true ? !archivedIds.has(session.workspaceId) : activeIds.has(session.workspaceId));
   }, [sessions, workspaces]);
-  const stateSummary = summarizeSidebarStates(sidebarSessions, store.unread);
+  const stateSummary = useMemo(() => summarizeSidebarStates(sidebarSessions, unread), [sidebarSessions, unread]);
   const workspaceNames = useMemo(() => new Map(workspaces.map(workspace => [workspace.id, workspace.name])), [workspaces]);
-  const filteredSessions = useMemo(() => filterSidebarSessions(sidebarSessions, { query, status: statusFilter, workspaceNames, unread: store.unread }), [sidebarSessions, query, statusFilter, workspaceNames, storeVersion]);
+  const filteredSessions = useMemo(() => filterSidebarSessions(sidebarSessions, { query, status: statusFilter, workspaceNames, unread }), [sidebarSessions, query, statusFilter, workspaceNames, unread]);
   const workspaceCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const session of sidebarSessions) {
@@ -117,7 +118,7 @@ export function Sidebar({
     return counts;
   }, [sidebarSessions]);
   const hasActiveFilter = query.trim() !== '' || statusFilter !== 'all';
-  const currentWorkspaceId = currentSessionId === null ? undefined : sessions.find(session => session.id === currentSessionId)?.workspaceId;
+  const currentWorkspaceId = currentSessionId === null ? undefined : store.getSession(currentSessionId)?.workspaceId;
   const manageWorkspace = (workspace: WorkspaceDto): void => setWorkspaceAction({ ...workspace,
     sessionCount: Math.max(workspace.sessionCount ?? 0, sessions.filter(session => session.workspaceId === workspace.id).length) });
 
@@ -129,10 +130,10 @@ export function Sidebar({
       list.push(session);
       map.set(session.workspaceId, list);
     }
-    return map;
+    return new Map([...map].map(([id, list]) => [id, sessionRows(list)]));
   }, [filteredSessions]);
 
-  const archived = filteredSessions.filter(session => session.archived === true);
+  const archived = useMemo(() => filteredSessions.filter(session => session.archived === true), [filteredSessions]);
   const toggleTheme = (): void => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
@@ -167,7 +168,7 @@ export function Sidebar({
       <div className="sidebar-top">
         <Link to="/" className="brand" aria-label="WebDCC 首页" onClick={() => onNavigate?.()}>
           <span className="brand-word">WebDCC</span>
-          <span className="brand-tag">3 HARNESS</span>
+          <span className="brand-tag">{AGENT_IDS.length} HARNESS</span>
         </Link>
         <Link to="/settings/providers" className={`icon-btn ${settingsActive ? 'active' : ''}`} aria-label="设置" title="设置（Agent、Provider 与 Watchdog）" data-testid="nav-providers" onClick={() => onNavigate?.()}>
           <Icon name="settings" size={18} />
@@ -244,7 +245,7 @@ export function Sidebar({
 
       <div className="workspace-list">
         {activeWorkspaces.map((workspace) => {
-          const rows = sessionRows(grouped.get(workspace.id) ?? []);
+          const rows = grouped.get(workspace.id) ?? [];
           if (hasActiveFilter && rows.length === 0) return null;
           const isCollapsed = collapsedWorkspaces.includes(workspace.id) && !searching && !hasActiveFilter && currentWorkspaceId !== workspace.id;
           return (

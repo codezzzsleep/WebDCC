@@ -3,13 +3,148 @@ import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { expect, it } from 'vitest';
-import type { AdapterEvent, AgentId } from '@webdcc/protocol';
+import { expect, it, vi } from 'vitest';
+import type { AdapterEvent, AgentAdapter, AgentId, FeedPatch } from '@webdcc/protocol';
 import { FakeAdapter } from '@webdcc/fake-adapter';
 import { createTestApp, seedWorkspaceAndSession } from './helpers.js';
 import { openDb } from '../src/db.js';
 import { Store } from '../src/store.js';
 import { SessionManager } from '../src/manager.js';
+
+async function lifecycleFixture(idleDisposeMin = 0) {
+  const db = openDb(':memory:');
+  const store = new Store(db);
+  const workspace = store.createWorkspace('Lifecycle', tmpdir());
+  const provider = { id: 'target', name: 'Target', baseUrl: 'https://example.invalid', protocols: ['openai-responses'] };
+  const manager = new SessionManager(store, { idleDisposeMin, resolveProvider: id => id === provider.id ? provider : null });
+  const adapter: AgentAdapter = new FakeAdapter({ id: 'codex' });
+  let emit!: (id: string, event: AdapterEvent) => void;
+  adapter.onEvent = callback => { emit = callback; };
+  adapter.send = vi.fn(async id => { emit(id, { type: 'turn.start', nativeTurnId: 'native-turn' }); });
+  manager.registerAdapter(adapter);
+  const create = () => manager.createSession({ workspaceId: workspace.id, agent: 'codex' });
+  const session = await create();
+  const feed: { patch: FeedPatch; seq: number }[] = [];
+  const onStatus = vi.fn();
+  manager.setHooks({ onFeed: (_id, patch, seq) => feed.push({ patch, seq }), onStatus, onEvent: vi.fn(), onUpdate: vi.fn(), onDelta: vi.fn() });
+  return { manager, adapter, store, create, session, feed, onStatus, provider,
+    emit: (event: AdapterEvent) => emit(session.id, event),
+    close: async () => { try { await manager.disposeAll(); } finally { db.close(); } } };
+}
+
+it('shares one disposal promise per generation and admits a later generation only after verified close', async () => {
+  const ctx = await lifecycleFixture();
+  const { manager, session, adapter, store } = ctx;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const close = vi.spyOn(adapter, 'dispose').mockImplementationOnce(() => gate);
+  try {
+    const first = manager.getRuntime(session.id)!;
+    const pending = manager.dispose(session.id);
+    expect(manager.dispose(session.id)).toBe(pending);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(store.nativeOwners.get(session.id)?.state).toBe('closing');
+    release(); await pending;
+    expect(manager.getRuntime(session.id)).toBeUndefined();
+    expect(store.nativeOwners.get(session.id)?.state).toBe('released');
+    adapter.nativeState = () => ({});
+    await manager.connectNativeControls(session.id, { commandId: 'reconnect', action: { type: 'connect' } });
+    expect(manager.getRuntime(session.id)!.identity.generation).toBeGreaterThan(first.identity.generation);
+    await manager.dispose(session.id);
+    expect(close).toHaveBeenCalledTimes(2);
+  } finally { release(); await ctx.close(); }
+});
+
+it.each(['explicit', 'transport'])('commits a confirmed completion exactly once on %s disposal without draining or restarting recovery', async mode => {
+  const ctx = await lifecycleFixture();
+  const { manager, session, adapter, store, feed, onStatus } = ctx;
+  const terminal = vi.spyOn(manager.watchdog, 'terminal');
+  const close = vi.spyOn(adapter, 'dispose');
+  try {
+    const sessionId = session.id;
+    store.journal.claim({ op: 'send', text: 'first', sessionId, clientCommandId: 'first' });
+    const sent = await manager.send(sessionId, { text: 'first' }, 'first');
+    const receipt = { ok: true, value: sent };
+    store.journal.state('first', 'native-accepted', receipt);
+    await manager.send(sessionId, { text: 'second', delivery: 'queue' }, 'second');
+    ctx.emit({ type: 'turn.end', nativeTurnId: 'native-turn', status: 'completed' });
+    const runtime = manager.getRuntime(sessionId)!;
+    expect(runtime.finishAction).not.toBeNull();
+    if (mode === 'transport') ctx.emit({ type: 'transport.closed', activeWork: false, reason: 'normal exit' });
+    await manager.dispose(sessionId);
+    expect(runtime.finishTimer).toBeNull();
+    expect(runtime.finishAction).toBeNull();
+    expect(store.journal.get('first')).toMatchObject({ state: 'completed', result: receipt });
+    expect(store.journal.queue(sessionId)).toMatchObject([{ commandId: 'second', state: 'queued' }]);
+    expect(store.allEvents(sessionId).filter(event => event.kind === 'turn.completed')).toMatchObject([{ turnId: sent.turnId, data: { status: 'completed' } }]);
+    expect(store.allEvents(sessionId).some(event => event.itemKey.startsWith('runtime-unobserved-'))).toBe(false);
+    expect(store.nativeOwners.get(sessionId)).toMatchObject({ state: 'released', activeNativeTurnId: null });
+    expect(adapter.send).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(terminal).not.toHaveBeenCalled();
+    expect(feed.flatMap(({ patch }) => patch.status ?? [])).toEqual(['running', 'idle']);
+    expect(onStatus.mock.calls).toEqual([[sessionId, 'running'], [sessionId, 'idle']]);
+  } finally { await ctx.close(); }
+});
+
+it('keeps an unfinished turn uncertain and shares a failed close without leaving a live runtime', async () => {
+  const ctx = await lifecycleFixture();
+  const { manager, session, adapter, store } = ctx;
+  const error = new Error('native close not verified');
+  const close = vi.spyOn(adapter, 'dispose').mockRejectedValueOnce(error);
+  try {
+    await manager.send(session.id, { text: 'unfinished' }, 'unfinished');
+    const results = await Promise.allSettled([manager.dispose(session.id), manager.dispose(session.id)]);
+    expect(results).toEqual(Array(2).fill({ status: 'rejected', reason: error }));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(manager.getRuntime(session.id)).toBeUndefined();
+    expect(store.getSession(session.id)?.status).toBe('error');
+    expect(store.nativeOwners.get(session.id)?.state).toBe('uncertain');
+    expect(store.journal.queue(session.id)).toMatchObject([{ state: 'uncertain' }]);
+    expect(store.allEvents(session.id).some(event => event.kind === 'turn.completed')).toBe(false);
+    await expect(manager.send(session.id, { text: 'blind retry' })).rejects.toMatchObject({ code: 'uncertain' });
+  } finally { await ctx.close(); }
+});
+
+it('contains an idle close rejection at its own session', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const ctx = await lifecycleFixture(1);
+  const { manager, session, adapter, store } = ctx;
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    const other = await ctx.create();
+    const release = manager.holdNativeActivity(other.id);
+    const close = vi.spyOn(adapter, 'dispose').mockRejectedValueOnce(new Error('idle close failed'));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(close).toHaveBeenCalledExactlyOnceWith(session.id);
+    expect(manager.getRuntime(session.id)).toBeUndefined();
+    expect(store.nativeOwners.get(session.id)?.state).toBe('uncertain');
+    expect(store.getSession(session.id)?.status).toBe('error');
+    expect(log).toHaveBeenCalled();
+    expect(manager.getRuntime(other.id)?.disposing).toBe(false);
+    expect(store.nativeOwners.get(other.id)?.state).toBe('active');
+    release();
+  } finally { log.mockRestore(); vi.useRealTimers(); await ctx.close(); }
+});
+
+it('publishes the committed provider switch before Codex disposal can advance the feed cursor', async () => {
+  const ctx = await lifecycleFixture();
+  const { manager, session, adapter, store, provider, feed } = ctx;
+  try {
+    store.createProvider({ ...provider, models: ['next'], secretRef: '', codexCatalogPath: null });
+    adapter.nativeState = () => ({ turnActive: false });
+    adapter.switchProvider = async () => ({ nativeId: 'next-native', sourceNativeId: session.nativeId!, model: 'next' });
+    const { revision } = await manager.nativeControls(session.id);
+    const before = store.maxFeedSeq();
+    adapter.dispose = async () => { await manager.rename(session.id, 'during disposal'); };
+    await manager.switchProvider(session.id, { commandId: 'switch-provider', revision,
+      action: { type: 'provider-switch', providerId: provider.id, model: 'next', sourceNativeId: session.nativeId } });
+    expect(feed).toMatchObject([
+      { seq: before + 1, patch: { providerId: provider.id, nativeId: 'next-native', model: 'next' } },
+      { seq: before + 2, patch: { title: 'during disposal' } },
+    ]);
+  } finally { await ctx.close(); }
+});
 
 it.each(['codex', 'claude-code', 'dsh'] as AgentId[])('%s current unknown send retains native observation until its own terminal', async agent => {
   const ctx = await createTestApp(); const adapter = new FakeAdapter({ id: agent }); let emit!: (id: string, event: AdapterEvent) => void;

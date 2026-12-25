@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { ServerResponse } from 'node:http';
+import type { FastifyInstance } from 'fastify';
 import { join } from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import type { SessionReferenceLink } from '@webdcc/protocol';
@@ -6,7 +9,21 @@ import type { Store } from './store.js';
 import { sessionReferenceChunks, sessionReferenceIdentity } from './session-reference.js';
 import { copyWorkspaceAttachment, writeWorkspaceAttachment } from './workspace-attach.js';
 
-type Job = { link: SessionReferenceLink; root: string; indexName: string; recordName: string; state: Record<string, unknown>; started?: Promise<void> };
+type Job = {
+  link: SessionReferenceLink; root: string; indexName: string; recordName: string;
+  state: Record<string, unknown>; indexed?: Promise<void>; started?: Promise<void>; waiting: number;
+};
+
+// The REST handler starts a job on finish. Carry only this route's response
+// through prepare's async file operations so a lost finish can be recovered.
+const responses = new AsyncLocalStorage<{ response?: ServerResponse }>();
+export function registerReferenceResponseHook(app: FastifyInstance): void {
+  app.addHook('preHandler', (request, reply, done) => {
+    if (request.method === 'POST' && request.routeOptions.url === '/api/sessions/:id/reference/link') {
+      responses.run({ response: reply.raw }, done);
+    } else done();
+  });
+}
 
 /** Copy writes only a small index. Start after the HTTP response has finished. */
 export class SessionReferenceJobs {
@@ -19,13 +36,18 @@ export class SessionReferenceJobs {
 
   async prepare(sessionId: string): Promise<SessionReferenceLink> {
     if (this.closing) throw Object.assign(new Error('服务正在关闭，请稍后重试'), { statusCode: 503 });
+    // Cached promises inherit async context. Don't retain the request through
+    // the lifetime of the cache or the background workers.
+    const scope = responses.getStore();
+    const response = scope?.response;
+    if (scope) delete scope.response;
     const identity = sessionReferenceIdentity(this.store, sessionId);
     const throughSeq = this.store.getSession(sessionId)!.lastSeq;
     const root = await realpath(identity.workspace.path), id = randomUUID();
     const key = JSON.stringify([identity, root, throughSeq]);
     const previous = this.cache.get(key);
     if (previous && previous.state['status'] !== 'failed') {
-      if (previous.state['status'] === 'preparing' && this.jobs.has(previous.link.id)) return previous.link;
+      if (previous.state['status'] === 'preparing' && this.jobs.has(previous.link.id)) return this.link(previous, response);
       const record = previous.state['record'] as { bytes: number } | undefined;
       const file = record ? await lstat(join(root, '.webdcc/uploads', previous.recordName)).catch(() => undefined) : undefined;
       if (record && file?.isFile() && file.size === record.bytes) {
@@ -36,14 +58,34 @@ export class SessionReferenceJobs {
     if (this.jobs.size >= 32) throw Object.assign(new Error('正在准备的会话引用较多，请稍后重试'), { statusCode: 429 });
     const indexName = `reference-${id}.json`, recordName = `reference-${id}.md`;
     const link = { ...identity, id, throughSeq, indexPath: join(root, '.webdcc/uploads', indexName) };
-    const job: Job = { link, root, indexName, recordName, state: { status: 'preparing', instruction: '记录正在后台准备，请稍后重新读取本索引。若长时间未完成，请重新复制会话引用。' } };
+    const job: Job = { link, root, indexName, recordName, waiting: 0, state: { status: 'preparing', instruction: '记录正在后台准备，请稍后重新读取本索引。若长时间未完成，请重新复制会话引用。' } };
     if (this.closing || this.jobs.size >= 32) throw Object.assign(new Error('会话引用准备暂不可用，请稍后重试'), { statusCode: 503 });
     this.jobs.set(id, job);
-    try { await this.index(job, job.state); }
-    catch (cause) { this.jobs.delete(id); throw cause; }
+    // Publish the in-flight index too, so simultaneous callers share one job.
+    job.indexed = this.index(job, job.state).catch(cause => {
+      this.jobs.delete(id);
+      if (this.cache.get(key) === job) this.cache.delete(key);
+      throw cause;
+    });
     this.cache.set(key, job);
     if (this.cache.size > 128) this.cache.delete(this.cache.keys().next().value!);
-    return link;
+    return this.link(job, response);
+  }
+
+  private async link(job: Job, response?: ServerResponse): Promise<SessionReferenceLink> {
+    if (job.started) return job.link;
+    if (response) job.waiting++;
+    await job.indexed;
+    if (response) {
+      // A successful finish starts the shared job immediately. If every caller
+      // disconnected instead, finish publishing the index exactly once.
+      const onClose = (): void => {
+        if (--job.waiting === 0) this.start(job.link.id);
+      };
+      if (response.destroyed || response.closed || response.writableFinished) onClose();
+      else response.once('close', onClose);
+    }
+    return job.link;
   }
 
   start(id: string): void {
@@ -75,7 +117,12 @@ export class SessionReferenceJobs {
 
   async close(): Promise<void> {
     this.closing = true;
+    // Failed index writes already reject their callers and remove their job.
+    // Never race an initial 'preparing' write against a final ready index.
+    const indexed = await Promise.allSettled([...this.jobs.values()].map(job => job.indexed));
     for (const id of this.jobs.keys()) this.start(id);
     await Promise.all([...this.jobs.values()].map(job => job.started));
+    const errors = indexed.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+    if (errors.length) throw new AggregateError(errors, '会话引用索引写入失败');
   }
 }

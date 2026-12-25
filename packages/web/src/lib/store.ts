@@ -7,7 +7,7 @@ import { isInputContent, isQueueInputReorderable, isValidEventData, publicInputC
 import { api } from './api.js';
 import { completeRecentEventPage } from './recent-event-history.js';
 import { FeedCheckpoint } from './feed-checkpoint.js';
-import { cache, type CachedSession } from './db.js';
+import { cache, type CachedCommand, type CachedSession } from './db.js';
 import { SyncConnection, type ConnectionState } from './connection.js';
 import { InputPreparationStore } from './input-preparation-store.js';
 import { UploadController } from './upload-controller.js';
@@ -92,8 +92,46 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+type TurnGroup = Pick<TurnModel, 'turnId' | 'events' | 'legacyUser' | 'started' | 'completed'>;
+type OutboxEntry = {
+  command: Command; status: PendingMessage['status']; durable: boolean; createdAt: number;
+  error?: string; guarded?: boolean;
+};
+// Stored in the existing schemaless outbox value. A reload between dispatch
+// and terminal ACK persistence must not interpret the row as unsent.
+type OutboxRecord = CachedCommand & { dispatchAttempted?: true };
+
+function restoreOutboxEntry(record: OutboxRecord): OutboxEntry {
+  const command = record.command as Command;
+  const entry: OutboxEntry = { command, status: record.status, durable: true, createdAt: record.createdAt,
+    guarded: record.dispatchAttempted, error: record.error };
+  if (record.status !== 'pending') return entry;
+
+  if (record.sensitive) {
+    // Only a redacted receipt survives reload. The user must supply a fresh answer.
+    entry.status = 'failed';
+  } else if (command.op === 'interrupt') {
+    // The server deduplicates the original ID and checks both createdAt and
+    // expectedTurnId. A bound Stop can safely replay, never targeting a new turn.
+    if (!command.expectedTurnId) {
+      entry.status = 'failed';
+      entry.error = '之前的停止请求缺少轮次信息，请对当前轮次重新操作';
+    }
+  } else if (entry.guarded) {
+    entry.status = 'uncertain';
+    entry.error = '上次命令的执行结果尚未确认，请先核对';
+  }
+  return entry;
+}
+
+const MAX_RETRY_EVENTS = 512;
+const MAX_INACTIVE_SESSIONS = 8;
+const GAP_DELAY_MS = 1500;
+const MAX_GAP_REPAIRS = 3;
+
 export class AppStore {
   private sessionCreationCommands = new Map<string, string>();
+  private creating = new Map<string, { payload: string; result: Promise<string> }>();
   private slashControlRequests = new Map<string, { request: SlashControlRequest; response: NativeActionResponse }>();
   requestSlashControl(sessionId: string, request: SlashControlRequest, response: NativeActionResponse): void { this.slashControlRequests.set(sessionId, { request, response }); this.notify(); }
   getSlashControlRequest(sessionId: string) { return this.slashControlRequests.get(sessionId); }
@@ -105,20 +143,32 @@ export class AppStore {
   }
   getNativeCommandRequest(sessionId: string): { line: string; id: string } | undefined { return this.nativeCommandRequests.get(sessionId); }
   private sessions = new Map<string, SessionMeta>();
+  private sortedSessions?: SessionMeta[];
+  private inactiveSessions = new Set<string>();
+  private initialization?: Promise<void>;
+  private restoration?: Promise<void>;
   /** Feed 补丁先于详情到达时会造出身份未知的会话，详情回来后必须以服务端为准。 */
   private unhydratedFeedSessions = new Set<string>();
   private events = new Map<string, Map<number, StoredEvent>>();
+  private eventIndexes = new Map<string, { max: number; items: Set<string>; terminal: Set<string | null> }>();
   private hot = new Map<string, Map<string, HotItem>>();
   private hotRecoveries = new Map<string, HotRecovery>();
   private completedProjections = new Map<string, RecoveredCompletion[]>();
   private completedRecoveries = new Map<string, CompletedRecovery>();
   private pending = new Map<string, PendingMessage[]>();
   private durableQueue = new Map<string, QueuedInput[]>();
+  private uncertainTurns = new Map<string, Set<string>>();
+  private queueReads = 0;
+  private queuedAcks = new Map<string, { read: number; revision: number }>();
   private queueRevisions = new Map<string, number>();
   private queueOrderRevisions = new Map<string, string>();
   private queueOrderMutations = new Set<string>();
   private drafts = new Map<string, { text: string; fileIds: string[] }>();
-  private outbox = new Map<string, { command: Command; status: PendingMessage['status']; durable?: boolean; createdAt?: number; error?: string }>();
+  private outbox = new Map<string, OutboxEntry>();
+  private admissions = new Map<string, { payload: string; saved: Promise<boolean> }>();
+  private ackWrites = new Map<string, Promise<void>>();
+  private ackFailures = new Set<string>();
+  private dispatchWrites = new Set<string>();
   private interruptRequests = new Map<string, { commandId?: string; error?: string }>();
   private interactionSubmissions = new Map<string, InteractionSubmission>();
   private dispatchedInteractions = new Set<string>();
@@ -127,6 +177,8 @@ export class AppStore {
   private sessionServerEnds = new Map<string, number>();
   private sessionSnapshotEnds = new Map<string, number>();
   private sessionStreamEnds = new Map<string, number>();
+  private subscriptionGenerations = new Map<string, number>();
+  private gapRepairs = new Map<string, { cursor: number; attempts: number; timer?: ReturnType<typeof setTimeout> }>();
   private sessionRollbacks = new Set<string>();
   private eventWrites: Promise<void> = Promise.resolve();
   private pendingEventWrites = new Set<Promise<void>>();
@@ -144,12 +196,12 @@ export class AppStore {
   private derived = new Map<string, { version: string; turns: TurnModel[] }>();
   private projectionEpoch = 0;
   private projectionVersions = new Map<string, number>();
-  private completedTurnViews = new Map<string, Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>>();
+  private completedTurnViews = new Map<string, Map<string, TurnModel>>();
   private eventVersions = new Map<string, number>();
-  private orderedEvents = new Map<string, { version: number; events: StoredEvent[] }>();
+  private orderedEvents = new Map<string, { events: StoredEvent[]; appended: StoredEvent[] }>();
   private conversationEvents = new Map<string, { version: number; session: SessionMeta | undefined; events: StoredEvent[] }>();
   private sentCommandIds = new Map<string, { version: number; ids: Set<string | undefined> }>();
-  private groupedTurns = new Map<string, { source: StoredEvent[]; turns: Map<string, TurnModel>; order: string[]; orphans: StoredEvent[] }>();
+  private groupedTurns = new Map<string, { source: StoredEvent[]; turns: Map<string, TurnGroup>; order: string[]; orphans: StoredEvent[] }>();
   /** 每个会话的订阅游标：新浏览器打开大会话时从服务端最新 seq 开始，不整段重拉 */
   private readonly coverage = new CachedEventCoverage();
   private readonly olderHistory = new OlderEventHistory({
@@ -223,6 +275,9 @@ export class AppStore {
           this.sessionStreamEnds.clear();
           this.interactionAuthorities.clear();
           this.interactionLookupAttempts.clear();
+          this.interactionLookups.clear();
+          this.pendingApprovalLookups.clear();
+          for (const id of this.gapRepairs.keys()) this.clearGapRepair(id);
           this.dispatchedInteractions.clear();
         }
         this.connectionState = state;
@@ -248,7 +303,14 @@ export class AppStore {
     this.dshQuestionWaits = new DshQuestionWaits(message => this.connection.sendDshQuestionWait(message), () => this.notify());
   }
 
-  async init(): Promise<void> {
+  init(): Promise<void> {
+    return this.initialization ??= this.initialize().catch(error => {
+      this.initialization = undefined;
+      throw error;
+    });
+  }
+
+  private async initialize(): Promise<void> {
     performance.mark('wdcc:init-start');
     const snapshot = await cache.getFeedCheckpoint().catch(() => ({ sessions: [] as CachedSession[], feedSeq: undefined, checkpoint: undefined }));
     const cached = snapshot.sessions;
@@ -256,7 +318,7 @@ export class AppStore {
     const checkpoint = snapshot.checkpoint as { formatVersion?: unknown; feedSeq?: unknown; epoch?: unknown } | undefined;
     // Older checkpoints include navigation timestamps. Replay the feed to load message times.
     const currentFormat = checkpoint?.formatVersion === 3;
-    for (const session of cached) this.sessions.set(session.id, currentFormat ? session as SessionMeta : { ...session as SessionMeta, lastUsedAt: undefined });
+    for (const session of cached) this.setSession(session.id, currentFormat ? session as SessionMeta : { ...session as SessionMeta, lastUsedAt: undefined });
     if (currentFormat && typeof checkpoint.epoch === 'string') {
       this.feedEpoch = checkpoint.epoch; this.feedCheckpoint = this.newFeedCheckpoint(this.feedEpoch);
     }
@@ -266,9 +328,7 @@ export class AppStore {
     this.connection.start();
     const readVisible = (): void => {
       if (document.visibilityState !== 'visible') return;
-      let changed = false;
-      for (const id of this.visibleSessionIds) changed = this.unread.delete(id) || changed;
-      if (changed) this.notify();
+      this.clearVisibleUnread();
     };
     document.addEventListener('visibilitychange', readVisible);
     window.addEventListener('focus', readVisible);
@@ -315,45 +375,125 @@ export class AppStore {
     this.sessionRollbacks.add(sessionId);
     this.historyGeneration.set(sessionId, (this.historyGeneration.get(sessionId) ?? 0) + 1);
     this.olderHistory.reset(sessionId);
-    this.subscribed.delete(sessionId); this.connection.unsubscribe(sessionId);
+    this.unsubscribeSession(sessionId);
+    this.clearQueueSnapshot(sessionId);
+    this.resetQueuedAckRevisions(sessionId);
     this.cacheQueue = this.cacheQueue.filter(event => event.sessionId !== sessionId);
     await this.eventWrite(() => cache.resetSessionEvents(sessionId), true);
-    this.events.set(sessionId, new Map()); this.eventSetChanged(sessionId); this.coverage.reset(sessionId);
-    this.sessionServerEnds.delete(sessionId); this.sessionSnapshotEnds.delete(sessionId); this.sessionStreamEnds.delete(sessionId);
+    this.releaseHistory(sessionId);
+    this.sessionRollbacks.delete(sessionId);
+    void this.refreshQueue(sessionId);
+  }
+
+  private releaseHistory(sessionId: string): void {
+    this.events.delete(sessionId); this.eventIndexes.delete(sessionId); this.coverage.reset(sessionId);
+    this.eventVersions.delete(sessionId); this.orderedEvents.delete(sessionId); this.sentCommandIds.delete(sessionId);
+    this.conversationEvents.delete(`${sessionId}:current`); this.conversationEvents.delete(`${sessionId}:history`);
+    this.orphans.delete(sessionId); this.sessionServerEnds.delete(sessionId);
     this.hot.delete(sessionId); this.hotRecoveries.delete(sessionId); this.completedProjections.delete(sessionId); this.completedRecoveries.delete(sessionId);
-    for (const key of this.groupedTurns.keys()) if (key.startsWith(`${sessionId}:`)) {
-      this.groupedTurns.delete(key); this.completedTurnViews.delete(key); this.derived.delete(key);
+    for (const map of [this.groupedTurns, this.completedTurnViews, this.derived]) {
+      for (const key of map.keys()) if (key.startsWith(`${sessionId}:`)) map.delete(key);
     }
     this.inputHistoryErrors.delete(sessionId);
-    for (const key of this.interactionAuthorities.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionAuthorities.delete(key);
-    for (const key of this.interactionLookupAttempts.keys()) if (JSON.parse(key)[0] === sessionId) this.interactionLookupAttempts.delete(key);
-    this.sessionRollbacks.delete(sessionId);
+    this.cacheDegraded.delete(sessionId);
   }
+
+  private pruneInactiveSessions(): void {
+    if (this.inactiveSessions.size <= MAX_INACTIVE_SESSIONS) return;
+    const pinned = new Set<string>();
+    for (const { command } of this.outbox.values()) if ('sessionId' in command) pinned.add(command.sessionId);
+    for (const id of this.inactiveSessions) {
+      if (this.inactiveSessions.size <= MAX_INACTIVE_SESSIONS) break;
+      const status = this.sessions.get(id)?.status;
+      if (this.visibleSessionIds.has(id) || this.interests.has(id) || this.subscribed.has(id) || this.sessionHydrations.has(id) ||
+        this.sessionRollbacks.has(id) || status === 'running' || status === 'waiting' || this.hot.get(id)?.size || pinned.has(id) ||
+        this.pending.get(id)?.length || this.durableQueue.get(id)?.some(row => row.state !== 'completed' && row.state !== 'native-accepted') ||
+        this.queueOrderMutations.has(id) || this.olderHistory.state(id).phase === 'loading' || this.cacheDegraded.has(id) ||
+        this.cacheQueue.some(event => event.sessionId === id) || this.writingSessions.has(id)) continue;
+      this.inactiveSessions.delete(id);
+      this.historyGeneration.set(id, (this.historyGeneration.get(id) ?? 0) + 1);
+      this.olderHistory.reset(id);
+      this.releaseHistory(id);
+      this.clearQueueSnapshot(id);
+      this.notify(id);
+    }
+  }
+
   private cacheFlushTimer: NodeJS.Timeout | null = null;
+  private cacheRetryAt = 0;
+  private cacheFailures = 0;
+  private cacheDegraded = new Set<string>();
+  private writingSessions = new Map<string, number>();
+  private liveWrites = 0;
 
   private queueCache(event: StoredEvent): void {
-    this.cacheQueue.push(event);
-    if (this.cacheFlushTimer !== null) return;
+    if (this.cacheFailures && this.cacheQueue.length >= MAX_RETRY_EVENTS) {
+      // Already projected in memory. The missing durable range must be replayed.
+      this.cacheDegraded.add(event.sessionId);
+    } else this.cacheQueue.push(event);
+    this.scheduleCacheFlush();
+  }
+
+  private scheduleCacheFlush(): void {
+    if (this.cacheFlushTimer !== null || this.liveWrites >= 2 || !this.cacheQueue.length) return;
     this.cacheFlushTimer = setTimeout(() => {
-      const batch = this.cacheQueue.splice(0, this.cacheQueue.length);
       this.cacheFlushTimer = null;
-      if (batch.length === 0) return;
-      const generations = new Map(batch.map(event => [event.sessionId, this.historyGeneration.get(event.sessionId)]));
-      const current = (): StoredEvent[] => batch.filter(event => generations.get(event.sessionId) === this.historyGeneration.get(event.sessionId));
-      void this.persistEvents(batch).then(() => {
-        this.coverage.record(current());
-        for (const sessionId of new Set(batch.map(event => event.sessionId))) {
-          this.replayInteractionOutbox(sessionId);
-          this.refreshInteractionAuthorities(sessionId);
-          this.notify(sessionId);
+      if (Date.now() < this.cacheRetryAt) { this.scheduleCacheFlush(); return; }
+      void this.flushLiveEvents();
+    }, Math.max(100, this.cacheRetryAt - Date.now()));
+  }
+
+  private async flushLiveEvents(): Promise<void> {
+    const batch = this.cacheQueue;
+    this.cacheQueue = [];
+    if (!batch.length) return;
+    this.liveWrites++;
+    const generations = new Map(batch.map(event => [event.sessionId, this.historyGeneration.get(event.sessionId)]));
+    for (const id of generations.keys()) this.writingSessions.set(id, (this.writingSessions.get(id) ?? 0) + 1);
+    const current = (event: StoredEvent) => generations.get(event.sessionId) === this.historyGeneration.get(event.sessionId);
+    let committed = false;
+    try {
+      await this.persistEvents(batch);
+      committed = true;
+    } catch {
+      this.cacheRetryAt = Date.now() + Math.min(30_000, 1000 * 2 ** Math.min(this.cacheFailures++, 5));
+      // Keep only a bounded prefix, preferring newer replacements of the same seq.
+      const retry = new Map<string, StoredEvent>();
+      for (const source of [batch, this.cacheQueue]) {
+        for (const event of source) {
+          if (source === batch && !current(event)) continue;
+          this.cacheDegraded.add(event.sessionId);
+          const key = JSON.stringify([event.sessionId, event.seq]);
+          if (retry.size < MAX_RETRY_EVENTS || retry.has(key)) retry.set(key, event);
         }
-      }, () => {
-        // Retain the failed batch for a later event/replay. No automatic
-        // retry loop, and a failed write never certifies received coverage.
-        const pending = new Map([...current(), ...this.cacheQueue].map(event => [JSON.stringify([event.sessionId, event.seq]), event]));
-        this.cacheQueue = [...pending.values()];
-      });
-    }, 100);
+      }
+      this.cacheQueue = [...retry.values()];
+    } finally {
+      this.liveWrites--;
+      for (const id of generations.keys()) {
+        const remaining = this.writingSessions.get(id)! - 1;
+        if (remaining) this.writingSessions.set(id, remaining); else this.writingSessions.delete(id);
+      }
+    }
+    if (committed) {
+      this.coverage.record(batch.filter(current));
+      if (this.cacheFailures && Date.now() >= this.cacheRetryAt) {
+        this.cacheFailures = 0; this.cacheRetryAt = 0;
+        for (const id of this.cacheDegraded) this.checkGap(id);
+      }
+      this.scheduleCacheFlush();
+    }
+    for (const [id, generation] of generations) {
+      if (generation !== this.historyGeneration.get(id)) continue;
+      if (committed) {
+        if (this.coverage.cursor(id) >= this.maxSeq(id)) this.cacheDegraded.delete(id);
+        this.replayInteractionOutbox(id);
+        this.refreshInteractionAuthorities(id);
+      }
+      this.checkGap(id);
+      this.notify(id);
+    }
+    this.pruneInactiveSessions();
   }
 
   private notify(sessionId?: string): void {
@@ -389,11 +529,7 @@ export class AppStore {
   }
 
   maxSeq(sessionId: string): number {
-    const map = this.events.get(sessionId);
-    if (map === undefined || map.size === 0) return 0;
-    let max = 0;
-    for (const seq of map.keys()) if (seq > max) max = seq;
-    return max;
+    return this.eventIndexes.get(sessionId)?.max ?? 0;
   }
 
   private contiguousSeq(sessionId: string, after: number): number {
@@ -402,9 +538,74 @@ export class AppStore {
     return after;
   }
 
+  private invalidateAuthority(id: string): void {
+    this.subscriptionGenerations.set(id, (this.subscriptionGenerations.get(id) ?? 0) + 1);
+    this.sessionSnapshotEnds.delete(id);
+    this.sessionStreamEnds.delete(id);
+    this.pendingApprovalLookups.delete(id);
+    this.pendingApprovalErrors.delete(id);
+    for (const map of [this.interactionAuthorities, this.interactionLookupAttempts, this.interactionLookups]) {
+      for (const key of map.keys()) if (JSON.parse(key)[0] === id) map.delete(key);
+    }
+  }
+
+  private unsubscribeSession(id: string): void {
+    this.subscribed.delete(id);
+    this.clearGapRepair(id);
+    this.invalidateAuthority(id);
+    this.hot.delete(id);
+    this.hotRecoveries.delete(id);
+    this.completedProjections.delete(id);
+    this.completedRecoveries.delete(id);
+    this.connection.unsubscribe(id);
+    this.dshQuestionWaits.disconnect(id);
+  }
+
+  private clearGapRepair(id: string): void {
+    clearTimeout(this.gapRepairs.get(id)?.timer);
+    this.gapRepairs.delete(id);
+  }
+
+  private checkGap(id: string): void {
+    if (this.connectionState !== 'online' || !this.subscribed.has(id) || this.sessionRollbacks.has(id)) return;
+    const cursor = this.coverage.cursor(id);
+    const end = Math.max(this.sessionStreamEnds.get(id) ?? 0, this.sessionServerEnds.get(id) ?? 0, this.maxSeq(id));
+    if (cursor >= end) { this.clearGapRepair(id); return; }
+    let repair = this.gapRepairs.get(id);
+    if (repair?.cursor !== cursor) {
+      this.clearGapRepair(id);
+      repair = { cursor, attempts: 0 };
+      this.gapRepairs.set(id, repair);
+    }
+    if (repair.timer !== undefined || repair.attempts >= MAX_GAP_REPAIRS) return;
+    repair.timer = setTimeout(() => {
+      repair.timer = undefined;
+      if (this.gapRepairs.get(id) !== repair || !this.subscribed.has(id)) return;
+      if (this.sessionHydrations.has(id) || this.writingSessions.has(id)) return;
+      if (this.coverage.cursor(id) !== cursor) { this.checkGap(id); return; }
+      // A slow commit is not a transport gap. While storage is unavailable
+      // also avoid requesting the same uncacheable history over and over.
+      const target = Math.max(end, this.sessionStreamEnds.get(id) ?? 0, this.sessionServerEnds.get(id) ?? 0, this.maxSeq(id));
+      if (this.cacheFailures || (!this.cacheDegraded.has(id) && this.contiguousSeq(id, cursor) >= target)) return;
+      repair.attempts++;
+      this.sessionServerEnds.set(id, target);
+      this.invalidateAuthority(id);
+      this.connection.unsubscribe(id);
+      this.connection.subscribe(id, cursor);
+      this.notify(id);
+      this.checkGap(id);
+    }, GAP_DELAY_MS * 2 ** repair.attempts);
+  }
+
   // ---------- 服务端消息 ----------
 
   private handleMessage(message: ServerMessage): void {
+    if (message.op === 'snapshot' || message.op === 'event' || message.op === 'update' || message.op === 'delta') {
+      const id = message.op === 'event' ? message.event.sessionId : message.sessionId;
+      // Frames already in transit after unsubscribe must not repopulate a
+      // released view or influence the next subscription's high-water mark.
+      if (this.sessionRollbacks.has(id) || (this.subscriptionGenerations.has(id) && !this.subscribed.has(id))) return;
+    }
     switch (message.op) {
       case 'feed-reset': {
         if (typeof message.epoch !== 'string' || !message.epoch || message.epoch === this.feedEpoch) break;
@@ -412,7 +613,15 @@ export class AppStore {
         this.feedResetEpoch = message.epoch;
         this.feedCheckpoint = this.newFeedCheckpoint(message.epoch);
         const clearedVisible = [...this.visibleSessionIds].filter(id => this.sessions.has(id));
-        this.sessions.clear();
+        this.sessions.clear(); this.sortedSessions = undefined;
+        this.durableQueue.clear(); this.queueRevisions.clear(); this.queueOrderRevisions.clear(); this.uncertainTurns.clear();
+        for (const ack of this.queuedAcks.values()) ack.revision = 0;
+        this.pendingApprovalLookups.clear(); this.pendingApprovalErrors.clear();
+        this.interactionLookups.clear(); this.interactionLookupAttempts.clear(); this.interactionAuthorities.clear();
+        for (const id of this.visibleSessionIds) {
+          void this.refreshQueue(id);
+          void this.discoverPendingApprovals(id);
+        }
         const reset = this.feedWrite(() => this.persistFeedReset(message.epoch)).catch(() => undefined);
         // Sparse replay can omit metadata that REST had already loaded.
         // Restore that metadata independently of recent history and its cursor.
@@ -484,7 +693,7 @@ export class AppStore {
           ...(patch['handoffKind'] === 'manual' || patch['handoffKind'] === 'watchdog' || patch['handoffKind'] === 'native-fork' ? { handoffKind: patch['handoffKind'] } : {}),
           updatedAt: nowIso(),
         };
-        this.sessions.set(message.sessionId, next);
+        this.setSession(message.sessionId, next);
         this.feedCheckpoint.record(next as CachedSession, message.feedSeq);
         if (this.interests.has(message.sessionId) && (existing?.status === 'running' || existing?.status === 'waiting') &&
           (next.status === 'idle' || next.status === 'error')) {
@@ -503,19 +712,17 @@ export class AppStore {
         break;
       }
       case 'event': {
-        if (this.sessionRollbacks.has(message.event.sessionId)) break;
         const beforeStream = this.sessionStreamEnds.get(message.event.sessionId) ?? 0;
         const requiredEnd = this.sessionServerEnds.get(message.event.sessionId) ?? 0;
-        this.sessionStreamEnds.set(message.event.sessionId, Math.max(this.sessionStreamEnds.get(message.event.sessionId) ?? 0, message.event.seq));
+        if (this.subscribed.has(message.event.sessionId)) this.sessionStreamEnds.set(message.event.sessionId, Math.max(beforeStream, message.event.seq));
         this.applyEvent(message.event, message.history === true);
         if (beforeStream < requiredEnd && message.event.seq >= requiredEnd) this.refreshInteractionAuthorities(message.event.sessionId);
         break;
       }
       case 'snapshot': {
-        if (this.sessionRollbacks.has(message.sessionId)) break;
-        if (Number.isSafeInteger(message.throughSeq) && message.throughSeq! >= 0 && message.throughSeq! < this.maxSeq(message.sessionId)) {
+        if (this.subscribed.has(message.sessionId) && Number.isSafeInteger(message.throughSeq) && message.throughSeq! >= 0 && message.throughSeq! < this.maxSeq(message.sessionId)) {
           void Promise.resolve(this.sessionHydrations.get(message.sessionId)).catch(() => undefined)
-            .then(() => this.ensureSession(message.sessionId)).catch(() => undefined);
+            .then(() => this.interests.has(message.sessionId) ? this.ensureSession(message.sessionId) : undefined).catch(() => undefined);
         }
         const map = new Map<string, HotItem>();
         for (const item of message.items) {
@@ -526,11 +733,12 @@ export class AppStore {
         if (message.recovery === undefined) this.hotRecoveries.delete(message.sessionId); else this.hotRecoveries.set(message.sessionId, message.recovery);
         this.completedProjections.set(message.sessionId, message.completed ?? []);
         if (message.completedRecovery === undefined) this.completedRecoveries.delete(message.sessionId); else this.completedRecoveries.set(message.sessionId, message.completedRecovery);
-        if (Number.isSafeInteger(message.throughSeq) && message.throughSeq! >= 0) {
+        if (this.subscribed.has(message.sessionId) && Number.isSafeInteger(message.throughSeq) && message.throughSeq! >= 0) {
           this.sessionSnapshotEnds.set(message.sessionId, message.throughSeq!);
           this.sessionStreamEnds.set(message.sessionId, Math.max(this.sessionStreamEnds.get(message.sessionId) ?? 0, message.throughSeq!));
         }
         else this.sessionSnapshotEnds.delete(message.sessionId);
+        this.checkGap(message.sessionId);
         this.replayInteractionOutbox(message.sessionId);
         this.refreshInteractionAuthorities(message.sessionId);
         this.notify(message.sessionId);
@@ -561,9 +769,8 @@ export class AppStore {
           item.truncated = payload.truncated;
           boundStreamingItem(item);
         } else if (payload.started === true) {
-          const previous = this.events.get(message.sessionId);
-          if (previous !== undefined && [...previous.values()].some(event =>
-            (event.turnId ?? null) === (message.turnId ?? null) && (event.itemKey === message.itemKey || event.kind === 'turn.completed'))) break;
+          const index = this.eventIndexes.get(message.sessionId);
+          if (index?.terminal.has(message.turnId ?? null) || index?.items.has(hotKey(message.turnId, message.itemKey))) break;
           // 流式期间新开始的条目：客户端先建热条目，后续 delta 才有地方增长
           const started = {
             itemKey: message.itemKey,
@@ -580,45 +787,66 @@ export class AppStore {
         break;
       }
       case 'ack': {
-        const uncertain = !message.result.ok && message.result.code === 'uncertain' && message.result.admitted !== false;
-        this.dispatchedInteractions.delete(message.clientCommandId);
-        const entry = this.outbox.get(message.clientCommandId);
-        if (entry !== undefined && (entry.command.op === 'answer' || entry.command.op === 'approve')) {
-          const command = entry.command;
-          const id = command.op === 'answer' ? command.questionId : command.approvalId;
-          const key = JSON.stringify([command.sessionId, command.op, id]);
-          if (this.interactionSubmissions.get(key)?.commandId === message.clientCommandId) {
-            const collected = message.result.ok && (message.result.value as { submitted?: unknown } | undefined)?.submitted === false;
-            const queued = message.result.ok && (message.result.value as { queued?: unknown } | undefined)?.queued === true;
-            this.interactionSubmissions.set(key, { commandId: message.clientCommandId, status: message.result.ok ? collected ? 'collected' : queued ? 'queued' : 'sent' : message.result.code === 'uncertain' ? 'uncertain' : 'failed', ...(message.result.ok ? {} : { error: message.result.error }) });
-          }
-        }
-        if (entry !== undefined) {
-          const command = entry.command;
-          if (command.op === 'interrupt' && this.interruptRequests.get(command.sessionId)?.commandId === command.clientCommandId) {
-            this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId,
-              ...(message.result.ok ? {} : { error: message.result.error }) });
-          }
-          entry.status = message.result.ok ? 'sent' : uncertain ? 'uncertain' : 'failed';
-          this.outbox.set(message.clientCommandId, entry);
-          if (message.result.ok) { this.outbox.delete(message.clientCommandId); void cache.deleteOutbox(message.clientCommandId); }
-          else void cache.putOutbox({ clientCommandId: message.clientCommandId, command: this.cachedCommand(entry.command), status: entry.status === 'uncertain' ? 'uncertain' : 'failed', createdAt: entry.createdAt ?? Date.now(), error: message.result.error, ...(this.sensitiveCommands.has(message.clientCommandId) ? { sensitive: true } : {}) });
-        }
-        for (const [sessionId, list] of this.pending) {
-          const match = list.find((item) => item.clientCommandId === message.clientCommandId);
-          if (match !== undefined) {
-            const queued = message.result.ok && typeof message.result.value === 'object' && message.result.value !== null && (message.result.value as { queued?: unknown }).queued === true;
-            match.status = message.result.ok ? queued ? 'queued' : 'sent' : uncertain ? 'uncertain' : 'failed';
-            match.error = message.result.ok ? undefined : message.result.error;
-            if (message.result.ok && typeof message.result.value === 'object' && message.result.value !== null) match.turnId = (message.result.value as { turnId?: string }).turnId;
-            this.pending.set(sessionId, list);
-          }
-        }
-        this.notify();
+        this.finishCommand(message.clientCommandId, message.result);
         break;
       }
-      default:
-        break;
+    }
+  }
+
+  private finishCommand(clientCommandId: string, result: Extract<ServerMessage, { op: 'ack' }>['result']): void {
+    this.dispatchedInteractions.delete(clientCommandId);
+    const entry = this.outbox.get(clientCommandId);
+    const value = result.ok && result.value !== null && typeof result.value === 'object'
+      ? result.value as { queued?: unknown; submitted?: unknown; turnId?: string } : undefined;
+    const queued = value?.queued === true;
+    const uncertain = !result.ok && result.code === 'uncertain' && result.admitted !== false;
+    if (entry !== undefined) {
+      const { command } = entry;
+      entry.status = result.ok ? 'sent' : uncertain ? 'uncertain' : 'failed';
+      entry.error = result.ok ? undefined : result.error;
+      if (command.op === 'answer' || command.op === 'approve') {
+        const id = command.op === 'answer' ? command.questionId : command.approvalId;
+        const key = JSON.stringify([command.sessionId, command.op, id]);
+        if (this.interactionSubmissions.get(key)?.commandId === clientCommandId) {
+          const status = value?.submitted === false ? 'collected' : queued ? 'queued' : entry.status;
+          this.interactionSubmissions.set(key, { commandId: clientCommandId, status, ...(result.ok ? {} : { error: result.error }) });
+        }
+      }
+      if (command.op === 'interrupt' && this.interruptRequests.get(command.sessionId)?.commandId === command.clientCommandId) {
+        this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId, ...(result.ok ? {} : { error: result.error }) });
+      }
+      this.persistOutcome(entry);
+    }
+    for (const [sessionId, list] of this.pending) {
+      const match = list.find(item => item.clientCommandId === clientCommandId);
+      if (match === undefined) continue;
+      match.status = result.ok ? queued ? 'queued' : 'sent' : uncertain ? 'uncertain' : 'failed';
+      match.error = result.ok ? undefined : result.error;
+      if (result.ok && value?.turnId !== undefined) match.turnId = value.turnId;
+      if (queued) this.queuedAcks.set(match.clientCommandId, { read: this.queueReads, revision: this.queueRevisions.get(sessionId) ?? 0 });
+      this.pending.set(sessionId, list);
+    }
+    this.notify(entry !== undefined && 'sessionId' in entry.command ? entry.command.sessionId : undefined);
+  }
+
+  private sendAdmitted(command: Command): void {
+    try { this.connection.sendCommand(command); }
+    catch {
+      this.finishCommand(command.clientCommandId, { ok: false, code: 'uncertain', error: '连接中断，命令送达状态未确认，请先核对' });
+    }
+  }
+
+  private noteQueueUncertainty(sessionId: string, row: QueuedInput): void {
+    const entry = this.outbox.get(row.commandId);
+    if (entry?.command.op === 'send' && entry.command.sessionId === sessionId) {
+      this.finishCommand(row.commandId, { ok: false, code: 'uncertain', error: row.preparationError ?? '原生接收状态未确认，请先核对' });
+    }
+  }
+
+  private resetQueuedAckRevisions(sessionId: string): void {
+    for (const item of this.pending.get(sessionId) ?? []) {
+      const ack = this.queuedAcks.get(item.clientCommandId);
+      if (ack) ack.revision = 0;
     }
   }
 
@@ -626,18 +854,26 @@ export class AppStore {
     this.currentSessionId = sessionId;
     this.visibleSessionIds = new Set([sessionId, dockSessionId].filter((id): id is string => typeof id === 'string'));
     for (const id of this.interests) if (!this.visibleSessionIds.has(id)) {
-      this.interests.delete(id); this.subscribed.delete(id); this.connection.unsubscribe(id); this.dshQuestionWaits.disconnect(id);
+      this.interests.delete(id); this.unsubscribeSession(id);
+      this.inactiveSessions.add(id);
       this.sessionHydrationControllers.get(id)?.abort(new DOMException('Session is no longer active', 'AbortError'));
+      this.notify(id);
     }
+    this.pruneInactiveSessions();
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    let changed = false;
-    for (const id of this.visibleSessionIds) changed = this.unread.delete(id) || changed;
-    if (changed) this.notify();
+    this.clearVisibleUnread();
+  }
+
+  private clearVisibleUnread(): void {
+    if (![...this.visibleSessionIds].some(id => this.unread.has(id))) return;
+    this.unread = new Map(this.unread);
+    for (const id of this.visibleSessionIds) this.unread.delete(id);
+    this.notify();
   }
 
   private bumpUnread(sessionId: string, title: string): void {
     if (this.visibleSessionIds.has(sessionId) && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) return;
-    this.unread.set(sessionId, (this.unread.get(sessionId) ?? 0) + 1);
+    this.unread = new Map(this.unread).set(sessionId, (this.unread.get(sessionId) ?? 0) + 1);
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         new Notification('WebDCC', { body: `${title} 有新的进展` });
@@ -692,7 +928,7 @@ export class AppStore {
     const map = this.events.get(event.sessionId) ?? new Map<number, StoredEvent>();
     const seen = map.has(event.seq);
     map.set(event.seq, event);
-    this.events.set(event.sessionId, map); this.eventSetChanged(event.sessionId);
+    this.events.set(event.sessionId, map); this.eventSetChanged(event.sessionId, seen ? undefined : event);
     if (event.kind === 'notice') {
       const reset = (event.data as EventData['notice']).contextReset;
       const session = this.sessions.get(event.sessionId);
@@ -701,7 +937,7 @@ export class AppStore {
         this.hotRecoveries.delete(event.sessionId);
         this.completedProjections.delete(event.sessionId); this.completedRecoveries.delete(event.sessionId);
         for (const key of this.derived.keys()) if (key.startsWith(`${event.sessionId}:`)) this.derived.delete(key);
-        this.sessions.set(event.sessionId, { ...session, id: event.sessionId, workspaceId: session?.workspaceId ?? '',
+        this.setSession(event.sessionId, { ...session, id: event.sessionId, workspaceId: session?.workspaceId ?? '',
           agent: session?.agent ?? 'claude-code', status: session?.status ?? 'idle', updatedAt: event.at, title: undefined,
           conversation: { ...reset, resetSeq: event.seq, ...(session?.nativeId === undefined ? {} : { previousNativeId: session.nativeId }) } });
         this.conversationHistory.delete(event.sessionId);
@@ -734,11 +970,13 @@ export class AppStore {
     if (event.kind === 'user.message') {
       const clientCommandId = (event.data as { clientCommandId?: string }).clientCommandId;
       if (clientCommandId !== undefined) {
+        this.queuedAcks.delete(clientCommandId);
         const list = this.pending.get(event.sessionId) ?? [];
         this.pending.set(event.sessionId, list.filter((item) => item.clientCommandId !== clientCommandId));
       }
     }
     this.queueCache(event);
+    this.checkGap(event.sessionId);
     this.replayInteractionOutbox(event.sessionId);
     if (event.kind === 'question' || event.kind === 'approval.request' || event.kind === 'approval.resolved') this.refreshInteractionAuthorities(event.sessionId);
     this.notify(event.sessionId);
@@ -770,7 +1008,9 @@ export class AppStore {
       (this.sessionStreamEnds.get(sessionId) ?? 0) < (this.sessionServerEnds.get(sessionId) ?? 0);
   }
 
-  inputHistoryError(sessionId: string): string | undefined { return this.inputHistoryErrors.get(sessionId); }
+  inputHistoryError(sessionId: string): string | undefined {
+    return this.inputHistoryErrors.get(sessionId) ?? (this.cacheDegraded.has(sessionId) ? '本地记录缓存写入失败，正在等待补齐记录' : undefined);
+  }
 
   isInteractionSynced(sessionId: string, op: 'answer' | 'approve', id: string): boolean {
     if (this.isViewingConversationHistory(sessionId)) return false;
@@ -788,6 +1028,7 @@ export class AppStore {
 
   ensureSession(sessionId: string): Promise<void> {
     this.interests.add(sessionId);
+    this.inactiveSessions.delete(sessionId);
     const existing = this.sessionHydrations.get(sessionId);
     // A rapid reopen (including StrictMode remount) may precede the previous
     // aborted request's finally. Only share a request that can still subscribe.
@@ -796,15 +1037,17 @@ export class AppStore {
     const controller = new AbortController();
     this.sessionHydrationControllers.set(sessionId, controller);
     const loading = this.hydrateSession(sessionId, false, controller.signal).finally(() => {
-      if (this.sessionHydrationControllers.get(sessionId) !== controller) return;
+      if (this.sessionHydrationControllers.get(sessionId) !== controller || this.sessionHydrations.get(sessionId) !== loading) return;
       this.sessionHydrationControllers.delete(sessionId);
       this.sessionHydrations.delete(sessionId);
       if (!controller.signal.aborted && this.interests.has(sessionId)) {
+        this.checkGap(sessionId);
         this.replayInteractionOutbox(sessionId);
         this.refreshInteractionAuthorities(sessionId);
         void this.discoverPendingApprovals(sessionId);
         this.notify(sessionId);
       }
+      this.pruneInactiveSessions();
     });
     this.sessionHydrations.set(sessionId, loading);
     this.notify(sessionId);
@@ -822,7 +1065,7 @@ export class AppStore {
       next.conversation = detail.conversation;
       next.title = detail.title;
     }
-    this.sessions.set(sessionId, next);
+    this.setSession(sessionId, next);
     return next;
   }
 
@@ -833,7 +1076,7 @@ export class AppStore {
     const t0 = performance.now();
     this.trace['ensureStart'] = t0;
     if (this.events.has(sessionId) === false) {
-      const cached = await cache.getEvents(sessionId, 200).catch(() => []);
+      const cached = await cache.getEvents(sessionId, 500).catch(() => []);
       if (cancelled()) return;
       this.coverage.record(cached);
       // 等缓存的这段时间里，实时通道可能已经送来了新事件（例如刚发出的 user.message）：
@@ -863,7 +1106,7 @@ export class AppStore {
           await this.resetSessionHistory(sessionId);
           if (cancelled()) return;
           this.unhydratedFeedSessions.delete(sessionId);
-          this.sessions.set(sessionId, detail as SessionMeta);
+          this.setSession(sessionId, detail as SessionMeta);
         }
         this.sessionServerEnds.set(sessionId, Math.max(serverLastSeq!, this.sessionServerEnds.get(sessionId) ?? 0));
       }
@@ -890,21 +1133,20 @@ export class AppStore {
         const map = this.events.get(sessionId) ?? new Map<number, StoredEvent>();
         for (const event of page.events) map.set(event.seq, event);
         this.events.set(sessionId, map); this.eventSetChanged(sessionId);
-        persisted = await this.persistEvents(page.events, completeRecentPage ? { sessionId, from: page.events[0]!.seq, to: serverLastSeq } : undefined).then(() => {
-          this.coverage.record(page.events); return true;
-        }, () => false);
-        if (cancelled()) return;
+        const generation = this.historyGeneration.get(sessionId);
+        persisted = await this.persistEvents(page.events, { sessionId, from: page.events[0]!.seq, to: serverLastSeq }).then(() => true, () => false);
+        if (cancelled() || generation !== this.historyGeneration.get(sessionId)) return;
+        if (persisted) this.coverage.record(page.events);
         if (persisted) this.inputHistoryErrors.delete(sessionId);
+        else this.cacheDegraded.add(sessionId);
       }
       if (completeRecentPage && persisted) this.coverage.useWindow(sessionId, page!.events[0]!.seq, serverLastSeq);
-      const cursor = this.coverage.cursor(sessionId);
-      if (this.interests.has(sessionId)) { this.subscribed.add(sessionId); this.connection.subscribe(sessionId, cursor); }
       performance.mark('wdcc:events-done');
-    } else {
-      const cursor = this.coverage.cursor(sessionId);
-      if (this.interests.has(sessionId)) { this.subscribed.add(sessionId); this.connection.subscribe(sessionId, cursor); }
     }
-    const recentTurn = [...(this.events.get(sessionId)?.values() ?? [])].sort((a, b) => b.seq - a.seq).find(event => event.turnId !== null)?.turnId;
+    const cursor = this.coverage.cursor(sessionId);
+    if (cursor >= this.maxSeq(sessionId)) this.cacheDegraded.delete(sessionId);
+    if (this.interests.has(sessionId)) { this.subscribed.add(sessionId); this.connection.subscribe(sessionId, cursor); }
+    const recentTurn = this.getEvents(sessionId).findLast(event => event.turnId !== null)?.turnId;
     if (typeof recentTurn === 'string' && this.interests.has(sessionId)) {
       try {
         const inputs = await api.turnInputs(sessionId, recentTurn, signal);
@@ -918,6 +1160,7 @@ export class AppStore {
         this.events.set(sessionId, map); this.eventSetChanged(sessionId);
         // Sparse input rows never certify the process records in between.
         await this.persistEvents(inputs.events);
+        if (cancelled()) return;
         this.inputHistoryErrors.delete(sessionId);
       } catch (error) {
         if (cancelled()) return;
@@ -940,6 +1183,15 @@ export class AppStore {
 
   /** Read a reply without adding a subscription or replaying source outboxes. */
   async readLatestCompletedAnswer(sessionId: string): Promise<string> {
+    this.inactiveSessions.delete(sessionId);
+    try { return await this.readCompletedAnswer(sessionId); }
+    finally {
+      if (!this.interests.has(sessionId)) this.inactiveSessions.add(sessionId);
+      this.pruneInactiveSessions();
+    }
+  }
+
+  private async readCompletedAnswer(sessionId: string): Promise<string> {
     await this.hydrateSession(sessionId, true);
     for (let page = 0; page < 10; page++) {
       const events = this.getConversationEvents(sessionId);
@@ -970,8 +1222,13 @@ export class AppStore {
     return this.orphans.get(sessionId) ?? [];
   }
 
+  private setSession(id: string, session: SessionMeta): void {
+    this.sessions.set(id, session);
+    this.sortedSessions = undefined;
+  }
+
   getSessions(): SessionMeta[] {
-    return [...this.sessions.values()].sort((a, b) => {
+    return this.sortedSessions ??= [...this.sessions.values()].sort((a, b) => {
       if ((a.pinned === true) === (b.pinned === true)) return (b.lastUsedAt ?? b.createdAt ?? b.updatedAt).localeCompare(a.lastUsedAt ?? a.createdAt ?? a.updatedAt) || a.id.localeCompare(b.id);
       return a.pinned === true ? -1 : 1;
     });
@@ -991,19 +1248,46 @@ export class AppStore {
     for (const event of events) this.applyEvent(event, true);
   }
 
-  private eventSetChanged(sessionId: string): void {
+  private eventSetChanged(sessionId: string, inserted?: StoredEvent): void {
     this.eventVersions.set(sessionId, (this.eventVersions.get(sessionId) ?? 0) + 1);
-    this.orderedEvents.delete(sessionId); this.sentCommandIds.delete(sessionId);
+    const index = this.eventIndexes.get(sessionId) ?? { max: 0, items: new Set<string>(), terminal: new Set<string | null>() };
+    const monotonic = inserted !== undefined && inserted.seq > index.max;
+    if (inserted === undefined) {
+      index.items.clear(); index.terminal.clear(); index.max = 0;
+    }
+    for (const event of inserted ? [inserted] : this.events.get(sessionId)!.values()) {
+      index.max = Math.max(index.max, event.seq);
+      index.items.add(hotKey(event.turnId, event.itemKey));
+      if (event.kind === 'turn.completed') index.terminal.add(event.turnId ?? null);
+    }
+    this.eventIndexes.set(sessionId, index);
+    if (monotonic) {
+      this.orderedEvents.get(sessionId)?.appended.push(inserted);
+      const sent = this.sentCommandIds.get(sessionId);
+      if (sent) {
+        sent.version++;
+        if (inserted.kind === 'user.message') sent.ids.add((inserted.data as EventData['user.message']).clientCommandId);
+      }
+    } else {
+      this.orderedEvents.delete(sessionId); this.sentCommandIds.delete(sessionId);
+      for (const key of this.groupedTurns.keys()) if (key.startsWith(`${sessionId}:`)) this.groupedTurns.delete(key);
+    }
     this.conversationEvents.delete(`${sessionId}:current`); this.conversationEvents.delete(`${sessionId}:history`);
   }
 
   getEvents(sessionId: string): StoredEvent[] {
-    const version = this.eventVersions.get(sessionId) ?? 0;
     const cached = this.orderedEvents.get(sessionId);
-    if (cached?.version === version) return cached.events;
+    if (cached !== undefined) {
+      // Never extend an array already handed to a reader.
+      if (cached.appended.length) {
+        cached.events = cached.events.concat(cached.appended);
+        cached.appended = [];
+      }
+      return cached.events;
+    }
     const map = this.events.get(sessionId);
     const events = map === undefined ? [] : [...map.values()].sort((a, b) => a.seq - b.seq);
-    this.orderedEvents.set(sessionId, { version, events });
+    this.orderedEvents.set(sessionId, { events, appended: [] });
     return events;
   }
 
@@ -1026,6 +1310,7 @@ export class AppStore {
     const boundary = session?.conversation;
     if (boundary === undefined) {
       const excluded = new Set(session?.historyProjection?.excludedTurnIds ?? []);
+      if (!excluded.size) return publish(history ? [] : events);
       return publish(events.filter(event => history ? event.turnId !== null && excluded.has(event.turnId) : event.turnId === null || !excluded.has(event.turnId)));
     }
     const interactionKey = (event: StoredEvent): string | undefined => {
@@ -1054,8 +1339,7 @@ export class AppStore {
       : new Set(this.getEvents(sessionId).filter(event => event.kind === 'user.message').map(event => (event.data as { clientCommandId?: string }).clientCommandId));
     if (cachedSent?.version !== eventVersion) this.sentCommandIds.set(sessionId, { version: eventVersion, ids: sent });
     const authoritative = this.durableQueue.get(sessionId);
-    const queued = new Set((authoritative ?? []).filter(row => ['queued', 'uncertain'].includes(row.state)).map(row => row.commandId));
-    const pending = new Map((this.pending.get(sessionId) ?? []).filter(item => !sent.has(item.clientCommandId) && !(authoritative !== undefined && item.status === 'queued' && !queued.has(item.clientCommandId))).map(item => [item.clientCommandId, item]));
+    const pending = new Map((this.pending.get(sessionId) ?? []).filter(item => !sent.has(item.clientCommandId)).map(item => [item.clientCommandId, item]));
     for (const row of this.durableQueue.get(sessionId) ?? []) {
       if (sent.has(row.commandId) || !['queued', 'uncertain'].includes(row.state)) continue;
       pending.set(row.commandId, { clientCommandId: row.commandId, turnId: row.turnId, text: row.input.text,
@@ -1064,9 +1348,21 @@ export class AppStore {
         ...(row.preparationError === undefined ? {} : { error: row.preparationError }),
         at: row.createdAt, status: row.state === 'uncertain' ? 'uncertain' : 'queued' });
     }
-    const ordered = (authoritative ?? []).flatMap(row => pending.has(row.commandId) ? [pending.get(row.commandId)!] : []);
-    const accepted = new Set((authoritative ?? []).map(row => row.commandId));
-    return [...ordered, ...[...pending.values()].filter(row => !accepted.has(row.clientCommandId))];
+    const ordered: PendingMessage[] = [];
+    for (const row of authoritative ?? []) {
+      const item = pending.get(row.commandId);
+      if (item !== undefined) { ordered.push(item); pending.delete(row.commandId); }
+    }
+    return [...ordered, ...pending.values()];
+  }
+
+  private readFence(sessionId: string, subscription = false): () => boolean {
+    const generation = this.historyGeneration.get(sessionId);
+    const feed = this.feedEpoch;
+    const epoch = this.connectionEpoch;
+    const subscribed = this.subscriptionGenerations.get(sessionId);
+    return () => generation === this.historyGeneration.get(sessionId) && feed === this.feedEpoch &&
+      !this.sessionRollbacks.has(sessionId) && (!subscription || (epoch === this.connectionEpoch && subscribed === this.subscriptionGenerations.get(sessionId)));
   }
 
   uncertainInput(sessionId: string): string | undefined {
@@ -1074,13 +1370,21 @@ export class AppStore {
   }
 
   async refreshQueue(sessionId: string): Promise<void> {
+    if (this.sessionRollbacks.has(sessionId)) return;
+    const current = this.readFence(sessionId);
+    const read = ++this.queueReads;
     const result = await api.queue(sessionId).catch(() => undefined);
-    if (result !== undefined) this.applyQueueSnapshot(sessionId, result);
+    if (result !== undefined && current()) this.applyQueueSnapshot(sessionId, result, read);
   }
 
   inputDeliveryLabel(sessionId: string, commandId?: string): string {
     if (commandId === undefined) return '服务端已记录';
-    const state = this.outbox.get(commandId)?.status ?? this.durableQueue.get(sessionId)?.find(row => row.commandId === commandId)?.state;
+    // A successful ACK stays in the outbox until IndexedDB deletion finishes.
+    // It can also mean queued, so use the same delivery evidence as a cold load.
+    const local = this.outbox.get(commandId)?.status;
+    const state = local === undefined || local === 'sent'
+      ? this.durableQueue.get(sessionId)?.find(row => row.commandId === commandId)?.state
+      : local;
     if (state === 'uncertain') return '原生接收待核对';
     if (state === 'failed') return '提交失败';
     if (state === 'native-accepted' || state === 'completed') return '原生已接收';
@@ -1089,10 +1393,34 @@ export class AppStore {
     return '服务端已记录';
   }
 
-  private applyQueueSnapshot(sessionId: string, result: QueueSnapshot): void {
+  private clearQueueSnapshot(sessionId: string): void {
+    this.queueRevisions.delete(sessionId); this.queueOrderRevisions.delete(sessionId);
+    this.durableQueue.delete(sessionId); this.uncertainTurns.delete(sessionId);
+  }
+
+  private applyQueueSnapshot(sessionId: string, result: QueueSnapshot, read: number): void {
     if (result.revision < (this.queueRevisions.get(sessionId) ?? -1)) return;
     this.queueRevisions.set(sessionId, result.revision);
     this.durableQueue.set(sessionId, result.inputs);
+    const uncertain = new Set<string>();
+    for (const row of result.inputs) if (row.state === 'uncertain') {
+      uncertain.add(row.turnId);
+      this.noteQueueUncertainty(sessionId, row);
+    }
+    this.uncertainTurns.set(sessionId, uncertain);
+    const local = this.pending.get(sessionId);
+    if (local !== undefined) {
+      const present = new Set(result.inputs.filter(row => row.state === 'queued' || row.state === 'uncertain').map(row => row.commandId));
+      this.pending.set(sessionId, local.filter(item => {
+        if (item.status !== 'queued') return true;
+        const ack = this.queuedAcks.get(item.clientCommandId);
+        // An absent row in a read begun before acceptance (or at the old
+        // revision) cannot disprove the ACK. A matching row can take over.
+        if (ack && (read <= ack.read || (!present.has(item.clientCommandId) && result.revision <= ack.revision))) return true;
+        this.queuedAcks.delete(item.clientCommandId);
+        return false;
+      }));
+    }
     if (typeof result.orderRevision === 'string') this.queueOrderRevisions.set(sessionId, result.orderRevision);
     else this.queueOrderRevisions.delete(sessionId);
     this.notify(sessionId);
@@ -1112,12 +1440,18 @@ export class AppStore {
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     const expectedRevision = this.queueOrderRevisions.get(sessionId)!;
     this.queueOrderMutations.add(sessionId); this.notify(sessionId);
-    try { this.applyQueueSnapshot(sessionId, await api.reorderQueue(sessionId, ids, expectedRevision)); }
+    const current = this.readFence(sessionId);
+    const read = ++this.queueReads;
+    try {
+      const result = await api.reorderQueue(sessionId, ids, expectedRevision);
+      if (current()) this.applyQueueSnapshot(sessionId, result, read);
+    }
     finally { await this.refreshQueue(sessionId); this.queueOrderMutations.delete(sessionId); this.notify(sessionId); }
   }
 
   async cancelQueued(sessionId: string, commandId: string): Promise<void> {
     await api.cancelQueued(sessionId, commandId);
+    this.queuedAcks.delete(commandId);
     this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(item => item.clientCommandId !== commandId));
     await this.refreshQueue(sessionId);
   }
@@ -1139,11 +1473,8 @@ export class AppStore {
     this.queueOrderMutations.add(sessionId); this.notify(sessionId);
     try {
       await apply(async () => {
-        try { await api.recallQueuedInput(sessionId, commandId); }
-        catch (error) {
-          if (!(error instanceof TypeError)) throw error;
-          await api.recallQueuedInput(sessionId, commandId);
-        }
+        await api.recallQueuedInput(sessionId, commandId);
+        this.queuedAcks.delete(commandId);
         this.outbox.delete(commandId);
         await cache.deleteOutbox(commandId).catch(() => undefined);
         this.pending.set(sessionId, (this.pending.get(sessionId) ?? []).filter(item => item.clientCommandId !== commandId));
@@ -1161,107 +1492,106 @@ export class AppStore {
 
   /** 按 turnId 分组，供虚拟列表渲染 */
   getTurns(sessionId: string, history = this.isViewingConversationHistory(sessionId)): TurnModel[] {
-    const boundary = this.sessions.get(sessionId)?.conversation;
-    const cacheKey = `${sessionId}:${history ? 'history' : 'current'}:${boundary?.uuid ?? ''}`;
+    const session = this.sessions.get(sessionId);
+    const boundary = session?.conversation;
+    // Memoized rows render agent-specific content. History can arrive before
+    // the session identity is restored after a feed reset.
+    const scope = `${sessionId}:${history ? 'history' : 'current'}:`;
+    const cacheKey = `${scope}${session?.agent ?? ''}:${boundary?.uuid ?? ''}`;
     for (const key of this.groupedTurns.keys()) {
-      if (key.startsWith(`${sessionId}:${history ? 'history' : 'current'}:`) && key !== cacheKey) {
+      if (key.startsWith(scope) && key !== cacheKey) {
         this.groupedTurns.delete(key); this.completedTurnViews.delete(key); this.derived.delete(key);
       }
     }
-    const completedViews = this.completedTurnViews.get(cacheKey) ?? new Map<string, { events: StoredEvent[]; view: ReturnType<typeof reduceTurn> }>();
-    this.completedTurnViews.set(cacheKey, completedViews);
     const cached = this.derived.get(cacheKey);
     const version = this.getSessionProjectionVersion(sessionId);
-    if (cached !== undefined && cached.version === version) return cached.turns;
-
+    if (cached?.version === version) return cached.turns;
+    const completedViews = this.completedTurnViews.get(cacheKey) ?? new Map<string, TurnModel>();
+    this.completedTurnViews.set(cacheKey, completedViews);
     const events = this.getConversationEvents(sessionId, history);
-    const hot = history ? [] : this.getHot(sessionId);
-    const recovered = history ? [] : this.getCompletedProjection(sessionId);
     let grouped = this.groupedTurns.get(cacheKey);
-    if (grouped === undefined || grouped.source !== events) {
-      const byTurn = new Map<string, TurnModel>();
-      const order: string[] = [];
-      // 轮次之外的事件（turnId 为 null）不构成一轮。
-      const orphans: StoredEvent[] = [];
-      for (const event of events) {
-        if (event.turnId === null) {
-          orphans.push(event);
-          continue;
+    if (grouped?.source !== events) {
+      // A sparse insertion or replacement drops this grouping in eventSetChanged.
+      // Only extend an unchanged projection prefix, never mutate a published turn.
+      const extend = grouped !== undefined && boundary === undefined && !history &&
+        !this.sessions.get(sessionId)?.historyProjection?.excludedTurnIds.length &&
+        grouped.source.length < events.length && grouped.source.at(-1) === events[grouped.source.length - 1];
+      const start = extend ? grouped!.source.length : 0;
+      if (!extend) grouped = { source: events, turns: new Map(), order: [], orphans: [] };
+      const { turns, order, orphans } = grouped!;
+      const touched = new Set<string>();
+      for (let i = start; i < events.length; i++) {
+        const event = events[i]!;
+        if (event.turnId === null) { orphans.push(event); continue; }
+        let turn = turns.get(event.turnId);
+        if (!touched.has(event.turnId)) {
+          if (!turn) order.push(event.turnId);
+          turn = { ...turn, turnId: event.turnId, events: turn ? [...turn.events] : [] };
+          turns.set(event.turnId, turn);
+          touched.add(event.turnId);
         }
-        let turn = byTurn.get(event.turnId);
-        if (turn === undefined) {
-          turn = { ...reduceTurn([], []), turnId: event.turnId, events: [], hot: [] };
-          byTurn.set(event.turnId, turn);
-          order.push(event.turnId);
-        }
-        turn.events.push(event);
-        if (event.kind === 'user.message') turn.legacyUser = event;
-        if (event.kind === 'turn.started') turn.started = event;
-        if (event.kind === 'turn.completed') turn.completed = event;
+        turn!.events.push(event);
+        if (event.kind === 'user.message') turn!.legacyUser = event;
+        if (event.kind === 'turn.started') turn!.started = event;
+        if (event.kind === 'turn.completed') turn!.completed = event;
       }
-      grouped = { source: events, turns: byTurn, order, orphans };
+      grouped = { source: events, turns, order, orphans };
       this.groupedTurns.set(cacheKey, grouped);
+      if (!extend) for (const id of completedViews.keys()) if (!turns.has(id)) completedViews.delete(id);
     }
-    const byTurn = new Map<string, TurnModel>([...grouped.turns].map(([id, turn]) => [id, { ...turn, hot: [] as HotItem[] }]));
-    const order = [...grouped.order]; const orphans = grouped.orphans;
-    for (const item of hot) {
-      if (item.turnId === null || item.turnId === undefined) {
-        continue;
+    const { turns: groups, orphans } = grouped;
+    const order = [...grouped.order];
+    const overlays = new Map<string, TurnModel>();
+    const overlay = (turnId: string): TurnModel => {
+      const existing = overlays.get(turnId);
+      if (existing) return existing;
+      const group = groups.get(turnId);
+      if (!group) order.push(turnId);
+      const turn = { ...reduceTurn([], []), turnId, events: [], ...group, hot: [] };
+      overlays.set(turnId, turn);
+      return turn;
+    };
+    if (!history) {
+      for (const item of this.getHot(sessionId)) if (item.turnId != null) overlay(item.turnId).hot.push(item);
+      for (const item of this.getCompletedProjection(sessionId)) if (item.turnId !== null) (overlay(item.turnId).recovered ??= []).push(item);
+      for (const pending of this.getPending(sessionId)) {
+        const turnId = pending.turnId ?? `pending-${pending.clientCommandId}`;
+        const existing = groups.has(turnId) || overlays.has(turnId);
+        const turn = overlay(turnId);
+        if (existing) { (turn.pendingInputs ??= []).push(pending); continue; }
+        turn.state = 'starting';
+        turn.user = { text: pending.text, images: pending.images, contentParts: pending.contentParts, at: pending.at };
+        turn.startedAt = pending.at;
+        turn.pending = pending;
       }
-      let turn = byTurn.get(item.turnId);
-      if (turn === undefined) {
-        turn = { ...reduceTurn([], []), turnId: item.turnId, events: [], hot: [] };
-        byTurn.set(item.turnId, turn);
-        order.push(item.turnId);
-      }
-      turn.hot.push(item);
-    }
-    for (const item of recovered) {
-      if (item.turnId === null) continue;
-      let turn = byTurn.get(item.turnId);
-      if (turn === undefined) { turn = { ...reduceTurn([], []), turnId: item.turnId, events: [], hot: [] }; byTurn.set(item.turnId, turn); order.push(item.turnId); }
-      (turn.recovered ??= []).push(item);
     }
     this.orphans.set(sessionId, orphans);
-    for (const pending of history ? [] : this.getPending(sessionId)) {
-      const turnId = pending.turnId ?? `pending-${pending.clientCommandId}`;
-      const existing = byTurn.get(turnId);
-      if (existing !== undefined) { existing.pendingInputs = [...existing.pendingInputs ?? [], pending]; continue; }
-      const turn: TurnModel = {
-        ...reduceTurn([], []),
-        turnId,
-        state: 'starting',
-        user: { text: pending.text, images: pending.images, contentParts: pending.contentParts, at: pending.at },
-        startedAt: pending.at,
-        events: [],
-        hot: [],
-        pending,
-      };
-      byTurn.set(turnId, turn);
-      order.push(turnId);
-    }
-    const activeTurn = [...order].reverse().find(turnId => {
-      const turn = byTurn.get(turnId)!; return turn.pending === undefined && turn.completed === undefined && (turn.started !== undefined || turn.hot.length > 0);
+    const activeTurn = order.findLast(id => {
+      const turn = overlays.get(id) ?? groups.get(id)!;
+      return turn.completed === undefined && (turn.started !== undefined || !!overlays.get(id)?.hot.length);
     });
-    const turns = order.map((turnId) => {
-      const turn = byTurn.get(turnId) as TurnModel;
-      if (turn.pending !== undefined) return turn;
+    const uncertainTurns = this.uncertainTurns.get(sessionId);
+    const turns = order.map((turnId): TurnModel => {
+      const extra = overlays.get(turnId);
+      if (extra?.pending !== undefined) return extra;
+      const turn = extra ?? groups.get(turnId)!;
+      const uncertain = uncertainTurns?.has(turnId) === true;
+      const stable = extra === undefined && turn.completed !== undefined;
       const prior = completedViews.get(turnId);
-      const stable = turn.completed !== undefined && turn.hot.length === 0 && turn.recovered === undefined && turn.pendingInputs === undefined;
-      const unchanged = stable && prior !== undefined && (prior.events === turn.events || prior.events.length === turn.events.length && prior.events.every((event, index) => event === turn.events[index]));
-      const view = unchanged ? prior.view : reduceTurn(turn.events, turn.hot as unknown as OpenItem[], turnId === activeTurn ? orphans : [], turnId === activeTurn && this.sessions.get(sessionId)?.status === 'waiting');
-      if (stable) completedViews.set(turnId, { events: turn.events, view });
-      else completedViews.delete(turnId);
-      const uncertain = (this.durableQueue.get(sessionId) ?? []).some(row => row.turnId === turnId && row.state === 'uncertain');
-      const recoveryIncomplete = turnId === activeTurn && this.hotRecoveries.get(sessionId)?.coverage === 'partial';
-      const lost = turn.completed === undefined && (recoveryIncomplete || (turn.recovered?.length ?? 0) > 0)
+      if (stable && prior && (prior.commandState === 'uncertain') === uncertain &&
+        (prior.events === turn.events || prior.events.length === turn.events.length && prior.events.every((event, i) => event === turn.events[i]))) return prior;
+      const hot = extra?.hot ?? [];
+      const active = turnId === activeTurn;
+      const view = reduceTurn(turn.events, hot as unknown as OpenItem[], active ? orphans : [], active && this.sessions.get(sessionId)?.status === 'waiting');
+      const recoveryIncomplete = active && this.hotRecoveries.get(sessionId)?.coverage === 'partial';
+      const lost = turn.completed === undefined && (recoveryIncomplete || (extra?.recovered?.length ?? 0) > 0)
         && !view.live.some(item => item.observation === undefined);
-      return { ...turn, ...view, turnId, ...(lost ? { observation: 'lost' as const, activity: null } : {}), ...(uncertain ? { commandState: 'uncertain' as const } : {}) };
+      const model = { ...turn, ...view, hot, turnId, ...(lost ? { observation: 'lost' as const, activity: null } : {}), ...(uncertain ? { commandState: 'uncertain' as const } : {}) };
+      if (stable) completedViews.set(turnId, model);
+      return model;
     });
     const visible = boundary === undefined || history ? turns : turns.filter(turn => turn.legacyUser !== undefined || turn.pending !== undefined
       || turn.answer.length > 0 || turn.steps.length > 0 || turn.live.length > 0 || (turn.recovered?.length ?? 0) > 0 || turn.goal !== undefined || turn.plan !== undefined);
-    const present = new Set(order);
-    for (const key of completedViews.keys()) if (!present.has(key)) completedViews.delete(key);
     this.derived.set(cacheKey, { version, turns: visible });
     return visible;
   }
@@ -1272,22 +1602,83 @@ export class AppStore {
     return command.op === 'answer' && this.sensitiveCommands.has(command.clientCommandId) ? { ...command, answer: { omitted: 'sensitive-answer' } } : command;
   }
 
+  private outboxRecord(entry: OutboxEntry, guarded = false): OutboxRecord {
+    const { command, createdAt, status, error } = entry;
+    const { clientCommandId } = command;
+    return { clientCommandId, command: this.cachedCommand(command), createdAt, status: status === 'queued' ? 'sent' : status,
+      ...(guarded ? { dispatchAttempted: true } : {}), ...(error === undefined ? {} : { error }),
+      ...(this.sensitiveCommands.has(clientCommandId) ? { sensitive: true } : {}) };
+  }
+
+  private persistOutcome(entry: OutboxEntry): void {
+    const { clientCommandId: id } = entry.command;
+    const write = (async () => {
+      try {
+        if (entry.status === 'sent') await cache.deleteOutbox(id);
+        else await cache.putOutbox(this.outboxRecord(entry));
+        if (entry.status === 'sent' && this.outbox.get(id) === entry) {
+          this.outbox.delete(id);
+          this.sensitiveCommands.delete(id);
+        }
+        this.ackFailures.delete(id);
+      } catch {
+        // The persisted dispatch guard remains in force even if both the
+        // terminal update and every subsequent storage operation fail.
+        this.ackFailures.add(id);
+        const warning = '命令回执未能保存，刷新后请先核对执行结果';
+        console.warn(warning);
+        if ('sessionId' in entry.command) {
+          const sessionId = entry.command.sessionId;
+          const row = this.pending.get(sessionId)?.find(item => item.clientCommandId === id);
+          if (row) row.error = [entry.error, warning].filter(Boolean).join('。');
+          this.notify(sessionId);
+        }
+      }
+    })().finally(() => { if (this.ackWrites.get(id) === write) this.ackWrites.delete(id); });
+    this.ackWrites.set(id, write);
+  }
+
+  private dispatchEntry(entry: OutboxEntry): void {
+    const { command } = entry;
+    const id = command.clientCommandId;
+    if (!entry.durable || entry.status !== 'pending' || this.outbox.get(id) !== entry ||
+        this.dispatchWrites.has(id) || this.ackWrites.has(id) || this.ackFailures.has(id)) return;
+    if ((command.op === 'answer' || command.op === 'approve') &&
+        !this.isInteractionSynced(command.sessionId, command.op, command.op === 'answer' ? command.questionId : command.approvalId)) return;
+    // Offline admissions are safe to restore until the first online dispatch.
+    // Commit its guard first, then re-check authority after the async write.
+    if (!entry.guarded && this.connectionState === 'online') {
+      this.dispatchWrites.add(id);
+      void cache.putOutbox(this.outboxRecord(entry, true)).then(() => {
+        this.dispatchWrites.delete(id);
+        entry.guarded = true;
+        this.dispatchEntry(entry);
+      }, () => {
+        this.dispatchWrites.delete(id);
+        console.warn('命令发送状态未能保存，已暂停发送');
+      });
+      return;
+    }
+    if (command.op === 'answer' || command.op === 'approve') this.dispatchInteraction(command);
+    else this.sendAdmitted(command);
+  }
+
   private enqueue(command: Command, sensitive = false): Promise<boolean> {
     if (sensitive) this.sensitiveCommands.add(command.clientCommandId);
     const createdAt = Date.now();
-    this.outbox.set(command.clientCommandId, { command, status: 'pending', durable: false, createdAt });
+    const entry: OutboxEntry = { command, status: 'pending', durable: false, createdAt, guarded: this.connectionState === 'online' };
+    this.outbox.set(command.clientCommandId, entry);
     if (command.op === 'approve' || command.op === 'answer') {
       this.interactionSubmissions.set(JSON.stringify([command.sessionId, command.op, command.op === 'answer' ? command.questionId : command.approvalId]), { commandId: command.clientCommandId, status: 'pending' });
-      this.notify();
+      this.notify(command.sessionId);
     }
-    return cache.putOutbox({ clientCommandId: command.clientCommandId, command: this.cachedCommand(command), status: 'pending', createdAt, ...(sensitive ? { sensitive: true } : {}) }).then(() => {
-      const entry = this.outbox.get(command.clientCommandId); if (entry !== undefined) entry.durable = true;
-      if (command.op === 'answer' || command.op === 'approve') this.dispatchInteraction(command);
-      else this.connection.sendCommand(command);
+    return cache.putOutbox(this.outboxRecord(entry, entry.guarded)).then(() => {
+      entry.durable = true;
+      this.dispatchEntry(entry);
       return true;
-    }).catch(() => {
-      const entry = this.outbox.get(command.clientCommandId);
-      if (entry !== undefined) entry.status = 'failed';
+    }, () => {
+      if (entry.status !== 'pending') return false;
+      entry.status = 'failed';
       if (command.op === 'approve' || command.op === 'answer') {
         const key = JSON.stringify([command.sessionId, command.op, command.op === 'answer' ? command.questionId : command.approvalId]);
         if (this.interactionSubmissions.get(key)?.commandId === command.clientCommandId) this.interactionSubmissions.set(key, { commandId: command.clientCommandId, status: 'failed', error: '答案未能保存，请重试' });
@@ -1299,11 +1690,7 @@ export class AppStore {
   }
 
   private replayOutbox(): void {
-    for (const entry of this.outbox.values()) {
-      if (entry.status !== 'pending' || entry.durable !== true) continue;
-      if (entry.command.op === 'answer' || entry.command.op === 'approve') this.dispatchInteraction(entry.command);
-      else this.connection.sendCommand(entry.command);
-    }
+    for (const entry of this.outbox.values()) this.dispatchEntry(entry);
   }
 
   private latestInteractionEvent(sessionId: string, op: 'answer' | 'approve', id: string): StoredEvent | undefined {
@@ -1321,23 +1708,23 @@ export class AppStore {
   }
 
   private dispatchInteraction(command: Extract<Command, { op: 'answer' | 'approve' }>): void {
-    if (!this.isInteractionSynced(command.sessionId, command.op, command.op === 'answer' ? command.questionId : command.approvalId)) return;
     const state = this.interactionState(command);
     if (state === 'resolved') {
-      this.outbox.delete(command.clientCommandId);
+      const entry = this.outbox.get(command.clientCommandId)!;
+      entry.status = 'sent';
       this.dispatchedInteractions.delete(command.clientCommandId);
-      void cache.deleteOutbox(command.clientCommandId);
+      this.persistOutcome(entry);
       return;
     }
     const recovery = command.retryOf !== undefined && state === 'awaiting';
     if (state !== 'pending' && !recovery || this.dispatchedInteractions.has(command.clientCommandId)) return;
     this.dispatchedInteractions.add(command.clientCommandId);
-    this.connection.sendCommand(command);
+    this.sendAdmitted(command);
   }
 
   private replayInteractionOutbox(sessionId: string): void {
     for (const entry of this.outbox.values()) if (entry.status === 'pending' && entry.durable === true &&
-      (entry.command.op === 'answer' || entry.command.op === 'approve') && entry.command.sessionId === sessionId) this.dispatchInteraction(entry.command);
+      (entry.command.op === 'answer' || entry.command.op === 'approve') && entry.command.sessionId === sessionId) this.dispatchEntry(entry);
   }
 
   private refreshInteractionAuthorities(sessionId: string): void {
@@ -1382,16 +1769,16 @@ export class AppStore {
   pendingApprovalError(sessionId: string): string | undefined { return this.pendingApprovalErrors.get(sessionId); }
 
   discoverPendingApprovals(sessionId: string): Promise<void> {
-    if (typeof api.pendingApprovals !== 'function' || this.connectionState !== 'online') return Promise.resolve();
+    if (typeof api.pendingApprovals !== 'function' || this.connectionState !== 'online' || this.sessionRollbacks.has(sessionId)) return Promise.resolve();
     const running = this.pendingApprovalLookups.get(sessionId);
     if (running !== undefined) return running;
-    const epoch = this.connectionEpoch;
+    const current = this.readFence(sessionId, true);
     const lookup = (async () => {
       try {
         let after: string | undefined;
         do {
           const result = await api.pendingApprovals(sessionId, after);
-          if (epoch !== this.connectionEpoch) return;
+          if (!current()) return;
           if (result.sessionId !== sessionId || !Number.isSafeInteger(result.throughSeq) || result.throughSeq < 0 ||
             !Array.isArray(result.events) || result.events.length > 50 || result.events.some(event => event.sessionId !== sessionId ||
               event.kind !== 'approval.request' || !isValidEventData('approval.request', event.data) || !Number.isSafeInteger(event.seq) ||
@@ -1408,39 +1795,39 @@ export class AppStore {
             if (!this.events.get(sessionId)?.has(event.seq)) this.applyEvent(event, true);
           }
           after = result.nextCursor;
-          this.notify();
+          this.notify(sessionId);
         } while (after !== undefined);
         this.pendingApprovalErrors.delete(sessionId);
       } catch {
-        if (epoch === this.connectionEpoch) this.pendingApprovalErrors.set(sessionId, '待审批记录读取失败，请重新核对');
+        if (current()) this.pendingApprovalErrors.set(sessionId, '待审批记录读取失败，请重新核对');
       }
     })().finally(() => {
       if (this.pendingApprovalLookups.get(sessionId) === lookup) this.pendingApprovalLookups.delete(sessionId);
-      if (epoch !== this.connectionEpoch && this.visibleSessionIds.has(sessionId)) void this.discoverPendingApprovals(sessionId);
+      if (!current()) return;
       this.refreshInteractionAuthorities(sessionId);
-      this.notify();
+      this.notify(sessionId);
     });
     this.pendingApprovalLookups.set(sessionId, lookup);
     return lookup;
   }
 
   async refreshInteraction(sessionId: string, op: 'answer' | 'approve', id: string): Promise<void> {
+    const current = this.readFence(sessionId, true);
     const key = JSON.stringify([sessionId, op, id]);
     const running = this.interactionLookups.get(key);
     if (running !== undefined) return running;
     if (this.interactionLookups.size >= 4) {
       await Promise.race([...this.interactionLookups.values()].map(lookup => lookup.catch(() => undefined)));
+      if (!current()) return;
       return this.refreshInteraction(sessionId, op, id);
     }
     const watermark = Math.max(this.maxSeq(sessionId), this.sessionServerEnds.get(sessionId) ?? 0, this.sessionStreamEnds.get(sessionId) ?? 0);
     this.interactionLookupAttempts.set(key, `${this.connectionEpoch}:${watermark}`);
-    const epoch = this.connectionEpoch;
-    const historyGeneration = this.historyGeneration.get(sessionId);
     const lookup = api.interaction(sessionId, op, id).then(result => {
-      if (epoch !== this.connectionEpoch || historyGeneration !== this.historyGeneration.get(sessionId)) return;
+      if (!current()) return;
       if (!Number.isSafeInteger(result.throughSeq) || result.throughSeq < watermark) {
         this.sessionRollbacks.add(sessionId);
-        void Promise.resolve(this.sessionHydrations.get(sessionId)).catch(() => undefined).then(() => this.ensureSession(sessionId)).catch(() => undefined);
+        void Promise.resolve(this.sessionHydrations.get(sessionId)).catch(() => undefined).then(() => this.interests.has(sessionId) ? this.ensureSession(sessionId) : undefined).catch(() => undefined);
         return;
       }
       this.sessionServerEnds.set(sessionId, Math.max(result.throughSeq, this.sessionServerEnds.get(sessionId) ?? 0));
@@ -1454,33 +1841,42 @@ export class AppStore {
       if (event !== null && !this.events.get(sessionId)?.has(event.seq)) this.applyEvent(event, true);
     }).finally(() => {
       if (this.interactionLookups.get(key) === lookup) this.interactionLookups.delete(key);
+      if (!current()) return;
       this.replayInteractionOutbox(sessionId);
       for (const subscribed of this.subscribed) this.refreshInteractionAuthorities(subscribed);
-      this.notify();
+      this.notify(sessionId);
     });
     this.interactionLookups.set(key, lookup);
     return lookup;
   }
 
-  async restoreOutbox(): Promise<void> {
-    const entries = await cache.getOutbox().catch(() => []);
+  restoreOutbox(): Promise<void> {
+    return this.restoration ??= this.readOutbox().catch(() => {
+      this.restoration = undefined;
+      console.warn('发件箱读取失败，已保留本地记录');
+    });
+  }
+
+  private async readOutbox(): Promise<void> {
+    const entries: OutboxRecord[] = await cache.getOutbox();
     for (const entry of entries) {
-      const command = entry.command as Command;
-      const unboundStop = command.op === 'interrupt' && entry.status === 'pending' && command.expectedTurnId === undefined;
-      const status = unboundStop || entry.sensitive && entry.status !== 'uncertain' ? 'failed' : entry.status;
-      const error = unboundStop ? '之前的停止请求缺少轮次信息，请对当前轮次重新操作' : entry.error;
-      this.outbox.set(entry.clientCommandId, { command, status, durable: true, createdAt: entry.createdAt, error });
+      if (this.outbox.has(entry.clientCommandId) || this.ackWrites.has(entry.clientCommandId) || this.ackFailures.has(entry.clientCommandId)) continue;
+      const restored = restoreOutboxEntry(entry);
+      const { command, status, error } = restored;
+      this.outbox.set(entry.clientCommandId, restored);
       if (command.op === 'interrupt' && entry.status === 'pending') {
-        this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId, ...(unboundStop ? { error } : {}) });
-        if (unboundStop) void cache.putOutbox({ ...entry, status: 'failed', error }).catch(() => undefined);
+        this.interruptRequests.set(command.sessionId, { commandId: command.clientCommandId, error });
+        if (status === 'failed') this.persistOutcome(restored);
       }
       if (command.op === 'approve' || command.op === 'answer') this.interactionSubmissions.set(JSON.stringify([command.sessionId, command.op, command.op === 'answer' ? command.questionId : command.approvalId]), { commandId: command.clientCommandId, status: status === 'uncertain' ? 'uncertain' : status === 'failed' ? 'failed' : 'pending', ...(entry.sensitive && status === 'failed' ? { error: '敏感回答未保留，请重新输入；已送达的回应以原生状态为准。' } : {}) });
       if (command.op === 'send') {
         const list = this.pending.get(command.sessionId) ?? [];
-        list.push({ clientCommandId: command.clientCommandId, text: command.text, images: command.images, contentParts: command.contentParts, error: entry.error,
-          ...(command.intent !== 'steer' || command.expectedTurnId === undefined ? {} : { turnId: command.expectedTurnId }), at: new Date(entry.createdAt).toISOString(), status: entry.status });
+        if (list.some(row => row.clientCommandId === command.clientCommandId)) continue;
+        list.push({ clientCommandId: command.clientCommandId, text: command.text, images: command.images, contentParts: command.contentParts, error,
+          ...(command.intent !== 'steer' || command.expectedTurnId === undefined ? {} : { turnId: command.expectedTurnId }), at: new Date(entry.createdAt).toISOString(), status });
         this.pending.set(command.sessionId, list);
       }
+      if ('sessionId' in command) this.notify(command.sessionId);
     }
   }
 
@@ -1497,7 +1893,7 @@ export class AppStore {
       text,
       ...(images.length === 0 ? {} : { images }),
     });
-    this.notify();
+    this.notify(sessionId);
     return pending;
   }
 
@@ -1508,19 +1904,36 @@ export class AppStore {
     if (!isInputContent(contentParts, text)) throw new Error('结构化输入与正文不一致或含有未授权字段');
     const command: Command = { op: 'send', clientCommandId: commandId, sessionId, text, contentParts: structuredClone(contentParts), intent,
       ...(expectedTurnId === undefined ? {} : { expectedTurnId }) };
-    const existing = this.outbox.get(commandId);
-    if (existing?.durable === true) {
-      if (JSON.stringify(existing.command) !== JSON.stringify(command)) throw new Error('同一发送命令的内容已变化');
+    const payload = JSON.stringify(command);
+    if (this.creating.has(commandId)) throw new Error('同一发送命令的内容已变化');
+    if (this.durableQueue.get(sessionId)?.some(row => row.commandId === commandId && row.state === 'uncertain')) {
+      throw new Error('请先核对原生执行结果，不能直接重发结果未确认的输入');
+    }
+    const admitting = this.admissions.get(commandId);
+    if (admitting !== undefined) {
+      if (admitting.payload !== payload) throw new Error('同一发送命令的内容已变化');
+      if (!await admitting.saved) throw new Error('消息未能保存，正文和附件仍在草稿中');
       return { commandId };
+    }
+    const existing = this.outbox.get(commandId);
+    if (existing) {
+      if (JSON.stringify(existing.command) !== payload) throw new Error('同一发送命令的内容已变化');
+      if (existing.status === 'uncertain' || this.ackFailures.has(commandId)) throw new Error('请先核对原生执行结果，不能直接重发结果未确认的输入');
+      if (existing.durable) return { commandId };
     }
     const pending: PendingMessage = { clientCommandId: commandId, text, contentParts: structuredClone(contentParts),
       ...(intent !== 'steer' || expectedTurnId === undefined ? {} : { turnId: expectedTurnId }), at: nowIso(), status: 'pending' };
     const previous = this.pending.get(sessionId) ?? [];
     this.pending.set(sessionId, [...previous.filter(item => item.clientCommandId !== commandId), pending]);
-    const accepted = this.enqueue(command);
-    this.notify();
-    if (!await accepted) throw new Error('消息未能保存，正文和附件仍在草稿中');
-    return { commandId };
+    const admission = { payload, saved: this.enqueue(command) };
+    this.admissions.set(commandId, admission);
+    this.notify(sessionId);
+    try {
+      if (!await admission.saved) throw new Error('消息未能保存，正文和附件仍在草稿中');
+      return { commandId };
+    } finally {
+      if (this.admissions.get(commandId) === admission) this.admissions.delete(commandId);
+    }
   }
   bindDraftRecovery(sessionId: string, recover: (input: Extract<Command, { op: 'send' }>) => boolean): () => void {
     this.draftRecovery.set(sessionId, recover);
@@ -1646,6 +2059,20 @@ export class AppStore {
       ...(input.accessMode === undefined ? {} : { accessMode: input.accessMode }),
       ...(input.parentId === undefined ? {} : { parentId: input.parentId }),
     };
+    const payload = JSON.stringify(command);
+    const running = this.creating.get(clientCommandId);
+    if (running) {
+      if (running.payload !== payload) throw new Error('同一创建命令的内容已变化');
+      return running.result;
+    }
+    if (this.admissions.has(clientCommandId) || this.outbox.has(clientCommandId)) throw new Error('同一创建命令的内容已变化');
+    const creation = { payload, result: this.submitCreation(command) };
+    this.creating.set(clientCommandId, creation);
+    try { return await creation.result; }
+    finally { this.creating.delete(clientCommandId); }
+  }
+
+  private async submitCreation(command: Extract<Command, { op: 'create-session' }>): Promise<string> {
     const result = await api.command(command);
     if (!result.ok) throw Object.assign(new Error(result.error ?? '创建会话失败'), { creationRejected: result.code !== undefined && result.code !== 'uncertain' });
     const value = result.value as { sessionId?: string } | undefined;

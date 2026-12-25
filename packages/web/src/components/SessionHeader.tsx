@@ -249,6 +249,7 @@ export function SessionHeader({ sessionId, dockSessionId, onOpenDockSession, onO
             <button
               type="button"
               className={`btn ghost ${dockSessionId !== null ? 'active' : ''}`}
+              aria-label="并排对照会话"
               aria-haspopup="menu"
               aria-expanded={menu === 'dock'}
               onClick={() => setMenu(menu === 'dock' ? null : 'dock')}

@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { agentText } from '../lib/agents.js';
 import { relativeTime } from '../lib/format.js';
 import { useModalFocus } from '../lib/modal-focus.js';
 import { store } from '../lib/store.js';
-import { applyTheme, readTheme } from '../lib/theme.js';
+import { applyTheme, readTheme, subscribeTheme } from '../lib/theme.js';
 import { useAppData } from '../lib/appData.js';
 import { useStoreVersion } from '../lib/hooks.js';
 
@@ -16,13 +16,27 @@ interface Props {
 }
 
 export function CommandPalette({ open, collapsed, mobile, onClose, onNavigate, onOpenSession, onToggleSidebar, onOpenShortcuts }: Props): React.ReactElement | null {
+  if (!open) return null;
+  return <OpenCommandPalette
+    collapsed={collapsed}
+    mobile={mobile}
+    onClose={onClose}
+    onNavigate={onNavigate}
+    onOpenSession={onOpenSession}
+    onToggleSidebar={onToggleSidebar}
+    onOpenShortcuts={onOpenShortcuts}
+  />;
+}
+
+function OpenCommandPalette({ collapsed, mobile, onClose, onNavigate, onOpenSession, onToggleSidebar, onOpenShortcuts }: Omit<Props, 'open'>): React.ReactElement {
   const dialogRef = useRef<HTMLDivElement>(null);
   const { workspaces } = useAppData();
   const storeVersion = useStoreVersion();
   const [query, setQuery] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeId, setActiveId] = useState<string | undefined>();
   const [theme, setTheme] = useState(readTheme);
-  useModalFocus(dialogRef, onClose, open);
+  useModalFocus(dialogRef, onClose, true);
+  useEffect(() => subscribeTheme(() => setTheme(readTheme())), []);
   const items = useMemo<Item[]>(() => {
     const names = new Map(workspaces.map(workspace => [workspace.id, workspace.name]));
     const sessions: Item[] = store.getSessions().filter(session => session.archived !== true).map(session => {
@@ -46,21 +60,35 @@ export function CommandPalette({ open, collapsed, mobile, onClose, onNavigate, o
     const needle = query.trim().toLocaleLowerCase();
     return needle === '' ? items : items.filter(item => (item.title + ' ' + item.detail + ' ' + item.keywords).toLocaleLowerCase().includes(needle));
   }, [items, query]);
-  const active = Math.min(activeIndex, Math.max(visible.length - 1, 0));
-  const select = (item: Item): void => { onClose(); item.run(); };
+  const active = visible.find(item => item.id === activeId) ?? visible[0];
+  const activeIndex = active === undefined ? -1 : visible.indexOf(active);
+  const grouped = useMemo(() => {
+    const result = new Map<string, Item[]>();
+    for (const item of visible) {
+      const group = result.get(item.group);
+      if (group === undefined) result.set(item.group, [item]);
+      else group.push(item);
+    }
+    return result;
+  }, [visible]);
+  useEffect(() => {
+    if (active !== undefined && active.id !== activeId) setActiveId(active.id);
+    if (active === undefined && activeId !== undefined) setActiveId(undefined);
+  }, [active, activeId]);
+  const select = (item: Item): void => { if (mobile) store.setDrawer(false); onClose(); item.run(); };
+  const setActiveIndex = (index: number): void => setActiveId(visible[index]?.id);
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault();
-      setActiveIndex(event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1 : visible.length === 0 ? 0 : (active + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length);
-    } else if (event.key === 'Enter' && visible[active] !== undefined) { event.preventDefault(); select(visible[active]!); }
+      setActiveIndex(event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1 : visible.length === 0 ? 0 : (activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length);
+    } else if (event.key === 'Enter' && active !== undefined) { event.preventDefault(); select(active); }
   };
-  if (!open) return null;
-  const groups = [...new Set(visible.map(item => item.group))];
+  const listboxId = 'command-palette-results';
   return <div className="command-palette-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div ref={dialogRef} className="command-palette" role="dialog" aria-modal="true" aria-label="命令面板" tabIndex={-1}>
-      <div className="command-palette-search"><span aria-hidden="true">⌕</span><input autoFocus value={query} onChange={event => { setQuery(event.target.value); setActiveIndex(0); }} onKeyDown={onKeyDown} placeholder="搜索会话和操作…" aria-label="搜索会话和操作" /><kbd className="command-palette-kbd">ESC</kbd></div>
-      <div className="command-palette-list" role="listbox" aria-label="搜索结果">{visible.length === 0 ? <div className="command-palette-empty">没有匹配结果</div> : groups.map(group => <section className="command-palette-group" key={group} aria-label={group}><div className="command-palette-group-title">{group}</div>{visible.map((item, index) => item.group !== group ? null : <button ref={element => { if (active === index) element?.scrollIntoView({ block: 'nearest' }); }} type="button" role="option" aria-selected={active === index} key={item.id} className={'command-palette-item' + (active === index ? ' active' : '')} onMouseEnter={() => setActiveIndex(index)} onClick={() => select(item)}><span className="command-palette-item-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>{item.shortcut ? <kbd className="command-palette-kbd">{item.shortcut}</kbd> : null}</button>)}</section>)}</div>
+      <div className="command-palette-search"><span aria-hidden="true">⌕</span><input autoFocus role="combobox" aria-expanded="true" aria-controls={listboxId} aria-activedescendant={active === undefined ? undefined : `command-palette-option-${active.id}`} value={query} onChange={event => { setQuery(event.target.value); setActiveIndex(0); }} onKeyDown={onKeyDown} placeholder="搜索会话和操作…" aria-label="搜索会话和操作" /><kbd className="command-palette-kbd">ESC</kbd></div>
+      <div id={listboxId} className="command-palette-list" role="listbox" aria-label="搜索结果">{visible.length === 0 ? <div className="command-palette-empty">没有匹配结果</div> : [...grouped.entries()].map(([group, groupItems]) => <section className="command-palette-group" key={group} aria-label={group}><div className="command-palette-group-title">{group}</div>{groupItems.map(item => { const selected = active?.id === item.id; return <button id={`command-palette-option-${item.id}`} ref={element => { if (selected) element?.scrollIntoView({ block: 'nearest' }); }} tabIndex={-1} type="button" role="option" aria-selected={selected} key={item.id} className={'command-palette-item' + (selected ? ' active' : '')} onMouseEnter={() => setActiveId(item.id)} onClick={() => select(item)}><span className="command-palette-item-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>{item.shortcut ? <kbd className="command-palette-kbd">{item.shortcut}</kbd> : null}</button>; })}</section>)}</div>
       <div className="command-palette-footer"><span>↑↓ 导航</span><span>Enter 打开</span><span>Esc 关闭</span></div>
     </div>
   </div>;

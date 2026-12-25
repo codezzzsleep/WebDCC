@@ -10,6 +10,35 @@ export interface DshAssistantBaseline {
   revision: number;
   activeAttempt?: { attemptId: string; startedAfterSeq: number; turn: number; step: number; nextIndex: number; stream: unknown[] };
 }
+
+/** Only a complete argument object can back an executable tool projection. */
+export function parseDshToolArguments(raw: unknown): Record<string, unknown> | undefined {
+  let value = raw;
+  if (typeof raw === 'string') {
+    try { value = JSON.parse(raw); }
+    catch (error) {
+      if (error instanceof SyntaxError) return undefined;
+      throw error;
+    }
+  }
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+/** Stream fragments are display evidence only. A durable tool/call supersedes them. */
+export type DshToolFragments = Map<string, { name: string; input: string }>;
+export function collectDshToolFragment(tools: DshToolFragments, chunk: Record<string, unknown>): void {
+  const block = chunk['type'] === 'block-end' ? chunk['block'] as Record<string, unknown> | undefined : chunk;
+  if (block?.['type'] !== 'tool-call-delta' && block?.['type'] !== 'tool-call') return;
+  const id = block['id'];
+  if (typeof id !== 'string' || id === '') return;
+  const previous = tools.get(id);
+  const name = typeof block['name'] === 'string' ? block['name'] : previous?.name ?? '';
+  const args = block['type'] === 'tool-call' ? block['arguments'] : block['argumentsDelta'];
+  if (typeof args !== 'string') return;
+  const prefix = block['type'] === 'tool-call' ? '' : previous?.input ?? '';
+  tools.set(id, { name, input: (prefix + args).slice(0, 64 * 1024) });
+}
+
 export function expandDshAssistantStream(records: unknown[]): Record<string, unknown>[] {
   const chunks: Record<string, unknown>[] = [];
   for (const value of records) {
@@ -37,7 +66,9 @@ export function expandDshAssistantStream(records: unknown[]): Record<string, unk
 /** Preserve a failed stream's delivered prefix without creating an assistant answer. */
 export function failedDshAttemptDetails(records: unknown[]): string | undefined {
   const text = new Map<number, string>(), reasoning = new Map<number, string>();
+  const tools: DshToolFragments = new Map();
   for (const chunk of expandDshAssistantStream(records)) {
+    collectDshToolFragment(tools, chunk);
     const index = typeof chunk['index'] === 'number' ? chunk['index'] : 0;
     if (chunk['type'] === 'text-delta' || chunk['type'] === 'reasoning-delta') {
       if (typeof chunk['text'] !== 'string') throw new Error('Invalid assistant text delta');
@@ -52,6 +83,7 @@ export function failedDshAttemptDetails(records: unknown[]): string | undefined 
   }
   const answer = [...text.values()].join('\n'), thinking = [...reasoning.values()].join('');
   const parts = [answer === '' ? '' : `部分回答：\n${answer}`, thinking === '' ? '' : `部分思考：\n${thinking}`].filter(Boolean);
+  for (const [id, tool] of tools) parts.push(`未完成的工具调用（${tool.name || id}）：\n${tool.input}`);
   return parts.length === 0 ? undefined : parts.join('\n\n');
 }
 

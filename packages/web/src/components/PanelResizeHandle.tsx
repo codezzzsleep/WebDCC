@@ -9,7 +9,7 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
   const ref = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState<Range>({ min: 0, max: 0, now: 0 });
   const controls = useRef<{ start: (event: PointerEvent<HTMLDivElement>) => void; move: (event: PointerEvent<HTMLDivElement>) => void;
-    finish: (pointerId?: number) => void; key: (event: KeyboardEvent<HTMLDivElement>) => void; reset: () => void } | null>(null);
+    finish: (pointerId: number, commit: boolean) => void; key: (event: KeyboardEvent<HTMLDivElement>) => void; reset: () => void } | null>(null);
 
   useLayoutEffect(() => {
     const handle = ref.current;
@@ -23,7 +23,7 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
     const minimumViewport = panel === 'sidebar' ? 768 : 1024;
     let preferred: number | undefined;
     try { const saved = Number(localStorage.getItem(storageKey)); if (Number.isFinite(saved) && saved > 0) preferred = saved; } catch { /* Resizing also works without storage. */ }
-    let drag: { pointerId: number; x: number; width: number } | undefined;
+    let drag: { pointerId: number; x: number; width: number; pending?: number } | undefined;
     let limits: Range = { min: 0, max: 0, now: 0 };
     const bounds = (): { min: number; max: number } => {
       const style = getComputedStyle(target);
@@ -39,26 +39,26 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
       limits = { min, max, now };
       setRange(limits);
     };
-    const save = (): void => {
+    const save = (width: number | undefined): void => {
+      preferred = width;
       try {
         if (preferred === undefined) localStorage.removeItem(storageKey);
         else localStorage.setItem(storageKey, String(preferred));
       } catch { /* Keep the width for this page when storage is unavailable. */ }
     };
-    const sync = (): void => {
-      if (window.innerWidth < minimumViewport) { finish(); target.style.removeProperty('--panel-width'); setRange({ min: 0, max: 0, now: 0 }); return; }
-      if (target.getClientRects().length === 0) return;
-      const { min, max } = bounds();
-      if (preferred === undefined) target.style.removeProperty('--panel-width');
-      else { preferred = Math.round(Math.max(min, Math.min(max, preferred))); save(); }
-      apply(preferred ?? target.getBoundingClientRect().width);
-    };
-    const finish = (pointerId?: number): void => {
-      if (!drag || pointerId !== undefined && drag.pointerId !== pointerId) return;
+    const release = (): void => {
+      if (!drag) return;
       const capturedId = drag.pointerId; drag = undefined;
       document.documentElement.classList.remove('panel-resizing');
       if (handle.hasPointerCapture(capturedId)) handle.releasePointerCapture(capturedId);
-      save();
+    };
+    const sync = (): void => {
+      if (window.innerWidth < minimumViewport) { release(); target.style.removeProperty('--panel-width'); setRange({ min: 0, max: 0, now: 0 }); return; }
+      if (target.getClientRects().length === 0) return;
+      // Only the displayed width is constrained by the space available right now.
+      const width = drag?.pending ?? preferred;
+      if (width === undefined) target.style.removeProperty('--panel-width');
+      apply(width ?? target.getBoundingClientRect().width);
     };
     controls.current = {
       start(event) {
@@ -71,26 +71,31 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
       move(event) {
         if (!drag || drag.pointerId !== event.pointerId) return;
         apply(drag.width + direction * (event.clientX - drag.x));
-        preferred = limits.now;
+        drag.pending = limits.now === Math.round(drag.width) ? undefined : limits.now;
       },
-      finish,
+      finish(pointerId, commit) {
+        if (drag?.pointerId !== pointerId) return;
+        if (commit && drag.pending !== undefined) save(drag.pending);
+        release();
+        sync();
+      },
       key(event) {
         const step = event.shiftKey ? 40 : 10;
         const value = event.key === 'ArrowLeft' ? limits.now - direction * step : event.key === 'ArrowRight' ? limits.now + direction * step
           : event.key === 'Home' ? limits.min : event.key === 'End' ? limits.max : undefined;
         if (value === undefined) return;
-        event.preventDefault(); apply(value); preferred = limits.now; save();
+        event.preventDefault(); apply(value); save(limits.now);
       },
-      reset() { finish(); preferred = undefined; save(); sync(); },
+      reset() { release(); save(undefined); sync(); },
     };
     const observer = new ResizeObserver(sync);
     observer.observe(parent);
     window.addEventListener('resize', sync);
-    const onBlur = (): void => finish();
+    const onBlur = (): void => { if (drag) { release(); sync(); } };
     window.addEventListener('blur', onBlur);
     sync();
     return () => {
-      finish(); observer.disconnect(); window.removeEventListener('resize', sync); window.removeEventListener('blur', onBlur);
+      release(); observer.disconnect(); window.removeEventListener('resize', sync); window.removeEventListener('blur', onBlur);
       controls.current = null;
     };
   }, [panel]);
@@ -99,6 +104,6 @@ export function PanelResizeHandle({ panel, label }: { panel: Panel; label: strin
     aria-orientation="vertical" aria-valuemin={range.min} aria-valuemax={range.max} aria-valuenow={range.now}
     aria-valuetext={`${range.now} 像素`} title="拖动调整宽度；方向键微调；双击恢复默认宽度" data-testid={`resize-${panel}`}
     onPointerDown={event => controls.current?.start(event)} onPointerMove={event => controls.current?.move(event)}
-    onPointerUp={event => controls.current?.finish(event.pointerId)} onPointerCancel={event => controls.current?.finish(event.pointerId)} onLostPointerCapture={event => controls.current?.finish(event.pointerId)}
+    onPointerUp={event => controls.current?.finish(event.pointerId, true)} onPointerCancel={event => controls.current?.finish(event.pointerId, false)} onLostPointerCapture={event => controls.current?.finish(event.pointerId, false)}
     onKeyDown={event => controls.current?.key(event)} onDoubleClick={() => controls.current?.reset()} />;
 }

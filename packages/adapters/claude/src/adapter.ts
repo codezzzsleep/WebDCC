@@ -199,14 +199,28 @@ interface PendingInteraction {
   toolName: string;
   input: Record<string, unknown>;
   answers?: Record<string, unknown>;
+  group?: QuestionGroup;
   approvalOptionIds?: string[];
   resolve: (decision: { approved: boolean; optionId: string; answers?: Record<string, unknown>; annotations?: Record<string, unknown> }) => void;
+}
+
+interface QuestionGroup {
+  id: string;
+  items: EventData['question'][];
+  toolUseID: string;
+  generation: number;
+  nativeSessionId?: string;
+  userMessageId?: string;
+  parentToolUseId?: string | null;
+  agentId?: string;
+  submitted: boolean;
+  cancelled?: boolean;
 }
 
 // requestId identifies the native control envelope; toolUseID only identifies
 // the tool whose permission can be requested more than once. Old recordings
 // predate requestId and retain their original tool-based projection identity.
-type PermissionIdentityOptions = Pick<Parameters<CanUseTool>[2], 'signal'> & Partial<Pick<Parameters<CanUseTool>[2], 'toolUseID' | 'requestId'>>;
+type PermissionIdentityOptions = Pick<Parameters<CanUseTool>[2], 'signal'> & Partial<Pick<Parameters<CanUseTool>[2], 'toolUseID' | 'requestId' | 'agentID'>>;
 
 interface SessionRuntime {
   instanceId: string;
@@ -223,7 +237,9 @@ interface SessionRuntime {
   capabilities: string[];
   nativePending: Map<string, NativePending>;
   dialogRefusals?: Map<string, { requestId: string; payload: UserDialogRequest; status: 'unsupported' | 'invalid' }>;
-  questionGroups: Map<string, { items: EventData['question'][]; toolUseID?: string; submitted: boolean; cancelled?: boolean }>;
+  questionGroups: Map<string, QuestionGroup>;
+  questionsByTool: Map<string, Set<QuestionGroup>>;
+  currentUserMessageId?: string;
   envelopeId?: number;
   turnActive: boolean;
   backgroundTasks: Map<string, string | undefined>;
@@ -245,7 +261,7 @@ interface SessionRuntime {
   generationStartedAt: number | null;
   generationMs: number;
   pending: Map<string, PendingInteraction>;
-  toolItems: Map<string, ClaudeToolItem[]>;
+  toolItems: ClaudeToolIndex;
   outputOrigins: Map<string, ClaudeOutputOrigin>;
   /** init 消息里的斜杠命令（F8） */
   slashCommands: string[];
@@ -259,10 +275,54 @@ interface ClaudeToolItem {
   toolId: string;
   nativeSessionId: string;
   parentToolUseId: string | null;
+  agentId?: string;
+  userMessageId?: string;
   kind: EventKind;
   data: EventData[EventKind];
   name: string;
   input: Record<string, unknown>;
+}
+
+// SDK user frames may omit session_id. Keeping each component of the composite
+// key indexed lets us require a unique session in that case without a scan.
+class ClaudeToolIndex {
+  private readonly calls = new Map<string, Map<string | null, Map<string, ClaudeToolItem[]>>>();
+
+  add(item: ClaudeToolItem): void {
+    const actors = this.calls.get(item.toolId) ?? new Map<string | null, Map<string, ClaudeToolItem[]>>();
+    const sessions = actors.get(item.parentToolUseId) ?? new Map<string, ClaudeToolItem[]>();
+    const items = sessions.get(item.nativeSessionId) ?? [];
+    items.push(item);
+    sessions.set(item.nativeSessionId, items);
+    actors.set(item.parentToolUseId, sessions);
+    this.calls.set(item.toolId, actors);
+  }
+
+  questionOrigin(toolId: string, agentId?: string): ClaudeToolItem | undefined {
+    const actors = this.calls.get(toolId);
+    if (!actors) return;
+    const sessions = actors.size === 1 ? actors.values().next().value : agentId === undefined ? actors.get(null) : undefined;
+    const items = sessions?.size === 1 ? sessions.values().next().value : undefined;
+    const item = items?.length === 1 ? items[0] : undefined;
+    if (item?.name !== 'AskUserQuestion') return;
+    if (agentId !== undefined && (item.parentToolUseId === null || item.agentId !== undefined && item.agentId !== agentId)) return;
+    return item;
+  }
+
+  take(toolId: string, parent: string | null, sessionId?: string): ClaudeToolItem | 'unmatched' | 'ambiguous' {
+    const actors = this.calls.get(toolId);
+    const sessions = actors?.get(parent);
+    if (!actors || !sessions) return 'unmatched';
+    if (sessionId === undefined && sessions.size !== 1) return 'ambiguous';
+    const items = sessionId === undefined ? sessions.values().next().value : sessions.get(sessionId);
+    if (!items) return 'unmatched';
+    if (items.length !== 1) return 'ambiguous';
+    const item = items[0]!;
+    sessions.delete(item.nativeSessionId);
+    if (sessions.size === 0) actors.delete(parent);
+    if (actors.size === 0) this.calls.delete(toolId);
+    return item;
+  }
 }
 interface NativePending {
   kind: 'elicitation' | 'dialog';
@@ -326,10 +386,10 @@ export class ClaudeAdapter implements AgentAdapter {
       instanceId: context?.queryId ?? `replay:${sessionId}`,
       generation: context?.generation ?? 1, permissionRequestIds: new Set(),
       stdio: { enabled: false, failed: false },
-      nativeOptions: {}, state: new ClaudeNativeState(), capabilities: [], nativePending: new Map(), questionGroups: new Map(),
+      nativeOptions: {}, state: new ClaudeNativeState(), capabilities: [], nativePending: new Map(), questionGroups: new Map(), questionsByTool: new Map(),
       nativeId: '', launchOpts: { sessionId, cwd: '.', providerId: null }, input: createInputQueue(), q: undefined as unknown as Query,
       pump: Promise.resolve(), turnActive: false, backgroundTasks: new Map(), hasBackgroundSnapshot: false, taskStopAffordance: false, turnStartedAt: 0, generationStartedAt: null, generationMs: 0,
-      pending: new Map(), toolItems: new Map(), outputOrigins: new Map(),
+      pending: new Map(), toolItems: new ClaudeToolIndex(), outputOrigins: new Map(),
       slashCommands: [], terminalSlashCommands: [], content: new ClaudeContentReducer(context?.generation ?? 1), ready: Promise.resolve(), frameSeq: 0,
     });
     let runtime = newRuntime(queryContext);
@@ -344,15 +404,22 @@ export class ClaudeAdapter implements AgentAdapter {
         if (typeof raw['queryId'] !== 'string' || raw['queryId'] === '' || !Number.isSafeInteger(raw['generation']) || Number(raw['generation']) < 1) throw new Error('Invalid Claude replay query context');
         if (runtime.instanceId !== raw['queryId']) {
           if (Number(raw['generation']) <= runtime.generation) throw new Error('Claude replay query generation did not advance');
+          for (const group of [...runtime.questionGroups.values()]) {
+            adapter.settleQuestionGroup(sessionId, runtime, group, 'skipped', raw, 'outcome-unknown');
+          }
           runtime = newRuntime({ queryId: raw['queryId'], generation: Number(raw['generation']) });
           adapter.sessions.set(sessionId, runtime);
           runtime.state.taskProjection.runtime({ id: runtime.instanceId, state: 'started' });
         } else if (runtime.generation !== raw['generation']) throw new Error('Conflicting Claude replay query generation');
+      } else if (frame.dir === 'out' && frame.ch === 'sdk-input' && !runtime.turnActive) {
+        runtime.currentUserMessageId = typeof raw['uuid'] === 'string' ? raw['uuid'] : undefined;
+        runtime.turnActive = true;
       } else if (frame.dir === 'in' && frame.ch === 'sdk') adapter.onSdkMessage(sessionId, raw as unknown as SDKMessage);
       else if (frame.dir === 'in' && frame.ch === 'canUseTool') {
         if (Number.isSafeInteger(raw['queryGeneration']) && Number(raw['queryGeneration']) > 0) runtime.generation = Number(raw['queryGeneration']);
         void adapter.handleCanUseTool(sessionId, String(raw['toolName'] ?? raw['tool'] ?? ''), (raw['input'] ?? {}) as Record<string, unknown>, {
           signal: new AbortController().signal, toolUseID: typeof raw['toolUseID'] === 'string' ? raw['toolUseID'] : undefined, requestId: typeof raw['requestId'] === 'string' ? raw['requestId'] : undefined,
+          agentID: typeof raw['agentID'] === 'string' ? raw['agentID'] : undefined,
           suggestions: permissionSuggestions(raw['suggestions']),
           suppressAlwaysAllowRule: typeof raw['suppressAlwaysAllowRule'] === 'boolean' ? raw['suppressAlwaysAllowRule'] : undefined,
           defaultToNo: typeof raw['defaultToNo'] === 'boolean' ? raw['defaultToNo'] : undefined,
@@ -587,7 +654,7 @@ export class ClaudeAdapter implements AgentAdapter {
       instanceId: randomUUID(),
       generation, permissionRequestIds: new Set(),
       stdio,
-      nativeOptions, state: new ClaudeNativeState(), capabilities: [], nativePending: new Map(), questionGroups: new Map(),
+      nativeOptions, state: new ClaudeNativeState(), capabilities: [], nativePending: new Map(), questionGroups: new Map(), questionsByTool: new Map(),
       nativeId: resume ?? '',
       turnActive: false,
       backgroundTasks: new Map(),
@@ -602,7 +669,7 @@ export class ClaudeAdapter implements AgentAdapter {
       generationStartedAt: null,
       generationMs: 0,
       pending: new Map(),
-      toolItems: new Map(),
+      toolItems: new ClaudeToolIndex(),
       outputOrigins: new Map(),
       slashCommands: [],
       terminalSlashCommands: [],
@@ -713,6 +780,7 @@ export class ClaudeAdapter implements AgentAdapter {
     traceFrame(this.options.traceSink ?? runtime.launchOpts.traceSink, { i: ++runtime.frameSeq, t: 0, dir: 'out', ch: 'input', frame: input });
     if (!this.observeNative(runtime, runtime.launchOpts, { i: ++runtime.frameSeq, t: 0, dir: 'out', ch: 'sdk-input', frame: { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, ...(input.nativeRequestId === undefined ? {} : { uuid: input.nativeRequestId }) } })) throw Object.assign(new Error('原生输入未持久化'), { code: 'uncertain' });
     runtime.input.push(input.text, undefined, input.nativeRequestId, content);
+    if (!runtime.turnActive) runtime.currentUserMessageId = input.nativeRequestId;
     runtime.turnActive = true;
   }
 
@@ -833,7 +901,6 @@ export class ClaudeAdapter implements AgentAdapter {
     const pending = runtime?.pending.get(decision.approvalId);
     if (runtime === undefined || pending === undefined) throw Object.assign(new Error('Claude 审批已结束或不存在'), { statusCode: 409 });
     if (pending.kind !== 'approval' || !pending.approvalOptionIds?.includes(decision.optionId)) throw Object.assign(new Error('此原生审批没有该选项'), { statusCode: 400 });
-    runtime.pending.delete(decision.approvalId);
     pending.resolve({ approved: decision.optionId === 'allow' || decision.optionId === 'allow-native-suggestions', optionId: decision.optionId });
   }
 
@@ -841,10 +908,7 @@ export class ClaudeAdapter implements AgentAdapter {
   async cancelPending(sessionId: string): Promise<void> {
     const runtime = this.sessions.get(sessionId);
     if (runtime === undefined) return;
-    for (const [key, pending] of runtime.pending) {
-      runtime.pending.delete(key);
-      pending.resolve({ approved: false, optionId: 'cancelled' });
-    }
+    for (const pending of runtime.pending.values()) pending.resolve({ approved: false, optionId: 'cancelled' });
     for (const pending of runtime.nativePending.values()) if (pending.status === 'pending') {
       pending.status = 'cancelled';
       pending.resolve(pending.kind === 'elicitation' ? { action: 'cancel' } : { behavior: 'cancelled' });
@@ -862,20 +926,26 @@ export class ClaudeAdapter implements AgentAdapter {
     const separator = questionId.lastIndexOf(':');
     const requestId = questionId.slice(0, separator);
     const pending = runtime?.pending.get(requestId);
-    if (runtime === undefined || pending === undefined) throw Object.assign(new Error('Claude 问题已结束或不存在'), { statusCode: 409 });
+    const group = pending?.group;
+    const stale = () => Object.assign(new Error('Claude 问题已结束或不存在'), { statusCode: 409 });
+    if (!runtime || !pending || !group || runtime.retiring || runtime.closePromise !== undefined
+      || group.generation !== runtime.generation || runtime.questionGroups.get(requestId) !== group) throw stale();
     const value = normalizeQuestionAnswer(answer).values;
-    const index = Number(questionId.slice(questionId.lastIndexOf(':') + 1));
+    const index = Number(questionId.slice(separator + 1));
     const questions = (pending.input['questions'] ?? []) as Record<string, unknown>[];
     const question = questions[index];
-    if (question === undefined) throw new Error('问题不存在');
-    pending.answers ??= Object.create(null) as Record<string, string>;
-    pending.answers[String(question['question'] ?? '请回答')] = value.join(', ');
+    if (question === undefined || group.items[index]?.questionId !== questionId) throw new Error('问题不存在');
+    const previous = pending.answers;
+    const answers = Object.assign(Object.create(null) as Record<string, unknown>, previous);
+    answers[String(question['question'] ?? '请回答')] = value.join(', ');
     if (!this.observeNative(runtime, runtime.launchOpts, { i: ++runtime.frameSeq, t: 0, dir: 'out', ch: 'control', frame: { questionId, answer } })) throw Object.assign(new Error('原生回应未持久化'), { code: 'uncertain' });
-    if (Object.keys(pending.answers).length < questions.length) return { submitted: false };
-    runtime.pending.delete(requestId);
-    const group = runtime.questionGroups.get(requestId);
-    if (group !== undefined) group.submitted = true;
-    pending.resolve({ approved: true, optionId: 'answer', answers: pending.answers });
+    // Recording may synchronously retire this query, settle the request or admit another answer.
+    if (this.sessions.get(sessionId) !== runtime || runtime.retiring || runtime.closePromise !== undefined
+      || group.generation !== runtime.generation || runtime.questionGroups.get(requestId) !== group
+      || runtime.pending.get(requestId) !== pending || pending.answers !== previous) throw stale();
+    pending.answers = answers;
+    if (Object.keys(answers).length < questions.length) return { submitted: false };
+    pending.resolve({ approved: true, optionId: 'answer', answers });
     return { submitted: true, confirmed: false, questionIds: questions.map((_, index) => `${requestId}:${index}`) };
   }
 
@@ -1269,15 +1339,23 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   private waitForDecision(runtime: SessionRuntime, id: string, kind: 'approval' | 'question', toolName: string, input: Record<string, unknown>, signal: AbortSignal, approvalOptionIds?: string[]): Promise<Parameters<PendingInteraction['resolve']>[0]> {
-    let abort = (): void => undefined;
-    let pending: PendingInteraction;
-    return new Promise<Parameters<PendingInteraction['resolve']>[0]>(resolve => {
-      pending = { kind, toolName, input, resolve, approvalOptionIds };
+    const group = kind === 'question' ? runtime.questionGroups.get(id) : undefined;
+    return new Promise(resolve => {
+      const abort = () => pending.resolve({ approved: false, optionId: 'cancel' });
+      const pending: PendingInteraction = { kind, toolName, input, group, approvalOptionIds, resolve(decision) {
+        if (runtime.pending.get(id) !== pending) return;
+        runtime.pending.delete(id);
+        signal.removeEventListener('abort', abort);
+        if (group) {
+          group.submitted = decision.approved;
+          group.cancelled = !decision.approved;
+        }
+        resolve(decision);
+      } };
       runtime.pending.set(id, pending);
-      abort = () => resolve({ approved: false, optionId: 'cancel' });
       signal.addEventListener('abort', abort, { once: true });
       if (signal.aborted) abort();
-    }).finally(() => { signal.removeEventListener('abort', abort); if (runtime.pending.get(id) === pending) runtime.pending.delete(id); });
+    });
   }
 
   // ---------- canUseTool：审批与提问都从这里来 ----------
@@ -1302,6 +1380,7 @@ export class ClaudeAdapter implements AgentAdapter {
     const runtime = this.require(sessionId);
     const proposal = permissionProposal(options);
     if (!this.observeNative(runtime, runtime.launchOpts, { i: ++runtime.frameSeq, t: 0, dir: 'in', ch: 'canUseTool', frame: { toolName, input, toolUseID: options.toolUseID, ...(options.requestId === undefined ? {} : { requestId: options.requestId, queryGeneration: runtime.generation }),
+      ...(options.agentID === undefined ? {} : { agentID: options.agentID }),
       ...(options.suggestions === undefined ? {} : { suggestions: structuredClone(options.suggestions) }),
       ...(options.suppressAlwaysAllowRule === undefined ? {} : { suppressAlwaysAllowRule: options.suppressAlwaysAllowRule }),
       ...(options.defaultToNo === undefined ? {} : { defaultToNo: options.defaultToNo }),
@@ -1320,7 +1399,6 @@ export class ClaudeAdapter implements AgentAdapter {
     if (toolName === 'AskUserQuestion') {
       const questions = (input['questions'] as Record<string, unknown>[]) ?? [];
       const questionId = id;
-      const questionPromise = this.waitForDecision(runtime, questionId, 'question', toolName, input, options.signal);
       const items: EventData['question'][] = questions.map((question, index) => ({
           questionId: `${questionId}:${index}`,
           groupId: questionId,
@@ -1336,13 +1414,25 @@ export class ClaudeAdapter implements AgentAdapter {
           allowsFreeText: true,
           ...(options.toolUseID === undefined ? {} : { toolCallId: options.toolUseID }),
       }));
-      runtime.questionGroups.set(questionId, { items, toolUseID: options.toolUseID, submitted: false });
-      for (const [index, data] of items.entries()) this.emit(sessionId, { type: 'item.complete', itemKey: `question-${questionId}-${index}`, kind: 'question', data });
-      const decision = await questionPromise;
-      if (!decision.approved) {
-        const group = runtime.questionGroups.get(questionId); if (group !== undefined) group.cancelled = true;
-        return { behavior: 'deny', message: '用户取消问题', interrupt: true };
+      const toolUseID = options.toolUseID ?? questionId;
+      const origin = runtime.toolItems.questionOrigin(toolUseID, options.agentID);
+      const group: QuestionGroup = {
+        id: questionId, items, toolUseID, submitted: false, generation: runtime.generation,
+        nativeSessionId: origin?.nativeSessionId ?? (runtime.nativeId || undefined),
+        userMessageId: origin?.userMessageId ?? runtime.currentUserMessageId,
+        parentToolUseId: origin?.parentToolUseId, agentId: options.agentID ?? origin?.agentId,
+      };
+      runtime.questionGroups.set(questionId, group);
+      const groups = runtime.questionsByTool.get(toolUseID) ?? new Set<QuestionGroup>();
+      groups.add(group);
+      runtime.questionsByTool.set(toolUseID, groups);
+      const questionPromise = this.waitForDecision(runtime, questionId, 'question', toolName, input, options.signal);
+      for (const [index, data] of items.entries()) {
+        if (runtime.questionGroups.get(questionId) !== group) break;
+        this.emit(sessionId, { type: 'item.complete', itemKey: `question-${questionId}-${index}`, kind: 'question', data });
       }
+      const decision = await questionPromise;
+      if (!decision.approved) return { behavior: 'deny', message: '用户取消问题', interrupt: true };
       const answers = decision.answers ?? {};
       return { behavior: 'allow', updatedInput: { ...input, answers } } as PermissionResult;
     }
@@ -1379,6 +1469,9 @@ export class ClaudeAdapter implements AgentAdapter {
   private onSdkMessage(sessionId: string, message: SDKMessage): void {
     const runtime = this.sessions.get(sessionId);
     if (runtime === undefined) return;
+
+    if ((message.type === 'assistant' || message.type === 'stream_event') && message.parent_tool_use_id == null
+      && message.user_message_uuid !== undefined) runtime.currentUserMessageId = message.user_message_uuid;
 
     const operational = claudeOperationalEvent(message);
     if (operational) {
@@ -1470,9 +1563,9 @@ export class ClaudeAdapter implements AgentAdapter {
           if (message.aborted === true) return [{ type: 'item.complete', itemKey, kind: 'tool.call',
             data: { name, input: rawInput, status: 'unknown', incomplete: true, claudeToolUseId: toolId, claudeBlock: nativeData.claudeBlock,
               ...(identity.claudeActor === undefined ? {} : { claudeActor: identity.claudeActor }) }, native: message }];
-          const target = JSON.stringify([message.session_id, message.parent_tool_use_id ?? null, toolId]);
-          runtime.toolItems.set(target, [...runtime.toolItems.get(target) ?? [], { itemKey, toolId, kind, data: nativeData, name, input: rawInput,
-            nativeSessionId: message.session_id, parentToolUseId: message.parent_tool_use_id ?? null }]);
+          runtime.toolItems.add({ itemKey, toolId, kind, data: nativeData, name, input: rawInput,
+            nativeSessionId: message.session_id, parentToolUseId: message.parent_tool_use_id ?? null,
+            agentId: message.agent_id, userMessageId: message.user_message_uuid });
           return [{ type: 'item.start', itemKey, kind, data: nativeData, native: message }];
         });
         for (const event of reduced.events) this.emit(sessionId, event);
@@ -1483,24 +1576,29 @@ export class ClaudeAdapter implements AgentAdapter {
         for (const [blockIndex, block] of content.entries()) {
           if (block['type'] !== 'tool_result') continue;
           const toolId = String(block['tool_use_id'] ?? '');
-          const matches = [...runtime.questionGroups].filter(([id, group]) => (group.toolUseID ?? id) === toolId);
-          for (const [groupId, group] of matches) {
+          const parent = message.parent_tool_use_id ?? null;
+          const item = runtime.toolItems.take(toolId, parent, message.session_id);
+          const nativeSessionId = message.session_id ?? (typeof item === 'string' ? undefined : item.nativeSessionId);
+          const agentId = ('agent_id' in message ? message.agent_id : undefined) ?? (typeof item === 'string' ? undefined : item.agentId);
+          const matches = [...runtime.questionsByTool.get(toolId) ?? []].filter(group => {
+            if (group.generation !== runtime.generation || item === 'ambiguous') return false;
+            if (nativeSessionId !== undefined && group.nativeSessionId !== undefined && group.nativeSessionId !== nativeSessionId) return false;
+            if (typeof item !== 'string' && item.userMessageId !== undefined && group.userMessageId !== undefined && item.userMessageId !== group.userMessageId) return false;
+            if (group.agentId !== undefined && agentId !== undefined && group.agentId !== agentId) return false;
+            if (group.parentToolUseId !== undefined) return group.parentToolUseId === parent;
+            return group.agentId === undefined ? parent === null && agentId === undefined : parent !== null || agentId === group.agentId;
+          });
+          for (const group of matches) {
             const rejected = group.cancelled === true && block['is_error'] === true;
             const ambiguous = matches.length > 1;
-            this.settleQuestionGroup(sessionId, runtime, groupId, !ambiguous && group.submitted && block['is_error'] !== true ? 'answered' : 'skipped', message,
+            this.settleQuestionGroup(sessionId, runtime, group, !ambiguous && group.submitted && block['is_error'] !== true ? 'answered' : 'skipped', message,
               ambiguous || block['is_error'] === true && !rejected ? 'outcome-unknown' : group.submitted || rejected ? 'native-acknowledged' : 'external');
           }
-          const calls = [...runtime.toolItems].flatMap(([key, pending]) => pending.map(item => ({ key, item })))
-            .filter(({ item }) => item.toolId === toolId && item.parentToolUseId === (message.parent_tool_use_id ?? null)
-              && (message.session_id === undefined || item.nativeSessionId === message.session_id));
-          if (calls.length !== 1) {
+          if (typeof item === 'string') {
             if (matches.length === 0) this.emit(sessionId, { type: 'item.complete', itemKey: `claude-tool-result:${runtime.instanceId}:${message.uuid ?? runtime.frameSeq}:${blockIndex}`,
-              kind: 'unknown', data: { nativeType: calls.length === 0 ? 'user/tool_result/unmatched' : 'user/tool_result/ambiguous' }, native: message });
+              kind: 'unknown', data: { nativeType: `user/tool_result/${item}` }, native: message });
             continue;
           }
-          const { key, item } = calls[0]!;
-          const remaining = runtime.toolItems.get(key)!.filter(candidate => candidate !== item);
-          if (remaining.length === 0) runtime.toolItems.delete(key); else runtime.toolItems.set(key, remaining);
           const output = typeof block['content'] === 'string' ? block['content'] : JSON.stringify(block['content']);
           const blockOrigin = claudeBlockOrigin(item);
           const failed = block['is_error'] === true || item.name === 'TaskUpdate' && record(message.tool_use_result)['success'] === false;
@@ -1546,9 +1644,21 @@ export class ClaudeAdapter implements AgentAdapter {
         return;
       }
       case 'result': {
-        for (const toolId of runtime.questionGroups.keys()) this.settleQuestionGroup(sessionId, runtime, toolId, 'skipped', message, 'outcome-unknown');
-        runtime.turnActive = message.queued_turn_count !== undefined && message.queued_turn_count > 0;
-        for (const event of runtime.content.flush(message.session_id)) this.emit(sessionId, event);
+        // One SDK turn may consume several queued sends. Older producers may
+        // omit the echo altogether. A main result never owns a child callback.
+        const turnIds = new Set(message.user_message_uuids);
+        if (message.user_message_uuid !== undefined) turnIds.add(message.user_message_uuid);
+        const ownsTurn = (id?: string) => id === undefined || turnIds.size === 0 || turnIds.has(id);
+        for (const group of [...runtime.questionGroups.values()]) {
+          if (group.generation !== runtime.generation || group.agentId !== undefined || group.parentToolUseId != null) continue;
+          if (group.nativeSessionId !== undefined && message.session_id !== undefined && group.nativeSessionId !== message.session_id) continue;
+          if (ownsTurn(group.userMessageId)) this.settleQuestionGroup(sessionId, runtime, group, 'skipped', message, 'outcome-unknown');
+        }
+        if (ownsTurn(runtime.currentUserMessageId)) {
+          runtime.currentUserMessageId = undefined;
+          runtime.turnActive = message.queued_turn_count !== undefined && message.queued_turn_count > 0;
+        }
+        for (const event of runtime.content.flush(message.session_id, { ...message, ownsTurn })) this.emit(sessionId, event);
         const result = message as unknown as { subtype?: string; is_error?: boolean; duration_ms?: number; total_cost_usd?: number; modelUsage?: Record<string, unknown>; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
         runtime.state.usage = { scope: 'session', source: 'Claude result cumulative modelUsage', totalCostUsd: result.total_cost_usd, modelUsage: result.modelUsage, mainLoopTurnUsage: result.usage };
         const structured = claudeResultOutput(message, runtime.instanceId, runtime.nativeOptions.outputFormat !== undefined);
@@ -1569,7 +1679,7 @@ export class ClaudeAdapter implements AgentAdapter {
         }
         this.emit(sessionId, {
           type: 'turn.end',
-          status: result.is_error === true ? aborted ? 'interrupted' : 'failed' : 'completed',
+          status: aborted ? 'interrupted' : result.is_error === true ? 'failed' : 'completed',
           ...(result.usage === undefined
             ? {}
             : { usage: { inputTokens: result.usage.input_tokens, outputTokens: result.usage.output_tokens, cacheReadInputTokens: result.usage.cache_read_input_tokens, cacheCreationInputTokens: result.usage.cache_creation_input_tokens, scope: 'turn', ...(generationMs === undefined ? {} : { generationMs }) } }),
@@ -1591,11 +1701,15 @@ export class ClaudeAdapter implements AgentAdapter {
     }
   }
 
-  private settleQuestionGroup(sessionId: string, runtime: SessionRuntime, toolId: string, status: 'answered' | 'skipped', native: unknown,
+  private settleQuestionGroup(sessionId: string, runtime: SessionRuntime, group: QuestionGroup, status: 'answered' | 'skipped', native: unknown,
     resolution: NonNullable<EventData['question']['resolution']>): void {
-    const group = runtime.questionGroups.get(toolId);
-    if (group === undefined) return;
-    runtime.questionGroups.delete(toolId);
+    if (this.sessions.get(sessionId) !== runtime || runtime.questionGroups.get(group.id) !== group) return;
+    runtime.questionGroups.delete(group.id);
+    const groups = runtime.questionsByTool.get(group.toolUseID);
+    groups?.delete(group);
+    if (groups?.size === 0) runtime.questionsByTool.delete(group.toolUseID);
+    const pending = runtime.pending.get(group.id);
+    if (pending?.group === group) pending.resolve({ approved: false, optionId: 'cancel' });
     for (const data of group.items) this.emit(sessionId, { type: 'item.complete', itemKey: `question-resolved-${data.questionId}`, kind: 'question',
       data: { ...data, status, resolution, ...(status === 'skipped' && resolution === 'native-acknowledged' ? { outcome: 'cancel' as const } : {}) }, native });
   }

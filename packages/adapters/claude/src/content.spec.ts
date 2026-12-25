@@ -99,3 +99,88 @@ it('NP-09 a main result leaves a background child content block open', () => {
   const done = completions(replay.feed(complete('child', [{ type: 'text', text: 'child finish' }], 'child-complete', 'parent-tool')));
   expect(done[0]?.itemKey).toBe(child?.type === 'item.start' ? child.itemKey : undefined);
 });
+
+function resultFrame(fields: Record<string, unknown>): TraceFrame {
+  return { i: 3, t: 3, dir: 'in', ch: 'sdk', frame: { type: 'result', session_id: 'native-session', ...fields } };
+}
+
+it('flushes interrupted main drafts as incomplete without touching children or a separately delivered final result', () => {
+  const replay = ClaudeAdapter.replay();
+  for (const parent of [null, 'spawn']) {
+    replay.feed(stream('message_start', { message: { id: 'draft' } }, parent));
+    replay.feed(stream('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: 'thought' } }, parent));
+    replay.feed(stream('content_block_delta', { index: 1, delta: { type: 'text_delta', text: 'partial' } }, parent));
+  }
+  const result = resultFrame({ is_error: true, terminal_reason: 'aborted_streaming', result: 'separate result' });
+  const events = replay.feed(result);
+  const done = completions(events);
+  expect(done).toMatchObject([
+    { kind: 'reasoning', data: { text: 'thought', incomplete: true, claudeBlock: { parentToolUseId: null } } },
+    { kind: 'assistant.message', data: { text: 'partial', incomplete: true, claudeBlock: { parentToolUseId: null } } },
+    { kind: 'assistant.message', data: { text: 'separate result', nativePhase: 'final_result' } },
+  ]);
+  expect(done[2]!.data).not.toHaveProperty('incomplete');
+  expect(events).toContainEqual(expect.objectContaining({ type: 'turn.end', status: 'interrupted' }));
+  expect(completions(replay.feed(resultFrame({ is_error: true, terminal_reason: 'aborted_streaming' })))).toEqual([]);
+  const child = completions(replay.feed(complete('draft', [{ type: 'text', text: 'child' }], 'child', 'spawn')));
+  expect(child).toMatchObject([{ scope: 'session', data: { text: 'child', claudeBlock: { blockIndex: 1 } } }]);
+});
+
+it('lets a canonical block replace an identical interrupted draft on its original key and never downgrades it at flush', () => {
+  const replay = ClaudeAdapter.replay();
+  replay.feed(stream('message_start', { message: { id: 'draft' } }));
+  replay.feed(stream('content_block_delta', { index: 2, delta: { type: 'text_delta', text: 'same' } }));
+  const aborted = resultFrame({ is_error: true, terminal_reason: 'aborted_streaming' });
+  const draft = completions(replay.feed(aborted))[0]!;
+  const verified = completions(replay.feed(complete('draft', [{ type: 'text', text: 'same' }])));
+  expect(verified).toMatchObject([{ itemKey: draft.itemKey, data: { text: 'same' } }]);
+  expect(verified[0]!.data).not.toHaveProperty('incomplete');
+  expect(completions(replay.feed(aborted))).toEqual([]);
+});
+
+it('only flushes drafts from the sends consumed by the native result', () => {
+  const replay = ClaudeAdapter.replay();
+  for (const id of ['first', 'next']) {
+    const start = stream('message_start', { message: { id } });
+    replay.feed({ ...start, frame: { ...start.frame as object, user_message_uuid: id } });
+    replay.feed(stream('content_block_delta', { index: 0, delta: { type: 'text_delta', text: id } }));
+  }
+  const first = replay.feed(resultFrame({ user_message_uuids: ['first', 'merged'], user_message_uuid: 'merged',
+    terminal_reason: 'aborted_streaming', is_error: true }));
+  expect(completions(first)).toMatchObject([{ data: { text: 'first', incomplete: true } }]);
+  replay.feed(stream('content_block_delta', { index: 0, delta: { type: 'text_delta', text: ' continues' } }));
+  const next = completions(replay.feed(resultFrame({ user_message_uuid: 'next', is_error: false, stop_reason: 'end_turn' })));
+  expect(next).toMatchObject([{ data: { text: 'next continues' } }]);
+  expect(next[0]!.data).not.toHaveProperty('incomplete');
+});
+
+it('allows canonical evidence to supersede an aborted delivery once, including the same native UUID', () => {
+  const replay = ClaudeAdapter.replay();
+  const canonical = complete('same', [{ type: 'text', text: 'verified' }]);
+  const aborted = { ...canonical, frame: { ...canonical.frame as object, aborted: true } };
+  const draft = completions(replay.feed(aborted))[0]!;
+  expect(draft.data).toMatchObject({ incomplete: true });
+  const replacement = completions(replay.feed(canonical));
+  expect(replacement).toMatchObject([{ itemKey: draft.itemKey, data: { text: 'verified' } }]);
+  expect(replacement[0]!.data).not.toHaveProperty('incomplete');
+  expect(completions(replay.feed(aborted))).toEqual([]);
+  const reverse = ClaudeAdapter.replay();
+  reverse.feed(canonical);
+  expect(completions(reverse.feed(aborted))).toEqual([]);
+});
+
+it.each([
+  { terminal_reason: 'completed', stop_reason: 'max_tokens', is_error: false, incomplete: true, status: 'completed' },
+  { terminal_reason: 'aborted_tools', stop_reason: 'tool_use', is_error: true, incomplete: false, status: 'interrupted' },
+  { terminal_reason: 'completed', stop_reason: 'end_turn', is_error: false, incomplete: false, status: 'completed' },
+])('distinguishes $stop_reason from a stream abort', ({ incomplete, status, ...result }) => {
+  const replay = ClaudeAdapter.replay();
+  replay.feed(stream('message_start', { message: { id: 'message' } }));
+  replay.feed(stream('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'text' } }));
+  replay.feed(stream('content_block_stop', { index: 0 }));
+  const events = replay.feed(resultFrame(result));
+  expect(completions(events)).toHaveLength(1);
+  expect(completions(events)[0]!.data).toEqual(expect.objectContaining({ text: 'text' }));
+  expect((completions(events)[0]!.data as { incomplete?: boolean }).incomplete === true).toBe(incomplete);
+  expect(events).toContainEqual(expect.objectContaining({ type: 'turn.end', status }));
+});

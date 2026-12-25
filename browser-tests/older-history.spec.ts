@@ -33,10 +33,23 @@ async function readCache(page: Page, sessionId: string): Promise<StoredEvent[]> 
     } finally { database.close(); }
   }, sessionId);
 }
-async function scrollToHistory(page: Page): Promise<void> {
+async function scrollToHistory(page: Page, previousFirstSeq?: number): Promise<void> {
   const timeline = page.getByTestId('timeline');
   await timeline.hover();
   await page.mouse.wheel(0, -100_000);
+  if (previousFirstSeq !== undefined) {
+    // seedHistory has three events per turn. Once the last page commits, the
+    // formerly first turn stays at its original inset, even for a partial turn.
+    const index = Math.floor((previousFirstSeq - 1) / 3);
+    await expect.poll(() => timeline.evaluate((area, index) => {
+      const row = area.querySelector(`[data-index="${index}"]`);
+      if (!row || area.scrollTop === 0) return false;
+      const inset = row.getBoundingClientRect().top - area.getBoundingClientRect().top - area.clientTop;
+      return Math.abs(inset - parseFloat(getComputedStyle(area).paddingTop)) < 2;
+    }, index)).toBe(true);
+    // The user can now scroll into the newly loaded page.
+    await page.mouse.wheel(0, -100_000);
+  }
   await expect.poll(() => timeline.evaluate(element => element.scrollTop)).toBe(0);
 }
 
@@ -93,7 +106,7 @@ it('real IndexedDB abort retains the pagination boundary and visible retry resto
     await page.reload(); await expect.poll(snapshot).toBe(600);
     await browserExpect(page.getByText('History input 200', { exact: true })).toBeVisible();
     expect(await readCache(page, sessionId)).toEqual(events.slice(200));
-    await scrollToHistory(page); await expect.poll(() => readCache(page, sessionId)).toEqual(events);
+    await scrollToHistory(page, 201); await expect.poll(() => readCache(page, sessionId)).toEqual(events);
     await browserExpect(page.getByText('History input 1', { exact: true })).toBeVisible();
     expect(requests).toEqual([601, 401, 401, 201]);
     expect(ctx.store.allEvents(sessionId)).toEqual(events); expect(ctx.store.journal.queue(sessionId)).toEqual([]);
@@ -137,7 +150,7 @@ it('a reloaded browser recovers older committed events offline without another h
     await page.context().setOffline(true);
     let attemptedHistory = 0;
     page.on('request', request => { if (new URL(request.url()).pathname === `/api/sessions/${sessionId}/events`) attemptedHistory++; });
-    await scrollToHistory(page);
+    await scrollToHistory(page, 101);
     await browserExpect(page.getByText('History input 1', { exact: true })).toBeVisible();
     expect(attemptedHistory).toBe(0); expect(await readCache(page, sessionId)).toEqual(events); expect(errors).toEqual([]);
     const evidence = process.env['WDCC_OLDER_HISTORY_EVIDENCE_DIR'];

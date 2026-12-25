@@ -87,14 +87,34 @@ function assistantText(event: StoredEvent): string {
   return data.truncated === true ? '' : typeof data.text === 'string' ? data.text : '';
 }
 
-function currentItems(events: readonly StoredEvent[]): StoredEvent[] {
-  const items = new Map<string, StoredEvent>();
-  for (const event of events) {
-    const key = event.kind === 'question' ? `question:${(event.data as EventData['question']).questionId}`
-      : event.kind === 'goal' ? `goal:${(event.data as EventData['goal']).goalId ?? event.sessionId}` : `${event.kind}:${event.itemKey}`;
-    items.set(key, event);
+function currentItemKey(event: StoredEvent): string {
+  return event.kind === 'question' ? `question:${(event.data as EventData['question']).questionId}`
+    : event.kind === 'goal' ? `goal:${(event.data as EventData['goal']).goalId ?? event.sessionId}` : `${event.kind}:${event.itemKey}`;
+}
+
+function indexEvents(events: readonly StoredEvent[]) {
+  const currentByKey = new Map<string, StoredEvent>();
+  const firstAssistantByKey = new Map<string, StoredEvent>();
+  const originalPosition = new Map<StoredEvent, number>();
+  const users: StoredEvent[] = [];
+  let lastAction = -1;
+  let started: StoredEvent | undefined;
+  let completed: StoredEvent | undefined;
+  let latestGoal: StoredEvent | undefined;
+  for (const [index, event] of events.entries()) {
+    // Keep the first position even when the very same object is replayed.
+    if (!originalPosition.has(event)) originalPosition.set(event, index);
+    // Replacements retain their insertion order. Persisted answer keys instead
+    // refer to the first assistant, including when that row is a child output.
+    currentByKey.set(currentItemKey(event), event);
+    if (event.kind === 'assistant.message' && !firstAssistantByKey.has(event.itemKey)) firstAssistantByKey.set(event.itemKey, event);
+    if (ACTION_KINDS.has(event.kind)) lastAction = index;
+    if (event.kind === 'user.message') users.push(event);
+    if (event.kind === 'turn.started') started ??= event;
+    if (event.kind === 'turn.completed') completed = event;
+    if (event.kind === 'goal') latestGoal = event;
   }
-  return [...items.values()];
+  return { currentItems: [...currentByKey.values()], firstAssistantByKey, originalPosition, lastAction, users, started, completed, latestGoal };
 }
 
 function isFinalNativeAssistant(event: StoredEvent): boolean {
@@ -111,32 +131,30 @@ function isFinalNativeAssistant(event: StoredEvent): boolean {
 /** Decide the answer once at turn completion.  This function is pure and can
  * be used both for old rows (which have no answerItemKeys) and live turns. */
 export function resolveAnswer(events: readonly StoredEvent[]): { itemKey: string; text: string }[] {
-  const assistants = currentItems(events).filter((event) => event.kind === 'assistant.message' && assistantText(event) !== '' && claudeOutputOrigin(event) === undefined);
+  return resolveIndexedAnswer(indexEvents(events));
+}
+
+function resolveIndexedAnswer({ currentItems, originalPosition, lastAction, completed }: ReturnType<typeof indexEvents>): TurnView['answer'] {
+  const assistants = currentItems.filter((event) => event.kind === 'assistant.message' && assistantText(event) !== '' && claudeOutputOrigin(event) === undefined);
   if (assistants.length === 0) return [];
 
-  const completed = [...events].reverse().find((event) => event.kind === 'turn.completed');
   const completedNative = record(completed?.native);
   if (typeof completedNative?.['result'] === 'string' && completedNative['result'] !== '') {
-    const result = String(completedNative['result']);
-    const matching = assistants.filter((event) => assistantText(event) === result);
-    if (matching.length > 0) {
-      const event = matching[matching.length - 1] as StoredEvent;
-      return [{ itemKey: event.itemKey, text: result }];
-    }
-    const marked = assistants.filter((event) => nativePhase(event) === 'final_result');
-    if (marked.length > 0) {
-      const event = marked[marked.length - 1] as StoredEvent;
-      return [{ itemKey: event.itemKey, text: assistantText(event) }];
-    }
+    const result = completedNative['result'];
+    const match = assistants.findLast(event => assistantText(event) === result)
+      ?? assistants.findLast(event => nativePhase(event) === 'final_result');
+    if (match !== undefined) return [{ itemKey: match.itemKey, text: assistantText(match) }];
   }
 
-  const explicit = assistants.filter(isFinalNativeAssistant);
+  // A stopped stream can carry a stop reason or a provisional phase. Keep its
+  // text in steps unless an actual result confirms it.
+  const confirmed = assistants.filter(event => nativePhase(event) === 'final_result'
+    || ((event.data as EventData['assistant.message']).incomplete !== true && !isIncompleteClaudeOutput(event)));
+  const explicit = confirmed.filter(isFinalNativeAssistant);
   if (explicit.length > 0) return explicit.map((event) => ({ itemKey: event.itemKey, text: assistantText(event) }));
 
-  let lastAction = -1;
-  for (let index = 0; index < events.length; index += 1) if (ACTION_KINDS.has(events[index]?.kind as EventKind)) lastAction = index;
-  const afterAction = assistants.filter((event) => events.indexOf(event) > lastAction);
-  const fallback = afterAction.length > 0 ? afterAction : assistants.slice(-1);
+  const afterAction = confirmed.filter(event => originalPosition.get(event)! > lastAction);
+  const fallback = afterAction.length > 0 ? afterAction : confirmed.slice(-1);
   return fallback.map((event) => ({ itemKey: event.itemKey, text: assistantText(event) }));
 }
 
@@ -205,7 +223,8 @@ function usageFor(events: readonly StoredEvent[]): UsageData | undefined {
   // several native usage updates, the interval since the previous update is
   // the only recoverable timing signal; use it for the latest response rather
   // than dividing by the entire turn (which includes tools and approvals).
-  const previous = samples.findLast(sample => sample !== latestSample && !sample.terminal);
+  const previous = samples.findLast(sample => sample !== latestSample && !sample.terminal
+    && (latestSample?.identity === undefined || sample.identity !== latestSample.identity));
   if (latest.scope === 'turn' && latest.outputTokens !== undefined && latestSample !== undefined && previous !== undefined) {
     const elapsedMs = Date.parse(latestSample.at) - Date.parse(previous.at);
     if (elapsedMs > 0) return { ...latest, tokensPerSecond: latest.outputTokens / (elapsedMs / 1000) };
@@ -216,12 +235,12 @@ function usageFor(events: readonly StoredEvent[]): UsageData | undefined {
 /** Reduce one turn's persisted events and currently open items into the one
  * shape accepted by the web client. */
 export function reduceTurn(events: StoredEvent[], open: OpenItem[] = [], sessionInteractions: readonly StoredEvent[] = [], observedWaiting = false): TurnView {
+  const indexes = indexEvents(events);
+  const { currentItems, users, started, completed, latestGoal } = indexes;
   const first = events[0];
   const turnId = first?.turnId ?? open.find((item) => item.turnId)?.turnId ?? '';
-  const userEvent = events.find((event) => event.kind === 'user.message');
+  const userEvent = users[0];
   const userData = userEvent?.data as EventData['user.message'] | undefined;
-  const started = events.find((event) => event.kind === 'turn.started');
-  const completed = [...events].reverse().find((event) => event.kind === 'turn.completed');
   const completedData = completed?.data as EventData['turn.completed'] | undefined;
   const relevant = (item: { turnId?: string | null }) => item.turnId == null || item.turnId === turnId;
   const live = open.filter(item => relevant(item) && claudeOutputOrigin(item) === undefined).map((item) => ({ ...item, ...(liveText(item) === undefined ? {} : { text: liveText(item) }) }));
@@ -241,18 +260,19 @@ export function reduceTurn(events: StoredEvent[], open: OpenItem[] = [], session
   const observationLost = completed === undefined && !live.some(item => item.observation === undefined)
     && (live.some(item => item.observation?.state === 'lost') || events.some(event => event.kind === 'notice'
       && ['command-uncertain', 'runtime-unobserved'].includes((event.data as EventData['notice']).nativeType ?? '')));
-  const steps = currentItems(events).map(presentClaudeOperationalEvent).filter((event) => !['user.message', 'turn.started', 'turn.completed', 'internal'].includes(event.kind) && claudeOutputOrigin(event) === undefined);
-  const answer = completedData?.answerItemKeys
-    ? completedData.answerItemKeys.flatMap((key) => {
-        const event = events.find((candidate) => candidate.itemKey === key && candidate.kind === 'assistant.message');
-        return event === undefined || claudeOutputOrigin(event) !== undefined ? [] : [{ itemKey: key, text: assistantText(event) }];
-      })
-    : TERMINAL.has(state)
-      ? resolveAnswer(events)
-      : [];
-  const latestPlan = [...events].reverse().find((event) => event.kind === 'plan' && nativePlanText(event) === undefined);
+  const steps = currentItems.map(presentClaudeOperationalEvent).filter((event) => !['user.message', 'turn.started', 'turn.completed', 'internal'].includes(event.kind) && claudeOutputOrigin(event) === undefined);
+  const keys = completedData?.answerItemKeys;
+  let answer: TurnView['answer'] = [];
+  if (keys === undefined && TERMINAL.has(state)) {
+    answer = resolveIndexedAnswer(indexes);
+  } else if (Array.isArray(keys) && keys.every(key => typeof key === 'string')) {
+    for (const key of keys) {
+      const event = indexes.firstAssistantByKey.get(key);
+      if (event !== undefined && claudeOutputOrigin(event) === undefined) answer.push({ itemKey: key, text: assistantText(event) });
+    }
+  }
+  const latestPlan = events.findLast(event => event.kind === 'plan' && nativePlanText(event) === undefined);
   const structuredOutputs = claudeStructuredOutputs(events);
-  const latestGoal = [...events].reverse().find((event) => event.kind === 'goal');
   const summary = {
     commands: steps.filter((event) => event.kind === 'command' && !nativeOperationDeclined(event)).length,
     reads: steps.filter((event) => event.kind === 'file.read' && !failedFileOperation(event)).length,
@@ -272,7 +292,7 @@ export function reduceTurn(events: StoredEvent[], open: OpenItem[] = [], session
       ...(userData?.clientCommandId === undefined ? {} : { commandId: userData.clientCommandId }),
       at: userEvent?.at ?? startedAt,
     },
-    ...(events.filter(event => event.kind === 'user.message').length <= 1 ? {} : { inputs: events.filter(event => event.kind === 'user.message').map(event => {
+    ...(users.length <= 1 ? {} : { inputs: users.map(event => {
       const data = event.data as EventData['user.message']; return { text: data.text, images: data.images, contentParts: data.contentParts, at: event.at, seq: event.seq, commandId: data.clientCommandId, intent: data.intent };
     }) }),
     startedAt,

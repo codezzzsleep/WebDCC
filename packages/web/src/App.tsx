@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useParams, useRouterState, useSearch } from '@tanstack/react-router';
 import { claudeOutputOrigin, type EventData } from '@webdcc/protocol';
 import { api } from './lib/api.js';
@@ -20,19 +20,44 @@ import { Dock, type DockState } from './components/Dock.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { HandoffDialog } from './components/HandoffDialog.js';
 import { Icon } from './components/Icon.js';
-import { ProvidersPage } from './pages/Providers.js';
 import { SettingsNavigation } from './components/SettingsNavigation.js';
-import { ExtensionsPage } from './pages/Extensions.js';
 import { NewSession } from './pages/NewSession.js';
-import { WatchdogPage } from './pages/Watchdog.js';
-import { CapabilitiesPage } from './pages/Capabilities.js';
-import { NativeEventsPage } from './pages/NativeEvents.js';
-import { DiagnosticsPage } from './pages/Diagnostics.js';
 import { WatchdogBar } from './components/WatchdogBar.js';
 import { AppUpdate } from './components/AppUpdate.js';
 import { useModalFocus } from './lib/modal-focus.js';
 import { PanelResizeHandle } from './components/PanelResizeHandle.js';
 import { CommandPalette, ShortcutsModal, type CommandPalettePath } from './components/CommandPalette.js';
+
+const ProvidersPage = lazy(() => import('./pages/Providers.js').then(module => ({ default: module.ProvidersPage })));
+const ExtensionsPage = lazy(() => import('./pages/Extensions.js').then(module => ({ default: module.ExtensionsPage })));
+const WatchdogPage = lazy(() => import('./pages/Watchdog.js').then(module => ({ default: module.WatchdogPage })));
+const CapabilitiesPage = lazy(() => import('./pages/Capabilities.js').then(module => ({ default: module.CapabilitiesPage })));
+const NativeEventsPage = lazy(() => import('./pages/NativeEvents.js').then(module => ({ default: module.NativeEventsPage })));
+const DiagnosticsPage = lazy(() => import('./pages/Diagnostics.js').then(module => ({ default: module.DiagnosticsPage })));
+
+function isVisibleModal(element: HTMLElement): boolean {
+  const style = window.getComputedStyle(element);
+  return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+}
+
+function SettingsPageBoundary({ route, children }: { route: string; children: React.ReactNode }): React.ReactElement {
+  return (
+    <ErrorBoundary
+      resetKey={route}
+      label={`settings route ${route}`}
+      fallback={
+        <div className="render-fallback" role="alert">
+          <span>设置页面加载失败</span>
+          <button type="button" className="link-button" onClick={() => window.location.reload()}>重新加载</button>
+        </div>
+      }
+    >
+      <Suspense fallback={<div className="render-fallback" role="status">正在加载设置页面…</div>}>
+        {children}
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
 
 function initialCollapsed(): boolean {
   // SPEC 9.12：768–1023px 默认收起成窄栏；手机上是抽屉
@@ -65,10 +90,10 @@ function RootLayout(): React.ReactElement {
       const closesShortcuts = !commandKey && !event.altKey && event.key === '?' && shortcutsOpen;
       const target = event.target instanceof Element ? event.target : null;
       const editable = Boolean(target?.closest('input, textarea, select, [contenteditable]'));
-      const modal = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+      const modal = [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')].find(isVisibleModal);
       const ownModal = modal?.classList.contains('command-palette') || modal?.classList.contains('shortcuts-modal');
       if (!closesPalette && !closesShortcuts && editable) return;
-      if (modal !== null && modal !== undefined && !ownModal) return;
+      if (modal !== undefined && !ownModal) return;
       if (ownModal && !closesPalette && !closesShortcuts) return;
       if (commandKey && key === 'k') {
         event.preventDefault();
@@ -107,6 +132,20 @@ function RootLayout(): React.ReactElement {
 
   const match = /^\/s\/([^/?]+)/.exec(pathname);
   const [currentSessionId, dockSessionId] = (match?.[1] ?? '').split('+');
+  const closePalette = useCallback((): void => setCommandPaletteOpen(false), []);
+  const navigateFromPalette = useCallback((path: CommandPalettePath): void => {
+    store.setDrawer(false);
+    void navigate({ to: path } as never);
+  }, [navigate]);
+  const openSessionFromPalette = useCallback((id: string): void => {
+    store.setDrawer(false);
+    void navigate({ to: '/s/$sid', params: { sid: id }, search: {} });
+  }, [navigate]);
+  const toggleSidebarFromPalette = useCallback((): void => {
+    if (mobile) store.setDrawer(!store.drawerOpen);
+    else setCollapsed(value => !value);
+  }, [mobile]);
+  const openShortcutsFromPalette = useCallback((): void => setShortcutsOpen(true), []);
 
   return (
     <div className={`app-shell ${store.drawerOpen ? 'drawer-open' : ''} ${pathname === '/new' ? 'new-page' : ''}`}>
@@ -130,11 +169,11 @@ function RootLayout(): React.ReactElement {
         open={commandPaletteOpen}
         collapsed={collapsed}
         mobile={mobile}
-        onClose={() => setCommandPaletteOpen(false)}
-        onNavigate={(path: CommandPalettePath) => { void navigate({ to: path } as never); }}
-        onOpenSession={id => { void navigate({ to: '/s/$sid', params: { sid: id }, search: {} }); }}
-        onToggleSidebar={() => mobile ? store.setDrawer(!store.drawerOpen) : setCollapsed(value => !value)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onClose={closePalette}
+        onNavigate={navigateFromPalette}
+        onOpenSession={openSessionFromPalette}
+        onToggleSidebar={toggleSidebarFromPalette}
+        onOpenShortcuts={openShortcutsFromPalette}
       />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ConnectionBar />
@@ -332,27 +371,29 @@ function SessionPage(): React.ReactElement {
   const reading = useRef<{ sessionId: string; position: ReadingPosition } | undefined>(undefined);
   const [located, setLocated] = useState<number>();
   const locateGeneration = useRef(0);
+  const navigationGeneration = useRef(0);
   useEffect(() => { locateGeneration.current++; setLocated(undefined); reading.current = undefined; }, [mainId]);
   const browser = search.dock === 'artifacts' ? 'artifacts' : undefined;
-  const openBrowser = (): void => {
-    if (!browser && !dock && timeline.current) reading.current = { sessionId: mainId, position: timeline.current.position() };
-    showAgents(false);
-    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'artifacts' } });
-  };
-  const locate = async (seq: number): Promise<void> => {
+  const locate = useCallback(async (seq: number): Promise<void> => {
+    if (reading.current === undefined && browser === undefined && timeline.current) reading.current = { sessionId: mainId, position: timeline.current.position() };
     const run = ++locateGeneration.current;
+    const navigationRun = ++navigationGeneration.current;
     await store.ensureEventWindow(mainId, seq);
-    if (locateGeneration.current !== run) return;
+    if (locateGeneration.current !== run || navigationGeneration.current !== navigationRun) return;
     store.viewConversationHistory(mainId, store.getConversationEvents(mainId, true).some(event => event.seq === seq));
     setLocated(seq);
     setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
     await navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} });
+    if (locateGeneration.current !== run || navigationGeneration.current !== navigationRun) return;
     window.history.replaceState(null, '', `${location.pathname}#e-${seq}`);
-  };
-  const latest = (): void => {
+  }, [browser, mainId, navigate]);
+  const latest = useCallback((): void => {
+    const navigationRun = ++navigationGeneration.current;
     setLocated(undefined); setJump(undefined); reading.current = undefined; store.viewConversationHistory(mainId, false);
-    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} }).then(() => requestAnimationFrame(() => timeline.current?.latest()));
-  };
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} }).then(() => {
+      if (navigationGeneration.current === navigationRun) requestAnimationFrame(() => timeline.current?.latest());
+    });
+  }, [mainId, navigate]);
   const [hashError, setHashError] = useState('');
   const [hashRetry, setHashRetry] = useState(0);
   useEffect(() => {
@@ -398,13 +439,6 @@ function SessionPage(): React.ReactElement {
     return null;
   }, [dockSessionId, search.dock, search.path, search.source, session?.workspaceId, mainId]);
 
-  const openSession = (id: string, dockId?: string): void => {
-    void navigate({ to: '/s/$sid', params: { sid: dockId === undefined ? id : `${id}+${dockId}` }, search: {} });
-  };
-  const openDiff = (fileId: string, path: string): void => {
-    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: `diff:${fileId}`, path } });
-  };
-
   const [agentPanel, setAgentPanel] = useState<{ sessionId: string; open: boolean }>();
   const [agentView, setAgentView] = useState<{ sessionId: string; mode: 'info' | 'tasks'; request?: SubagentSelection }>();
   let savedView: string | null = null;
@@ -416,15 +450,55 @@ function SessionPage(): React.ReactElement {
   // Respect explicit choices; desktop information is open on a first visit.
   // Narrow layouts use an overlay, so require an explicit opening there.
   const agentsOpen = agentPanel?.sessionId === mainId ? agentPanel.open : savedPanel === 'open' || savedPanel !== 'closed' && window.matchMedia('(min-width: 1024px)').matches;
-  const showAgents = (open: boolean): void => {
+  const showAgents = useCallback((open: boolean): void => {
     setAgentPanel({ sessionId: mainId, open });
     try { sessionStorage.setItem(`wdcc:agent-panel:v2:${mainId}`, open ? 'open' : 'closed'); } catch { /* Keep local state. */ }
-  };
-  const showTasks = (request?: SubagentSelection): void => {
+  }, [mainId]);
+  const captureReadingAnchor = useCallback((): void => {
+    if (reading.current === undefined && dock === null && browser === undefined && timeline.current) {
+      reading.current = { sessionId: mainId, position: timeline.current.position() };
+    }
+  }, [browser, dock, mainId]);
+  const openBrowser = useCallback((): void => {
+    ++navigationGeneration.current;
+    captureReadingAnchor();
+    showAgents(false);
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'artifacts' } });
+  }, [captureReadingAnchor, mainId, navigate, showAgents]);
+  const openSession = useCallback((id: string, dockId?: string): void => {
+    if (dockId !== undefined) captureReadingAnchor();
+    ++navigationGeneration.current;
+    void navigate({ to: '/s/$sid', params: { sid: dockId === undefined ? id : `${id}+${dockId}` }, search: {} });
+  }, [captureReadingAnchor, navigate]);
+  const closeDock = useCallback((): void => {
+    const navigationRun = ++navigationGeneration.current;
+    const previous = reading.current;
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} }).then(() => {
+      if (navigationGeneration.current !== navigationRun || previous?.sessionId !== mainId) return;
+      requestAnimationFrame(() => {
+        if (navigationGeneration.current !== navigationRun) return;
+        store.viewConversationHistory(mainId, previous.position.history);
+        timeline.current?.restore(previous.position);
+        reading.current = undefined;
+      });
+    });
+  }, [mainId, navigate]);
+  const openDiff = useCallback((fileId: string, path: string): void => {
+    captureReadingAnchor();
+    ++navigationGeneration.current;
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: `diff:${fileId}`, path } });
+  }, [captureReadingAnchor, mainId, navigate]);
+  const openFiles = useCallback((): void => {
+    captureReadingAnchor();
+    ++navigationGeneration.current;
+    void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } });
+  }, [captureReadingAnchor, mainId, navigate]);
+  const onTimelineHandoff = useCallback((text: string): void => setHandoffText({ text }), []);
+  const showTasks = useCallback((request?: SubagentSelection): void => {
     setAgentView({ sessionId: mainId, mode: 'tasks', request }); showAgents(true);
     try { sessionStorage.setItem(`wdcc:agent-view:v1:${mainId}`, 'tasks'); } catch { /* Keep local state. */ }
-    if (dock !== null || browser) void navigate({ to: '/s/$sid', params: { sid: mainId }, search: {} });
-  };
+    if (dock !== null || browser) closeDock();
+  }, [browser, closeDock, dock, mainId, showAgents]);
   useEffect(() => onSubagentOpen(target => {
     if (target.sessionId !== mainId || target.agent !== session?.agent) return;
     showTasks(target.key === undefined ? undefined : { key: target.key, revision: performance.now() });
@@ -473,10 +547,10 @@ function SessionPage(): React.ReactElement {
           onOpenDockSession={(id) => openSession(mainId, id)}
           agentsOpen={agentsOpen && dock === null && !browser}
           onToggleAgents={() => {
-            if (dock !== null || browser) openSession(mainId);
+            if (dock !== null || browser) closeDock();
             showAgents(!agentsOpen || dock !== null || browser !== undefined);
           }}
-          onOpenFiles={() => void navigate({ to: '/s/$sid', params: { sid: mainId }, search: { dock: 'files' } })}
+          onOpenFiles={openFiles}
           onOpenArtifacts={openBrowser}
         />
       </ErrorBoundary>
@@ -491,7 +565,7 @@ function SessionPage(): React.ReactElement {
               if (previous?.sessionId === mainId) { store.viewConversationHistory(mainId, previous.position.history); requestAnimationFrame(() => timeline.current?.restore(previous.position)); }
             }}>返回原位置</button><button type="button" className="link-button" onClick={latest}>回到最新</button></div>}
             {hashError ? <div className="history-sync-status" role="alert">{hashError}<button type="button" className="btn" onClick={() => setHashRetry(value => value + 1)}>重试定位消息</button></div> : null}
-            <Timeline navigationRef={timeline} sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={text => setHandoffText({ text })} />
+            <Timeline navigationRef={timeline} sessionId={mainId} highlightSeq={jump?.sessionId === mainId ? jump.seq : undefined} jumpRevision={jump?.revision} onOpenDiff={openDiff} onHandoff={onTimelineHandoff} />
             <div className="composer-area">
               <div className="composer-wrap" style={{ gap: 8 }}>
                 <TaskPanel sessionId={mainId} />
@@ -512,7 +586,7 @@ function SessionPage(): React.ReactElement {
           setJump(previous => ({ sessionId: mainId, seq, revision: (previous?.revision ?? 0) + 1 }));
           window.location.hash = `e-${seq}`;
         }} />
-        {browser ? <><PanelResizeHandle key={`artifacts:${mainId}`} panel="artifacts" label="调整成果栏宽度" /><ArtifactCatalog key={mainId} sessionId={mainId} resetSeq={session?.conversation?.resetSeq ?? 0} onClose={() => openSession(mainId)} onLocate={locate} /></> : null}
+         {browser ? <><PanelResizeHandle key={`artifacts:${mainId}`} panel="artifacts" label="调整成果栏宽度" /><ArtifactCatalog key={mainId} sessionId={mainId} resetSeq={session?.conversation?.resetSeq ?? 0} onClose={closeDock} onLocate={locate} /></> : null}
         {dock !== null ? (
           <ErrorBoundary resetKey={JSON.stringify([mainId, dock])} label="dock">
             <PanelResizeHandle panel="dock" label="调整停靠区宽度" />
@@ -520,7 +594,7 @@ function SessionPage(): React.ReactElement {
               state={dock}
               mainSessionId={mainId}
               onLocate={seq => { void locate(seq).catch(cause => setToast(String(cause))); }}
-              onClose={() => openSession(mainId)}
+               onClose={closeDock}
               onPromote={(id) => openSession(id, mainId)}
               onHandoff={text => setHandoffText({ text, includeSource: dock.kind !== 'session' })}
             />
@@ -582,18 +656,21 @@ const providersRoute = createRoute({
 });
 function ProviderSettingsPage(): React.ReactElement {
   const { agent } = useSearch({ from: '/settings/providers' });
-  return <ProvidersPage key={agent ?? ''} initialHarness={agent} />;
+  return <SettingsPageBoundary route="/settings/providers"><ProvidersPage key={agent ?? ''} initialHarness={agent} /></SettingsPageBoundary>;
 }
-const watchdogRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/watchdog', component: WatchdogPage });
-const extensionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/extensions', component: ExtensionsPage });
-const diagnosticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/diagnostics', component: DiagnosticsPage });
-const capabilitiesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/capabilities', component: CapabilitiesPage });
+const watchdogRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/watchdog', component: () => <SettingsPageBoundary route="/settings/watchdog"><WatchdogPage /></SettingsPageBoundary> });
+const extensionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/extensions', component: () => <SettingsPageBoundary route="/settings/extensions"><ExtensionsPage /></SettingsPageBoundary> });
+const diagnosticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/diagnostics', component: () => <SettingsPageBoundary route="/settings/diagnostics"><DiagnosticsPage /></SettingsPageBoundary> });
+const capabilitiesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/capabilities', component: () => <SettingsPageBoundary route="/settings/capabilities"><CapabilitiesPage /></SettingsPageBoundary> });
 const nativeEventsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings/native-events',
   validateSearch: (search: Record<string, unknown>): { sessionId?: string; envelopeId?: number } => ({
     sessionId: typeof search['sessionId'] === 'string' ? search['sessionId'] : undefined,
     envelopeId: typeof search['envelopeId'] === 'number' && Number.isSafeInteger(search['envelopeId']) && search['envelopeId'] > 0 ? search['envelopeId'] : undefined,
   }),
-  component: () => { const search = useSearch({ from: '/settings/native-events' }); return <NativeEventsPage initialSessionId={search.sessionId} initialEnvelopeId={search.envelopeId} />; } });
+  component: () => {
+    const search = useSearch({ from: '/settings/native-events' });
+    return <SettingsPageBoundary route="/settings/native-events"><NativeEventsPage initialSessionId={search.sessionId} initialEnvelopeId={search.envelopeId} /></SettingsPageBoundary>;
+  } });
 
 const sessionRoute = createRoute({
   getParentRoute: () => rootRoute,

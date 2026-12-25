@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { NativeEnvelopeDetail, NativeEnvelopeSummary, NativeOwnerDto, StoredEvent } from '@webdcc/protocol';
 import { api } from '../lib/api.js';
@@ -7,6 +7,7 @@ import { NativeRecovery } from '../components/NativeRecovery.js';
 const disposition: Record<string, string> = { accepted: '已处理', observed: '已接收', 'outgoing-attempt': '提交请求',
   'stale-owner': '旧实例记录', 'stale-generation': '旧代际已忽略', 'source-mismatch': '其他实例已忽略',
   'duplicate-projection': '重复记录已过滤', unowned: '未关联运行实例' };
+const ROW_WINDOW_SIZE = 200;
 
 export function NativeEventsPage({ initialSessionId = '', initialEnvelopeId }: { initialSessionId?: string; initialEnvelopeId?: number }): React.ReactElement {
   const [sessionId, setSessionId] = useState(initialSessionId);
@@ -22,6 +23,7 @@ export function NativeEventsPage({ initialSessionId = '', initialEnvelopeId }: {
   const [busy, setBusy] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [rowWindowStart, setRowWindowStart] = useState(0);
   const [revision, setRevision] = useState(0);
   const detailRequest = useRef(0);
   const pageRequest = useRef(0);
@@ -30,7 +32,7 @@ export function NativeEventsPage({ initialSessionId = '', initialEnvelopeId }: {
     pageRequest.current++; detailRequest.current++;
     const request = pageRequest.current;
     let cancelled = false;
-    setBusy(true); setError(''); setOwnerError(''); setDetailLoading(false); setLocating(false); setRecords([]); setNext(0); setDetail(undefined); setOwner(null); setWebEvent(undefined);
+    setBusy(true); setError(''); setOwnerError(''); setDetailLoading(false); setLocating(false); setRecords([]); setNext(0); setRowWindowStart(0); setDetail(undefined); setOwner(null); setWebEvent(undefined);
     void Promise.allSettled([api.nativeEvents(filter), filter ? api.runtime(filter) : Promise.resolve({ owner: null })])
       .then(([pageResult, runtimeResult]) => {
         if (cancelled || request !== pageRequest.current) return;
@@ -62,6 +64,11 @@ export function NativeEventsPage({ initialSessionId = '', initialEnvelopeId }: {
     catch (failure) { if (request === detailRequest.current) setError(failure instanceof Error ? failure.message : String(failure)); }
     finally { if (request === detailRequest.current) setDetailLoading(false); }
   };
+  const firstRenderedRecord = Math.min(rowWindowStart, Math.max(records.length - ROW_WINDOW_SIZE, 0));
+  const renderedRecords = useMemo(() => records.slice(firstRenderedRecord, firstRenderedRecord + ROW_WINDOW_SIZE), [firstRenderedRecord, records]);
+  const detailJson = useMemo(() => detail === undefined ? '' : JSON.stringify(detail, null, 2), [detail]);
+  const ownerJson = useMemo(() => owner === null ? '' : JSON.stringify(owner, null, 2), [owner]);
+  const webEventJson = useMemo(() => webEvent === undefined ? '' : JSON.stringify(webEvent, null, 2), [webEvent]);
   const more = async (): Promise<void> => {
     if (busy || next === 0) return;
     const request = pageRequest.current;
@@ -88,9 +95,9 @@ export function NativeEventsPage({ initialSessionId = '', initialEnvelopeId }: {
     </form>
     <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><input className="text-input" aria-label="Web 事件序号" inputMode="numeric" value={sequence} onChange={event => setSequence(event.target.value)} placeholder="Web 事件序号" />
       <button className="btn" disabled={locating || !filter || !/^\d+$/.test(sequence) || Number(sequence) < 1} onClick={() => { void locate(); }}>{locating ? '正在定位…' : '定位事件'}</button></div>
-    {webEvent === undefined ? null : <section aria-label="Web 事件详情"><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(webEvent, null, 2)}</pre>
+    {webEvent === undefined ? null : <section aria-label="Web 事件详情"><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{webEventJson}</pre>
       {detail === undefined ? <p>未关联原生信封。本地生成事件和旧版本记录可能没有原始接口证据。</p> : null}</section>}
-    {owner === null ? null : <details><summary>运行实例：{owner.state}</summary><pre>{JSON.stringify(owner, null, 2)}</pre><p>此记录仅覆盖 WebDCC 管理的连接。外部原生客户端由原生系统仲裁。</p></details>}
+    {owner === null ? null : <details><summary>运行实例：{owner.state}</summary><pre>{ownerJson}</pre><p>此记录仅覆盖 WebDCC 管理的连接。外部原生客户端由原生系统仲裁。</p></details>}
     {filter && owner === null && !ownerError && !busy ? <p className="muted">此会话当前没有可显示的 WebDCC 运行实例。</p> : null}
     {ownerError ? <p role="alert">运行实例状态读取失败：{ownerError}</p> : null}
     {filter ? <NativeRecovery key={filter} sessionId={filter} refreshRevision={revision} onApplied={() => setRevision(value => value + 1)} /> : null}
@@ -100,17 +107,17 @@ export function NativeEventsPage({ initialSessionId = '', initialEnvelopeId }: {
       {detail.readRedacted ? <p role="status">以下内容已按当前规则再次脱敏。</p> : null}
       {detail.payloadCoverage === 'restricted' ? <p>敏感内容已省略。</p> : detail.payloadCoverage === 'oversize' ? <p>内容超过记录限额，原始接口证据不完整。</p> : detail.payloadCoverage === 'unavailable' ? <p>原始正文不可用，保留安全元数据与覆盖缺失标记。</p> : null}
       {detail.rawEnvelopeId === null ? detail.source === 'mapping' ? <p>没有关联的原始接口记录。</p> : null : <button className="btn" onClick={() => { void show(detail.rawEnvelopeId!); }}>查看原始接口记录</button>}
-      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(detail, null, 2)}</pre>
+      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{detailJson}</pre>
     </section>}
     {busy ? <p role="status">正在读取…</p> : null}
     <div style={{ overflowX: 'auto', maxWidth: '100%' }}><table style={{ minWidth: 560 }}><thead><tr><th>ID</th><th>接口</th><th>来源</th><th>状态</th><th>代际</th></tr></thead>
-      <tbody>{records.map(record => <tr key={record.id}><td><button className="btn" onClick={() => { void show(record.id); }}>{record.id}</button></td>
+      <tbody>{renderedRecords.map(record => <tr key={record.id}><td><button className="btn" onClick={() => { void show(record.id); }}>{record.id}</button></td>
         <td>{record.channel}</td><td>{record.source === 'transport' ? '原始接口' : '适配记录'}</td><td>{disposition[record.disposition] ?? record.disposition}</td><td>{record.generation ?? '未记录'}</td></tr>)}</tbody></table>
     </div>
+    {records.length > ROW_WINDOW_SIZE ? <div className="row-actions" role="navigation" aria-label="原生记录显示窗口"><button type="button" className="btn small" disabled={firstRenderedRecord === 0} onClick={() => setRowWindowStart(Math.max(0, firstRenderedRecord - ROW_WINDOW_SIZE))}>较新的记录</button><span className="muted">显示 {firstRenderedRecord + 1}–{Math.min(firstRenderedRecord + ROW_WINDOW_SIZE, records.length)} / {records.length}</span><button type="button" className="btn small" disabled={firstRenderedRecord + ROW_WINDOW_SIZE >= records.length} onClick={() => setRowWindowStart(firstRenderedRecord + ROW_WINDOW_SIZE)}>较旧的记录</button></div> : null}
     {records.length === 0 && !busy && !error ? <p>没有记录。旧版本的事件可能没有原始接口证据。</p> : null}
     {records.length === 0 && !busy && error ? <p className="muted">读取失败，因此无法判断是否存在记录。</p> : null}
     {error && records.length === 0 ? <button type="button" className="btn small" disabled={busy} onClick={() => setRevision(value => value + 1)}>重试读取记录</button> : null}
     <button className="btn" disabled={busy || records.length === 0 || next === 0} onClick={() => { void more(); }}>下一页</button>
-
   </div></div></main>;
 }

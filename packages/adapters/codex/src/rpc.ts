@@ -32,6 +32,7 @@ export interface StartOptions {
   onFrame?: (direction: 'in' | 'out', frame: Frame) => void | boolean;
   onStderr?: (line: string) => void;
   onCallbackFailure?: () => void;
+  onTransportFailure?: (error: Error) => void;
   onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** Raw diagnostic retention is opt-in and bounded. onFrame remains a stream. */
   maxFrames?: number;
@@ -44,6 +45,12 @@ interface Pending {
   reject: (error: Error) => void;
   timer: NodeJS.Timeout | undefined;
   method: string;
+}
+
+const EXIT_DRAIN_DEADLINE_MS = 1_000;
+
+function unsentError(message: string, cause?: Error): Error {
+  return Object.assign(new Error(message, { cause }), { code: 'not-sent', nativeAdmission: 'not-submitted' });
 }
 
 export type NotificationHandler = (frame: Frame) => void;
@@ -59,47 +66,91 @@ export class JsonRpcStdio {
   private readonly output: Interface;
   private readonly errors: Interface;
   private closed = false;
-  private terminating?: Promise<void>;
+  private retiring = false;
+  private exitObserved = false;
+  private exitFinalization?: Promise<void>;
+  private terminating?: { signal: NodeJS.Signals; done: Promise<void>; fail: (error: Error) => void };
   private readonly frames: Frame[] = [];
   private socket?: WebSocket;
   private connecting?: ReturnType<typeof setTimeout>;
-  private readonly queued: string[] = [];
+  // Only client requests own numeric keys. A reverse reply can reuse the
+  // same wire ID and must survive cancellation of an unrelated request.
+  private readonly queued = new Map<number | symbol, string>();
 
   private constructor(child: ChildProcessWithoutNullStreams, private readonly options: StartOptions) {
     this.child = child;
     this.output = createInterface({ input: child.stdout });
     this.output.on('line', (line) => { if (options.unixSocketPath === undefined) this.inCallback(() => this.onLine(line)); });
+    this.output.on('error', error => this.failTransport(error));
     this.errors = createInterface({ input: child.stderr });
     this.errors.on('line', (line) => this.inCallback(() => this.options.onStderr?.(line)));
+    this.errors.on('error', error => this.failTransport(error));
     // 没装 codex（ENOENT）等启动失败：不能让未处理的 'error' 事件拖垮整个服务进程
     child.on('error', (error) => {
+      if (child.pid !== undefined) {
+        // A signal error belongs to the current kill attempt. It cannot
+        // confirm exit or justify discarding buffered stdout.
+        if (!this.terminating) this.failTransport(error);
+        return;
+      }
       this.inCallback(() => this.options.onStderr?.(`无法启动 ${options.command}：${error.message}`));
       this.closePending(new Error(`无法启动 ${options.command}：${error.message}`));
     });
-    child.stdin.on('error', () => undefined);
-    child.on('exit', (code, signal) => {
-      this.closePending(new Error(`子进程退出（code=${String(code)}, signal=${String(signal)}）`));
-      this.inCallback(() => this.options.onExit?.(code, signal));
+    // A late EPIPE must not preempt the exit drain.
+    child.stdin.on('error', error => { if (!this.exitObserved) this.failTransport(error); });
+    child.once('exit', (code, signal) => {
+      this.exitObserved = true;
+      this.exitFinalization = this.drainAfterExit(code, signal);
     });
     if (options.unixSocketPath !== undefined) this.connectSocket(Date.now());
   }
 
+  /** Keep the original readline parser alive through its final (possibly
+   * unterminated) line. An inherited pipe may outlive the native process. */
+  private async drainAfterExit(code: number | null, signal: NodeJS.Signals | null): Promise<void> {
+    const { stdout } = this.child;
+    let expired = false;
+    if (!this.closed && this.options.unixSocketPath === undefined && !stdout.readableEnded && !stdout.closed) {
+      await new Promise<void>(resolve => {
+        const finish = (): void => {
+          clearTimeout(timer);
+          this.output.off('close', finish);
+          stdout.off('close', finish);
+          this.child.off('close', finish);
+          resolve();
+        };
+        const timer = setTimeout(() => { expired = true; finish(); }, EXIT_DRAIN_DEADLINE_MS);
+        this.output.once('close', finish);
+        stdout.once('close', finish);
+        this.child.once('close', finish);
+      });
+    }
+    const message = `子进程退出（code=${String(code)}, signal=${String(signal)}）${expired ? '，标准输出排空超时' : ''}`;
+    this.closePending(Object.assign(new Error(message), { code: 'uncertain' }));
+    if (expired) { stdout.destroy(); this.child.stderr.destroy(); }
+    this.inCallback(() => this.options.onExit?.(code, signal));
+  }
+
   private connectSocket(started: number): void {
-    if (this.closed) return;
+    if (this.isClosed) return;
     const socket = new WebSocket('ws://localhost/', { createConnection: () => connect(this.options.unixSocketPath!) });
     this.socket = socket;
     let opened = false;
     socket.once('open', () => {
-      if (this.closed || this.socket !== socket) { socket.terminate(); return; }
+      if (this.isClosed || this.socket !== socket) { socket.terminate(); return; }
       opened = true;
-      for (const frame of this.queued.splice(0)) socket.send(frame);
+      for (const [key, serialized] of this.queued) {
+        if (this.isClosed || this.socket !== socket) break;
+        this.queued.delete(key);
+        if (this.write(serialized, socket)) break;
+      }
     });
     socket.on('message', data => this.inCallback(() => this.onLine(data.toString())));
-    socket.on('error', () => undefined);
+    socket.on('error', error => { if (opened) this.failTransport(error); });
     socket.once('close', () => {
-      if (this.closed || this.socket !== socket) return;
+      if (this.isClosed || this.socket !== socket) return;
       if (!opened && Date.now() - started < 30_000) this.connecting = setTimeout(() => this.connectSocket(started), 50);
-      else { this.closePending(new Error('Native Unix WebSocket connection closed')); this.child.kill('SIGTERM'); }
+      else this.failTransport(new Error('Native Unix WebSocket connection closed'));
     });
   }
 
@@ -110,16 +161,21 @@ export class JsonRpcStdio {
       const error = new Error('Codex 原生回调处理失败；此连接已关闭，执行结果待核对', { cause: failure });
       this.closePending(error);
       try { this.options.onCallbackFailure?.(); } catch { /* Do not re-enter a failed reporting callback. */ }
-      try { if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill('SIGTERM'); } catch { /* Ownership remains uncertain until process exit is observed. */ }
+      this.stopFailedTransport();
       try { this.options.onStderr?.(error.message); } catch { /* The diagnostic callback may be the failed boundary. */ }
     }
   }
 
   private closePending(error: Error): void {
+    if (this.closed) return;
     this.closed = true;
     if (this.connecting !== undefined) clearTimeout(this.connecting);
-    this.socket?.terminate(); this.socket = undefined; this.queued.length = 0;
-    for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(error); }
+    this.socket?.terminate(); this.socket = undefined;
+    for (const [id, pending] of this.pending) {
+      clearTimeout(pending.timer);
+      pending.reject(this.queued.has(id) ? unsentError(error.message, error) : error);
+    }
+    this.queued.clear();
     this.pending.clear();
     for (const reject of [...this.waiters]) { try { reject(error); } catch { /* Continue rejecting other owned waiters. */ } }
     this.waiters.clear();
@@ -127,6 +183,29 @@ export class JsonRpcStdio {
     this.serverRequestHandlers.clear();
     this.output.close();
     this.errors.close();
+    this.output.removeAllListeners('line');
+    this.errors.removeAllListeners('line');
+  }
+
+  private stopFailedTransport(): void {
+    if (this.retiring || this.exitObserved) return;
+    void this.kill('SIGTERM').catch(error => {
+      // No synchronous owner is awaiting this signal. Explicit kill() can
+      // retry, and the adapter retains the process until its exit callback.
+      process.emitWarning(error instanceof Error ? error : String(error));
+    });
+  }
+
+  private failTransport(cause: unknown): Error {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    const error = Object.assign(new Error(`Codex RPC transport failure: ${message}`, { cause }), { code: 'uncertain' });
+    // A write callback and the stream's error event can report the same failure.
+    if (!this.closed) {
+      this.closePending(error);
+      this.stopFailedTransport();
+      this.inCallback(() => this.options.onTransportFailure?.(error));
+    }
+    return error;
   }
 
   get resourceCounts(): { pending: number; listeners: number; waiters: number; frames: number } {
@@ -143,7 +222,7 @@ export class JsonRpcStdio {
   }
 
   get isClosed(): boolean {
-    return this.closed;
+    return this.closed || this.retiring || this.exitObserved;
   }
 
   get nativeVersion(): string | undefined {
@@ -174,8 +253,7 @@ export class JsonRpcStdio {
       if (this.frames.length > maxFrames) this.frames.shift();
     }
     if (this.options.onFrame?.('in', frame) === false) {
-      this.closePending(new Error('原生事件未持久化或运行代际已关闭'));
-      this.child.kill('SIGTERM');
+      this.failTransport(new Error('原生事件未持久化或运行代际已关闭'));
       return;
     }
 
@@ -201,7 +279,7 @@ export class JsonRpcStdio {
     }
 
     if (hasMethod && (typeof id === 'number' || typeof id === 'string')) {
-      void this.handleServerRequest(frame, id);
+      void this.handleServerRequest(frame, id).catch(error => this.failTransport(error));
       return;
     }
 
@@ -216,15 +294,15 @@ export class JsonRpcStdio {
       try {
         const result = await handler(frame);
         // undefined 表示"稍后由 respond() 回包"（审批/提问会挂起）
-        if (result === undefined) return;
+        if (result === undefined || this.isClosed) return;
         this.send({ id, result });
         return;
       } catch (error) {
-        if (!this.closed) this.send({ id, error: { code: (error as { code?: number }).code ?? -32000, message: String(error) } });
+        if (!this.isClosed) this.send({ id, error: { code: (error as { code?: number }).code ?? -32000, message: String(error) } });
         return;
       }
     }
-    this.send({ id, error: { code: -32601, message: `未实现的 server request: ${method}` } });
+    if (!this.isClosed) this.send({ id, error: { code: -32601, message: `未实现的 server request: ${method}` } });
   }
 
   /** 由 adapter 在用户决策后回包（审批 / 提问 / 其它反向请求） */
@@ -232,38 +310,52 @@ export class JsonRpcStdio {
     this.send({ id, result });
   }
 
-  private send(frame: Frame): void {
-    if (this.closed) throw new Error('RPC transport is closed');
-    if (this.options.onFrame?.('out', frame) === false) {
-      const error = Object.assign(new Error('原生事件未持久化或运行代际已关闭'), { code: 'uncertain' });
-      this.closePending(error);
-      this.child.kill('SIGTERM');
-      throw error;
-    }
+  private send(frame: Frame, requestId?: number): void {
+    if (this.isClosed) throw new Error('RPC transport is closed');
+    try {
+      if (this.options.onFrame?.('out', frame) === false) throw new Error('原生事件未持久化或运行代际已关闭');
+    } catch (error) { throw this.failTransport(error); }
     const serialized = JSON.stringify(frame);
-    if (this.options.unixSocketPath === undefined) this.child.stdin.write(serialized + '\n');
-    else if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(serialized);
-    else this.queued.push(serialized);
+    if (this.options.unixSocketPath !== undefined && this.socket?.readyState !== WebSocket.OPEN) {
+      this.queued.set(requestId ?? Symbol(), serialized);
+      return;
+    }
+    const failure = this.write(serialized, this.socket);
+    if (failure) throw failure;
+  }
+
+  private write(serialized: string, socket?: WebSocket): Error | undefined {
+    const written = (error?: Error | null): void => { if (error && !this.exitObserved) this.failTransport(error); };
+    try {
+      if (socket) socket.send(serialized, written);
+      else this.child.stdin.write(serialized + '\n', written);
+    } catch (error) { return this.failTransport(error); }
+    return undefined;
   }
 
   onNotification(handler: NotificationHandler): () => void {
+    if (this.isClosed) throw new Error('RPC transport is closed');
     this.notificationHandlers.add(handler);
     return () => this.notificationHandlers.delete(handler);
   }
 
   onServerRequest(handler: ServerRequestHandler): () => void {
+    if (this.isClosed) throw new Error('RPC transport is closed');
     this.serverRequestHandlers.add(handler);
     return () => this.serverRequestHandlers.delete(handler);
   }
 
   request<T = unknown>(method: string, params?: unknown, timeoutMs = 120_000): Promise<T> {
-    if (this.closed) return Promise.reject(new Error('RPC transport is closed'));
+    if (this.isClosed) return Promise.reject(new Error('RPC transport is closed'));
     const id = this.nextId++;
     const frame: Frame = params === undefined ? { method, id } : { method, id, params };
     return new Promise<T>((resolve, reject) => {
       const timer = timeoutMs === 0 ? undefined : setTimeout(() => {
+        if (this.exitObserved) return;
         this.pending.delete(id);
-        reject(new Error(`${method} 超时（${timeoutMs}ms）`));
+        const message = `${method} 超时（${timeoutMs}ms）`;
+        reject(this.queued.delete(id) ? unsentError(message + '，尚未发送')
+          : Object.assign(new Error(message + '，执行结果待核对'), { code: 'uncertain' }));
       }, timeoutMs);
       this.pending.set(id, {
         resolve: (value) => resolve(value as T),
@@ -271,7 +363,7 @@ export class JsonRpcStdio {
         timer,
         method,
       });
-      try { this.send(frame); } catch (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
+      try { this.send(frame, id); } catch (error) { clearTimeout(timer); this.pending.delete(id); this.queued.delete(id); reject(error); }
     });
   }
 
@@ -286,12 +378,12 @@ export class JsonRpcStdio {
 
   /** 收集通知直到 predicate 成立，返回期间的所有帧 */
   collectUntil(predicate: (frame: Frame) => boolean, timeoutMs = 120_000): Promise<Frame[]> {
-    if (this.closed) return Promise.reject(new Error('RPC transport is closed'));
+    if (this.isClosed) return Promise.reject(new Error('RPC transport is closed'));
     return new Promise((resolve, reject) => {
       const collected: Frame[] = [];
       const cleanup = (): void => { clearTimeout(timer); this.notificationHandlers.delete(handler); this.waiters.delete(fail); };
       const fail = (error: Error): void => { cleanup(); reject(error); };
-      const timer = setTimeout(() => fail(new Error(`收集通知超时（${timeoutMs}ms）`)), timeoutMs);
+      const timer = setTimeout(() => { if (!this.exitObserved) fail(new Error(`收集通知超时（${timeoutMs}ms）`)); }, timeoutMs);
       const handler = (frame: Frame): void => {
         collected.push(frame);
         try { if (predicate(frame)) { cleanup(); resolve(collected); } } catch (error) { fail(error instanceof Error ? error : new Error(String(error))); }
@@ -303,22 +395,32 @@ export class JsonRpcStdio {
 
   async kill(signal: NodeJS.Signals = 'SIGKILL'): Promise<void> {
     // A closed protocol channel is not evidence that its process exited.
-    if (this.child.pid === undefined || this.child.exitCode !== null || this.child.signalCode !== null) return;
-    if (this.terminating !== undefined) {
-      if (signal === 'SIGKILL') this.child.kill(signal);
-      return this.terminating;
-    }
-    const pending = new Promise<void>((resolve, reject) => {
-      const finish = (): void => { clearTimeout(timer); this.child.removeListener('exit', finish); resolve(); };
-      const timer = setTimeout(() => {
-        this.child.removeListener('exit', finish);
-        reject(new Error('原生子进程退出未确认，不能释放运行所有权'));
-      }, 5000);
-      this.child.once('exit', finish);
-      try { this.child.kill(signal); }
-      catch (error) { clearTimeout(timer); this.child.removeListener('exit', finish); reject(error); }
-    });
-    this.terminating = pending;
-    try { await pending; } finally { if (this.terminating === pending) this.terminating = undefined; }
+    this.retiring = true;
+    if (this.child.pid === undefined) return;
+    if (this.exitObserved) return this.exitFinalization;
+    let attempt = this.terminating;
+    if (attempt === undefined) {
+      let fail!: (error: Error) => void;
+      const exited = new Promise<void>((resolve, reject) => {
+        const cleanup = (): void => {
+          clearTimeout(timer);
+          this.child.off('exit', finish);
+          this.child.off('error', fail);
+        };
+        const finish = (): void => { cleanup(); resolve(); };
+        fail = error => { cleanup(); reject(error); };
+        const timer = setTimeout(() => fail(new Error('原生子进程退出未确认，不能释放运行所有权')), 5_000);
+        this.child.once('exit', finish);
+        this.child.once('error', fail);
+      });
+      const done = exited.then(() => this.exitFinalization).finally(() => { this.terminating = undefined; });
+      attempt = this.terminating = { signal, done, fail };
+    } else if (signal === 'SIGKILL' && attempt.signal !== 'SIGKILL') {
+      attempt.signal = signal;
+    } else return attempt.done;
+    try {
+      if (!this.child.kill(signal) && !this.exitObserved) attempt.fail(new Error(`无法发送 ${signal}，原生子进程退出未确认`));
+    } catch (error) { attempt.fail(error instanceof Error ? error : new Error(String(error))); }
+    return attempt.done;
   }
 }

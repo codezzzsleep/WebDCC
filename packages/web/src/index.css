@@ -977,6 +977,9 @@ button.step-line:hover {
 .hot-text {
   min-width: 0;
   max-width: 100%;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1038,14 +1041,6 @@ button.step-line:hover {
   border-radius: 10px;
   padding: 8px 12px;
 }
-.hot-text {
-  font-size: 15px;
-  line-height: 1.75;
-  color: var(--text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* 审批 / 提问 */
 .approval-card,
 .question-card {
@@ -2318,13 +2313,16 @@ pre.code-block {
     z-index: 90;
     padding-top: env(safe-area-inset-top, 0px);
     transform: translateX(-100%);
-    transition: transform var(--dur-slow) var(--ease);
+    visibility: hidden;
+    transition: transform var(--dur-slow) var(--ease), visibility var(--dur-slow);
   }
+  .app-shell:not(.drawer-open) > .sidebar { interactivity: inert; }
   .sidebar.collapsed {
     display: none;
   }
   .drawer-open .sidebar {
     transform: none;
+    visibility: visible;
     box-shadow: var(--shadow-pop);
   }
   .drawer-open .drawer-backdrop {
@@ -2347,8 +2345,10 @@ pre.code-block {
   .main .session-header {
     padding-top: calc(7px + env(safe-area-inset-top, 0px));
   }
-  .session-header-row { gap: 6px; }
+  .session-header-row { position: relative; gap: 6px; }
   .session-header-row > .drawer-toggle, .header-actions { flex-shrink: 0; }
+  .header-actions > .menu-anchor { position: static; }
+  .header-actions > .menu-anchor > .menu { min-width: min(220px, 100%); max-width: 100%; }
   .harness-chip { padding-inline: 4px; }
   .harness-chip .agent-name, .harness-chip .chip-model {
     display: none;

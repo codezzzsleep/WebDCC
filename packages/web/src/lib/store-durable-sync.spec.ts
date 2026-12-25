@@ -111,3 +111,61 @@ it('a committed recent HTTP window never includes a live event still waiting for
   await vi.advanceTimersByTimeAsync(100);
   expect(connection.getSubscriptions()).toEqual([{ sessionId: 's', afterSeq: 4 }]);
 });
+
+it('bounds quota retries under continuous load without certifying discarded rows', async () => {
+  const store = new AppStore(); const connection = mocks.options.at(-1)!;
+  await store.ensureSession('s');
+  mocks.putEvents.mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+  store.applyEvent(event(1));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(store.inputHistoryError('s')).toContain('缓存');
+  for (let i = 2; i <= 5000; i++) store.applyEvent(event(i));
+  await vi.advanceTimersByTimeAsync(999);
+  expect(mocks.putEvents).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(mocks.putEvents).toHaveBeenCalledTimes(2);
+  expect(mocks.putEvents.mock.calls[1]![0].length).toBeLessThanOrEqual(512);
+  store.applyEvent(event(5001));
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(mocks.putEvents).toHaveBeenCalledTimes(2);
+  expect(connection.getSubscriptions()[0]?.afterSeq).toBe(0);
+  mocks.putEvents.mockResolvedValue(undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  const committed = mocks.putEvents.mock.calls[2]![0].length;
+  expect(connection.getSubscriptions()[0]?.afterSeq).toBe(committed);
+  expect(committed).toBeLessThanOrEqual(512);
+  expect(store.getEvents('s')).toHaveLength(5001);
+  expect(store.inputHistoryError('s')).toContain('缓存');
+});
+
+it('repairs a persistent gap from the committed cursor with bounded attempts and stops after recovery', async () => {
+  const store = new AppStore(); const connection = mocks.options.at(-1)!;
+  connection.onState('online', 0);
+  await store.ensureSession('s');
+  connection.onMessage({ op: 'snapshot', sessionId: 's', throughSeq: 3, items: [] });
+  store.applyEvent(event(1)); store.applyEvent(event(3));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(mocks.subscribe).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(mocks.subscribe.mock.calls.slice(1)).toEqual([['s', 1], ['s', 1], ['s', 1]]);
+  expect(store.isSessionSynced('s')).toBe(false);
+  store.applyEvent(event(2));
+  connection.onMessage({ op: 'snapshot', sessionId: 's', throughSeq: 3, items: [] });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(store.isSessionSynced('s')).toBe(true);
+  expect(mocks.subscribe).toHaveBeenCalledTimes(4);
+});
+
+it('evicts old inactive histories and keeps active, visible and dock sessions available', async () => {
+  const store = new AppStore();
+  mocks.detail.mockImplementation(async (id: string) => ({ id, lastSeq: 1, status: id === 'active' ? 'running' : 'idle' }));
+  mocks.getEvents.mockImplementation(async (id: string) => [event(1, id)]);
+  for (const id of ['active', 'old', ...Array.from({ length: 12 }, (_, i) => 'inactive-' + i)]) {
+    store.setCurrentSession(id, 'dock');
+    await store.ensureSession(id);
+    if (id === 'active') await store.ensureSession('dock');
+  }
+  expect(store.getEvents('old')).toEqual([]);
+  expect(store.getSession('old')).toBeDefined();
+  for (const id of ['active', 'inactive-11', 'dock']) expect(store.getEvents(id)).toEqual([event(1, id)]);
+});

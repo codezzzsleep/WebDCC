@@ -9,9 +9,12 @@ function probeCommand(body: string): { command: string; home: string } {
   const home = mkdtempSync(join(tmpdir(), 'wdcc-dsh-home-'));
   const script = join(directory, 'probe.mjs');
   writeFileSync(script, body);
-  const wrapper = join(directory, 'probe.sh');
-  writeFileSync(wrapper, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(script)} "$@"\n`);
-  chmodSync(wrapper, 0o755);
+  const wrapper = join(directory, process.platform === 'win32' ? 'probe.cmd' : 'probe.sh');
+  if (process.platform === 'win32') writeFileSync(wrapper, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
+  else {
+    writeFileSync(wrapper, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(script)} "$@"\n`);
+    chmodSync(wrapper, 0o755);
+  }
   return { command: wrapper, home };
 }
 

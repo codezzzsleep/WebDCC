@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SyncConnection } from './connection.js';
+import type { SyncConnection } from './connection.js';
 
 class ControlledSocket {
   static readonly OPEN = 1;
@@ -18,15 +18,23 @@ class ControlledSocket {
   send(value: string): void { this.sent.push(JSON.parse(value) as unknown); }
   close(): void { this.closeCalls++; this.readyState = ControlledSocket.CLOSING; }
   emit(type: string, value?: unknown): void {
-    const event = type === 'message' ? new MessageEvent(type, { data: JSON.stringify(value) }) : new Event(type);
-    for (const listener of this.listeners.get(type) ?? []) listener(event);
+    if (type === 'message') return this.frame(JSON.stringify(value));
+    this.dispatch(new Event(type));
+  }
+  frame(data: string): void { this.dispatch(new MessageEvent('message', { data })); }
+  private dispatch(event: Event): void {
+    for (const listener of this.listeners.get(event.type) ?? []) listener(event);
   }
   open(): void { this.readyState = ControlledSocket.OPEN; this.emit('open'); }
   finishClose(): void { this.readyState = ControlledSocket.CLOSED; this.emit('close'); }
 }
 
 const connections: SyncConnection[] = [];
-beforeEach(() => {
+let Connection: typeof SyncConnection;
+beforeEach(async () => {
+  // Each test starts a new page, including its in-memory client identity.
+  vi.resetModules();
+  Connection = (await import('./connection.js')).SyncConnection;
   vi.useFakeTimers(); vi.spyOn(Math, 'random').mockReturnValue(0.5); ControlledSocket.instances = [];
   vi.stubGlobal('WebSocket', ControlledSocket);
   vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { protocol: 'https:', host: 'test.invalid' } }));
@@ -38,9 +46,9 @@ afterEach(() => {
   for (const connection of connections.splice(0)) connection.stop();
   vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
-function fixture() {
+function fixture(getFeedAfter = () => 10) {
   const onMessage = vi.fn(); const onState = vi.fn(); const onOpen = vi.fn();
-  const connection = new SyncConnection({ getSubscriptions: () => [{ sessionId: 's', afterSeq: 5 }], getFeedAfter: () => 10, onMessage, onState, onOpen });
+  const connection = new Connection({ getSubscriptions: () => [{ sessionId: 's', afterSeq: 5 }], getFeedAfter, onMessage, onState, onOpen });
   connections.push(connection); connection.start();
   return { connection, old: ControlledSocket.instances[0]!, onMessage, onState, onOpen };
 }
@@ -112,10 +120,185 @@ it('stop fences already queued open and message callbacks and leaves no reconnec
 
 it('the current socket close schedules one backoff and preserves client/subscription identity', async () => {
   const { old, onOpen } = fixture(); old.open(); old.close(); old.finishClose();
-  await vi.advanceTimersByTimeAsync(999); expect(ControlledSocket.instances).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(499); expect(ControlledSocket.instances).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1); expect(ControlledSocket.instances).toHaveLength(2);
   const current = ControlledSocket.instances[1]!; current.open();
   expect(current.sent).toEqual(old.sent); expect(onOpen).toHaveBeenCalledTimes(2);
+});
+
+it('backs off exponentially until a successful hello resets the next delay to 500 ms', () => {
+  const { onState } = fixture();
+  for (const delay of [500, 1000, 2000, 4000, 8000, 15000, 15000]) {
+    const count = ControlledSocket.instances.length;
+    ControlledSocket.instances.at(-1)!.finishClose();
+    vi.advanceTimersByTime(delay - 1);
+    expect(ControlledSocket.instances).toHaveLength(count);
+    vi.advanceTimersByTime(1);
+    expect(ControlledSocket.instances).toHaveLength(count + 1);
+  }
+  const recovered = ControlledSocket.instances.at(-1)!;
+  recovered.open();
+  expect(onState).toHaveBeenLastCalledWith('online', 0);
+  recovered.finishClose();
+  expect(onState).toHaveBeenLastCalledWith('reconnecting', 1);
+  const count = ControlledSocket.instances.length;
+  vi.advanceTimersByTime(499);
+  expect(ControlledSocket.instances).toHaveLength(count);
+  vi.advanceTimersByTime(1);
+  expect(ControlledSocket.instances).toHaveLength(count + 1);
+});
+
+it('applies jitter to the first retry and caps the actual wait at 15 seconds', () => {
+  const { old } = fixture();
+  vi.mocked(Math.random).mockReturnValueOnce(0).mockReturnValue(0.99999);
+  old.finishClose();
+  vi.advanceTimersByTime(399);
+  expect(ControlledSocket.instances).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  expect(ControlledSocket.instances).toHaveLength(2);
+  for (let i = 0; i < 4; i++) {
+    ControlledSocket.instances.at(-1)!.finishClose();
+    vi.advanceTimersToNextTimer();
+  }
+  ControlledSocket.instances.at(-1)!.finishClose();
+  vi.advanceTimersByTime(15_000);
+  expect(ControlledSocket.instances).toHaveLength(7);
+});
+
+it.each(['getItem', 'setItem'] as const)('keeps one page identity when sessionStorage.%s throws', method => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const denied = vi.spyOn(sessionStorage, method).mockImplementation(() => { throw new Error('private detail'); });
+  const { old, onOpen, connection } = fixture();
+  old.open();
+  expect(denied).toHaveBeenCalledOnce();
+  expect(old.sent).toMatchObject([{ op: 'hello', clientId: expect.any(String) }]);
+  expect(connection.state).toBe('online');
+  expect(vi.getTimerCount()).toBe(1);
+  old.finishClose();
+  vi.advanceTimersByTime(500);
+  const next = ControlledSocket.instances[1]!;
+  next.open();
+  expect(next.sent).toEqual(old.sent);
+  expect(onOpen).toHaveBeenCalledTimes(2);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(String(warn.mock.calls)).not.toContain('private detail');
+});
+
+it('reuses a stored tab identity without writing it again', () => {
+  sessionStorage.setItem('wdcc-client-id', 'existing-tab');
+  const write = vi.spyOn(sessionStorage, 'setItem');
+  const { old } = fixture();
+  old.open();
+  expect(old.sent).toMatchObject([{ op: 'hello', clientId: 'existing-tab' }]);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('fences failed hello setup and send without going online, replaying or resetting backoff', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const getFeedAfter = vi.fn(() => 10).mockImplementationOnce(() => { throw new Error('private detail'); });
+  const { old, connection, onState, onOpen, onMessage } = fixture(getFeedAfter);
+  old.open();
+  expect(old.closeCalls).toBe(1);
+  expect(connection.state).toBe('reconnecting');
+  expect(vi.getTimerCount()).toBe(1);
+  old.emit('message', { op: 'feed' });
+  old.finishClose();
+  expect(onMessage).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(500);
+  const retry = ControlledSocket.instances[1]!;
+  vi.spyOn(retry, 'send').mockImplementationOnce(() => { throw new Error('private detail'); });
+  retry.open();
+  expect(retry.closeCalls).toBe(1);
+  expect(onState).not.toHaveBeenCalledWith('online', 0);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(onState).toHaveBeenLastCalledWith('reconnecting', 2);
+  expect(warn).toHaveBeenCalledTimes(2);
+  expect(String(warn.mock.calls)).not.toContain('private detail');
+  vi.advanceTimersByTime(999);
+  expect(ControlledSocket.instances).toHaveLength(2);
+  vi.advanceTimersByTime(1);
+  ControlledSocket.instances[2]!.open();
+  expect(onOpen).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(1);
+  connection.stop();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('retires timed-out and errored sockets without waiting for a close event or scheduling twice', () => {
+  const { old, onState, onOpen } = fixture();
+  vi.advanceTimersByTime(20_000);
+  expect(old.closeCalls).toBe(1);
+  expect(onState).toHaveBeenLastCalledWith('reconnecting', 1);
+  vi.advanceTimersByTime(500);
+  const retry = ControlledSocket.instances[1]!;
+  retry.emit('error');
+  expect(retry.closeCalls).toBe(1);
+  old.emit('open');
+  old.finishClose();
+  retry.finishClose();
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(onState).toHaveBeenLastCalledWith('reconnecting', 2);
+  expect(vi.getTimerCount()).toBe(1);
+  vi.advanceTimersByTime(1_000);
+  expect(ControlledSocket.instances).toHaveLength(3);
+});
+
+it('sends hello before notifying online and honors a synchronous stop without replay or timers', () => {
+  const { old, onState, onOpen, connection } = fixture();
+  onState.mockImplementationOnce(() => {
+    expect(old.sent).toMatchObject([{ op: 'hello' }]);
+    connection.stop();
+  });
+  old.open();
+  expect(onState).toHaveBeenLastCalledWith('online', 0);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(old.closeCalls).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('reports malformed JSON without its contents and resumes only on a fresh socket', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { old, onMessage, onState } = fixture();
+  old.open();
+  old.frame('private broken frame');
+  expect(onState).toHaveBeenLastCalledWith('reconnecting', 1);
+  expect(old.closeCalls).toBe(1);
+  expect(vi.getTimerCount()).toBe(1);
+  vi.advanceTimersByTime(500);
+  const current = ControlledSocket.instances[1]!;
+  current.open();
+  old.frame('private late frame');
+  old.finishClose();
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/JSON/));
+  expect(String(warn.mock.calls)).not.toContain('private');
+  expect(onMessage).not.toHaveBeenCalled();
+  current.emit('message', { op: 'ping' });
+  expect(current.sent).toEqual([...old.sent, { op: 'pong' }]);
+  expect(onState).toHaveBeenLastCalledWith('online', 0);
+});
+
+it('coalesces duplicate wake events during retries, including after replacing a stalled retry', () => {
+  const { old, connection } = fixture();
+  old.finishClose();
+  const wake = () => {
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('wdcc:reconnect-now'));
+  };
+  wake();
+  expect(ControlledSocket.instances).toHaveLength(2);
+  const retry = ControlledSocket.instances[1]!;
+  vi.advanceTimersByTime(9_999);
+  wake();
+  expect(retry.closeCalls).toBe(0);
+  vi.advanceTimersByTime(1);
+  wake();
+  expect(retry.closeCalls).toBe(1);
+  expect(ControlledSocket.instances).toHaveLength(3);
+  expect(vi.getTimerCount()).toBe(1);
+  connection.stop();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('reconnectNow cancels a pending backoff and reconnects immediately', async () => {

@@ -75,11 +75,11 @@ export class UploadController {
   }
   async restore(sessionId: string): Promise<UploadTask[]> {
     for (const saved of await this.options.store.listUploads(sessionId)) {
-      // Hydration cannot replace an accepted live state, even if its read
-      // began before an upload completed or the user paused/cancelled it.
-      if (this.active.has(saved.id) || this.tasks.has(saved.id)) continue;
-      try { await this.save(['uploading', 'completing'].includes(saved.state) ? { ...saved, state: 'paused' } : saved); }
-      catch (error) { if (!(error instanceof UploadTaskConflictError)) throw error; }
+      // Another tab can still own this transfer. Only an explicit action
+      // (pause, cancel or resume) may advance its persisted revision.
+      const current = this.tasks.get(saved.id);
+      if (this.active.has(saved.id) || (current && (current.revision ?? 0) >= (saved.revision ?? 0))) continue;
+      this.publish(saved);
     }
     return this.list(sessionId);
   }

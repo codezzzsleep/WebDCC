@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { lstat, mkdir, open, realpath, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -89,6 +88,10 @@ export class FileStore {
     return file === undefined ? undefined : this.objectPath(file.sha256);
   }
 
+  metadata(id: string): FileDto | undefined {
+    return this.store.getFile(id);
+  }
+
   private async casDirectory(sha256: string, create = false): Promise<string> {
     const dataRoot = await realpath(dirname(this.objectsDir)); const root = await realpath(this.objectsDir);
     if (root !== join(dataRoot, 'files')) throw invalidUpload('附件 CAS 根目录不能是符号链接', 409);
@@ -99,7 +102,15 @@ export class FileStore {
     return directory;
   }
 
-  private async verifiedObject(file: FileDto, collect: boolean, limit = MAX_FILE_SIZE): Promise<{ path: string; buffer?: Buffer; imageMime?: string }> {
+  /**
+   * Verify the complete pinned CAS object before returning any bytes. A Range
+   * request cannot safely hash only its interval because the object may be
+   * overwritten in place with different bytes of the same size, as the
+   * attachment admission contract explicitly tests. The single pass below
+   * therefore reads and hashes the whole object while retaining only the
+   * requested interval and a bounded prefix for response classification.
+   */
+  private async verifiedObject(file: FileDto, collect: boolean, limit = MAX_FILE_SIZE, range?: { start: number; end: number }, signal?: AbortSignal): Promise<{ path: string; buffer?: Buffer; imageMime?: string; head: Buffer }> {
     if (!/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_FILE_SIZE
       || typeof file.mime !== 'string' || !/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(file.mime)) throw invalidUpload('存储附件元数据无效', 409);
     const source = await openCasObject(this.objectsDir, file.sha256);
@@ -109,12 +120,32 @@ export class FileStore {
       const info = await handle.stat();
       if (!info.isFile()) throw invalidUpload('附件 CAS 对象不是普通文件', 409);
       if (info.size !== file.size) throw corruptObject('附件文件大小与已存记录不一致');
-      const hash = createHash('sha256'); const chunks: Buffer[] = []; let bytes = 0, collected = 0; let prefix = Buffer.alloc(0);
-      for await (const value of createReadStream(path, { fd: handle.fd, autoClose: false })) {
-        const chunk = value as Buffer; bytes += chunk.length;
+      const hash = createHash('sha256');
+      const prefix = Buffer.alloc(Math.min(16, file.size));
+      const requested = range === undefined ? undefined : Buffer.alloc(range.end - range.start + 1);
+      const retained = range === undefined && collect ? Buffer.alloc(Math.min(limit, file.size)) : requested;
+      let bytes = 0;
+      const buf = Buffer.allocUnsafe(64 * 1024);
+      let position = 0;
+      while (true) {
+        if (signal?.aborted) throw Object.assign(new Error('文件读取已取消'), { name: 'AbortError', code: 'ABORT_ERR' });
+        const { bytesRead } = await handle.read(buf, 0, buf.length, position);
+        if (signal?.aborted) throw Object.assign(new Error('文件读取已取消'), { name: 'AbortError', code: 'ABORT_ERR' });
+        if (bytesRead === 0) break;
+        const chunk = buf.subarray(0, bytesRead);
+        position += bytesRead;
+        bytes = position;
         if (bytes > file.size) throw corruptObject('附件在校验时改变大小');
-        hash.update(chunk); if (prefix.length < 16) prefix = Buffer.concat([prefix, chunk.subarray(0, 16 - prefix.length)]);
-        if (collect && collected < limit) { const part = chunk.subarray(0, limit - collected); chunks.push(part); collected += part.length; }
+        hash.update(chunk);
+        const prefixStart = bytes - chunk.length;
+        if (prefixStart < prefix.length) chunk.copy(prefix, prefixStart, 0, Math.min(chunk.length, prefix.length - prefixStart));
+        if (retained !== undefined) {
+          const targetStart = range?.start ?? 0;
+          const targetEnd = range?.end ?? retained.length - 1;
+          const overlapStart = Math.max(prefixStart, targetStart);
+          const overlapEnd = Math.min(bytes - 1, targetEnd);
+          if (overlapStart <= overlapEnd) chunk.copy(retained, overlapStart - targetStart, overlapStart - prefixStart, overlapEnd - prefixStart + 1);
+        }
       }
       if (bytes !== file.size || hash.digest('hex') !== file.sha256) throw corruptObject('附件内容 hash 与已存记录不一致');
       await source.check();
@@ -123,7 +154,7 @@ export class FileStore {
         : ['GIF87a', 'GIF89a'].includes(prefix.subarray(0, 6).toString('ascii')) ? 'image/gif'
         : prefix.subarray(0, 4).toString('ascii') === 'RIFF' && prefix.subarray(8, 12).toString('ascii') === 'WEBP' ? 'image/webp' : undefined;
       verified = true;
-      return { path, ...(collect ? { buffer: Buffer.concat(chunks, collected) } : {}), ...(imageMime === undefined ? {} : { imageMime }) };
+      return { path, head: prefix, ...(retained === undefined ? {} : { buffer: retained }), ...(imageMime === undefined ? {} : { imageMime }) };
     } finally { if (verified) await source.finish(); else await source.close(); }
   }
 
@@ -168,19 +199,30 @@ export class FileStore {
     return this.store.insertFile({ id: ulid(), sha256, name, mime, size: buffer.byteLength });
   }
 
-  async readAll(id: string): Promise<{ file: FileDto; buffer: Buffer } | undefined> {
-    return this.readPrefix(id, MAX_FILE_SIZE);
+  async readAll(id: string, signal?: AbortSignal): Promise<{ file: FileDto; buffer: Buffer } | undefined> {
+    return this.readPrefix(id, MAX_FILE_SIZE, signal);
   }
 
   /** Verify the complete original CAS object while retaining only a bounded prefix. */
-  async readPrefix(id: string, limit: number): Promise<{ file: FileDto; buffer: Buffer } | undefined> {
+  async readPrefix(id: string, limit: number, signal?: AbortSignal): Promise<{ file: FileDto; buffer: Buffer } | undefined> {
     if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_FILE_SIZE) throw invalidUpload('文件读取上限无效');
     const file = this.store.getFile(id);
     if (file === undefined) return undefined;
     let verified: Awaited<ReturnType<FileStore['verifiedObject']>>;
-    try { verified = await this.verifiedObject(file, true, limit); }
+    try { verified = await this.verifiedObject(file, true, limit, undefined, signal); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw invalidUpload('附件 CAS 文件缺失', 404); throw error; }
     return { file, buffer: verified.buffer! };
+  }
+
+  /** Verify every byte while retaining only one requested interval. */
+  async readRange(id: string, start: number, end: number, signal?: AbortSignal): Promise<{ file: FileDto; buffer: Buffer; head: Buffer } | undefined> {
+    const file = this.store.getFile(id);
+    if (file === undefined) return undefined;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= file.size) throw invalidUpload('文件范围无效', 416);
+    let verified: Awaited<ReturnType<FileStore['verifiedObject']>>;
+    try { verified = await this.verifiedObject(file, false, 0, { start, end }, signal); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw invalidUpload('附件 CAS 文件缺失', 404); throw error; }
+    return { file, buffer: verified.buffer!, head: verified.head };
   }
 
   async createReadStream(id: string): Promise<{ file: FileDto; stream: NodeJS.ReadableStream } | undefined> {
@@ -249,7 +291,11 @@ export class FileStore {
           if (replaced) throw invalidUpload('分片已写入原目录，但暂存路径或同步无法确认，请检查后续传', 409);
           throw error;
         } finally { await rm(tmp, { force: true }); }
-        const received = [...new Set([...upload.receivedList, index])].sort((a, b) => a - b);
+        // Re-read under the per-upload lock immediately before publishing so a
+        // stale caller cannot overwrite indices recorded by another writer.
+        const current = this.store.getUpload(uploadId);
+        if (current === undefined) throw Object.assign(new Error('upload 不存在'), { statusCode: 404 });
+        const received = [...new Set([...current.receivedList, index])].sort((a, b) => a - b);
         this.store.setUploadReceived(uploadId, received);
         return { uploadId, received, size: upload.size };
       } finally { await slot.close(); }
@@ -314,10 +360,19 @@ export class FileStore {
         await slot.check();
         fileId = this.store.getFileByMetadata(sha256, upload.name, upload.mime)?.id ?? this.store.insertFile({ id: ulid(), sha256, name: upload.name, mime: upload.mime, size: upload.size }).id;
       }
-      await slot.check();
       if (upload.session_id !== null) this.store.grantFile(upload.session_id, fileId, 'upload');
-      this.store.deleteUpload(uploadId);
-      await slot.remove(uploadId);
+      // The CAS row is durable at this point. Staging cleanup is best effort
+      // after that commit. Keeping the upload row when cleanup is uncertain
+      // makes a retry discover the same immutable file instead of reporting a
+      // misleading failure or losing the committed ID.
+      try {
+        await slot.check();
+        await slot.remove(uploadId);
+        this.store.deleteUpload(uploadId);
+      } catch {
+        // A later completion retry will re-read the committed CAS object and
+        // retry cleanup while returning the same file ID.
+      }
       return { fileId, url: `/files/${fileId}` };
     } finally { await slot.close(); }
   }

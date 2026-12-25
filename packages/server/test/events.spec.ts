@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StoredEvent } from '@webdcc/protocol';
 import { createTestApp, seedWorkspaceAndSession, type TestApp } from './helpers.js';
 
@@ -90,6 +90,26 @@ describe('事件存储', () => {
     for (const line of lines) {
       const parsed = JSON.parse(line) as StoredEvent;
       expect(parsed.sessionId).toBe(sessionId);
+    }
+  });
+
+  it('导出以启动时 throughSeq 为快照，不包含导出期间追加的事件', async () => {
+    const { sessionId } = await seedWorkspaceAndSession(ctx);
+    ctx.store.appendEvent({ sessionId, turnId: null, itemKey: 'before-export', kind: 'notice', data: { level: 'info', text: 'before' } });
+    const originalListEvents = ctx.store.listEvents.bind(ctx.store);
+    let calls = 0;
+    const spy = vi.spyOn(ctx.store, 'listEvents').mockImplementation((id, opts) => {
+      const page = originalListEvents(id, opts);
+      if (calls++ === 0) ctx.store.appendEvent({ sessionId, turnId: null, itemKey: 'during-export', kind: 'notice', data: { level: 'info', text: 'during' } });
+      return page;
+    });
+    try {
+      const response = await ctx.app.inject({ method: 'GET', url: `/api/sessions/${sessionId}/export`, headers: { cookie: ctx.cookie } });
+      expect(response.statusCode).toBe(200);
+      expect(response.body).not.toContain('during-export');
+      expect(response.body).toContain('before-export');
+    } finally {
+      spy.mockRestore();
     }
   });
 });

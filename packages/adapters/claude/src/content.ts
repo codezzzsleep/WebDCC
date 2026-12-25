@@ -1,11 +1,14 @@
 import { liveTextTail } from '@webdcc/protocol';
 import { createHash } from 'node:crypto';
-import type { SDKAssistantMessage, SDKPartialAssistantMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { SDKAssistantMessage, SDKPartialAssistantMessage, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AdapterEvent, ClaudeBlockOrigin, ClaudeOutputOrigin } from '@webdcc/protocol';
 
 type ContentEvent = Exclude<AdapterEvent, { type: 'history' }>;
 type Kind = 'assistant.message' | 'reasoning';
-interface Block { itemKey: string; kind: Kind; text: string; completed: boolean; incomplete?: boolean; truncated?: boolean }
+type TerminalContext = Partial<Pick<SDKResultMessage, 'terminal_reason' | 'stop_reason' | 'is_error'>> & {
+  ownsTurn?: (userMessageId?: string) => boolean;
+};
+interface Block { itemKey: string; kind: Kind; text: string; completed: boolean; stopped?: boolean; incomplete?: boolean; truncated?: boolean }
 interface Slot { type: string; toolId?: string; completed: boolean }
 export interface ClaudeBlockIdentity { itemKey: string; blockIndex: number; claudeBlock: ClaudeBlockOrigin; claudeActor?: ClaudeOutputOrigin }
 interface Message {
@@ -16,8 +19,10 @@ interface Message {
   nativeId?: string;
   blocks: Map<number, Block>;
   slots: Map<number, Slot>;
-  seen: Set<string>;
+  seen: Map<string, 'aborted' | 'canonical'>;
+  userMessageId?: string;
   ended: boolean;
+  stopReason?: string | null;
   origin?: Omit<ClaudeOutputOrigin, 'nativeMessageId' | 'blockIndex' | 'taskId' | 'runId'>;
 }
 
@@ -39,7 +44,7 @@ export class ClaudeContentReducer {
     let message = this.messages.get(key);
     if (message === undefined) {
       const [nativeSessionId, parentToolUseId] = JSON.parse(actor) as [string, string | null];
-      message = { key: createHash('sha256').update(key).digest('hex').slice(0, 24), actor, nativeSessionId, parentToolUseId, nativeId: id, blocks: new Map(), slots: new Map(), seen: new Set(), ended: false,
+      message = { key: createHash('sha256').update(key).digest('hex').slice(0, 24), actor, nativeSessionId, parentToolUseId, nativeId: id, blocks: new Map(), slots: new Map(), seen: new Map(), ended: false,
         ...(parentToolUseId === null ? {} : { origin: { agent: 'claude-code', nativeSessionId, parentToolUseId } }) };
       this.messages.set(key, message);
       if (this.messages.size > 256) for (const [oldKey, old] of this.messages) {
@@ -73,13 +78,23 @@ export class ClaudeContentReducer {
 
   stream(message: SDKPartialAssistantMessage): ContentEvent[] {
     const actor = this.actor(message);
-    const event = message.event as unknown as { type?: string; index?: number; message?: { id?: string }; content_block?: { type?: string; id?: string; text?: string; thinking?: string }; delta?: { type?: string; text?: string; thinking?: string } };
-    if (event.type === 'message_start') { this.message(actor, event.message?.id); return []; }
+    const event = message.event as unknown as { type?: string; index?: number; message?: { id?: string }; content_block?: { type?: string; id?: string; text?: string; thinking?: string }; delta?: { type?: string; text?: string; thinking?: string; stop_reason?: string | null } };
+    if (event.type === 'message_start') {
+      this.message(actor, event.message?.id).userMessageId ??= message.user_message_uuid;
+      return [];
+    }
     if (!this.active.has(actor) && !['content_block_start', 'content_block_delta'].includes(event.type ?? '')) return [];
     const state = this.active.get(actor) ?? this.message(actor);
+    state.userMessageId ??= message.user_message_uuid;
     const index = event.index ?? 0;
     if (event.type === 'message_stop') { state.ended = true; this.active.delete(actor); return []; }
     if (state.ended) return [];
+    if (event.type === 'message_delta') { state.stopReason = event.delta?.stop_reason; return []; }
+    if (event.type === 'content_block_stop') {
+      const block = state.blocks.get(index);
+      if (block !== undefined) block.stopped = true;
+      return [];
+    }
     if (event.type === 'content_block_start') {
       const raw = event.content_block;
       if (raw?.type !== undefined && !state.slots.has(index)) state.slots.set(index, { type: raw.type, toolId: raw.id, completed: false });
@@ -119,9 +134,11 @@ export class ClaudeContentReducer {
     const active = this.active.get(actor);
     const state = id === undefined ? active ?? this.message(actor) : this.messages.get(JSON.stringify([actor, id])) ?? (active?.nativeId === undefined && active !== undefined && !active.ended ? active : this.message(actor, id));
     if (id !== undefined) { this.messages.set(JSON.stringify([actor, id]), state); state.nativeId = id; }
+    state.userMessageId ??= message.user_message_uuid;
     const identity = message.uuid ?? JSON.stringify(message.message?.content);
-    if (state.seen.has(identity)) return { events: [], duplicate: true };
-    state.seen.add(identity);
+    const delivery = state.seen.get(identity);
+    if (delivery === 'canonical' || delivery === 'aborted' && message.aborted === true) return { events: [], duplicate: true };
+    state.seen.set(identity, message.aborted === true ? 'aborted' : 'canonical');
     const content = (message.message?.content ?? []) as unknown as (Record<string, unknown> & { type: string; text?: string; thinking?: string })[];
     const events: ContentEvent[] = [];
     for (const [position, raw] of content.entries()) {
@@ -139,24 +156,36 @@ export class ClaudeContentReducer {
       }
       const kind: Kind = raw.type === 'thinking' ? 'reasoning' : 'assistant.message';
       const previous = state.blocks.get(index);
+      if (previous?.completed && !previous.incomplete && message.aborted === true) continue;
       const text = kind === 'reasoning' ? raw.thinking ?? '' : raw.text ?? '';
       const block: Block = { itemKey: previous?.itemKey ?? this.key(state, index), kind, text, completed: true, incomplete: message.aborted === true };
       if (previous?.completed && previous.kind === kind && previous.text === text && (!previous.incomplete || message.aborted === true)) continue;
       state.blocks.set(index, block);
       events.push({ type: 'item.complete', itemKey: block.itemKey, kind, data: { ...this.data(state, index, text), ...(message.aborted === true ? { incomplete: true } : {}) }, native: message, ...(state.origin === undefined ? {} : { scope: 'session' as const }) });
     }
-    if (message.message?.stop_reason != null) state.ended = true;
+    if (message.message?.stop_reason != null) { state.ended = true; state.stopReason = message.message.stop_reason; }
     return { events, duplicate: false };
   }
 
-  flush(sessionId: string): ContentEvent[] {
+  flush(sessionId: string, result: TerminalContext = {}): ContentEvent[] {
     const events: ContentEvent[] = [];
     const actor = this.actor({ session_id: sessionId, parent_tool_use_id: null });
-    for (const state of this.messages.values()) for (const [index, block] of state.blocks) {
-      if (state.actor !== actor) continue;
-      if (block.completed) continue;
-      block.completed = true;
-      events.push({ type: 'item.complete', itemKey: block.itemKey, kind: block.kind, data: this.data(state, index, block.text) });
+    for (const state of this.messages.values()) {
+      if (state.actor !== actor || result.ownsTurn?.(state.userMessageId) === false) continue;
+      const stopReason = state.stopReason ?? result.stop_reason;
+      for (const [index, block] of state.blocks) {
+        if (block.completed) continue;
+        // An interrupted tool does not invalidate text that already stopped.
+        // Leave the slot open for a later canonical block, even with identical text.
+        const unfinished = !state.ended && !block.stopped && stopReason == null;
+        block.incomplete = stopReason === 'max_tokens' || result.terminal_reason === 'aborted_streaming'
+          || unfinished && (result.terminal_reason === 'aborted_tools' || result.is_error === true);
+        block.completed = true;
+        events.push({ type: 'item.complete', itemKey: block.itemKey, kind: block.kind,
+          data: { ...this.data(state, index, block.text), ...(block.incomplete ? { incomplete: true } : {}) } });
+      }
+      state.ended = true;
+      if (this.active.get(actor) === state) this.active.delete(actor);
     }
     return events;
   }

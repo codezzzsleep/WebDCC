@@ -50,6 +50,46 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', event => { if (hasDrafts()) { event.preventDefault(); event.returnValue = ''; } });
 }
 
+export function FileCopyButton({ kind, text }: { kind: 'path' | 'content'; text: string }): React.ReactElement {
+  const path = kind === 'path';
+  const subject = path ? '当前路径' : '文件内容';
+  const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'manual'>('idle');
+  const request = useRef(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setStatus('idle');
+    return () => { request.current += 1; };
+  }, [text]);
+  useEffect(() => {
+    if (status !== 'copied') return;
+    const timer = setTimeout(() => setStatus('idle'), 1400);
+    return () => clearTimeout(timer);
+  }, [status]);
+  const copy = async (): Promise<void> => {
+    const run = ++request.current;
+    setStatus('copying');
+    try {
+      const copied = await copyText(text);
+      if (run === request.current) setStatus(copied ? 'copied' : 'manual');
+    } catch {
+      if (run === request.current) setStatus('manual');
+    }
+  };
+  const dismiss = (): void => { setStatus('idle'); trigger.current?.focus(); };
+  return <>
+    <button ref={trigger} type="button" className={path ? 'btn small files-breadcrumb-copy' : 'btn small'}
+      aria-label={path ? '复制当前路径' : undefined} disabled={status === 'copying'} onClick={() => void copy()}>
+      {status === 'copied' ? (path ? '已复制路径' : '已复制') : (path ? '复制路径' : '复制内容')}
+    </button>
+    {status === 'manual' ? <div className="file-copy-fallback">
+      <span role="alert">自动复制失败，请手动复制下方的{subject}。</span>
+      <button type="button" className="link-button" onClick={dismiss}>关闭</button>
+      <textarea className="text-input" aria-label={`手动复制${subject}`} readOnly autoFocus rows={path ? 2 : 5}
+        value={text} onFocus={event => event.currentTarget.select()} onKeyDown={event => { if (event.key === 'Escape') dismiss(); }} />
+    </div> : null}
+  </>;
+}
+
 export function FileEditor({ workspaceId, initial }: { workspaceId: string; initial: FsReadResponse }): React.ReactElement {
   const key = `${workspaceId}:${initial.path}`;
   const cached = getDraft(key);
@@ -61,10 +101,9 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const operation = useRef(0);
+  const editGeneration = useRef(0);
   const [error, setError] = useState<string | null>(() => cached !== undefined && cached.version !== initial.version ? '磁盘文件已更新，保留了你的未保存编辑。' : null);
   const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const textRef = useRef(text); textRef.current = text;
   const fileRef = useRef(file); fileRef.current = file;
@@ -94,9 +133,9 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
     window.addEventListener('keydown', onKeyDown);
     return () => { operation.current += 1; window.removeEventListener('keydown', onKeyDown); };
   }, []);
-  useEffect(() => () => { if (copyTimer.current !== null) clearTimeout(copyTimer.current); }, []);
 
   const update = (value: string): void => {
+    editGeneration.current += 1;
     setText(value); textRef.current = value; setSaved(false);
     const base = fileRef.current;
     putDraft(key, value === normalise(base.content) || base.version === undefined ? null : { version: base.version, baseContent: base.content, content: value });
@@ -122,21 +161,21 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
   const reload = async (leaveEditing = false): Promise<void> => {
     if (dirty && !window.confirm('重新加载将放弃这份未保存的编辑，继续吗？')) return;
     const run = ++operation.current;
+    const generation = editGeneration.current;
     try {
       const result = await api.fs(workspaceId, file.path);
       if (!('content' in result)) throw new Error('路径已变成目录');
       if (run !== operation.current) return;
+      if (generation !== editGeneration.current) {
+        setError('重新加载期间有新的编辑，已保留当前内容。');
+        return;
+      }
       putDraft(key, null); setFile(result); fileRef.current = result; setText(normalise(result.content)); textRef.current = normalise(result.content); setError(null); setSaved(false);
       if (leaveEditing) setEditing(false);
     } catch (cause) { if (run === operation.current) setError(`读取失败：${cause instanceof Error ? cause.message.replace(/^\d+ /, '') : String(cause)}`); }
   };
-  const copyContent = async (): Promise<void> => {
-    if (!await copyText(text)) return;
-    setCopied(true);
-    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => { setCopied(false); copyTimer.current = null; }, 1400);
-  };
   const indent = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === 'Escape') { event.currentTarget.blur(); return; }
     if (event.key !== 'Tab' || !file.editable) return;
     event.preventDefault();
@@ -150,14 +189,11 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
       requestAnimationFrame(() => { if (textarea.current === element) element.setSelectionRange(selectionStart + 2, selectionStart + 2); });
       return;
     }
-    const firstLine = source.lastIndexOf('\n', Math.max(0, selectionStart - 1)) + 1;
-    const effectiveEnd = selectionEnd > selectionStart && source[selectionEnd - 1] === '\n' ? selectionEnd - 1 : selectionEnd;
-    const endLineStart = source.lastIndexOf('\n', Math.max(0, effectiveEnd - 1)) + 1;
+    const firstLine = source.slice(0, selectionStart).lastIndexOf('\n') + 1;
     const lineStarts: number[] = [firstLine];
-    for (let pos = firstLine; pos < endLineStart;) {
-      const newline = source.indexOf('\n', pos);
-      if (newline < 0 || newline + 1 >= endLineStart) break;
-      pos = newline + 1; lineStarts.push(pos);
+    // The selection end is exclusive, so a trailing newline leaves the following line alone.
+    for (let newline = source.indexOf('\n', firstLine); newline >= 0 && newline + 1 < selectionEnd; newline = source.indexOf('\n', newline + 1)) {
+      lineStarts.push(newline + 1);
     }
     const edits = lineStarts.map(start => {
       const remove = event.shiftKey ? Math.min(2, source.slice(start).match(/^ */)?.[0].length ?? 0) : 0;
@@ -165,7 +201,8 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
     });
     let next = source;
     for (const edit of [...edits].reverse()) next = `${next.slice(0, edit.start)}${edit.add}${next.slice(edit.start + edit.remove)}`;
-    const mapOffset = (offset: number): number => offset + edits.reduce((delta, edit) => delta + (edit.start < offset ? edit.add.length - edit.remove : 0), 0);
+    const mapOffset = (offset: number): number => Math.max(0, offset + edits.reduce((delta, edit) =>
+      edit.start < offset ? delta + edit.add.length - Math.min(edit.remove, offset - edit.start) : delta, 0));
     const nextStart = mapOffset(selectionStart);
     const nextEnd = mapOffset(selectionEnd);
     update(next);
@@ -178,8 +215,8 @@ export function FileEditor({ workspaceId, initial }: { workspaceId: string; init
         <span className="file-editor-name">{file.path}</span>{dirty ? <span className="file-editor-dirty-dot" aria-label="有未保存更改" role="img" /> : null}
         {dirty ? <span className="muted" role="status">未保存 · 草稿已暂存</span> : saved ? <span className="muted" role="status">已保存</span> : null}
         <span className="spacer" />
-        {hasTextContent ? <button type="button" className="btn small" onClick={() => void copyContent()}>{copied ? '已复制' : '复制内容'}</button> : null}
-        <a className="btn small" href={api.rawUrl(workspaceId, file.path)} download={file.path.split('/').at(-1)} title={dirty ? '下载磁盘中已保存的原文件' : undefined}>下载</a>
+        {hasTextContent ? <FileCopyButton kind="content" text={text} /> : null}
+        <a className="btn small" href={api.rawUrl(workspaceId, file.path)} download={file.path.split(/[\\/]/).at(-1)} title={dirty ? '下载磁盘中已保存的原文件' : undefined}>下载</a>
         {switchable ? <div className="file-preview-tabs" aria-label="查看方式"><button type="button" className={`btn small ${view === 'preview' ? 'primary' : ''}`} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>{html ? '页面' : '预览'}</button><button type="button" className={`btn small ${view === 'source' ? 'primary' : ''}`} aria-pressed={view === 'source'} onClick={() => setView('source')}>源码</button></div> : null}
         {image ? <a href={api.rawUrl(workspaceId, file.path)} target="_blank" rel="noreferrer">打开原图</a> : binary ? null : !editing ? <button type="button" className="btn small" disabled={!file.editable} onClick={() => { setEditing(true); setView('source'); }}>编辑</button> : <>
           <button type="button" className="btn primary small" title={dirty ? '保存 (Ctrl+S / ⌘S)' : undefined} aria-label={dirty ? '保存，Ctrl+S 或 ⌘S' : '保存'} disabled={saving || !dirty || !file.editable} onClick={() => void save()}>{saving ? '保存中…' : dirty ? '保存 · Ctrl+S' : '保存'}</button>

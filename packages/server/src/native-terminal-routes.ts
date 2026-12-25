@@ -18,6 +18,7 @@ interface SurfaceSupervisor {
 
 export interface NativeTerminalRoutesDeps {
   supervisor: SurfaceSupervisor;
+  disposeOnClose?: boolean;
   base?: '/api/native-terminal' | '/api/native-peer';
   config: RequestBoundary & { token: string };
   /** Persistent command receipt/idempotence belongs to the common action journal. */
@@ -33,6 +34,14 @@ export type NativeTerminalControlAction =
 export function nativeControlCommandId(value: unknown): string {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(value)) throw nativeSurfaceError('缺少合法的持久命令身份', 400);
   return value;
+}
+
+/** A control frame has 125 bytes including its two-byte status. Buffer.write
+ * stops at the last complete UTF-8 character that fits. Only pass public text. */
+export function nativeCloseReason(reason: string): string {
+  const bytes = Buffer.alloc(123);
+  const length = bytes.write(reason, 'utf8');
+  return bytes.toString('utf8', 0, length);
 }
 
 export function registerNativeTerminalRoutes(app: FastifyInstance, deps: NativeTerminalRoutesDeps): void {
@@ -102,7 +111,8 @@ export function registerNativeTerminalRoutes(app: FastifyInstance, deps: NativeT
     let detach: (() => void) | undefined;
     let queuedInputs = 0;
     let inputWindowAt = Date.now();
-    const fail = (code: number, reason: string): void => { detach?.(); detach = undefined; socket.close(code, reason.slice(0, 100)); };
+    const cleanup = (): void => { detach?.(); detach = undefined; socket.removeListener('message', onMessage); };
+    const fail = (code: number, reason: string): void => { cleanup(); socket.close(code, nativeCloseReason(reason)); };
     const onMessage = (raw: Buffer): void => {
       try {
         if (raw.byteLength > 70 * 1024) throw nativeSurfaceError('终端消息超限', 400);
@@ -114,10 +124,10 @@ export function registerNativeTerminalRoutes(app: FastifyInstance, deps: NativeT
         if (message.type === 'input') supervisor.input(id, generation, message.data!);
         else if (message.type === 'resize') supervisor.resize(id, generation, message.rows!, message.cols!);
         else throw nativeSurfaceError('未知终端消息', 400);
-      } catch (error) { fail(1008, error instanceof Error ? error.message : 'invalid terminal message'); }
+      } catch { fail(1008, '终端消息处理失败'); }
     };
-    socket.on('close', () => { detach?.(); detach = undefined; socket.removeListener('message', onMessage); });
-    socket.on('error', () => { detach?.(); detach = undefined; });
+    socket.on('close', cleanup);
+    socket.on('error', cleanup);
     try {
       if (!Number.isSafeInteger(generation) || !Number.isSafeInteger(afterSeq) || afterSeq < 0) throw nativeSurfaceError('终端代际或恢复水位无效', 400);
       detach = supervisor.attach(id, generation, {
@@ -127,7 +137,7 @@ export function registerNativeTerminalRoutes(app: FastifyInstance, deps: NativeT
         }, close: fail,
       }, afterSeq);
       socket.on('message', onMessage);
-    } catch (error) { fail(1008, error instanceof Error ? error.message : 'terminal unavailable'); }
+    } catch { fail(1008, '终端连接不可用'); }
   });
-  app.addHook('onClose', async () => supervisor.dispose());
+  if (deps.disposeOnClose !== false) app.addHook('onClose', async () => supervisor.dispose());
 }

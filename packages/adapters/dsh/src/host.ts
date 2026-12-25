@@ -58,6 +58,33 @@ export interface Sidecar {
   stop: () => Promise<void>;
 }
 
+/** Exit can precede stop() or be reported only by signalCode. Never wait on a missed event. */
+async function stopSidecar(child: ChildProcessWithoutNullStreams): Promise<void> {
+  const exited = (): boolean => child.exitCode !== null || child.signalCode !== null;
+  if (exited() || child.pid === undefined) return;
+  await new Promise<void>((resolve, reject) => {
+    const finish = (error?: Error): void => {
+      clearTimeout(timer);
+      child.off('exit', done);
+      child.off('close', done);
+      child.off('error', finish);
+      if (error) reject(error);
+      else resolve();
+    };
+    const done = (): void => finish();
+    const timer = setTimeout(() => finish(exited() ? undefined : new Error('DSH sidecar did not exit after SIGKILL')), 2_000);
+    child.once('exit', done);
+    child.once('close', done);
+    child.once('error', finish);
+    try {
+      if (!child.kill('SIGKILL') && !exited()) finish(new Error('DSH sidecar could not be stopped'));
+      else if (exited()) done();
+    } catch (error) {
+      finish(exited() ? undefined : error instanceof Error ? error : new Error(String(error)));
+    }
+  });
+}
+
 /** 启动 `dsh web --no-open`，从 stdout 解析带 token 的 URL */
 export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   const command = options.command ?? 'dsh';
@@ -91,11 +118,7 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
     });
     child.once('error', error => { clearTimeout(timer); reject(error); });
   }); } catch (error) {
-    if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
-      const exited = new Promise<void>(resolve => child.once('exit', () => resolve()));
-      child.kill('SIGKILL');
-      await exited;
-    }
+    await stopSidecar(child);
     throw error;
   }
 
@@ -109,12 +132,7 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
     token: parsed.searchParams.get('token') ?? '',
     stdoutLines,
     stderrLines,
-    async stop() {
-      if (child.exitCode !== null) return;
-      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-      child.kill('SIGKILL');
-      await exited;
-    },
+    stop: () => stopSidecar(child),
   };
 }
 
@@ -455,11 +473,18 @@ export class DshHostClient {
         if (limit > 0) { this.allFrames.push(frame); if (this.allFrames.length > limit) this.allFrames.shift(); }
         if (typeof frame.streamId === 'string') {
           const stream = this.streams.get(frame.streamId);
-          if (frame.type === 'end' || frame.type === 'error') this.streams.delete(frame.streamId);
-          try { stream?.handler(frame); } catch {
-            // Stop this consumer before reporting. Other subscriptions share
-            // the Host transport and must not receive a synthetic error frame.
-            try { this.closeStream(frame.streamId); } catch { this.streams.delete(frame.streamId); }
+          if (stream === undefined) return;
+          const ended = frame.type === 'end' || frame.type === 'error';
+          if (ended) this.streams.delete(frame.streamId);
+          let failed = false;
+          try { stream.handler(frame); } catch {
+            // Stop only this consumer. A terminal frame already removed it.
+            failed = true;
+            if (!ended) {
+              try { this.closeStream(frame.streamId); } catch { this.streams.delete(frame.streamId); }
+            }
+          }
+          if (failed || (ended && stream.replay !== false && ['session/follow', 'session/observeProjections'].includes(stream.endpoint))) {
             try { this.options.onStreamFailure?.(frame.streamId); } catch { /* The owner callback is itself an isolated failure boundary. */ }
           }
         }
