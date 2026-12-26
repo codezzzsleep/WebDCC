@@ -1135,11 +1135,17 @@ button.step-line:hover {
   gap: 6px;
 }
 .question-pending-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--border-l2); background: var(--bg); font-size: 13px; }
-.question-answer-surface { flex: 0 1 auto; min-height: 0; min-width: 0; max-height: min(50dvh, 460px); display: flex; flex-direction: column; overflow: hidden; border-top: 1px solid var(--border-l2); background: var(--bg); }
+.question-answer-surface { flex: 0 0 min(50dvh, 460px); height: min(50dvh, 460px); min-height: 0; min-width: 0; max-height: min(50dvh, 460px); display: flex; flex-direction: column; overflow: hidden; border-top: 1px solid var(--border-l2); background: var(--bg); }
 .question-answer-heading { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 8px 14px; gap: 12px; }
 .question-answer-body { flex: 1 1 auto; overflow: auto; min-height: 0; min-width: 0; overscroll-behavior: contain; padding: 0 14px 12px; }
 .question-answer-navigation { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
-.question-answer-body .question-card { margin-block: 8px; }
+.question-answer-body .question-card { margin-block: 8px; padding: 10px 12px; gap: 8px; }
+.question-answer-body .approval-title,
+.question-answer-body .question-kind,
+.question-answer-body .question-waiting-text { display: none; }
+.question-answer-body .question-option .desc { display: none; }
+.question-answer-body .question-custom-label textarea { min-height: 64px; height: 64px; overflow-y: auto; }
+.question-answer-body .approval-actions { position: sticky; bottom: -12px; z-index: 1; margin-inline: -12px; padding: 8px 12px 12px; border-top: 1px solid var(--border-l2); background: var(--bg); }
 .question-answer-placeholder { display: flex; gap: 12px; align-items: center; padding: 10px 0; }
 .question-answer-placeholder > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .question-progress { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text-secondary); }
@@ -2358,6 +2364,18 @@ pre.code-block {
   }
   .timeline {
     padding: 14px 14px 8px;
+  }
+  .main:has(.question-answer-surface) .question-answer-surface {
+    flex-basis: min(80dvh, 560px);
+    height: min(80dvh, 560px);
+    max-height: min(80dvh, 560px);
+  }
+  .main:has(.question-answer-surface) .composer-area {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .main:has(.question-answer-surface) .composer-question-mode {
+    display: none;
   }
   .main .session-page .composer-area,
   .main.new-session-page .composer-area {

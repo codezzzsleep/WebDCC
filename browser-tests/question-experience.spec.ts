@@ -3,7 +3,11 @@ import { expect, it } from 'vitest';
 import { CodexAdapter } from '../packages/adapters/codex/src/adapter.js';
 import { createSourceTestApp } from './helpers.js';
 
-it.each([390, 1280])('keeps question drafts/multiline, guides the native group and shows actual submitted answers after reload at %spx', async width => {
+it.each([
+  [390, 420],
+  [390, 844],
+  [1280, 844],
+])('keeps question drafts/multiline, guides the native group and shows actual submitted answers after reload at %sx%spx', async (width, height) => {
   const ctx = await createSourceTestApp(); let browser: Browser | undefined;
   try {
     const workspace = ctx.store.createWorkspace('question UX', ctx.dataDir), session = ctx.store.createSession({ workspaceId: workspace.id, agent: 'codex' });
@@ -20,7 +24,7 @@ it.each([390, 1280])('keeps question drafts/multiline, guides the native group a
     };
     ctx.manager.registerAdapter(native.adapter); await ctx.manager.send(session.id, { text: '请先确认需求' }, 'actual-ask-command');
     const base = await ctx.app.listen({ host: '127.0.0.1', port: 0 });
-    browser = await chromium.launch({ headless: true }); const context = await browser.newContext({ viewport: { width, height: width === 390 ? 420 : 844 } });
+    browser = await chromium.launch({ headless: true }); const context = await browser.newContext({ viewport: { width, height } });
     await context.addCookies([{ name: 'wdcc-auth', value: ctx.cookie.slice('wdcc-auth='.length), url: base }]); const page = await context.newPage();
     await page.goto(`${base}/s/${session.id}`); let cards = page.getByTestId('question-card'); await cards.and(page.locator('[data-sync="ready"]')).first().waitFor();
     expect(await page.getByTestId('question-pending-bar').innerText()).toContain('2 个问题待回答');
@@ -34,9 +38,16 @@ it.each([390, 1280])('keeps question drafts/multiline, guides the native group a
     await expect.poll(() => page.getByTestId('composer-input').inputValue()).toBe('尚未发送的普通消息草稿');
     await page.getByTestId('composer-input').fill('');
     await page.getByRole('button', { name: '在这里回答', exact: true }).click();
-    await page.getByTestId('question-composer-compact').waitFor();
-    await page.getByRole('button', { name: '在这里回答', exact: true }).click();
     await expect.poll(() => cards.first().evaluate(el => document.activeElement === el)).toBe(true);
+    const answerSurface = page.getByTestId('question-answer-surface');
+    for (const control of [cards.first().getByRole('textbox'), cards.first().locator('.approval-actions')]) {
+      await expect.poll(() => control.evaluate(element => {
+        const surface = element.closest('[data-testid="question-answer-surface"]')?.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        return surface !== undefined && surface !== null && rect.top >= surface.top - 1 && rect.bottom <= Math.min(surface.bottom, window.innerHeight) + 1;
+      })).toBe(true);
+    }
+    expect(await answerSurface.evaluate(element => element.getBoundingClientRect().bottom <= window.innerHeight + 1)).toBe(true);
     expect(await cards.first().innerText()).toContain('第 1 / 2 题');
     await cards.first().getByRole('radio').first().check(); const firstText = cards.first().getByRole('textbox', { name: '其他回答' });
     const callback = `http://127.0.0.1:8123/callback/example?code=${'a'.repeat(310)}&state=fixture`;

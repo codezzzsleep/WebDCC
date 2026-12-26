@@ -1582,7 +1582,7 @@ function QuestionCardContent({ event, data }: { event: StoredEvent; data: EventD
   }
   if (data.elicitation !== undefined) return <div className="question-card" data-testid="question-card" data-question-id={data.questionId} tabIndex={-1} data-state="pending" data-sync={synchronized ? 'ready' : 'loading'} data-blocking={blocking}>
     <div className="approval-title">{data.header ?? '原生交互'}</div><p>{data.prompt}</p>
-    <p role="status">{waitingText}</p>
+    <p className="question-waiting-text" role="status">{waitingText}</p>
     {data.isSecret ? <p>敏感表单内容只在本页面保留，刷新后需要重新输入。</p> : null}
     {synchronized ? <InteractionStatus submission={submission} /> : <InteractionSyncStatus sessionId={event.sessionId} kind="answer" id={data.questionId} />}
     <ElicitationForm form={data.elicitation} busy={busy} submit={answer => store.answer(event.sessionId, data.questionId, answer)} />
@@ -1593,8 +1593,8 @@ function QuestionCardContent({ event, data }: { event: StoredEvent; data: EventD
         <Icon name="help" size={16} />
         {data.header ?? '需要你回答'}
       </div>
-      <div className="question-progress">{groupLabel ? <span>{groupLabel}</span> : null}<span>{data.options?.length ? data.multiSelect ? '可多选' : '请选择一项' : '文字回答'}</span></div>
-      {identity?.phase === 'continued' ? null : <p role="status">{waitingText}</p>}
+      <div className="question-progress">{groupLabel ? <span>{groupLabel}</span> : null}<span className="question-kind">{data.options?.length ? data.multiSelect ? '可多选' : '请选择一项' : '文字回答'}</span></div>
+      {identity?.phase === 'continued' ? null : <p className="question-waiting-text" role="status">{waitingText}</p>}
       <div className="question-prompt">{data.prompt}</div>
       {wait !== undefined && identity?.timed ? <DshQuestionWait entry={wait} /> : null}
       {identity === undefined ? null : <button type="button" className="btn ghost" onClick={() => { if (wait === undefined) setHidden(!hidden); else store.dshQuestionWaits.toggleSurface(wait); }}>{collapsed ? '展开回答' : '收起回答'}</button>}
