@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "coordinatorId": "/root@codex-thread-01a2b0c9-40cb-74b1-bd00-6fc42195347b",
-  "coordinationEpoch": 5,
-  "ledgerRevision": 63,
+  "coordinatorId": "/root@codex-thread-01a2b0d2-707b-7112-929c-a18bb7a12294",
+  "coordinationEpoch": 6,
+  "ledgerRevision": 66,
   "baseCommit": "4039237075dc6328d05fda21f197a6d803b898aa",
-  "updatedAt": "2026-12-26T06:39:05Z",
+  "updatedAt": "2026-12-26T07:28:03Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -962,11 +962,59 @@
       "issuedAt": "2026-12-26T06:39:05Z",
       "expiresAt": "2026-12-26T10:39:05Z",
       "renewBy": "2026-12-26T08:19:05Z",
-      "status": "active",
-      "lastCheckpoint": "Verify sustained typing, grouped questions, nonblocking input with a draft and a narrow or short viewport under live transcript growth. Keep native receipts intact.",
+      "status": "handed_off",
+      "lastCheckpoint": "User assigned remaining viewport work to a new session. Original uncommitted two-file change preserved. Separate branch and worktree for continuation.",
       "mergeAuthority": "user authorized merge after sufficient tests and no unresolved checks",
       "deploymentAuthorityAdded": false,
-      "externalMessageAuthorityAdded": false
+      "externalMessageAuthorityAdded": false,
+      "releasedAt": "2026-12-26T07:28:03Z"
+    },
+    {
+      "taskId": "ISSUE-526-ANSWER-VISIBILITY",
+      "attemptId": "ae4426b3-d935-498a-a400-da200b72e864",
+      "attemptNumber": 3,
+      "claimId": "claim-ISSUE-526-ANSWER-VISIBILITY-ae4426b3-d935-498a-a400-da200b72e864",
+      "requestId": "question_viewport_followup-2026-12-26T07:28:03Z",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a2b0d2-707b-7112-929c-a18bb7a12294",
+      "coordinationEpoch": 6,
+      "owner": {
+        "agentId": "/root@codex-thread-01a2b0d2-707b-7112-929c-a18bb7a12294",
+        "sessionReference": "codex-thread:01a2b0d2-707b-7112-929c-a18bb7a12294",
+        "identityVerifiedBy": "User-directed continuation in distinct worktree. No concurrent writer in target scope."
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "4039237075dc6328d05fda21f197a6d803b898aa",
+      "scope": {
+        "allowedPaths": [
+          "packages/web/src/index.css",
+          "browser-tests/question-experience.spec.ts"
+        ],
+        "proposedPaths": [],
+        "exclusiveResources": [
+          "question-answer-surface",
+          "question-answer-visibility",
+          "global-css-question"
+        ],
+        "overlapCheckEvidence": "Checked coordination ledger, workspace state and PR 806. No duplicate implementation."
+      },
+      "workspace": {
+        "branch": "fix/answer-viewport-20261226",
+        "worktreePath": "/root/WebDCC-worktrees/answer-viewport-20261226",
+        "executionHost": "root"
+      },
+      "issuedAt": "2026-12-26T07:28:03Z",
+      "expiresAt": "2026-12-26T19:28:03Z",
+      "renewBy": "2026-12-26T13:28:03Z",
+      "status": "active",
+      "lastCheckpoint": "Complete the short/narrow viewport and long draft follow-up for #526 after #804. Validate reachable grouped actions, draft restoration and unchanged answer semantics.",
+      "mergeAuthority": "User requested scoped PR, merge after verification, then local deployment.",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false,
+      "previousAttemptId": "3e9eb41f-6b21-4b30-8ce5-8a6d5d784863"
     }
   ],
   "history": [
@@ -1816,6 +1864,49 @@
         "global-css-question"
       ],
       "note": "Verify sustained typing, grouped questions, nonblocking input with a draft and a narrow or short viewport under live transcript growth. Keep native receipts intact."
+    },
+    {
+      "ledgerRevision": 64,
+      "kind": "claim_handoff",
+      "at": "2026-12-26T07:28:03Z",
+      "taskId": "ISSUE-526-ANSWER-VISIBILITY",
+      "attemptId": "3e9eb41f-6b21-4b30-8ce5-8a6d5d784863",
+      "claimId": "claim-ISSUE-526-ANSWER-VISIBILITY-3e9eb41f-6b21-4b30-8ce5-8a6d5d784863",
+      "issue": 526,
+      "patchSha256": "f12e45a1c46338a43b056deee6d75da0731770675c668faeb0498b6f8b8faef9",
+      "note": "User assigned remaining viewport work to a new session. Original uncommitted two-file change preserved. Separate branch and worktree for continuation."
+    },
+    {
+      "ledgerRevision": 65,
+      "kind": "coordinator_takeover_epoch6",
+      "at": "2026-12-26T07:28:03Z",
+      "previousCoordinatorId": "/root@codex-thread-01a2b0c9-40cb-74b1-bd00-6fc42195347b",
+      "previousEpoch": 5,
+      "coordinatorId": "/root@codex-thread-01a2b0d2-707b-7112-929c-a18bb7a12294",
+      "coordinationEpoch": 6,
+      "verifiedMain": "4039237075dc6328d05fda21f197a6d803b898aa",
+      "scope": "User handoff. Previous owner idle, no active writers in former coordination or layout worktrees. Distinct checkouts and branch with remote revision checks."
+    },
+    {
+      "ledgerRevision": 66,
+      "kind": "claim_issued_question_viewport_followup",
+      "at": "2026-12-26T07:28:03Z",
+      "taskId": "ISSUE-526-ANSWER-VISIBILITY",
+      "attemptId": "ae4426b3-d935-498a-a400-da200b72e864",
+      "claimId": "claim-ISSUE-526-ANSWER-VISIBILITY-ae4426b3-d935-498a-a400-da200b72e864",
+      "baseCommit": "4039237075dc6328d05fda21f197a6d803b898aa",
+      "paths": [
+        "packages/web/src/index.css",
+        "browser-tests/question-experience.spec.ts"
+      ],
+      "exclusiveResources": [
+        "question-answer-surface",
+        "question-answer-visibility",
+        "global-css-question"
+      ],
+      "note": "Complete the short/narrow viewport and long draft follow-up for #526 after #804. Validate reachable grouped actions, draft restoration and unchanged answer semantics.",
+      "issue": 526,
+      "parentTask": "WD-012"
     }
   ]
 }
