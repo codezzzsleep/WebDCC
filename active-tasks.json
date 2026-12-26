@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "coordinatorId": "/root@codex-thread-01a296ee-6ba1-7042-87ce-8228dc190c42",
-  "coordinationEpoch": 4,
-  "ledgerRevision": 61,
-  "baseCommit": "a5767963430820a1693d3b3b34ddd69d1d9a73ec",
-  "updatedAt": "2026-12-23T05:10:38Z",
+  "coordinatorId": "/root@codex-thread-01a2b0c9-40cb-74b1-bd00-6fc42195347b",
+  "coordinationEpoch": 5,
+  "ledgerRevision": 63,
+  "baseCommit": "4039237075dc6328d05fda21f197a6d803b898aa",
+  "updatedAt": "2026-12-26T06:39:05Z",
   "claims": [
     {
       "taskId": "WD-001",
@@ -897,8 +897,13 @@
           "packages/web/src/index.css",
           "browser-tests/question-experience.spec.ts"
         ],
-        "proposedPaths": ["browser-tests/question-experience.spec.ts"],
-        "exclusiveResources": ["question-answer-surface", "question-answer-visibility"],
+        "proposedPaths": [
+          "browser-tests/question-experience.spec.ts"
+        ],
+        "exclusiveResources": [
+          "question-answer-surface",
+          "question-answer-visibility"
+        ],
         "overlapCheckEvidence": "Current origin/main a5767963, stale claims reconciled at epoch 4, no active source/test process; #526 answer-entry visibility is independent from the cold-open discovery candidate."
       },
       "workspace": {
@@ -909,8 +914,56 @@
       "issuedAt": "2026-12-23T05:10:38Z",
       "expiresAt": "2026-12-23T08:10:38Z",
       "renewBy": "2026-12-23T05:40:38Z",
+      "status": "completed",
+      "lastCheckpoint": "Previous writer idle, lease expired and worktree clean. PR #804 at 27035685 merged as 40392370. No prior process or deployment replayed.",
+      "mergeAuthority": "user authorized merge after sufficient tests and no unresolved checks",
+      "deploymentAuthorityAdded": false,
+      "externalMessageAuthorityAdded": false,
+      "completedAt": "2026-12-26T06:23:49Z"
+    },
+    {
+      "taskId": "ISSUE-526-ANSWER-VISIBILITY",
+      "attemptId": "3e9eb41f-6b21-4b30-8ce5-8a6d5d784863",
+      "attemptNumber": 2,
+      "previousAttemptId": "c6b1d1c1-2134-4471-8db2-11258a4415db",
+      "claimId": "claim-ISSUE-526-ANSWER-VISIBILITY-3e9eb41f-6b21-4b30-8ce5-8a6d5d784863",
+      "requestId": "issue526-viewport-2026-12-26T06:39:05Z",
+      "coordinationMode": "coordinator_ledger",
+      "coordinatorId": "/root@codex-thread-01a2b0c9-40cb-74b1-bd00-6fc42195347b",
+      "coordinationEpoch": 5,
+      "owner": {
+        "agentId": "/root@codex-thread-01a2b0c9-40cb-74b1-bd00-6fc42195347b",
+        "sessionReference": "codex-thread:01a2b0c9-40cb-74b1-bd00-6fc42195347b",
+        "identityVerifiedBy": "User continuation on same host. Previous native session idle and worktree isolated."
+      },
+      "repoIdentity": {
+        "remoteUrl": "https://github.com/codezzzsleep/WebDCC.git",
+        "canonicalGitCommonDir": "/root/WebDCC/.git"
+      },
+      "baseCommit": "4039237075dc6328d05fda21f197a6d803b898aa",
+      "scope": {
+        "allowedPaths": [
+          "packages/web/src/index.css",
+          "browser-tests/question-experience.spec.ts"
+        ],
+        "proposedPaths": [],
+        "exclusiveResources": [
+          "question-answer-surface",
+          "question-answer-visibility",
+          "global-css-question"
+        ],
+        "overlapCheckEvidence": "No other active claim. #806 inspected, no question layout fix. Scope limited to the follow-up viewport regression in #526."
+      },
+      "workspace": {
+        "branch": "fix/question-panel-fit-20261226",
+        "worktreePath": "/root/WebDCC-worktrees/question-panel-fit-20261226",
+        "executionHost": "root"
+      },
+      "issuedAt": "2026-12-26T06:39:05Z",
+      "expiresAt": "2026-12-26T10:39:05Z",
+      "renewBy": "2026-12-26T08:19:05Z",
       "status": "active",
-      "lastCheckpoint": "Claimed confirmed #526 mobile first-viewport answer-entry defect. Preserve native question identity, draft state, multi-question navigation, and answer receipt semantics.",
+      "lastCheckpoint": "Verify sustained typing, grouped questions, nonblocking input with a draft and a narrow or short viewport under live transcript growth. Keep native receipts intact.",
       "mergeAuthority": "user authorized merge after sufficient tests and no unresolved checks",
       "deploymentAuthorityAdded": false,
       "externalMessageAuthorityAdded": false
@@ -1443,7 +1496,10 @@
         "packages/web/src/index.css",
         "browser-tests/question-experience.spec.ts"
       ],
-      "exclusiveResources": ["question-answer-surface", "question-answer-visibility"],
+      "exclusiveResources": [
+        "question-answer-surface",
+        "question-answer-visibility"
+      ],
       "note": "Independent defect fix: the answer controls for the first pending question are below the visible answer-panel body on tested 390px layouts. Cold-open pending-question discovery remains a separate follow-up."
     },
     {
@@ -1728,6 +1784,38 @@
       "headCommit": "2702a123",
       "autoMerge": false,
       "note": "Async native probes with hard timeout; production deployed and verified. Awaiting manual review."
+    },
+    {
+      "ledgerRevision": 62,
+      "kind": "coordinator_takeover_epoch5",
+      "at": "2026-12-26T06:39:05Z",
+      "previousCoordinatorId": "/root@codex-thread-01a296ee-6ba1-7042-87ce-8228dc190c42",
+      "previousEpoch": 4,
+      "coordinatorId": "/root@codex-thread-01a2b0c9-40cb-74b1-bd00-6fc42195347b",
+      "coordinationEpoch": 5,
+      "verifiedMain": "4039237075dc6328d05fda21f197a6d803b898aa",
+      "scope": "Previous session idle. #804 merged and previous claim retired. Separate worktree for remaining short viewport issue."
+    },
+    {
+      "ledgerRevision": 63,
+      "kind": "claim_issued_issue526_viewport_fit",
+      "at": "2026-12-26T06:39:05Z",
+      "taskId": "ISSUE-526-ANSWER-VISIBILITY",
+      "attemptId": "3e9eb41f-6b21-4b30-8ce5-8a6d5d784863",
+      "claimId": "claim-ISSUE-526-ANSWER-VISIBILITY-3e9eb41f-6b21-4b30-8ce5-8a6d5d784863",
+      "issue": 526,
+      "parentTask": "WD-012",
+      "baseCommit": "4039237075dc6328d05fda21f197a6d803b898aa",
+      "paths": [
+        "packages/web/src/index.css",
+        "browser-tests/question-experience.spec.ts"
+      ],
+      "exclusiveResources": [
+        "question-answer-surface",
+        "question-answer-visibility",
+        "global-css-question"
+      ],
+      "note": "Verify sustained typing, grouped questions, nonblocking input with a draft and a narrow or short viewport under live transcript growth. Keep native receipts intact."
     }
   ]
 }
